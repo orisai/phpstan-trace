@@ -154,7 +154,7 @@ jobs:
           cache-path: "var/tools/PHPStan"
 
   tests:
-    name: "Tests - ${{ matrix.profile || 'default' }}"
+    name: "Tests - ${{ matrix.profile || 'default' }} (PHP ${{ matrix.php-version }})"
     runs-on: "${{ matrix.operating-system }}"
 
     if: |
@@ -170,6 +170,15 @@ jobs:
           - operating-system: "ubuntu-latest"
             profile: ""
             php-version: "8.4"
+            composer-args: ""
+          - operating-system: "ubuntu-latest"
+            profile: ""
+            php-version: "8.5"
+            composer-args: "--ignore-platform-req=php"
+          - operating-system: "ubuntu-latest"
+            profile: ""
+            php-version: "8.6"
+            composer-args: "--ignore-platform-req=php"
           - operating-system: "ubuntu-latest"
             profile: "php74"
             php-version: "7.4"
@@ -193,7 +202,7 @@ jobs:
       - name: "Composer"
         uses: "orisai/github-workflows/.github/actions/setup-composer@v1"
         with:
-          command: "${{ matrix.profile == '' && 'make update PRE_PHP=php' || format('make profile PROFILE={0} PROFILE_PHP=php', matrix.profile) }}"
+          command: "${{ matrix.profile == '' && format('make update PRE_PHP=php ARGS={0}', matrix.composer-args) || format('make profile PROFILE={0} PROFILE_PHP=php', matrix.profile) }}"
 
       - name: "PHPUnit"
         uses: "orisai/github-workflows/.github/actions/phpunit@v1"
