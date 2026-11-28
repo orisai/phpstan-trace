@@ -1,0 +1,24 @@
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		 xsi:noNamespaceSchemaLocation="./../vendor/phpunit/phpunit/phpunit.xsd"
+		 bootstrap="../tests/bootstrap.php"
+		 defaultTestSuite="all"
+		 beStrictAboutOutputDuringTests="true"
+		 cacheResultFile="../var/tools/PHPUnit/results.dat"
+		 colors="true"
+		 failOnRisky="true"
+		 failOnWarning="true"
+		 stderr="true"
+		 verbose="true"
+>
+	<testsuites>
+		<testsuite name="all">
+			<directory>../tests</directory>
+		</testsuite>
+	</testsuites>
+
+	<coverage cacheDirectory="../var/tools/PHPUnit/coverage" processUncoveredFiles="false">
+		<include>
+			<directory suffix=".php">../src</directory>
+		</include>
+	</coverage>
+</phpunit>

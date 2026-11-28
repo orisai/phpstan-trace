@@ -1,0 +1,27 @@
+<ruleset
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:noNamespaceSchemaLocation="./../vendor/squizlabs/php_codesniffer/phpcs.xsd">
+
+	<!-- Show only relevant part of path -->
+	<arg name="basepath" value="./.."/>
+
+	<!-- Configure cache -->
+	<arg name="cache" value="./../var/tools/PHP_CodeSniffer/cache.dat"/>
+
+	<!-- Import coding-standard -->
+	<rule ref="./../vendor/orisai/coding-standard/src/ruleset-7.4.xml"/>
+
+	<!-- Analyser input fixtures crafted to exercise specific shapes; coding-standard checks don't apply. -->
+	<exclude-pattern>tests/*/Fixtures/*</exclude-pattern>
+
+	<!-- Configure PSR-4 rule -->
+	<rule ref="SlevomatCodingStandard.Files.TypeNameMatchesFileName">
+		<properties>
+			<property name="rootNamespaces" type="array">
+				<element key="src" value="OriPhpstan\Trace"/>
+				<element key="tests" value="Tests\OriPhpstan\Trace"/>
+			</property>
+		</properties>
+	</rule>
+
+</ruleset>

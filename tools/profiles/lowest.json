@@ -1,0 +1,7 @@
+{
+	"php": "php8.4",
+	"update-flags": [
+		"--prefer-lowest",
+		"--prefer-stable"
+	]
+}
