@@ -1,0 +1,8 @@
+parameters:
+	orisai:
+		trace: []
+
+parametersSchema:
+	orisai: arrayOf(array(), string())
+
+services: []

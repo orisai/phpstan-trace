@@ -1,0 +1,18 @@
+# IDE
+/.idea
+
+# Local agent notes
+/.superpowers
+/docs/superpowers
+
+# Composer
+/vendor
+/composer.lock
+
+# Generated
+/var
+
+# Dependency profiles (make profile PROFILE=…)
+/vendor-*
+/composer.*.json
+/composer.*.lock
