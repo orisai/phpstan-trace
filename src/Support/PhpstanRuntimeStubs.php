@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Support;
+namespace OriPhpstan\Trace\Support;
 
 use PHPStan\Analyser\Scope;
 use ReflectionClass;

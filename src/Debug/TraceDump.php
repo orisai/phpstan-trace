@@ -1,13 +1,13 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Debug;
+namespace OriPhpstan\Trace\Debug;
 
-use OriPhpstan\Nette\Tracing\Compose\Composer;
-use OriPhpstan\Nette\Tracing\Compose\PathState;
-use OriPhpstan\Nette\Tracing\Compose\ValueId;
-use OriPhpstan\Nette\Tracing\Dispatch\CallResolver;
-use OriPhpstan\Nette\Tracing\Summary\MethodSummaries;
-use OriPhpstan\Nette\Tracing\VendorBoundary;
+use OriPhpstan\Trace\Compose\Composer;
+use OriPhpstan\Trace\Compose\PathState;
+use OriPhpstan\Trace\Compose\ValueId;
+use OriPhpstan\Trace\Dispatch\CallResolver;
+use OriPhpstan\Trace\Summary\MethodSummaries;
+use OriPhpstan\Trace\VendorBoundary;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Name;

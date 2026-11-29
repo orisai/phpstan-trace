@@ -1,14 +1,14 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Support;
+namespace Tests\OriPhpstan\Trace\Unit\Support;
 
-use Nette\Utils\FileSystem;
-use OriPhpstan\Nette\Tracing\Support\BootstrapFilesLoader;
+use OriPhpstan\Trace\Support\BootstrapFilesLoader;
 use PHPStan\Command\BootstrapFilesRunner;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Testing\PHPStanTestCase;
 use RuntimeException;
-use Tests\OriPhpstan\Nette\Toolkit\BaseTestCase;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
+use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use function array_filter;
 use function array_values;
 use function class_exists;

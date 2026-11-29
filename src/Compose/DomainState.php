@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Compose;
+namespace OriPhpstan\Trace\Compose;
 
 // What a domain knows on one path; joining two paths keeps what both have and lowers what only one has,
 // recording the reason a path lacks it.

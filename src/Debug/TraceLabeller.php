@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Debug;
+namespace OriPhpstan\Trace\Debug;
 
 use PhpParser\Node\Expr\CallLike;
 use ReflectionMethod;

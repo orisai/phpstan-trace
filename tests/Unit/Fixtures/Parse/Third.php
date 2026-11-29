@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Parse;
+namespace Tests\OriPhpstan\Trace\Unit\Fixtures\Parse;
 
 final class Third
 {

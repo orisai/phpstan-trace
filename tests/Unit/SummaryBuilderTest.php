@@ -1,23 +1,23 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing;
+namespace Tests\OriPhpstan\Trace\Unit;
 
-use OriPhpstan\Nette\Tracing\Ir\Branch;
-use OriPhpstan\Nette\Tracing\Ir\CallSite;
-use OriPhpstan\Nette\Tracing\Ir\Jump;
-use OriPhpstan\Nette\Tracing\Ir\Leaf;
-use OriPhpstan\Nette\Tracing\Ir\Loop;
-use OriPhpstan\Nette\Tracing\Ir\MagicCall;
-use OriPhpstan\Nette\Tracing\Ir\Node;
-use OriPhpstan\Nette\Tracing\Ir\TryNode;
-use OriPhpstan\Nette\Tracing\Summary\MethodSummary;
-use OriPhpstan\Nette\Tracing\Summary\SummaryBuilder;
+use OriPhpstan\Trace\Ir\Branch;
+use OriPhpstan\Trace\Ir\CallSite;
+use OriPhpstan\Trace\Ir\Jump;
+use OriPhpstan\Trace\Ir\Leaf;
+use OriPhpstan\Trace\Ir\Loop;
+use OriPhpstan\Trace\Ir\MagicCall;
+use OriPhpstan\Trace\Ir\Node;
+use OriPhpstan\Trace\Ir\TryNode;
+use OriPhpstan\Trace\Summary\MethodSummary;
+use OriPhpstan\Trace\Summary\SummaryBuilder;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
 use PhpParser\PrettyPrinter\Standard;
-use Tests\OriPhpstan\Nette\Toolkit\BaseTestCase;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use function array_map;
 use function str_repeat;
 use function strlen;

@@ -1,12 +1,13 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Support;
+namespace OriPhpstan\Trace\Support;
 
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use function assert;
+use function dirname;
 use function is_file;
 use function ksort;
 use function sha1_file;
@@ -18,6 +19,12 @@ final class SourceTreeDigest
 
 	private function __construct()
 	{
+	}
+
+	// The sources of the tracing core, which the salt of a store keeping traced answers covers.
+	public static function traceSources(): string
+	{
+		return dirname(__DIR__);
 	}
 
 	/**

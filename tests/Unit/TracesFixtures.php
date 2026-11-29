@@ -1,12 +1,12 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing;
+namespace Tests\OriPhpstan\Trace\Unit;
 
-use OriPhpstan\Nette\Tracing\Compose\Composer;
-use OriPhpstan\Nette\Tracing\Compose\PathState;
-use OriPhpstan\Nette\Tracing\Dispatch\CallResolver;
-use OriPhpstan\Nette\Tracing\Summary\MethodSummaries;
-use OriPhpstan\Nette\Tracing\VendorBoundary;
+use OriPhpstan\Trace\Compose\Composer;
+use OriPhpstan\Trace\Compose\PathState;
+use OriPhpstan\Trace\Dispatch\CallResolver;
+use OriPhpstan\Trace\Summary\MethodSummaries;
+use OriPhpstan\Trace\VendorBoundary;
 use PHPStan\Parser\Parser;
 use function assert;
 use function implode;

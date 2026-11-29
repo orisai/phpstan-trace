@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Parse;
+namespace OriPhpstan\Trace\Parse;
 
 use PhpParser\Node\Stmt;
 use PHPStan\Parser\Parser;

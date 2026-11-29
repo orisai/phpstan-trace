@@ -1,10 +1,10 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Support;
+namespace Tests\OriPhpstan\Trace\Unit\Support;
 
 use ArrayObject;
-use OriPhpstan\Nette\Tracing\Support\OpenQuestions;
-use Tests\OriPhpstan\Nette\Toolkit\BaseTestCase;
+use OriPhpstan\Trace\Support\OpenQuestions;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 
 final class OpenQuestionsTest extends BaseTestCase
 {

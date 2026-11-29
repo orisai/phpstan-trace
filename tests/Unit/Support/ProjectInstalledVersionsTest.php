@@ -1,17 +1,19 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Support;
+namespace Tests\OriPhpstan\Trace\Unit\Support;
 
 use Composer\InstalledVersions;
-use Latte\Engine;
-use OriPhpstan\Nette\Tracing\Support\ProjectInstalledVersions;
+use OriPhpstan\Trace\Support\ProjectInstalledVersions;
+use PHPUnit\Framework\TestCase;
 use ReflectionClass;
-use Tests\OriPhpstan\Nette\Toolkit\BaseTestCase;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 
 final class ProjectInstalledVersionsTest extends BaseTestCase
 {
 
-	private const PACKAGE = 'orisai/phpstan-nette';
+	private const PACKAGE = 'acme/phpstan-extension';
+
+	private const INSTALLED = 'phpunit/phpunit';
 
 	private const PHAR_INSTALL = [
 		'root' => ['name' => 'phpstan/phpstan-src'],
@@ -25,7 +27,7 @@ final class ProjectInstalledVersionsTest extends BaseTestCase
 		'root' => ['name' => 'acme/app'],
 		'versions' => [
 			'acme/app' => ['version' => 'dev-main', 'install_path' => '/app'],
-			'orisai/phpstan-nette' => ['version' => '1.0.0.0', 'install_path' => '/app/vendor/orisai/phpstan-nette'],
+			'acme/phpstan-extension' => ['version' => '1.0.0.0', 'install_path' => '/app/vendor/acme/phpstan-extension'],
 			'phpstan/phpstan' => ['version' => '2.2.16.0', 'install_path' => '/app/vendor/phpstan/phpstan'],
 			'nette/di' => ['version' => '3.2.7.0', 'pretty_version' => 'v3.2.7', 'install_path' => '/app/vendor/nette/di'],
 		],
@@ -58,8 +60,8 @@ final class ProjectInstalledVersionsTest extends BaseTestCase
 	public function testRealInstallAgreesWithComposerOnThisExtensionsOwnEntry(): void
 	{
 		self::assertSame(
-			InstalledVersions::getInstallPath(self::PACKAGE),
-			ProjectInstalledVersions::get(self::PACKAGE)->getInstallPath(self::PACKAGE),
+			InstalledVersions::getInstallPath(self::INSTALLED),
+			ProjectInstalledVersions::get(self::root())->getInstallPath(self::INSTALLED),
 		);
 	}
 
@@ -67,14 +69,19 @@ final class ProjectInstalledVersionsTest extends BaseTestCase
 	// package's own files are first-party.
 	public function testPackageContainingResolvesInstalledPackagesOnly(): void
 	{
-		$versions = ProjectInstalledVersions::get(self::PACKAGE);
-		$engineFile = (string) (new ReflectionClass(Engine::class))->getFileName();
-		$latteRoot = (string) $versions->getInstallPath('latte/latte');
+		$versions = ProjectInstalledVersions::get(self::root());
+		$testCaseFile = (string) (new ReflectionClass(TestCase::class))->getFileName();
+		$phpunitRoot = (string) $versions->getInstallPath(self::INSTALLED);
 
-		self::assertSame('latte/latte', $versions->packageContaining($engineFile));
-		self::assertSame('latte/latte', $versions->packageContaining($latteRoot));
+		self::assertSame(self::INSTALLED, $versions->packageContaining($testCaseFile));
+		self::assertSame(self::INSTALLED, $versions->packageContaining($phpunitRoot));
 		self::assertNull($versions->packageContaining(__FILE__));
 		self::assertNull($versions->packageContaining(__DIR__ . '/does-not-exist.php'));
+	}
+
+	private static function root(): string
+	{
+		return InstalledVersions::getRootPackage()['name'];
 	}
 
 }

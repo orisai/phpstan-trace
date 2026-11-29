@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Includes;
+namespace OriPhpstan\Trace\Includes;
 
 // What an outside party knows of an include site: the files it may run and the locals of the including scope they may
 // reach (docs/internals/tracing.md#includes). A service tagged orisai.trace.includeResolver; the first one

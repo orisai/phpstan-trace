@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing;
+namespace OriPhpstan\Trace;
 
 use Closure;
 use function is_file;

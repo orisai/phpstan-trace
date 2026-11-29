@@ -1,17 +1,17 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Summary;
+namespace OriPhpstan\Trace\Summary;
 
-use OriPhpstan\Nette\Tracing\Ir\Arm;
-use OriPhpstan\Nette\Tracing\Ir\Branch;
-use OriPhpstan\Nette\Tracing\Ir\CallSite;
-use OriPhpstan\Nette\Tracing\Ir\Jump;
-use OriPhpstan\Nette\Tracing\Ir\Leaf;
-use OriPhpstan\Nette\Tracing\Ir\Loop;
-use OriPhpstan\Nette\Tracing\Ir\MagicCall;
-use OriPhpstan\Nette\Tracing\Ir\Node;
-use OriPhpstan\Nette\Tracing\Ir\PropertyAccess;
-use OriPhpstan\Nette\Tracing\Ir\TryNode;
+use OriPhpstan\Trace\Ir\Arm;
+use OriPhpstan\Trace\Ir\Branch;
+use OriPhpstan\Trace\Ir\CallSite;
+use OriPhpstan\Trace\Ir\Jump;
+use OriPhpstan\Trace\Ir\Leaf;
+use OriPhpstan\Trace\Ir\Loop;
+use OriPhpstan\Trace\Ir\MagicCall;
+use OriPhpstan\Trace\Ir\Node;
+use OriPhpstan\Trace\Ir\PropertyAccess;
+use OriPhpstan\Trace\Ir\TryNode;
 use PhpParser\Node as AstNode;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;

@@ -1,8 +1,8 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness85;
+namespace Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85;
 
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\Traced;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Traced;
 
 final class Pipes
 {

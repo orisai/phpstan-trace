@@ -1,12 +1,12 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Summary;
+namespace OriPhpstan\Trace\Summary;
 
-use OriPhpstan\Nette\Tracing\Includes\IncludeAnswer;
-use OriPhpstan\Nette\Tracing\Includes\IncludeResolvers;
-use OriPhpstan\Nette\Tracing\Includes\IncludeSite;
-use OriPhpstan\Nette\Tracing\Model\BodyModelRegistry;
-use OriPhpstan\Nette\Tracing\Parse\RetainingParser;
+use OriPhpstan\Trace\Includes\IncludeAnswer;
+use OriPhpstan\Trace\Includes\IncludeResolvers;
+use OriPhpstan\Trace\Includes\IncludeSite;
+use OriPhpstan\Trace\Model\BodyModelRegistry;
+use OriPhpstan\Trace\Parse\RetainingParser;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;

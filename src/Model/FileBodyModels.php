@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Model;
+namespace OriPhpstan\Trace\Model;
 
 // Public API: the models a configuration names, the modelled class => the file of the class holding its models.
 final class FileBodyModels implements BodyModels

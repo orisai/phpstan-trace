@@ -1,8 +1,8 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Compose;
+namespace OriPhpstan\Trace\Compose;
 
-use OriPhpstan\Nette\Tracing\Summary\ScopeAccess;
+use OriPhpstan\Trace\Summary\ScopeAccess;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;

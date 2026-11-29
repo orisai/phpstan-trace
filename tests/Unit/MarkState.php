@@ -1,8 +1,8 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing;
+namespace Tests\OriPhpstan\Trace\Unit;
 
-use OriPhpstan\Nette\Tracing\Compose\DomainState;
+use OriPhpstan\Trace\Compose\DomainState;
 use function assert;
 use function ksort;
 

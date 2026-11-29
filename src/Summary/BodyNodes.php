@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Summary;
+namespace OriPhpstan\Trace\Summary;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr\ArrowFunction;

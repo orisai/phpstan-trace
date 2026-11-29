@@ -1,10 +1,10 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Compose;
+namespace OriPhpstan\Trace\Compose;
 
-use OriPhpstan\Nette\Tracing\Ir\CallableCreation;
-use OriPhpstan\Nette\Tracing\Ir\Leaf;
-use OriPhpstan\Nette\Tracing\Summary\SummaryBuilder;
+use OriPhpstan\Trace\Ir\CallableCreation;
+use OriPhpstan\Trace\Ir\Leaf;
+use OriPhpstan\Trace\Summary\SummaryBuilder;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrayDimFetch;

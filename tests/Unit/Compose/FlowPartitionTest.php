@@ -1,10 +1,10 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Compose;
+namespace Tests\OriPhpstan\Trace\Unit\Compose;
 
-use OriPhpstan\Nette\Tracing\Compose\Flow;
-use OriPhpstan\Nette\Tracing\Compose\PathState;
-use Tests\OriPhpstan\Nette\Toolkit\BaseTestCase;
+use OriPhpstan\Trace\Compose\Flow;
+use OriPhpstan\Trace\Compose\PathState;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use function array_map;
 use function range;
 

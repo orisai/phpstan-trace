@@ -1,15 +1,15 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Support;
+namespace Tests\OriPhpstan\Trace\Unit\Support;
 
-use OriPhpstan\Nette\Tracing\Support\PackageType;
-use OriPhpstan\Nette\Tracing\Support\ProjectInstalledVersions;
-use Tests\OriPhpstan\Nette\Toolkit\BaseTestCase;
+use OriPhpstan\Trace\Support\PackageType;
+use OriPhpstan\Trace\Support\ProjectInstalledVersions;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 
 final class PackageTypeTest extends BaseTestCase
 {
 
-	private const PACKAGE = 'orisai/phpstan-nette';
+	private const PACKAGE = 'acme/phpstan-extension';
 
 	/**
 	 * @return iterable<string, array{array<string, mixed>, 'project'|'library'|null, string}>

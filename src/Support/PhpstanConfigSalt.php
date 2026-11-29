@@ -1,13 +1,16 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Support;
+namespace OriPhpstan\Trace\Support;
 
 use Composer\InstalledVersions;
-use Nette\Utils\Finder;
+use FilesystemIterator;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\BetterReflection\SourceStubber\ExtensionVersionProvider;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use ReflectionClass;
+use SplFileInfo;
 use Throwable;
 use function array_key_exists;
 use function array_shift;
@@ -26,7 +29,7 @@ use function serialize;
 use function sha1;
 use function sha1_file;
 use function sort;
-use function str_starts_with;
+use function strncmp;
 use function strrpos;
 use function substr;
 use const PHP_VERSION_ID;
@@ -196,8 +199,20 @@ final class PhpstanConfigSalt
 			if (is_file($path)) {
 				$files[] = $path;
 			} elseif (is_dir($path)) {
-				foreach (Finder::findFiles('*.php')->from($path) as $file => $_) {
-					$files[] = $file;
+				$iterator = new RecursiveIteratorIterator(
+					new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+				);
+				foreach ($iterator as $file) {
+					if (
+						$file instanceof SplFileInfo
+						&& $file->isFile()
+						&& substr(
+							$file->getFilename(),
+							-4,
+						) === '.php'
+					) {
+						$files[] = $file->getPathname();
+					}
 				}
 			}
 		}
@@ -318,7 +333,7 @@ final class PhpstanConfigSalt
 				$class = new ReflectionClass($service);
 				do {
 					$file = $class->getFileName();
-					if ($file !== false && !str_starts_with($file, 'phar://')) {
+					if ($file !== false && strncmp($file, 'phar://', 7) !== 0) {
 						$files[$file] ??= sha1_file($file);
 					}
 

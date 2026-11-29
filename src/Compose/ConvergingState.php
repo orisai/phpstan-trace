@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Compose;
+namespace OriPhpstan\Trace\Compose;
 
 // A domain state that asks for every way into a block: a loop body runs again until its entry covers what a run leaves
 // for the next one, and a catch starts from the paths after every statement and call of its try as well.

@@ -1,11 +1,11 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Dispatch;
+namespace OriPhpstan\Trace\Dispatch;
 
-use OriPhpstan\Nette\Tracing\Compose\ExpressionTypes;
-use OriPhpstan\Nette\Tracing\Compose\Frame;
-use OriPhpstan\Nette\Tracing\Summary\BodyNodes;
-use OriPhpstan\Nette\Tracing\VendorBoundary;
+use OriPhpstan\Trace\Compose\ExpressionTypes;
+use OriPhpstan\Trace\Compose\Frame;
+use OriPhpstan\Trace\Summary\BodyNodes;
+use OriPhpstan\Trace\VendorBoundary;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;

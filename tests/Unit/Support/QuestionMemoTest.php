@@ -1,10 +1,10 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Support;
+namespace Tests\OriPhpstan\Trace\Unit\Support;
 
-use OriPhpstan\Nette\Tracing\Support\OpenQuestions;
-use OriPhpstan\Nette\Tracing\Support\QuestionMemo;
-use Tests\OriPhpstan\Nette\Toolkit\BaseTestCase;
+use OriPhpstan\Trace\Support\OpenQuestions;
+use OriPhpstan\Trace\Support\QuestionMemo;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use function count;
 
 final class QuestionMemoTest extends BaseTestCase

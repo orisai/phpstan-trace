@@ -1,11 +1,11 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Compose;
+namespace OriPhpstan\Trace\Compose;
 
-use OriPhpstan\Nette\Tracing\Ir\CallableCreation;
-use OriPhpstan\Nette\Tracing\Ir\CallSite;
-use OriPhpstan\Nette\Tracing\Ir\Leaf;
-use OriPhpstan\Nette\Tracing\Summary\BodyNodes;
+use OriPhpstan\Trace\Ir\CallableCreation;
+use OriPhpstan\Trace\Ir\CallSite;
+use OriPhpstan\Trace\Ir\Leaf;
+use OriPhpstan\Trace\Summary\BodyNodes;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\ArrayItem;

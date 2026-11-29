@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Support;
+namespace Tests\OriPhpstan\Trace\Unit\Support;
 
-use OriPhpstan\Nette\Tracing\Support\RerunValueExtension;
-use Tests\OriPhpstan\Nette\Toolkit\BaseTestCase;
+use OriPhpstan\Trace\Support\RerunValueExtension;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 
 final class RerunValueExtensionTest extends BaseTestCase
 {

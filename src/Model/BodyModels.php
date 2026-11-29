@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Model;
+namespace OriPhpstan\Trace\Model;
 
 // Public API: models replacing the trace of method bodies. A service implementing it and tagged
 // orisai.trace.bodyModels names, per modelled class, a PHP file declaring one class whose methods are the models:

@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Model;
+namespace OriPhpstan\Trace\Model;
 
 use function array_values;
 use function is_file;

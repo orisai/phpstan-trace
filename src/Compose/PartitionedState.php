@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Compose;
+namespace OriPhpstan\Trace\Compose;
 
 // A domain state that keeps paths apart by what it holds, as path variables do: paths with different partitions do
 // not join, up to Flow::MAX_PARTITIONS of them per way out and path variables.

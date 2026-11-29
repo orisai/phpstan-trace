@@ -1,8 +1,8 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Compose;
+namespace OriPhpstan\Trace\Compose;
 
-use OriPhpstan\Nette\Tracing\Ir\Node;
+use OriPhpstan\Trace\Ir\Node;
 use PhpParser\Node\Expr\CallLike;
 
 // Watches how a trace resolves its calls and splits its paths, for a debugging dump of the trace (Debug\TraceDump). A

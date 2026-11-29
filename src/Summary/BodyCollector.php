@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Summary;
+namespace OriPhpstan\Trace\Summary;
 
 // A pass an extension runs over a body's summary: MethodSummaries runs it once per body and keeps what it collects
 // beside the summary (MethodSummaries::collected()), so every trace reading the body gets it without reading it again.

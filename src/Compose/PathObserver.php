@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Compose;
+namespace OriPhpstan\Trace\Compose;
 
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Stmt;

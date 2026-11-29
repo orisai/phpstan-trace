@@ -1,12 +1,12 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Summary;
+namespace OriPhpstan\Trace\Summary;
 
-use OriPhpstan\Nette\Tracing\Ir\Branch;
-use OriPhpstan\Nette\Tracing\Ir\Leaf;
-use OriPhpstan\Nette\Tracing\Ir\Loop;
-use OriPhpstan\Nette\Tracing\Ir\Node;
-use OriPhpstan\Nette\Tracing\Ir\TryNode;
+use OriPhpstan\Trace\Ir\Branch;
+use OriPhpstan\Trace\Ir\Leaf;
+use OriPhpstan\Trace\Ir\Loop;
+use OriPhpstan\Trace\Ir\Node;
+use OriPhpstan\Trace\Ir\TryNode;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;

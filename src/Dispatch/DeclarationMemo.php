@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Dispatch;
+namespace OriPhpstan\Trace\Dispatch;
 
 use PhpParser\Node;
 use PHPStan\Reflection\ClassReflection;

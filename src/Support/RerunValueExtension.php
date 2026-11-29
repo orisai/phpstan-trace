@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Support;
+namespace OriPhpstan\Trace\Support;
 
 use PHPStan\Analyser\ResultCache\ResultCacheValueExtension;
 use function bin2hex;

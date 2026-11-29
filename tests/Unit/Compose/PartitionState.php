@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Compose;
+namespace Tests\OriPhpstan\Trace\Unit\Compose;
 
-use OriPhpstan\Nette\Tracing\Compose\DomainState;
-use OriPhpstan\Nette\Tracing\Compose\PartitionedState;
+use OriPhpstan\Trace\Compose\DomainState;
+use OriPhpstan\Trace\Compose\PartitionedState;
 use function assert;
 
 final class PartitionState implements PartitionedState

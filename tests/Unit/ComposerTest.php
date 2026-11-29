@@ -1,18 +1,18 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing;
+namespace Tests\OriPhpstan\Trace\Unit;
 
-use OriPhpstan\Nette\Tracing\Compose\Composer;
-use OriPhpstan\Nette\Tracing\Compose\Flow;
-use OriPhpstan\Nette\Tracing\Compose\Frame;
-use OriPhpstan\Nette\Tracing\Compose\OpaqueCall;
-use OriPhpstan\Nette\Tracing\Compose\PathState;
-use OriPhpstan\Nette\Tracing\Compose\TraceHooks;
-use OriPhpstan\Nette\Tracing\Compose\ValueId;
-use OriPhpstan\Nette\Tracing\Compose\Values;
-use OriPhpstan\Nette\Tracing\Dispatch\CallResolver;
-use OriPhpstan\Nette\Tracing\Summary\MethodSummaries;
-use OriPhpstan\Nette\Tracing\VendorBoundary;
+use OriPhpstan\Trace\Compose\Composer;
+use OriPhpstan\Trace\Compose\Flow;
+use OriPhpstan\Trace\Compose\Frame;
+use OriPhpstan\Trace\Compose\OpaqueCall;
+use OriPhpstan\Trace\Compose\PathState;
+use OriPhpstan\Trace\Compose\TraceHooks;
+use OriPhpstan\Trace\Compose\ValueId;
+use OriPhpstan\Trace\Compose\Values;
+use OriPhpstan\Trace\Dispatch\CallResolver;
+use OriPhpstan\Trace\Summary\MethodSummaries;
+use OriPhpstan\Trace\VendorBoundary;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
@@ -33,11 +33,10 @@ use PHPStan\Reflection\ClassReflection;
 use PHPStan\Testing\PHPStanTestCase;
 use ReflectionMethod;
 use stdClass;
-use Tests\OriPhpstan\Nette\Toolkit\VersionGroupGate;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\ComposerBase;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\ComposerChild;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\ComposerProduct;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Outside\ComposerOutside;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerBase;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerChild;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerProduct;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Outside\ComposerOutside;
 use function array_keys;
 use function assert;
 use function implode;
@@ -52,8 +51,6 @@ use function substr;
 
 final class ComposerTest extends PHPStanTestCase
 {
-
-	use VersionGroupGate;
 
 	public function testBranchesJoinAndDecidedConditionsPrune(): void
 	{

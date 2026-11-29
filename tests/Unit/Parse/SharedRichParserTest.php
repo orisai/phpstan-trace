@@ -1,17 +1,16 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Parse;
+namespace Tests\OriPhpstan\Trace\Unit\Parse;
 
-use Nette\Utils\FileSystem;
-use OriPhpstan\Nette\Tracing\Parse\RetainingParser;
-use OriPhpstan\Nette\Tracing\Parse\SharedRichParser;
+use OriPhpstan\Trace\Parse\RetainingParser;
+use OriPhpstan\Trace\Parse\SharedRichParser;
 use PHPStan\File\FileHelper;
 use PHPStan\Parser\CachedParser;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\PathRoutingParser;
 use PHPStan\Testing\PHPStanTestCase;
-use Tests\OriPhpstan\Nette\Toolkit\CountingParser;
-use Tests\OriPhpstan\Nette\Toolkit\VersionGroupGate;
+use Tests\OriPhpstan\Trace\Toolkit\CountingParser;
+use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use function realpath;
 use function str_repeat;
 use function sys_get_temp_dir;
@@ -19,8 +18,6 @@ use function uniqid;
 
 final class SharedRichParserTest extends PHPStanTestCase
 {
-
-	use VersionGroupGate;
 
 	private const First = __DIR__ . '/../Fixtures/Parse/First.php';
 

@@ -1,13 +1,12 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Support;
+namespace Tests\OriPhpstan\Trace\Unit\Support;
 
-use Nette\Utils\FileSystem;
-use OriPhpstan\Nette\Tracing\Support\ForkedRunner;
+use OriPhpstan\Trace\Support\ForkedRunner;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
 use RuntimeException;
-use Tests\OriPhpstan\Nette\Toolkit\VersionGroupGate;
+use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use function array_keys;
 use function array_unique;
 use function array_values;
@@ -25,8 +24,6 @@ use const SIGKILL;
 
 final class ForkedRunnerTest extends PHPStanTestCase
 {
-
-	use VersionGroupGate;
 
 	private string $directory;
 

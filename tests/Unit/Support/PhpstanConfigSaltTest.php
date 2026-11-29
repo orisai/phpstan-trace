@@ -1,16 +1,15 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Support;
+namespace Tests\OriPhpstan\Trace\Unit\Support;
 
-use Nette\Utils\FileSystem;
-use OriPhpstan\Nette\Tracing\Support\PhpstanConfigSalt;
-use OriPhpstan\Nette\Tracing\Support\RuntimeOnlySymbols;
-use OriPhpstan\Nette\Tracing\Support\TokenFactsStore;
+use OriPhpstan\Trace\Support\PhpstanConfigSalt;
+use OriPhpstan\Trace\Support\RuntimeOnlySymbols;
+use OriPhpstan\Trace\Support\TokenFactsStore;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\BetterReflection\SourceStubber\ExtensionVersionProvider;
 use PHPStan\Testing\PHPStanTestCase;
-use Tests\OriPhpstan\Nette\Toolkit\VersionGroupGate;
+use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use function dirname;
 use function function_exists;
 use function getmypid;
@@ -20,8 +19,6 @@ use function uniqid;
 // A parameter parametersNotInvalidatingCache names, at any depth, is no part of the salt; any other one is.
 final class PhpstanConfigSaltTest extends PHPStanTestCase
 {
-
-	use VersionGroupGate;
 
 	public function testParametersNotInvalidatingTheCacheAreLeftOutAtAnyDepth(): void
 	{

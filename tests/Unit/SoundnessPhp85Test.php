@@ -1,19 +1,17 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing;
+namespace Tests\OriPhpstan\Trace\Unit;
 
 use PHPStan\Testing\PHPStanTestCase;
-use Tests\OriPhpstan\Nette\Toolkit\VersionGroupGate;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness85\CloneWith;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness85\ConstantClosures;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness85\Pipes;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\CloneWith;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\ConstantClosures;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\Pipes;
 
 // The PHP 8.5 constructs the core reads, parsed as PHP 8.5 on any runtime that can run PHPStan.
 final class SoundnessPhp85Test extends PHPStanTestCase
 {
 
 	use TracesFixtures;
-	use VersionGroupGate;
 
 	/**
 	 * @return list<string>

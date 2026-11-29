@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Ir;
+namespace OriPhpstan\Trace\Ir;
 
 // Exactly one arm runs; an if without else and a switch without default end in an empty arm, a match without default
 // in one throwing.

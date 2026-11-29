@@ -10,29 +10,29 @@ parameters:
 		- [parameters, orisai, trace, buildWorkers]
 	scanFiles:
 		# The words of a model file (BodyModels), for PHPStan reading one.
-		- ../src/Tracing/Model/functions.php
-		- ../src/Tracing/Testing/dumpTrace.php
+		- src/Model/functions.php
+		- src/Testing/dumpTrace.php
 
 parametersSchema:
 	orisai: arrayOf(array(), string())
 
 services:
 	orisai.trace.configuration:
-		class: OriPhpstan\Nette\Tracing\TraceConfiguration
+		class: OriPhpstan\Trace\TraceConfiguration
 		arguments:
 			config: %orisai.trace%
 		autowired: false
 
 	# The first-party code of every domain (ProjectPaths).
 	orisai.trace.projectPaths:
-		class: OriPhpstan\Nette\Tracing\ProjectPaths
+		class: OriPhpstan\Trace\ProjectPaths
 		arguments:
 			paths: %paths%
 		autowired: false
 
 	# The forked workers of the pre-analysis build (PreAnalysisIndexBuilder::computeAhead()).
 	orisai.trace.forkedRunner:
-		class: OriPhpstan\Nette\Tracing\Support\ForkedRunner
+		class: OriPhpstan\Trace\Support\ForkedRunner
 		arguments:
 			workers: @orisai.trace.configuration::buildWorkers()
 			maximumProcesses: %parallel.maximumNumberOfProcesses%
@@ -41,12 +41,12 @@ services:
 		autowired: false
 
 	orisai.trace.installedVersions:
-		factory: OriPhpstan\Nette\Tracing\Support\ProjectInstalledVersions::get('orisai/phpstan-nette')
+		factory: OriPhpstan\Trace\Support\ProjectInstalledVersions::get('orisai/phpstan-nette')
 		autowired: false
 
 	# Runs %bootstrapFiles% for a reader the coordinator asks before PHPStan does (see BootstrapFilesLoader).
 	orisai.trace.bootstrapFilesLoader:
-		factory: OriPhpstan\Nette\Tracing\Support\BootstrapFilesLoader::create
+		factory: OriPhpstan\Trace\Support\BootstrapFilesLoader::create
 		arguments:
 			files: %bootstrapFiles%
 		autowired: false
@@ -55,7 +55,7 @@ services:
 	# PHPStan analyses in this run comes from its own AST cache (cachedRichParser behind pathRoutingParser), every other
 	# file from the uncached rich parser (the CleaningParser-wrapped simple parser would strip the statements read).
 	orisai.trace.sharedRichParser:
-		class: OriPhpstan\Nette\Tracing\Parse\SharedRichParser
+		class: OriPhpstan\Trace\Parse\SharedRichParser
 		arguments:
 			richParser: @currentPhpVersionRichParser
 			limit: %cache.nodesByStringCountMax%
@@ -68,9 +68,9 @@ services:
 	# the shared rich parse, kept as long as the summaries are (the coordinator releases them after the discovery build),
 	# every other file from PHPStan's PHP 8 parser, as PHPStan reads vendor code.
 	orisai.trace.methodSummaries:
-		class: OriPhpstan\Nette\Tracing\Summary\MethodSummaries
+		class: OriPhpstan\Trace\Summary\MethodSummaries
 		arguments:
-			parser: OriPhpstan\Nette\Tracing\Parse\RetainingParser(@orisai.trace.sharedRichParser)
+			parser: OriPhpstan\Trace\Parse\RetainingParser(@orisai.trace.sharedRichParser)
 			foreignParser: @php8Parser
 			analysedPaths: @orisai.trace.projectPaths::firstParty()
 			models: @orisai.trace.bodyModels
@@ -80,13 +80,13 @@ services:
 	# What each include site may reach of the including scope, from every service tagged
 	# orisai.trace.includeResolver; none answering keeps the whole scope reached (docs/internals/tracing.md#includes).
 	orisai.trace.includeResolvers:
-		class: OriPhpstan\Nette\Tracing\Includes\IncludeResolvers
+		class: OriPhpstan\Trace\Includes\IncludeResolvers
 		arguments:
 			resolvers: tagged(orisai.trace.includeResolver)
 		autowired: false
 
 	orisai.trace.includeResolversMeta:
-		class: OriPhpstan\Nette\Tracing\Includes\IncludeResolversMetaExtension
+		class: OriPhpstan\Trace\Includes\IncludeResolversMetaExtension
 		arguments:
 			resolvers: @orisai.trace.includeResolvers
 		tags:
@@ -96,14 +96,14 @@ services:
 	# The models replacing the trace of method bodies, from every service tagged orisai.trace.bodyModels
 	# (docs/internals/tracing.md#body-models).
 	orisai.trace.bodyModels:
-		class: OriPhpstan\Nette\Tracing\Model\BodyModelRegistry
+		class: OriPhpstan\Trace\Model\BodyModelRegistry
 		arguments:
 			sources: tagged(orisai.trace.bodyModels)
 			traceInFull: @orisai.trace.configuration::traceModelledBodies()
 		autowired: false
 
 	orisai.trace.bodyModelsMeta:
-		class: OriPhpstan\Nette\Tracing\Model\BodyModelsMetaExtension
+		class: OriPhpstan\Trace\Model\BodyModelsMetaExtension
 		arguments:
 			models: @orisai.trace.bodyModels
 		tags:
@@ -112,7 +112,7 @@ services:
 
 	# What PHPStan's result-cache metadata holds about the configuration types depend on (PhpstanConfigSalt).
 	orisai.trace.phpstanConfigSalt:
-		class: OriPhpstan\Nette\Tracing\Support\PhpstanConfigSalt
+		class: OriPhpstan\Trace\Support\PhpstanConfigSalt
 		arguments:
 			saltFiles: @orisai.trace.bodyModels::files()
 			saltDigests:
@@ -122,24 +122,24 @@ services:
 
 	# The content hash of each file a kept answer depends on, read once per run (FileHashes).
 	orisai.trace.fileHashes:
-		class: OriPhpstan\Nette\Tracing\Support\FileHashes
+		class: OriPhpstan\Trace\Support\FileHashes
 		autowired: false
 
 	# The questions the stores of one analysis are computing, shared by them (OpenQuestions).
 	orisai.trace.openQuestions:
-		class: OriPhpstan\Nette\Tracing\Support\OpenQuestions
+		class: OriPhpstan\Trace\Support\OpenQuestions
 		autowired: false
 
 	# What each file's tokens say, kept across runs by content hash (TokenFactsStore).
 	orisai.trace.tokenFacts:
-		class: OriPhpstan\Nette\Tracing\Support\TokenFactsStore
+		class: OriPhpstan\Trace\Support\TokenFactsStore
 		arguments:
 			directory: %tmpDir%/orisai-trace/token-facts
 			fileHashes: @orisai.trace.fileHashes
 		autowired: false
 
 	orisai.trace.packageType:
-		class: OriPhpstan\Nette\Tracing\Support\PackageType
+		class: OriPhpstan\Trace\Support\PackageType
 		arguments:
 			configured: @orisai.trace.configuration::packageType()
 			installed: @orisai.trace.installedVersions
@@ -147,7 +147,7 @@ services:
 
 	# dumpTrace(): the trace of the body holding the call, recorded again for the dump only (docs/internals/tracing.md).
 	orisai.trace.traceDump:
-		class: OriPhpstan\Nette\Tracing\Debug\TraceDump
+		class: OriPhpstan\Trace\Debug\TraceDump
 		arguments:
 			summaries: @orisai.trace.methodSummaries
 			firstPartyPaths: @orisai.trace.projectPaths::firstParty()
@@ -155,13 +155,13 @@ services:
 		autowired: false
 
 	orisai.trace.traceDumpRule:
-		class: OriPhpstan\Nette\Tracing\Debug\TraceDumpRule
+		class: OriPhpstan\Trace\Debug\TraceDumpRule
 		arguments:
 			dump: @orisai.trace.traceDump
 		tags:
 			- phpstan.rules.rule
 
 	orisai.trace.rerunValues:
-		class: OriPhpstan\Nette\Tracing\Support\RerunValueExtension
+		class: OriPhpstan\Trace\Support\RerunValueExtension
 		tags:
 			- phpstan.resultCacheValueExtension

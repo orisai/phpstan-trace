@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness;
+namespace Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness;
 
 use function array_map;
 use function call_user_func;
@@ -87,7 +87,7 @@ final class CallableValues
 
 	public function stringCallable(): void
 	{
-		'Tests\\OriPhpstan\\Nette\\Unit\\Tracing\\Fixtures\\Soundness\\CallableValues::named'(new Traced());
+		'Tests\\OriPhpstan\\Trace\\Unit\\Fixtures\\Soundness\\CallableValues::named'(new Traced());
 		$name = self::class . '::named';
 		$name(new Traced());
 	}

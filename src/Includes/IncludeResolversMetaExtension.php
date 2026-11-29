@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Includes;
+namespace OriPhpstan\Trace\Includes;
 
 use PHPStan\Analyser\ResultCache\ResultCacheMetaExtension;
 

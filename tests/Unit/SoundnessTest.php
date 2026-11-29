@@ -1,29 +1,27 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing;
+namespace Tests\OriPhpstan\Trace\Unit;
 
 use PHPStan\Testing\PHPStanTestCase;
-use Tests\OriPhpstan\Nette\Toolkit\VersionGroupGate;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\BailOuts;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\CallableValues;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\Catches;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\Conditions;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\FinallyBlocks;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\FirstClassCallables;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\Generators;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\Jumps;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\PropertyHooks;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\Rebinding;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\References;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\ScopeReach;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\StoredCallables;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\BailOuts;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\CallableValues;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Catches;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Conditions;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FinallyBlocks;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FirstClassCallables;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Generators;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Jumps;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PropertyHooks;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Rebinding;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\References;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\ScopeReach;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StoredCallables;
 
 // Every construct the core reads, each method's whole result: the marks every way out of it carries, by how it leaves.
 final class SoundnessTest extends PHPStanTestCase
 {
 
 	use TracesFixtures;
-	use VersionGroupGate;
 
 	/**
 	 * @requires PHP >= 8.1

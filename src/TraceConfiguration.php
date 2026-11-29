@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing;
+namespace OriPhpstan\Trace;
 
 use InvalidArgumentException;
 use function array_key_exists;

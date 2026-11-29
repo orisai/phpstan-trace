@@ -1,8 +1,8 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Debug;
+namespace OriPhpstan\Trace\Debug;
 
-use OriPhpstan\Nette\Tracing\Compose\DomainState;
+use OriPhpstan\Trace\Compose\DomainState;
 use function array_slice;
 use function assert;
 use function count;

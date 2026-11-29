@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Support;
+namespace OriPhpstan\Trace\Support;
 
 // Whether the analysed code is a project or a library: the root composer.json's `type` (`project`, anything else or
 // none a library), unless orisai.trace.packageType names it.

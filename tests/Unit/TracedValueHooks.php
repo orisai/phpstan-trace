@@ -1,13 +1,13 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing;
+namespace Tests\OriPhpstan\Trace\Unit;
 
-use OriPhpstan\Nette\Tracing\Compose\Frame;
-use OriPhpstan\Nette\Tracing\Compose\OpaqueCall;
-use OriPhpstan\Nette\Tracing\Compose\PathState;
-use OriPhpstan\Nette\Tracing\Compose\TraceHooks;
-use OriPhpstan\Nette\Tracing\Compose\ValueId;
-use OriPhpstan\Nette\Tracing\Compose\Values;
+use OriPhpstan\Trace\Compose\Frame;
+use OriPhpstan\Trace\Compose\OpaqueCall;
+use OriPhpstan\Trace\Compose\PathState;
+use OriPhpstan\Trace\Compose\TraceHooks;
+use OriPhpstan\Trace\Compose\ValueId;
+use OriPhpstan\Trace\Compose\Values;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
@@ -23,7 +23,7 @@ use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Expression;
 use PHPStan\Reflection\ClassReflection;
 use ReflectionMethod;
-use Tests\OriPhpstan\Nette\Unit\Tracing\Fixtures\Soundness\Traced;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Traced;
 use function array_keys;
 use function array_unique;
 use function array_values;

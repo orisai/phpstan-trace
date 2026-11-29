@@ -1,10 +1,10 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Nette\Tracing\Includes;
+namespace OriPhpstan\Trace\Includes;
 
-use OriPhpstan\Nette\Tracing\Compose\Frame;
-use OriPhpstan\Nette\Tracing\Summary\MethodSummaries;
-use OriPhpstan\Nette\Tracing\Summary\ScopeAccess;
+use OriPhpstan\Trace\Compose\Frame;
+use OriPhpstan\Trace\Summary\MethodSummaries;
+use OriPhpstan\Trace\Summary\ScopeAccess;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Function_;
 use function array_keys;

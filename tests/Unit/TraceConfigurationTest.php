@@ -1,10 +1,10 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Nette\Unit\Tracing;
+namespace Tests\OriPhpstan\Trace\Unit;
 
 use InvalidArgumentException;
-use OriPhpstan\Nette\Tracing\TraceConfiguration;
-use Tests\OriPhpstan\Nette\Toolkit\BaseTestCase;
+use OriPhpstan\Trace\TraceConfiguration;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 
 final class TraceConfigurationTest extends BaseTestCase
 {
