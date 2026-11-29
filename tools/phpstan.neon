@@ -22,3 +22,21 @@ parameters:
 	exceptions:
 		check:
 			tooWideThrowType: true
+
+	ignoreErrors:
+		# The core's own tests read its @internal classes, which the extensions built on it must not.
+		-
+			message: '#internal (class|interface|trait) OriPhpstan\\Trace\\#'
+			path: ../tests/*
+		# The PHP 8.5 fixtures do not parse as the PHP the analysis is fixed to; their test parses them as PHP 8.5.
+		-
+			identifier: class.notFound
+			path: ../tests/Unit/SoundnessPhp85Test.php
+		# The shared rich parse asks PHPStan's path routing which files it analyses, and its test builds that routing and
+		# PHPStan's AST cache.
+		-
+			identifier: phpstanApi.method
+			path: ../src/Parse/SharedRichParser.php
+		-
+			identifiers: [phpstanApi.constructor, phpstanApi.method]
+			path: ../tests/Unit/Parse/SharedRichParserTest.php

@@ -1,2 +1,55 @@
 parameters:
-	ignoreErrors: []
+	ignoreErrors:
+		-
+			rawMessage: 'Method OriPhpstan\Trace\Compose\ArrayLocals::sealed() should return array<string, true> but returns array<mixed, mixed>.'
+			identifier: return.type
+			count: 1
+			path: ../src/Compose/ArrayLocals.php
+
+		-
+			rawMessage: 'Argument of an invalid type mixed supplied for foreach, only iterables are supported.'
+			identifier: foreach.nonIterable
+			count: 2
+			path: ../src/Support/PhpstanConfigSalt.php
+
+		-
+			rawMessage: 'Parameter #1 $objectOrClass of class ReflectionClass constructor expects class-string<T of object>|T of object, mixed given.'
+			identifier: argument.type
+			count: 1
+			path: ../src/Support/PhpstanConfigSalt.php
+
+		-
+			rawMessage: 'Argument of an invalid type mixed supplied for foreach, only iterables are supported.'
+			identifier: foreach.nonIterable
+			count: 2
+			path: ../src/Support/RuntimeOnlySymbols.php
+
+		-
+			rawMessage: Cannot access offset 'classes' on mixed.
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: ../src/Support/RuntimeOnlySymbols.php
+
+		-
+			rawMessage: Cannot access offset 'constants' on mixed.
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: ../src/Support/RuntimeOnlySymbols.php
+
+		-
+			rawMessage: Cannot access offset 'functions' on mixed.
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: ../src/Support/RuntimeOnlySymbols.php
+
+		-
+			rawMessage: 'Parameter #1 $callback of function spl_autoload_unregister expects callable(): mixed, mixed given.'
+			identifier: argument.type
+			count: 2
+			path: ../tests/Unit/Support/BootstrapFilesLoaderTest.php
+
+		-
+			rawMessage: 'Parameter #2 $haystack of static method PHPUnit\Framework\Assert::assertContains() expects iterable, mixed given.'
+			identifier: argument.type
+			count: 1
+			path: ../tests/Unit/Support/BootstrapFilesLoaderTest.php

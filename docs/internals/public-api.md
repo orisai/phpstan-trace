@@ -1,0 +1,49 @@
+Maintainer documentation; the user-facing guide is ../../README.md.
+
+# Public API
+
+The types the extensions built on the core may use, as listed when the core was extracted (2026-11-29). The
+extensions pin it: phpstan-nette's `tests/Architecture/TracingApiTest.php` lists them.
+
+
+The API is pinned by `tests/Architecture/TracingApiTest.php` (step 3, 2026-11-29): no class outside
+`OriPhpstan\Trace` may depend on a core class it does not list. The list is every core class without
+`@internal` (54 types). A new core class is internal for the domains until it is added there, so a widening is always a
+deliberate edit of that file.
+
+Additions to the study's list, each deliberate:
+- `CallableTarget`: the `HandlerArguments` contract hands it (`HandlerArguments::of(CallableTarget $handler, …)`),
+  and `Forms\Tracing\FiredHandlerArguments` implements it. The study had it internal.
+- `HandlerArguments`, `TraceRecorder`: contracts added since the study.
+- `Includes\IncludeResolver`, `IncludeSite`, `IncludeAnswer`, `IncludeReach`: the include contract (planned in the
+  study, now built); `Component\Tracing\AttachmentTraceHooks` and phpstan-spaghetti's seam use them.
+- `Debug\TraceLabeller`: the dump's label contract, implemented by `ComponentTreeTraceLabeller` and
+  `FormsTraceLabeller`.
+- `Model\BodyModelRegistry`: kept public (the study wanted it replaced); `Component\Tracing\ModelledMembers` asks it
+  which members are modelled, which is the registry's purpose.
+- `Model\FileBodyModels`, `Model\ModelVocabulary`, `Parse\*`, `VendorBoundary`: services and user-facing names.
+- the whole of `Support` but its three helpers: `OpenQuestions`, `QuestionMemo`, `ForkedRunner` and the moved support.
+
+Internal (`@internal`): `Ir\{Arm, Branch, Jump, Loop, MagicCall, Node, PropertyAccess, TryNode}`,
+`Summary\{SummaryBuilder, ScopeAccess}`, `Compose\{CallableComposition, ArrayLocals}`,
+`Debug\{TraceDump, TraceDumpRule, TraceHistory, TraceRecording, ShortNamePrinter}`,
+`Includes\{IncludeResolvers, IncludeResolversMetaExtension}`, `Model\BodyModelsMetaExtension`,
+`Support\{ClassLikeDeclarations, SourceTokenDigest, RuntimeOnlySymbols}`. PHPStan's own internal-usage rules report a
+use from another root namespace only, so within `OriPhpstan\` the tag is documentation and the phpat rule is the
+enforcement; the core's unit tests (root namespace `Tests`) may read internals (`tools/phpstan.common.neon`), and so may
+a dependent's tests through an ignore of their own ([design-rulings.md](https://github.com/orisai/phpstan-nette/blob/v1.x/docs/internals/design-rulings.md#the-tracing-cores-public-api-2026-11-29)).
+
+Baselined reaches (in `tools/phpstan.common.neon`, with counts), left because removing them changes code other branches
+edited ([follow-ups.md](https://github.com/orisai/phpstan-nette/blob/v1.x/docs/internals/follow-ups.md#architecture)):
+- `NetteTracing\ComponentTree\ComponentTreeTraceHooks` → `ArrayLocals::literal()`, `targets()`, `isKept()` (3);
+- `Component\Tracing\StatementMentions` → `ScopeAccess::of()` and its constants (4).
+
+The rule was proven to bite: a probe class in `Forms` taking `SummaryBuilder` and `ClassLikeDeclarations` was reported
+by `testTheAreasUseOnlyTheTracingCoresPublicApi`, its `MethodSummaries` parameter was not. The code merged on `v1.x`
+since the branch's base (template properties, the perf round, the event senders) reaches no further: no addition to the
+list was needed.
+
+A public API that exposes `PathState`'s string ids is a real commitment, because every domain encodes them. The
+alternative, a facade over ids, is a rewrite of every domain file. **I recommend committing to the ids as they are and
+documenting the `@` prefix as the core's namespace.** Section 3 then adds a domain prefix.
+

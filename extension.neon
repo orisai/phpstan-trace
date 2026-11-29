@@ -41,7 +41,7 @@ services:
 		autowired: false
 
 	orisai.trace.installedVersions:
-		factory: OriPhpstan\Trace\Support\ProjectInstalledVersions::get('orisai/phpstan-nette')
+		factory: OriPhpstan\Trace\Support\ProjectInstalledVersions::get('orisai/phpstan-trace')
 		autowired: false
 
 	# Runs %bootstrapFiles% for a reader the coordinator asks before PHPStan does (see BootstrapFilesLoader).

@@ -21,12 +21,12 @@
 
 ##
 
-**Not usable yet.** The code is being extracted from [orisai/phpstan-nette](https://github.com/orisai/phpstan-nette).
-Nothing is released, everything may change.
+**Not released yet.** The code was extracted from [orisai/phpstan-nette](https://github.com/orisai/phpstan-nette) on
+2026-11-29. Nothing is released, everything may change.
 
 The framework-neutral core for PHPStan extensions which follow what code does across methods and files: a
 path-sensitive, interprocedural walk over method bodies and file-level scripts, with hooks through which an extension
-says what matters for its domain, and stores of the traced answers with the files they depend on. It will be shared by
+says what matters for its domain, and stores of the traced answers with the files they depend on. It is shared by
 [orisai/phpstan-nette](https://github.com/orisai/phpstan-nette) and
 [orisai/phpstan-spaghetti](https://github.com/orisai/phpstan-spaghetti); it knows nothing of a framework.
 
@@ -37,6 +37,22 @@ An extension built on the core requires it; once released:
 ```sh
 composer require orisai/phpstan-trace
 ```
+
+## Configuration
+
+The extensions built on the core include its `extension.neon`. Its options, with their defaults:
+
+```neon
+parameters:
+	orisai:
+		trace:
+			packageType: null # project or library; null reads the type of the root composer.json
+			testPaths: null # your test code; null reads the root composer.json's autoload-dev paths
+			traceModelledBodies: false # trace the bodies a model replaces instead of running the models
+			buildWorkers: null # processes of the build before the analysis; null as many as PHPStan's own
+```
+
+Your code (first-party, traced) is the `paths` of your configuration.
 
 ## Development
 

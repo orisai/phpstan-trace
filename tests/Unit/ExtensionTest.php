@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Trace\Unit;
 
+use OriPhpstan\Trace\Support\ProjectInstalledVersions;
 use PHPStan\Testing\PHPStanTestCase;
 
 final class ExtensionTest extends PHPStanTestCase
@@ -9,7 +10,51 @@ final class ExtensionTest extends PHPStanTestCase
 
 	public function testTheExtensionLoadsWithItsParameters(): void
 	{
-		self::assertSame(['trace' => []], self::getContainer()->getParameter('orisai'));
+		self::assertSame(
+			[
+				'trace' => [
+					'packageType' => null,
+					'testPaths' => null,
+					'traceModelledBodies' => false,
+					'buildWorkers' => null,
+				],
+			],
+			self::getContainer()->getParameter('orisai'),
+		);
+	}
+
+	public function testEveryServiceOfTheCoreIsCreated(): void
+	{
+		foreach ([
+			'orisai.trace.bodyModels',
+			'orisai.trace.bodyModelsMeta',
+			'orisai.trace.bootstrapFilesLoader',
+			'orisai.trace.configuration',
+			'orisai.trace.fileHashes',
+			'orisai.trace.forkedRunner',
+			'orisai.trace.includeResolvers',
+			'orisai.trace.includeResolversMeta',
+			'orisai.trace.installedVersions',
+			'orisai.trace.methodSummaries',
+			'orisai.trace.openQuestions',
+			'orisai.trace.packageType',
+			'orisai.trace.phpstanConfigSalt',
+			'orisai.trace.projectPaths',
+			'orisai.trace.rerunValues',
+			'orisai.trace.sharedRichParser',
+			'orisai.trace.tokenFacts',
+			'orisai.trace.traceDump',
+			'orisai.trace.traceDumpRule',
+		] as $name) {
+			self::assertIsObject(self::getContainer()->getService($name), $name);
+		}
+	}
+
+	public function testTheInstallIsTheOneListingThisPackage(): void
+	{
+		$installed = self::getContainer()->getService('orisai.trace.installedVersions');
+		self::assertInstanceOf(ProjectInstalledVersions::class, $installed);
+		self::assertNotNull($installed->getInstallPath('orisai/phpstan-trace'));
 	}
 
 	public static function getAdditionalConfigFiles(): array

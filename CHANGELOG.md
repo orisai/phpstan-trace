@@ -8,3 +8,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## [Unreleased](https://github.com/orisai/phpstan-trace/compare/...v1.x)
 
 ### Added
+
+- The tracing core extracted from orisai/phpstan-nette with its history: a path-sensitive, interprocedural walk over
+  method bodies, functions and file-level scripts (`Compose\Composer`) with the hooks through which an extension says
+  what matters for its domain (`Compose\TraceHooks`), summaries per body (`Summary\MethodSummaries`), one rich parse
+  per file shared by the extensions (`Parse\SharedRichParser`), body models replacing the trace of a body
+  (`Model\BodyModels`, `OriPhpstan\Trace\Model\{maybe, anyName, unread}`), include resolvers
+  (`Includes\IncludeResolver`), the debugging function `OriPhpstan\Trace\Testing\dumpTrace()` (rule identifier
+  `orisai.trace.traceDump`), and the support of the stores: the configuration salt, file hashes, token facts, open
+  questions, a forked runner
+- Options under `orisai.trace`: `packageType`, `testPaths`, `traceModelledBodies`, `buildWorkers`

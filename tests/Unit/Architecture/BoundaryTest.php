@@ -41,6 +41,8 @@ final class BoundaryTest extends TestCase
 		'Nette',
 		'Latte',
 		'Kdyby',
+		'Symfony',
+		'Doctrine',
 		'OriPhpstan\Nette',
 		'OriPhpstan\Spaghetti',
 	];
@@ -50,6 +52,17 @@ final class BoundaryTest extends TestCase
 	public function testTheTracingCoreReferencesNoFrameworkAndNoDependent(): void
 	{
 		self::assertSame([], self::scan(__DIR__ . '/../../../src/'));
+	}
+
+	public function testTheConfigurationNamesNoFrameworkAndNoDependent(): void
+	{
+		$references = [];
+		foreach (self::textReferences((string) file_get_contents(__DIR__ . '/../../../extension.neon'), 1) as [$line, $name]) {
+			$references[] = sprintf('extension.neon:%d %s', $line, $name);
+		}
+
+		self::assertSame([], $references);
+		self::assertStringNotContainsString('orisai.nette', (string) file_get_contents(__DIR__ . '/../../../extension.neon'));
 	}
 
 	public function testTheScanFindsEveryKindOfReference(): void

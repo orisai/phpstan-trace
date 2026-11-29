@@ -1,0 +1,42 @@
+Maintainer documentation; the user-facing guide is ../../README.md.
+
+# Design rulings
+
+The rulings about the core, made while it lived in orisai/phpstan-nette and moved here with it; the earlier ones are in
+[that package's rulings](https://github.com/orisai/phpstan-nette/blob/v1.x/docs/internals/design-rulings.md).
+
+- **No backward compatibility before the first release** (2026-11-17, the owner's rule for every orisai PHPStan
+  package): an option, class or behaviour is removed or renamed outright.
+
+## The tracing core's public API, 2026-11-29
+
+- **The domains use only the core's public API** (applying "The tracing core is framework-neutral" to the extraction
+  of the core, [trace-extraction.md](https://github.com/orisai/phpstan-nette/blob/v1.x/docs/internals/trace-extraction.md)): no class outside `Tracing` depends on a core class
+  `tests/Architecture/TracingApiTest.php` does not list; the listed classes are those without `@internal`, so a new
+  core class is internal until it is added there and a widening is always a deliberate edit of that file. The core's
+  neutral support lives in `Tracing\Support`, which the core rule covers (`Composer\InstalledVersions` allowed; since
+  2026-11-29 it lives in `trace/` as `OriPhpstan\Trace` and depends on no Nette package).
+- **Tests of a dependent reading the core's internals use an ignore, not a public test seam** (coordinator's default,
+  2026-11-29): a pin over `SummaryBuilder` or `Ir\Node` in phpstan-spaghetti is a test of internals, not API; its
+  PHPStan configuration ignores the internal-class use for that test only.
+
+## The tracing core's names and options, 2026-11-29
+
+- **The core's keys are `orisai.trace.*`** (owner, 2026-11-29: "rename the tracing keys in config to orisai.trace.* as
+  proposed. phpstan-spaghetti should have its own keys under orisai.spaghetti"): services, tags, options, result-cache
+  meta keys, the `traceDump` rule identifier and the store directories (`%tmpDir%/orisai-trace/…`) of the core are
+  named `orisai.trace.*`; the model words and `dumpTrace()` live in `OriPhpstan\Trace\Model` and
+  `OriPhpstan\Trace\Testing`. The core validates its own options (`Tracing\TraceConfiguration`), never through
+  Nette's `Configuration`. The table of every renamed name is in [trace-extraction.md](https://github.com/orisai/phpstan-nette/blob/v1.x/docs/internals/trace-extraction.md#step-1-every-name-that-changes).
+- **`latte.firstPartyPaths` is removed, the first-party code is the configured `paths`** (owner, 2026-11-29: "replace
+  and remove the latte.firstPartyPaths option. Before release, we don't really want compatibility for library users.
+  Btw, do we still need this option or is it the same as analysed paths?"). Answered: its default was `%paths%`, which
+  every domain's universe already reads (`RegistrationIndex`, `ComponentAddIndex`, `CallInjectsIndex`,
+  `EventAppendIndex`, the discovery build); no user configuration set it, only tests (whose analysed files are not
+  their first-party code) and this library's own analysis (paths on the command line). It is not PHPStan's analysed
+  set: paths given on the command line do not narrow it (a run over a few files must draw the line where a
+  whole-project run does, and the stores key on it), and `excludePaths` stay inside it (a vendored library excluded
+  from the analysis was first-party before and stays so; subtracting them would change answers). So no option: one
+  core service, `orisai.trace.projectPaths` (`Tracing\ProjectPaths`, `%paths%`), gives every domain the set; a test
+  overrides the service's argument.
+
