@@ -56,13 +56,14 @@ final class BoundaryTest extends TestCase
 
 	public function testTheConfigurationNamesNoFrameworkAndNoDependent(): void
 	{
+		$configuration = (string) file_get_contents(__DIR__ . '/../../../extension.neon');
 		$references = [];
-		foreach (self::textReferences((string) file_get_contents(__DIR__ . '/../../../extension.neon'), 1) as [$line, $name]) {
+		foreach (self::textReferences($configuration, 1) as [$line, $name]) {
 			$references[] = sprintf('extension.neon:%d %s', $line, $name);
 		}
 
 		self::assertSame([], $references);
-		self::assertStringNotContainsString('orisai.nette', (string) file_get_contents(__DIR__ . '/../../../extension.neon'));
+		self::assertStringNotContainsString('orisai.nette', $configuration);
 	}
 
 	public function testTheScanFindsEveryKindOfReference(): void
