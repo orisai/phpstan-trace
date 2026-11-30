@@ -52,6 +52,23 @@ final class VariableEffects
 	/** @var list<Declaration> */
 	private array $declarations;
 
+	/**
+	 * @var array{
+	 *     blocks: list<list<int>>,
+	 *     successors: list<list<int>>,
+	 *     throws: array<int, int>,
+	 *     entries: array<int, int>,
+	 *     exits: array<int, int>,
+	 *     happens: array<int, list<int>>,
+	 *     definite: array<int, true>,
+	 *     stops: list<array{string, Node, int, int}>,
+	 *     open: bool
+	 * }
+	 */
+	private array $flowData;
+
+	private ?ControlFlow $flow = null;
+
 	/** @var list<list<VariableEffect>>|null */
 	private ?array $byPoint = null;
 
@@ -64,6 +81,17 @@ final class VariableEffects
 	 * @param list<VariableEffect> $annotations
 	 * @param list<VariableEffect> $globals
 	 * @param list<Declaration> $declarations
+	 * @param array{
+	 *     blocks: list<list<int>>,
+	 *     successors: list<list<int>>,
+	 *     throws: array<int, int>,
+	 *     entries: array<int, int>,
+	 *     exits: array<int, int>,
+	 *     happens: array<int, list<int>>,
+	 *     definite: array<int, true>,
+	 *     stops: list<array{string, Node, int, int}>,
+	 *     open: bool
+	 * } $flow
 	 */
 	public function __construct(
 		$node,
@@ -74,7 +102,8 @@ final class VariableEffects
 		array $closureNodes,
 		array $annotations,
 		array $globals,
-		array $declarations
+		array $declarations,
+		array $flow
 	)
 	{
 		$this->node = $node;
@@ -86,6 +115,7 @@ final class VariableEffects
 		$this->annotations = $annotations;
 		$this->globals = $globals;
 		$this->declarations = $declarations;
+		$this->flowData = $flow;
 	}
 
 	/**
@@ -206,6 +236,12 @@ final class VariableEffects
 		}
 
 		return array_slice($this->effects, $first[0], $last[1] - $first[0]);
+	}
+
+	// The order the body runs its effects in: reaching writes, what reaches what, what changes between, how it ends.
+	public function flow(): ControlFlow
+	{
+		return $this->flow ??= new ControlFlow($this->node, $this->effects, $this->flowData);
 	}
 
 	// The PHPDoc tags naming a variable at a statement of the body (`@var T $x`, `@phpstan-var`, `@psalm-var`), in

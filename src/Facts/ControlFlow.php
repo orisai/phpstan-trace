@@ -1,0 +1,602 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Trace\Facts;
+
+use LogicException;
+use PhpParser\Node;
+use function array_key_first;
+use function array_keys;
+use function array_pop;
+use function count;
+use function intdiv;
+use function ksort;
+use function spl_object_id;
+
+// The order a body runs its effects in, at the syntax tier: blocks of effects run in order with the blocks that may
+// follow each. Conditions are not evaluated (each branch may run), a loop's condition runs before every iteration and
+// its body may run again, a try's every position may continue in its catches (and its finally), a never-returning call
+// is not known. A position is before or after a node: a variable read directly as an operand is read when the
+// operation runs (`$a + ($a = 1)` reads the written `$a`). Answered from the structure built with the effects, without
+// walking the syntax again; each variable's reaching writes are computed once.
+final class ControlFlow
+{
+
+	public const ENTRY = 0;
+
+	public const EXIT = 1;
+
+	public const IMPLICIT_EXIT = 2;
+
+	public const BLOCK = 1_048_576;
+
+	private const REBINDING = [
+		VariableEffect::WRITE => true,
+		VariableEffect::UPDATE => true,
+		VariableEffect::UNSET => true,
+		VariableEffect::BIND => true,
+	];
+
+	private Node $node;
+
+	/** @var list<VariableEffect> */
+	private array $effects;
+
+	/** @var list<list<int>> */
+	private array $blocks;
+
+	/** @var list<list<int>> */
+	private array $successors;
+
+	/** @var array<int, int> */
+	private array $throws;
+
+	/** @var array<int, int> */
+	private array $entries;
+
+	/** @var array<int, int> */
+	private array $exits;
+
+	/** @var array<int, list<int>> */
+	private array $happens;
+
+	/** @var array<int, true> */
+	private array $definite;
+
+	/** @var list<array{string, Node, int, int}> */
+	private array $stops;
+
+	private bool $open;
+
+	/** @var array<string, array<int, array<int, true>>> */
+	private array $reaching = [];
+
+	/** @var array<string, true>|null */
+	private ?array $aliased = null;
+
+	/** @var array<int, int>|null */
+	private ?array $indexes = null;
+
+	private static int $reachingComputed = 0;
+
+	/**
+	 * @param list<VariableEffect> $effects
+	 * @param array{
+	 *     blocks: list<list<int>>,
+	 *     successors: list<list<int>>,
+	 *     throws: array<int, int>,
+	 *     entries: array<int, int>,
+	 *     exits: array<int, int>,
+	 *     happens: array<int, list<int>>,
+	 *     definite: array<int, true>,
+	 *     stops: list<array{string, Node, int, int}>,
+	 *     open: bool
+	 * } $flow
+	 */
+	public function __construct(Node $node, array $effects, array $flow)
+	{
+		$this->node = $node;
+		$this->effects = $effects;
+		$this->blocks = $flow['blocks'];
+		$this->successors = $flow['successors'];
+		$this->throws = $flow['throws'];
+		$this->entries = $flow['entries'];
+		$this->exits = $flow['exits'];
+		$this->happens = $flow['happens'];
+		$this->definite = $flow['definite'];
+		$this->stops = $flow['stops'];
+		$this->open = $flow['open'];
+	}
+
+	public static function reachingComputed(): int
+	{
+		return self::$reachingComputed;
+	}
+
+	// A body with `goto` is not followed: every answer is possible.
+	public function isOpen(): bool
+	{
+		return $this->open;
+	}
+
+	// The writes of the variable that may be the last before the node runs (a variable read: before it is read).
+
+	/**
+	 * @param Node|Point $at
+	 */
+	public function reachingWrites($at, string $name): ReachingWrites
+	{
+		return $this->reachingAt([$this->before($at)], $name);
+	}
+
+	// The writes of the variable that may be the last before the effect happens (of its own variable by default).
+	public function reachingWritesBefore(VariableEffect $effect, ?string $name = null): ReachingWrites
+	{
+		$name ??= $effect->getName();
+		if ($name === null) {
+			throw new LogicException('An effect on no named variable needs the name asked about.');
+		}
+
+		return $this->reachingAt($this->happens[$this->indexOf($effect)] ?? [], $name);
+	}
+
+	// Whether $to runs after $from has run: on every path from $from that ends the body normally or by return, throw
+	// or exit (CERTAIN), on some (POSSIBLE) or on none (NEVER).
+
+	/**
+	 * @param Node|Point $from
+	 * @param Node|Point $to
+	 */
+	public function reaches($from, $to): int
+	{
+		$after = $this->after($from);
+		$before = $this->before($to);
+		if (!$this->reach($after, $before)) {
+			return Tier::NEVER;
+		}
+
+		if ($this->open) {
+			return Tier::POSSIBLE;
+		}
+
+		return $this->reach($after, self::EXIT * self::BLOCK, $before) ? Tier::POSSIBLE : Tier::CERTAIN;
+	}
+
+	// Whether $earlier has run whenever $at runs: on every path from the body's entry to $at (CERTAIN), on some, on
+	// none (or $at never runs: NEVER).
+
+	/**
+	 * @param Node|Point $earlier
+	 * @param Node|Point $at
+	 */
+	public function ranBefore($earlier, $at): int
+	{
+		$after = $this->after($earlier);
+		$before = $this->before($at);
+		if (!$this->reach(0, $after) || !$this->reach($after, $before)) {
+			return Tier::NEVER;
+		}
+
+		if ($this->open) {
+			return Tier::POSSIBLE;
+		}
+
+		return $this->reach(0, $before, $after) ? Tier::POSSIBLE : Tier::CERTAIN;
+	}
+
+	// Whether the variable is written, updated, unset, bound or may be written (with $throughs also written through)
+	// between $from having run and $to running: on every path (CERTAIN), on some, on none.
+
+	/**
+	 * @param Node|Point $from
+	 * @param Node|Point $to
+	 */
+	public function changedBetween($from, $to, string $name, bool $throughs = false): int
+	{
+		$after = $this->after($from);
+		$before = $this->before($to);
+		if (!$this->reach($after, $before)) {
+			return Tier::NEVER;
+		}
+
+		if ($this->open) {
+			return Tier::POSSIBLE;
+		}
+
+		$cuts = [];
+		$changed = false;
+		foreach ($this->effects as $index => $effect) {
+			$change = $this->change($index, $effect, $name, $throughs);
+			if ($change === Tier::NEVER) {
+				continue;
+			}
+
+			foreach ($this->happens[$index] ?? [] as $position) {
+				if ($change === Tier::CERTAIN) {
+					$cuts[intdiv($position, self::BLOCK)][$position % self::BLOCK] = true;
+				}
+
+				$changed = $changed || ($this->reach($after, $position) && $this->reach($position + 1, $before));
+			}
+		}
+
+		if (!$changed) {
+			return isset($this->aliased()[$name]) ? Tier::POSSIBLE : Tier::NEVER;
+		}
+
+		return $this->reach($after, $before, null, $cuts) ? Tier::POSSIBLE : Tier::CERTAIN;
+	}
+
+	/**
+	 * @return list<StoppingPoint>
+	 */
+	public function stoppingPoints(): array
+	{
+		$points = [];
+		foreach ($this->stops as [$kind, $node, $caught, $position]) {
+			if (!$this->reach(0, $position)) {
+				$runs = Tier::NEVER;
+			} elseif ($this->open || $this->reach(0, self::EXIT * self::BLOCK, $position)) {
+				$runs = Tier::POSSIBLE;
+			} else {
+				$runs = Tier::CERTAIN;
+			}
+
+			$points[] = new StoppingPoint($kind, $node, $caught, $runs);
+		}
+
+		return $points;
+	}
+
+	/**
+	 * @param Node|Point $at
+	 */
+	public function before($at): int
+	{
+		$node = $at instanceof Point ? $at->getNode() : $at;
+		if ($node === $this->node) {
+			return 0;
+		}
+
+		$position = $this->entries[spl_object_id($node)] ?? null;
+		if ($position === null) {
+			throw new LogicException('The node is not evaluated by the body.');
+		}
+
+		return $position;
+	}
+
+	/**
+	 * @param Node|Point $at
+	 */
+	public function after($at): int
+	{
+		$node = $at instanceof Point ? $at->getNode() : $at;
+		if ($node === $this->node) {
+			return self::EXIT * self::BLOCK;
+		}
+
+		$position = $this->exits[spl_object_id($node)] ?? null;
+		if ($position === null) {
+			throw new LogicException('The node is not evaluated by the body.');
+		}
+
+		return $position;
+	}
+
+	/**
+	 * @param list<int> $positions
+	 */
+	private function reachingAt(array $positions, string $name): ReachingWrites
+	{
+		$partial = [];
+		if ($this->open) {
+			$partial[] = new Reason('goto');
+		}
+
+		if (isset($this->aliased()[$name])) {
+			$partial[] = new Reason(Reason::REFERENCE);
+		}
+
+		$reaching = [];
+		if ($this->open) {
+			$reaching[-1] = true;
+			foreach ($this->effects as $index => $effect) {
+				$state = [];
+				$this->apply($index, $name, $state);
+				$reaching += $state;
+			}
+		} else {
+			$in = $this->in($name);
+			foreach ($positions as $position) {
+				$block = intdiv($position, self::BLOCK);
+				if (!isset($in[$block])) {
+					continue;
+				}
+
+				$state = $in[$block];
+				for ($offset = 0; $offset < $position % self::BLOCK; $offset++) {
+					$this->apply($this->blocks[$block][$offset], $name, $state);
+				}
+
+				$reaching += $state;
+			}
+		}
+
+		ksort($reaching);
+		$tier = count($reaching) === 1 && $partial === [] ? Tier::CERTAIN : Tier::POSSIBLE;
+		$writes = [];
+		foreach (array_keys($reaching) as $index) {
+			$writes[] = new ReachingWrite($index < 0 ? null : $this->effects[$index] ?? null, $tier);
+		}
+
+		return new ReachingWrites($writes, $partial);
+	}
+
+	/**
+	 * @return array<int, array<int, true>> the writes reaching each block's start, of the blocks the entry reaches
+	 */
+	private function in(string $name): array
+	{
+		if (isset($this->reaching[$name])) {
+			return $this->reaching[$name];
+		}
+
+		self::$reachingComputed++;
+		$in = [self::ENTRY => [-1 => true]];
+		$work = [self::ENTRY => true];
+		while ($work !== []) {
+			$block = array_key_first($work);
+			unset($work[$block]);
+			$start = $in[$block] ?? [];
+			$state = $start;
+			foreach ($this->blocks[$block] as $index) {
+				$this->apply($index, $name, $state);
+			}
+
+			$targets = [];
+			foreach ($this->successors[$block] as $successor) {
+				$targets[] = [$successor, $state];
+			}
+
+			if (isset($this->throws[$block])) {
+				// An exception may leave the block before or after any of its effects.
+				$targets[] = [$this->throws[$block], $start + $state];
+			}
+
+			foreach ($targets as [$successor, $out]) {
+				$known = $in[$successor] ?? null;
+				$joined = $known === null ? $out : $known + $out;
+				if ($known === null || count($joined) !== count($known)) {
+					$in[$successor] = $joined;
+					$work[$successor] = true;
+				}
+			}
+		}
+
+		return $this->reaching[$name] = $in;
+	}
+
+	/**
+	 * @param array<int, true> $state
+	 */
+	private function apply(int $index, string $name, array &$state): void
+	{
+		if ($index < 0) {
+			return;
+		}
+
+		$effect = $this->effects[$index];
+		if ($effect->getTier() === Tier::NEVER) {
+			return;
+		}
+
+		$kind = $effect->getKind();
+		$effectName = $effect->getName();
+		if ($effectName === $name) {
+			$certain = $effect->getTier() === Tier::CERTAIN || isset($this->definite[$index]);
+			if (
+				($kind === VariableEffect::WRITE && $certain)
+				|| $kind === VariableEffect::UPDATE
+				|| $kind === VariableEffect::UNSET
+				|| $kind === VariableEffect::BIND
+				|| (
+					$kind === VariableEffect::EXPOSED
+					&& ($effect->getReason()->is(Reason::GLOBAL) || $effect->getReason()->is(Reason::STATIC))
+				)
+			) {
+				$state = [$index => true];
+			} elseif ($kind === VariableEffect::WRITE || $kind === VariableEffect::MAY_WRITE) {
+				$state[$index] = true;
+			} elseif ($kind === VariableEffect::WRITE_THROUGH && isset($state[-1])) {
+				if ($certain) {
+					unset($state[-1]);
+				}
+
+				$state[$index] = true;
+			}
+
+			return;
+		}
+
+		if ($effectName !== null) {
+			return;
+		}
+
+		if ($effect->getVariable() === null) {
+			if ($kind === VariableEffect::MAY_WRITE) {
+				$state[$index] = true;
+			}
+		} elseif (isset(self::REBINDING[$kind]) || $kind === VariableEffect::MAY_WRITE) {
+			$state[$index] = true;
+		}
+	}
+
+	// How surely an effect changes the variable: NEVER when it does not.
+	private function change(int $index, VariableEffect $effect, string $name, bool $throughs): int
+	{
+		$kind = $effect->getKind();
+		if ($effect->getTier() === Tier::NEVER || $effect->getPoint()->isEntry()) {
+			return Tier::NEVER;
+		}
+
+		$certain = $effect->getTier() === Tier::CERTAIN || isset($this->definite[$index]);
+		if ($effect->getName() === $name) {
+			if (
+				isset(self::REBINDING[$kind])
+				|| ($throughs && $kind === VariableEffect::WRITE_THROUGH)
+				|| (
+					$kind === VariableEffect::EXPOSED
+					&& ($effect->getReason()->is(Reason::GLOBAL) || $effect->getReason()->is(Reason::STATIC))
+				)
+			) {
+				return $certain ? Tier::CERTAIN : Tier::POSSIBLE;
+			}
+
+			return $kind === VariableEffect::MAY_WRITE ? Tier::POSSIBLE : Tier::NEVER;
+		}
+
+		if ($effect->getName() !== null) {
+			return Tier::NEVER;
+		}
+
+		if ($effect->getVariable() === null) {
+			return $kind === VariableEffect::MAY_WRITE ? Tier::POSSIBLE : Tier::NEVER;
+		}
+
+		return isset(self::REBINDING[$kind]) || $kind === VariableEffect::MAY_WRITE
+			|| ($throughs && $kind === VariableEffect::WRITE_THROUGH)
+				? Tier::POSSIBLE
+				: Tier::NEVER;
+	}
+
+	/**
+	 * @return array<string, true> the variables a reference may change behind the body's effects
+	 */
+	private function aliased(): array
+	{
+		if ($this->aliased !== null) {
+			return $this->aliased;
+		}
+
+		$this->aliased = [];
+		foreach ($this->effects as $effect) {
+			$name = $effect->getName();
+			$reason = $effect->getReason();
+			if (
+				$name !== null
+				&& (
+					$effect->getKind() === VariableEffect::BIND
+					|| (
+						$effect->getKind() === VariableEffect::EXPOSED
+						&& (
+							$reason->is(Reason::GLOBAL)
+							|| $reason->is(Reason::STATIC)
+							|| $reason->is(Reason::CLOSURE_USE, 'byReference')
+						)
+					)
+				)
+			) {
+				$this->aliased[$name] = true;
+			}
+		}
+
+		return $this->aliased;
+	}
+
+	private function indexOf(VariableEffect $effect): int
+	{
+		if ($this->indexes === null) {
+			$this->indexes = [];
+			foreach ($this->effects as $index => $known) {
+				$this->indexes[spl_object_id($known)] = $index;
+			}
+		}
+
+		$index = $this->indexes[spl_object_id($effect)] ?? null;
+		if ($index === null || $this->effects[$index] !== $effect) {
+			throw new LogicException('The effect is not of the body.');
+		}
+
+		return $index;
+	}
+
+	// Whether a path leads from position $from to position $to without passing $avoid or an effect in $cuts.
+
+	/**
+	 * @param array<int, array<int, true>> $cuts
+	 */
+	private function reach(int $from, int $to, ?int $avoid = null, array $cuts = []): bool
+	{
+		$fromBlock = intdiv($from, self::BLOCK);
+		$fromOffset = $from % self::BLOCK;
+		$toBlock = intdiv($to, self::BLOCK);
+		$toOffset = $to % self::BLOCK;
+		if ($fromBlock === $toBlock && $toOffset >= $fromOffset) {
+			return !$this->blocked($fromBlock, $fromOffset, $toOffset, $avoid, $cuts);
+		}
+
+		$work = [];
+		if (isset($this->throws[$fromBlock]) && !$this->blocked($fromBlock, $fromOffset, $fromOffset, $avoid, [])) {
+			$work[] = $this->throws[$fromBlock];
+		}
+
+		if (!$this->blocked($fromBlock, $fromOffset, count($this->blocks[$fromBlock]), $avoid, $cuts)) {
+			foreach ($this->successors[$fromBlock] as $successor) {
+				$work[] = $successor;
+			}
+		}
+
+		$seen = [];
+		while ($work !== []) {
+			$block = array_pop($work);
+			if (isset($seen[$block])) {
+				continue;
+			}
+
+			$seen[$block] = true;
+			if ($block === $toBlock) {
+				if (!$this->blocked($block, 0, $toOffset, $avoid, $cuts)) {
+					return true;
+				}
+
+				continue;
+			}
+
+			if (isset($this->throws[$block]) && !$this->blocked($block, 0, 0, $avoid, [])) {
+				$work[] = $this->throws[$block];
+			}
+
+			if ($this->blocked($block, 0, count($this->blocks[$block]), $avoid, $cuts)) {
+				continue;
+			}
+
+			foreach ($this->successors[$block] as $successor) {
+				$work[] = $successor;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @param array<int, array<int, true>> $cuts
+	 */
+	private function blocked(int $block, int $from, int $to, ?int $avoid, array $cuts): bool
+	{
+		if ($avoid !== null && intdiv($avoid, self::BLOCK) === $block) {
+			$offset = $avoid % self::BLOCK;
+			if ($offset >= $from && $offset <= $to) {
+				return true;
+			}
+		}
+
+		foreach ($cuts[$block] ?? [] as $offset => $_) {
+			if ($offset >= $from && $offset < $to) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+}

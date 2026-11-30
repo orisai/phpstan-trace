@@ -12,16 +12,24 @@ use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
+use PhpParser\Node\Expr\BinaryOp;
+use PhpParser\Node\Expr\BinaryOp\BooleanAnd;
+use PhpParser\Node\Expr\BinaryOp\BooleanOr;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
 use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\BinaryOp\LogicalAnd;
+use PhpParser\Node\Expr\BinaryOp\LogicalOr;
+use PhpParser\Node\Expr\BinaryOp\Pipe;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\Empty_;
 use PhpParser\Node\Expr\Eval_;
+use PhpParser\Node\Expr\Exit_;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Isset_;
 use PhpParser\Node\Expr\List_;
+use PhpParser\Node\Expr\Match_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
@@ -33,6 +41,8 @@ use PhpParser\Node\Expr\PreInc;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\StaticPropertyFetch;
+use PhpParser\Node\Expr\Ternary;
+use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
@@ -40,16 +50,28 @@ use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
-use PhpParser\Node\Stmt\Catch_;
+use PhpParser\Node\Stmt\Break_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Continue_;
+use PhpParser\Node\Stmt\Do_;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Foreach_;
 use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\Global_;
+use PhpParser\Node\Stmt\Goto_;
+use PhpParser\Node\Stmt\If_;
+use PhpParser\Node\Stmt\Label;
+use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\Static_;
+use PhpParser\Node\Stmt\Switch_;
+use PhpParser\Node\Stmt\TryCatch;
 use PhpParser\Node\Stmt\Unset_;
+use PhpParser\Node\Stmt\While_;
+use function array_map;
+use function array_pop;
+use function array_slice;
 use function array_splice;
 use function count;
 use function in_array;
@@ -129,6 +151,61 @@ final class VariableEffectsBuilder
 	/** @var ClassMethod|Function_|Closure|ArrowFunction */
 	private $body;
 
+	/** @var list<list<int>> the effects each block of the flow runs, in order */
+	private array $blocks = [[], [], []];
+
+	/** @var list<list<int>> */
+	private array $successors = [[], [], []];
+
+	/** @var array<int, int> block => the handler an exception thrown at any of its positions goes to */
+	private array $throws = [];
+
+	private int $current = ControlFlow::ENTRY;
+
+	/** @var array<int, int> node => position before it runs */
+	private array $entries = [];
+
+	/** @var array<int, int> node => position after it ran */
+	private array $exits = [];
+
+	/** @var array<int, list<int>> effect => positions it happens at */
+	private array $happens = [];
+
+	/** @var array<int, true> effects certain on the branch the flow puts them on */
+	private array $definite = [];
+
+	private int $hold = 0;
+
+	/** @var list<int> */
+	private array $held = [];
+
+	/**
+	 * @var list<array{
+	 *     phase: string,
+	 *     catches: list<array{int, list<string>}>,
+	 *     finally: int|null,
+	 *     handler: int,
+	 *     catchHandler: int|null,
+	 *     continuations: list<array{string, string|null, array{int, int, int}|null}>
+	 * }>
+	 */
+	private array $tries = [];
+
+	/** @var list<array{int, int, int}> break target, continue target, the tries around the loop */
+	private array $loops = [];
+
+	/** @var list<array{string, Node, int, int}> kind, node, caught, position */
+	private array $stops = [];
+
+	/** @var list<list<int>> blocks leaving a nullsafe chain early, per chain being walked */
+	private array $chains = [];
+
+	private bool $chainVar = false;
+
+	private bool $open = false;
+
+	private static int $visits = 0;
+
 	private ?int $phpVersionId;
 
 	/**
@@ -181,12 +258,19 @@ final class VariableEffectsBuilder
 
 		if ($node instanceof ArrowFunction) {
 			$entry = count($builder->effects);
+			$builder->follow();
 			$builder->walk($node->expr);
+			$builder->stop(StoppingPoint::RETURN, $node->expr, Tier::NEVER);
+			$builder->edge($builder->current, ControlFlow::EXIT);
+			$builder->current = $builder->block();
 			$builder->arrowCaptures($entry);
 		} else {
 			foreach ($node->stmts ?? [] as $stmt) {
 				$builder->walk($stmt);
 			}
+
+			$builder->stop(StoppingPoint::END, $node, Tier::NEVER);
+			$builder->edge($builder->current, ControlFlow::EXIT);
 		}
 
 		return new VariableEffects(
@@ -199,7 +283,23 @@ final class VariableEffectsBuilder
 			$builder->annotations,
 			$builder->globals,
 			$builder->declarations,
+			[
+				'blocks' => $builder->blocks,
+				'successors' => $builder->successors,
+				'throws' => $builder->throws,
+				'entries' => $builder->entries,
+				'exits' => $builder->exits,
+				'happens' => $builder->happens,
+				'definite' => $builder->definite,
+				'stops' => $builder->stops,
+				'open' => $builder->open,
+			],
 		);
+	}
+
+	public static function visits(): int
+	{
+		return self::$visits;
 	}
 
 	// An arrow function binds by value, at its entry, every variable its body names but its parameters and `$this`.
@@ -237,30 +337,85 @@ final class VariableEffectsBuilder
 		}
 
 		array_splice($this->effects, $entry, 0, $captures);
+		$shift = count($captures);
+		if ($shift === 0) {
+			return;
+		}
+
+		foreach ($this->blocks as $block => $steps) {
+			$this->blocks[$block] = array_map(
+				static fn (int $index): int => $index >= $entry ? $index + $shift : $index,
+				$steps,
+			);
+		}
+
+		$happens = [];
+		foreach ($this->happens as $index => $positions) {
+			$happens[$index >= $entry ? $index + $shift : $index] = $positions;
+		}
+
+		$definite = [];
+		foreach ($this->definite as $index => $_) {
+			$definite[$index >= $entry ? $index + $shift : $index] = true;
+		}
+
+		$this->happens = $happens;
+		$this->definite = $definite;
+		$current = $this->current;
+		$this->current = ControlFlow::ENTRY;
+		for ($index = $entry; $index < $entry + $shift; $index++) {
+			$this->step($index);
+		}
+
+		$this->current = $current;
 	}
 
 	private function walk(Node $node): void
 	{
+		self::$visits++;
 		if ($node->hasAttribute('comments')) {
 			$this->annotate($node);
 		}
 
+		$id = spl_object_id($node);
+		$this->entries[$id] = $this->at();
 		if ($node instanceof Stmt) {
 			$from = count($this->effects);
 			$closures = count($this->closures);
 			$this->statement($node);
-			$this->ranges[spl_object_id($node)] = [$from, count($this->effects), $closures, count($this->closures)];
-
-			return;
-		}
-
-		if ($node instanceof Expr) {
+			$this->ranges[$id] = [$from, count($this->effects), $closures, count($this->closures)];
+		} elseif ($node instanceof Expr) {
 			$this->expression($node);
-
-			return;
+		} else {
+			$this->children($node);
 		}
 
-		$this->children($node);
+		$this->exits[$id] = $this->at();
+	}
+
+	// Walks a part of a statement the flow puts somewhere of its own (a branch, a case, a catch), as walk() would.
+
+	/**
+	 * @param array<Node> $nodes
+	 */
+	private function part(Node $node, array $nodes, ?Expr $first = null): void
+	{
+		$id = spl_object_id($node);
+		$from = count($this->effects);
+		$closures = count($this->closures);
+		$this->entries[$id] = $this->at();
+		if ($first !== null) {
+			$this->walk($first);
+		}
+
+		foreach ($nodes as $inner) {
+			$this->walk($inner);
+		}
+
+		$this->exits[$id] = $this->at();
+		if ($node instanceof Stmt) {
+			$this->ranges[$id] = [$from, count($this->effects), $closures, count($this->closures)];
+		}
 	}
 
 	private function children(Node $node): void
@@ -296,6 +451,11 @@ final class VariableEffectsBuilder
 
 		if ($stmt instanceof Foreach_) {
 			$this->walk($stmt->expr);
+			$head = $this->follow();
+			$after = $this->block();
+			$this->current = $this->branch($head);
+			$this->edge($head, $after);
+			$this->loops[] = [$after, $head, count($this->tries)];
 			if ($stmt->keyVar !== null) {
 				$this->assignTo($stmt->keyVar, VariableEffect::WRITE, new Reason(Reason::FOREACH, 'key'), $stmt);
 			}
@@ -310,33 +470,167 @@ final class VariableEffectsBuilder
 				$this->walk($inner);
 			}
 
+			array_pop($this->loops);
+			$this->edge($this->current, $head);
+			$this->current = $after;
+
 			return;
 		}
 
 		if ($stmt instanceof For_) {
-			foreach ([$stmt->init, $stmt->cond, $stmt->stmts, $stmt->loop] as $nodes) {
-				foreach ($nodes as $inner) {
-					$this->walk($inner);
-				}
+			foreach ($stmt->init as $inner) {
+				$this->walk($inner);
 			}
+
+			$head = $this->follow();
+			foreach ($stmt->cond as $inner) {
+				$this->walk($inner);
+			}
+
+			$after = $this->block();
+			$next = $this->block();
+			if ($stmt->cond !== []) {
+				$this->edge($this->current, $after);
+			}
+
+			$this->current = $this->branch($this->current);
+			$this->loops[] = [$after, $next, count($this->tries)];
+			foreach ($stmt->stmts as $inner) {
+				$this->walk($inner);
+			}
+
+			array_pop($this->loops);
+			$this->edge($this->current, $next);
+			$this->current = $next;
+			foreach ($stmt->loop as $inner) {
+				$this->walk($inner);
+			}
+
+			$this->edge($this->current, $head);
+			$this->current = $after;
 
 			return;
 		}
 
-		if ($stmt instanceof Catch_) {
-			if ($stmt->var !== null && is_string($stmt->var->name)) {
-				$this->emit(
-					VariableEffect::WRITE,
-					$stmt->var->name,
-					$stmt->var,
-					$stmt,
-					Tier::CERTAIN,
-					new Reason(Reason::CATCH),
-				);
-			}
-
+		if ($stmt instanceof While_) {
+			$head = $this->follow();
+			$this->walk($stmt->cond);
+			$after = $this->block();
+			$this->edge($this->current, $after);
+			$this->current = $this->branch($this->current);
+			$this->loops[] = [$after, $head, count($this->tries)];
 			foreach ($stmt->stmts as $inner) {
 				$this->walk($inner);
+			}
+
+			array_pop($this->loops);
+			$this->edge($this->current, $head);
+			$this->current = $after;
+
+			return;
+		}
+
+		if ($stmt instanceof Do_) {
+			$body = $this->follow();
+			$condition = $this->block();
+			$after = $this->block();
+			$this->loops[] = [$after, $condition, count($this->tries)];
+			foreach ($stmt->stmts as $inner) {
+				$this->walk($inner);
+			}
+
+			array_pop($this->loops);
+			$this->edge($this->current, $condition);
+			$this->current = $condition;
+			$this->walk($stmt->cond);
+			$this->edge($this->current, $body);
+			$this->edge($this->current, $after);
+			$this->current = $after;
+
+			return;
+		}
+
+		if ($stmt instanceof If_) {
+			$this->walk($stmt->cond);
+			$ends = [];
+			$this->current = $this->branch($otherwise = $this->current);
+			foreach ($stmt->stmts as $inner) {
+				$this->walk($inner);
+			}
+
+			$ends[] = $this->current;
+			foreach ($stmt->elseifs as $elseIf) {
+				$this->current = $this->branch($otherwise);
+				$id = spl_object_id($elseIf);
+				$from = count($this->effects);
+				$closures = count($this->closures);
+				$this->entries[$id] = $this->at();
+				$this->walk($elseIf->cond);
+				$this->current = $this->branch($otherwise = $this->current);
+				foreach ($elseIf->stmts as $inner) {
+					$this->walk($inner);
+				}
+
+				$this->exits[$id] = $this->at();
+				$this->ranges[$id] = [$from, count($this->effects), $closures, count($this->closures)];
+				$ends[] = $this->current;
+			}
+
+			if ($stmt->else !== null) {
+				$this->current = $this->branch($otherwise);
+				$this->part($stmt->else, $stmt->else->stmts);
+				$ends[] = $this->current;
+			} else {
+				$ends[] = $otherwise;
+			}
+
+			$this->join($ends);
+
+			return;
+		}
+
+		if ($stmt instanceof Switch_) {
+			$this->switch($stmt);
+
+			return;
+		}
+
+		if ($stmt instanceof TryCatch) {
+			$this->tryCatch($stmt);
+
+			return;
+		}
+
+		if ($stmt instanceof Return_) {
+			if ($stmt->expr !== null) {
+				$this->walk($stmt->expr);
+			}
+
+			$this->stop(StoppingPoint::RETURN, $stmt, Tier::NEVER);
+			$this->leave('return', count($this->tries) - 1);
+			$this->current = $this->block();
+
+			return;
+		}
+
+		if ($stmt instanceof Break_ || $stmt instanceof Continue_) {
+			$levels = $stmt->num instanceof Int_ ? $stmt->num->value : 1;
+			$loop = $this->loops[count($this->loops) - $levels] ?? null;
+			if ($loop === null) {
+				$this->edge($this->current, ControlFlow::EXIT);
+			} else {
+				$this->leave($stmt instanceof Break_ ? 'break' : 'continue', count($this->tries) - 1, $loop);
+			}
+
+			$this->current = $this->block();
+
+			return;
+		}
+
+		if ($stmt instanceof Goto_ || $stmt instanceof Label) {
+			$this->open = true;
+			if ($stmt instanceof Goto_) {
+				$this->current = $this->block();
 			}
 
 			return;
@@ -406,7 +700,9 @@ final class VariableEffectsBuilder
 
 		if ($stmt instanceof Unset_) {
 			foreach ($stmt->vars as $var) {
+				$mark = count($this->held);
 				$root = $this->place($var);
+				$this->release($mark);
 				if ($root === null) {
 					$this->emit(VariableEffect::UNSET, null, null, $stmt, Tier::NEVER, new Reason(Reason::UNSET));
 					$this->written($var, null, VariableEffect::UNSET, new Reason(Reason::UNSET), $stmt, Tier::CERTAIN);
@@ -422,6 +718,44 @@ final class VariableEffectsBuilder
 	}
 
 	private function expression(Expr $expr): void
+	{
+		$continuing = $this->chainVar;
+		$this->chainVar = false;
+		$outermost = !$continuing && self::isChain($expr);
+		if ($outermost) {
+			$this->chains[] = [];
+		}
+
+		$this->expressionOf($expr);
+		if ($outermost) {
+			$skips = array_pop($this->chains);
+			if ($skips !== []) {
+				$skips[] = $this->current;
+				$this->join($skips);
+			}
+		}
+	}
+
+	private static function isChain(Expr $expr): bool
+	{
+		return $expr instanceof PropertyFetch
+			|| $expr instanceof NullsafePropertyFetch
+			|| $expr instanceof ArrayDimFetch
+			|| $expr instanceof MethodCall
+			|| $expr instanceof NullsafeMethodCall
+			|| $expr instanceof StaticCall
+			|| $expr instanceof StaticPropertyFetch
+			|| $expr instanceof FuncCall;
+	}
+
+	// A nullsafe operator on null skips the rest of its chain.
+	private function skip(): void
+	{
+		$this->chains[count($this->chains) - 1][] = $this->current;
+		$this->follow();
+	}
+
+	private function expressionOf(Expr $expr): void
 	{
 		if ($expr instanceof Variable) {
 			$this->read($expr, $expr);
@@ -447,8 +781,10 @@ final class VariableEffectsBuilder
 				return;
 			}
 
+			$mark = count($this->held);
 			$root = $this->place($expr->var);
 			$this->walk($expr->expr);
+			$this->release($mark);
 			$this->written(
 				$expr->var,
 				$root,
@@ -464,8 +800,10 @@ final class VariableEffectsBuilder
 
 		if ($expr instanceof AssignOp) {
 			$reason = new Reason(Reason::ASSIGN_OPERATOR, substr($expr->getType(), strlen('Expr_AssignOp_')));
+			$mark = count($this->held);
 			$root = $this->place($expr->var);
 			if ($expr instanceof AssignOp\Coalesce) {
+				$this->release($mark);
 				if ($root === $expr->var) {
 					$this->emit(
 						VariableEffect::GUARDED_READ,
@@ -477,21 +815,32 @@ final class VariableEffectsBuilder
 					);
 				}
 
+				$skipped = $this->current;
+				$this->current = $this->branch($skipped);
 				$this->walk($expr->expr);
+				$from = count($this->effects);
 				$this->written($expr->var, $root, VariableEffect::WRITE, $reason, $expr, Tier::POSSIBLE, $expr->expr);
+				for ($index = $from; $index < count($this->effects); $index++) {
+					$this->definite[$index] = true;
+				}
+
+				$this->join([$skipped, $this->current]);
 
 				return;
 			}
 
 			$this->walk($expr->expr);
+			$this->release($mark);
 			$this->written($expr->var, $root, VariableEffect::UPDATE, $reason, $expr, Tier::CERTAIN, $expr->expr);
 
 			return;
 		}
 
 		if ($expr instanceof AssignRef) {
+			$mark = count($this->held);
 			$root = $this->place($expr->var);
 			$this->reference($expr->expr, $expr, 'assign');
+			$this->release($mark);
 			$this->written(
 				$expr->var,
 				$root,
@@ -511,7 +860,9 @@ final class VariableEffectsBuilder
 			|| $expr instanceof PreDec
 			|| $expr instanceof PostDec
 		) {
+			$mark = count($this->held);
 			$root = $this->place($expr->var);
+			$this->release($mark);
 			$this->written(
 				$expr->var,
 				$root,
@@ -540,7 +891,82 @@ final class VariableEffectsBuilder
 
 		if ($expr instanceof Coalesce) {
 			$this->guarded($expr->left, new Reason(Reason::COALESCE));
+			$this->optional($expr->right);
+
+			return;
+		}
+
+		if (
+			$expr instanceof BooleanAnd
+			|| $expr instanceof BooleanOr
+			|| $expr instanceof LogicalAnd
+			|| $expr instanceof LogicalOr
+		) {
+			$this->walk($expr->left);
+			$this->optional($expr->right);
+
+			return;
+		}
+
+		if (
+			$expr instanceof BinaryOp
+			&& !$expr instanceof Pipe
+			&& $expr->left instanceof Variable
+			&& is_string($expr->left->name)
+		) {
+			$mark = count($this->held);
+			$this->hold++;
+			$this->walk($expr->left);
+			$this->hold--;
 			$this->walk($expr->right);
+			$this->release($mark);
+
+			return;
+		}
+
+		if ($expr instanceof Ternary) {
+			$this->walk($expr->cond);
+			$from = $this->current;
+			$ends = [$from];
+			if ($expr->if !== null) {
+				$this->current = $this->branch($from);
+				$this->walk($expr->if);
+				$ends = [$this->current];
+			}
+
+			$this->current = $this->branch($from);
+			$this->walk($expr->else);
+			$ends[] = $this->current;
+			$this->join($ends);
+
+			return;
+		}
+
+		if ($expr instanceof Match_) {
+			$this->match($expr);
+
+			return;
+		}
+
+		if ($expr instanceof Throw_) {
+			$this->walk($expr->expr);
+			$thrown = $expr->expr;
+			$this->throwing(
+				$expr,
+				$thrown instanceof New_ && $thrown->class instanceof Name ? self::className($thrown->class) : null,
+			);
+
+			return;
+		}
+
+		if ($expr instanceof Exit_) {
+			if ($expr->expr !== null) {
+				$this->walk($expr->expr);
+			}
+
+			$this->stop(StoppingPoint::EXIT, $expr, Tier::NEVER);
+			$this->edge($this->current, ControlFlow::EXIT);
+			$this->current = $this->block();
 
 			return;
 		}
@@ -599,6 +1025,22 @@ final class VariableEffectsBuilder
 
 		if (
 			$expr instanceof FuncCall
+			&& $expr->name instanceof Name
+			&& $expr->name->getLast() !== ''
+			&& strtolower($expr->name->getLast()) === 'assert'
+			&& !$expr->isFirstClassCallable()
+		) {
+			// Assertions compiled out (zend.assertions -1) evaluate nothing.
+			$skipped = $this->current;
+			$this->current = $this->branch($skipped);
+			$this->call($expr);
+			$this->join([$skipped, $this->current]);
+
+			return;
+		}
+
+		if (
+			$expr instanceof FuncCall
 			|| $expr instanceof MethodCall
 			|| $expr instanceof NullsafeMethodCall
 			|| $expr instanceof StaticCall
@@ -611,6 +1053,7 @@ final class VariableEffectsBuilder
 
 		if ($expr instanceof Include_) {
 			$this->walk($expr->expr);
+			$this->operation();
 			$this->emit(
 				VariableEffect::MAY_WRITE,
 				null,
@@ -625,6 +1068,7 @@ final class VariableEffectsBuilder
 
 		if ($expr instanceof Eval_) {
 			$this->walk($expr->expr);
+			$this->operation();
 			$this->emit(VariableEffect::MAY_WRITE, null, null, $expr, Tier::POSSIBLE, new Reason(Reason::EVAL));
 
 			return;
@@ -658,19 +1102,26 @@ final class VariableEffectsBuilder
 		if ($call instanceof FuncCall) {
 			$kind = 'function';
 			if ($call->name instanceof Expr) {
+				$this->chainVar = true;
 				$this->walk($call->name);
 			} else {
 				$cloneWith = $call->name->toLowerString() === 'clone' && !$call->isFirstClassCallable();
 			}
 		} elseif ($call instanceof MethodCall || $call instanceof NullsafeMethodCall) {
 			$kind = $call instanceof MethodCall ? 'method' : 'nullsafeMethod';
+			$this->chainVar = true;
 			$this->walk($call->var);
+			if ($call instanceof NullsafeMethodCall) {
+				$this->skip();
+			}
+
 			if ($call->name instanceof Expr) {
 				$this->walk($call->name);
 			}
 		} elseif ($call instanceof StaticCall) {
 			$kind = 'static';
 			if ($call->class instanceof Expr) {
+				$this->chainVar = true;
 				$this->walk($call->class);
 			}
 
@@ -729,6 +1180,7 @@ final class VariableEffectsBuilder
 			}
 		}
 
+		$this->operation();
 		foreach ($args as $arg) {
 			$root = self::rootOf($arg->value);
 			if ($root === null) {
@@ -806,6 +1258,480 @@ final class VariableEffectsBuilder
 		}
 
 		$this->scopeFunction($call, $function, $args, new Reason(Reason::SCOPE_BY_NAME, $function), true);
+	}
+
+	// The flow: blocks of effects run in order, successors between them; a position is a block and how many of its
+	// effects ran.
+
+	// A new block; inside a try, what it holds may throw to the try's handler (a call, a conversion, an undefined offset
+	// with an error handler may throw anywhere), unless it is the try's own structure.
+	private function block(bool $plain = false): int
+	{
+		$this->blocks[] = [];
+		$this->successors[] = [];
+		$block = count($this->blocks) - 1;
+		$handler = $plain ? null : $this->handler();
+		if ($handler !== null) {
+			$this->throws[$block] = $handler;
+		}
+
+		return $block;
+	}
+
+	private function edge(int $from, int $to): void
+	{
+		$this->successors[$from][] = $to;
+	}
+
+	// A new block run after the current one, made current.
+	private function follow(): int
+	{
+		$next = $this->block();
+		$this->edge($this->current, $next);
+		$this->current = $next;
+
+		return $next;
+	}
+
+	// A new block run after the given one, on one of its branches.
+	private function branch(int $from): int
+	{
+		$next = $this->block();
+		$this->edge($from, $next);
+
+		return $next;
+	}
+
+	/**
+	 * @param list<int> $ends
+	 */
+	private function join(array $ends): void
+	{
+		$this->current = $this->block();
+		foreach ($ends as $end) {
+			$this->edge($end, $this->current);
+		}
+	}
+
+	private function at(): int
+	{
+		return $this->current * ControlFlow::BLOCK + count($this->blocks[$this->current]);
+	}
+
+	private function step(int $index): void
+	{
+		$position = $this->at();
+		$this->happens[$index][] = $position;
+		$this->blocks[$this->current][] = $index;
+		$effect = $this->effects[$index];
+		$node = $effect->getPoint()->getNode();
+		if (
+			$node instanceof Variable
+			&& ($effect->getKind() === VariableEffect::READ || $effect->getKind() === VariableEffect::GUARDED_READ)
+		) {
+			$this->entries[spl_object_id($node)] = $position;
+			$this->exits[spl_object_id($node)] = $position + 1;
+		}
+
+		if (isset($this->throws[$this->current])) {
+			$this->follow();
+		}
+	}
+
+	// An operation that may throw without an effect of its own (a call, an include): a position of its own inside a try.
+	private function operation(): void
+	{
+		$this->blocks[$this->current][] = -1;
+		if (isset($this->throws[$this->current])) {
+			$this->follow();
+		}
+	}
+
+	// Runs the effects held since the mark, where PHP runs them: an operand variable is read by the operation using it.
+	private function release(int $mark): void
+	{
+		$held = array_slice($this->held, $mark);
+		$this->held = array_slice($this->held, 0, $mark);
+		foreach ($held as $index) {
+			$this->step($index);
+		}
+	}
+
+	// Where an exception thrown by the current position goes when a try of the body is around it: a statement may throw
+	// anywhere (a call, a conversion, an undefined offset with a handler), so every position of a try reaches its catches.
+	private function handler(): ?int
+	{
+		for ($index = count($this->tries) - 1; $index >= 0; $index--) {
+			$try = $this->tries[$index];
+			if ($try['phase'] === 'try') {
+				return $try['handler'];
+			}
+
+			if ($try['phase'] === 'catch' && $try['catchHandler'] !== null) {
+				return $try['catchHandler'];
+			}
+		}
+
+		return null;
+	}
+
+	private function stop(string $kind, Node $node, int $caught): void
+	{
+		$this->stops[] = [$kind, $node, $caught, $this->at()];
+	}
+
+	// Leaves the current position by a return, a break or continue (to the loop), an exception of a class (null:
+	// unknown) or an implicit one, through the finally blocks of the tries from $from outwards.
+
+	/**
+	 * @param array{int, int, int}|null $loop
+	 */
+	private function leave(string $how, int $from, ?array $loop = null, ?string $class = null): void
+	{
+		$this->leaveFrom($this->current, $how, $from, $loop, $class);
+	}
+
+	/**
+	 * @param array{int, int, int}|null $loop
+	 */
+	private function leaveFrom(int $block, string $how, int $from, ?array $loop, ?string $class): void
+	{
+		$throws = $how === 'throw' || $how === 'implicit';
+		for ($index = $from; $index >= ($loop !== null ? $loop[2] : 0); $index--) {
+			$try = $this->tries[$index];
+			if ($try['phase'] === 'finally') {
+				continue;
+			}
+
+			if ($try['phase'] === 'try' && $throws) {
+				if ($how === 'implicit') {
+					$this->edge($block, $try['handler']);
+
+					return;
+				}
+
+				foreach ($try['catches'] as [$entry, $types]) {
+					$caught = self::catches($types, $class);
+					if ($caught !== Tier::NEVER) {
+						$this->edge($block, $entry);
+					}
+
+					if ($caught === Tier::CERTAIN) {
+						return;
+					}
+				}
+			}
+
+			if ($try['finally'] !== null) {
+				if ($how === 'implicit' && $try['phase'] === 'catch' && $try['catchHandler'] !== null) {
+					$this->edge($block, $try['catchHandler']);
+
+					return;
+				}
+
+				$this->edge($block, $try['finally']);
+				$this->tries[$index]['continuations'][] = [$how, $class, $loop];
+
+				return;
+			}
+		}
+
+		if ($loop !== null) {
+			$this->edge($block, $how === 'break' ? $loop[0] : $loop[1]);
+		} elseif ($how === 'implicit') {
+			$this->edge($block, ControlFlow::IMPLICIT_EXIT);
+		} else {
+			$this->edge($block, ControlFlow::EXIT);
+		}
+	}
+
+	// Whether a catch of the types takes an exception of the class (null: unknown): by its name only, or as Throwable.
+
+	/**
+	 * @param list<string> $types
+	 */
+	private static function catches(array $types, ?string $class): int
+	{
+		foreach ($types as $type) {
+			if ($type === 'throwable' || ($class !== null && $type === $class)) {
+				return Tier::CERTAIN;
+			}
+		}
+
+		return Tier::POSSIBLE;
+	}
+
+	private static function className(Name $name): string
+	{
+		$resolved = $name->getAttribute('resolvedName');
+
+		return strtolower(ltrim($resolved instanceof Name ? $resolved->toString() : $name->toString(), '\\'));
+	}
+
+	// How surely a throw at the current position is caught inside the body.
+	private function caught(?string $class): int
+	{
+		$caught = Tier::NEVER;
+		for ($index = count($this->tries) - 1; $index >= 0; $index--) {
+			$try = $this->tries[$index];
+			if ($try['phase'] !== 'try') {
+				continue;
+			}
+
+			foreach ($try['catches'] as [, $types]) {
+				$tier = self::catches($types, $class);
+				if ($tier === Tier::CERTAIN) {
+					return Tier::CERTAIN;
+				}
+
+				$caught = Tier::POSSIBLE;
+			}
+		}
+
+		return $caught;
+	}
+
+	private function throwing(Node $node, ?string $class): void
+	{
+		$this->stop(StoppingPoint::THROW, $node, $this->caught($class));
+		$this->leave('throw', count($this->tries) - 1, null, $class);
+		$this->current = $this->block();
+	}
+
+	private function tryCatch(TryCatch $stmt): void
+	{
+		$index = count($this->tries);
+		$finally = $stmt->finally !== null ? $this->block(true) : null;
+		$handler = $this->block(true);
+		$catches = [];
+		foreach ($stmt->catches as $catch) {
+			$types = [];
+			foreach ($catch->types as $type) {
+				$types[] = self::className($type);
+			}
+
+			$catches[] = [$this->block(true), $types];
+		}
+
+		$after = $this->block(true);
+		$catchHandler = $finally !== null ? $this->block(true) : null;
+		$this->tries[] = [
+			'phase' => 'try',
+			'catches' => $catches,
+			'finally' => $finally,
+			'handler' => $handler,
+			'catchHandler' => $catchHandler,
+			'continuations' => [],
+		];
+		foreach ($catches as [$entry]) {
+			$this->edge($handler, $entry);
+		}
+
+		if ($finally !== null) {
+			$this->edge($handler, $finally);
+			$this->tries[$index]['continuations'][] = ['implicit', null, null];
+			if ($catchHandler !== null) {
+				$this->edge($catchHandler, $finally);
+			}
+		} else {
+			$this->leaveFrom($handler, 'implicit', $index - 1, null, null);
+		}
+
+		$this->follow();
+		foreach ($stmt->stmts as $inner) {
+			$this->walk($inner);
+		}
+
+		$this->leaveTry($index, $after);
+		$this->tries[$index]['phase'] = 'catch';
+		foreach ($stmt->catches as $position => $catch) {
+			$this->current = $this->enter($catches[$position][0]);
+			$id = spl_object_id($catch);
+			$from = count($this->effects);
+			$closures = count($this->closures);
+			$this->entries[$id] = $this->at();
+			if ($catch->var !== null && is_string($catch->var->name)) {
+				$this->emit(
+					VariableEffect::WRITE,
+					$catch->var->name,
+					$catch->var,
+					$catch,
+					Tier::CERTAIN,
+					new Reason(Reason::CATCH),
+					null,
+					$catch->var,
+				);
+			}
+
+			foreach ($catch->stmts as $inner) {
+				$this->walk($inner);
+			}
+
+			$this->exits[$id] = $this->at();
+			$this->ranges[$id] = [$from, count($this->effects), $closures, count($this->closures)];
+			$this->leaveTry($index, $after);
+		}
+
+		if ($stmt->finally !== null) {
+			$this->tries[$index]['phase'] = 'finally';
+			$this->current = $this->enter($finally);
+			$this->part($stmt->finally, $stmt->finally->stmts);
+			$end = $this->current;
+			$try = $this->tries[$index];
+			array_pop($this->tries);
+			$done = [];
+			foreach ($try['continuations'] as [$how, $class, $loop]) {
+				$key = $how . ':' . ($class ?? '') . ':' . ($loop !== null ? $loop[0] . ':' . $loop[1] : '');
+				if (isset($done[$key])) {
+					continue;
+				}
+
+				$done[$key] = true;
+				if ($how === 'normal') {
+					$this->edge($end, $after);
+				} else {
+					$this->leaveFrom($end, $how, $index - 1, $loop, $class);
+				}
+			}
+		} else {
+			array_pop($this->tries);
+		}
+
+		$this->current = $this->enter($after);
+	}
+
+	// A block of a try's structure, entered: what it holds may throw to the handler around it now.
+	private function enter(int $block): int
+	{
+		$handler = $this->handler();
+		if ($handler !== null) {
+			$this->throws[$block] = $handler;
+		}
+
+		return $block;
+	}
+
+	private function leaveTry(int $index, int $after): void
+	{
+		if ($this->tries[$index]['finally'] !== null) {
+			$this->edge($this->current, $this->tries[$index]['finally']);
+			$this->tries[$index]['continuations'][] = ['normal', null, null];
+		} else {
+			$this->edge($this->current, $after);
+		}
+	}
+
+	private function switch(Switch_ $stmt): void
+	{
+		$subject = $this->subject($stmt->cond);
+		$after = $this->block();
+		$this->loops[] = [$after, $after, count($this->tries)];
+		$compare = $this->current;
+		$bodies = [];
+		$ends = [];
+		$default = null;
+		foreach ($stmt->cases as $position => $case) {
+			$bodies[$position] = $this->block();
+			$id = spl_object_id($case);
+			$from = count($this->effects);
+			$closures = count($this->closures);
+			$this->current = $compare;
+			$this->entries[$id] = $this->at();
+			if ($case->cond !== null) {
+				$this->walk($case->cond);
+				foreach ($subject as $index) {
+					$this->step($index);
+				}
+
+				$this->edge($this->current, $bodies[$position]);
+				$compare = $this->current = $this->branch($this->current);
+			} else {
+				$default = $position;
+			}
+
+			$this->current = $bodies[$position];
+			foreach ($case->stmts as $inner) {
+				$this->walk($inner);
+			}
+
+			$this->exits[$id] = $this->at();
+			$this->ranges[$id] = [$from, count($this->effects), $closures, count($this->closures)];
+			$ends[$position] = $this->current;
+		}
+
+		$this->edge($compare, $default !== null ? $bodies[$default] : $after);
+		$count = count($ends);
+		for ($position = 0; $position < $count; $position++) {
+			$this->edge($ends[$position], $bodies[$position + 1] ?? $after);
+		}
+
+		array_pop($this->loops);
+		$this->current = $after;
+	}
+
+	// The subject of a switch or match: a local alone is read at each comparison (PHP compares the variable itself), so
+	// its read is held for them.
+
+	/**
+	 * @return list<int>
+	 */
+	private function subject(Expr $subject): array
+	{
+		if (!$subject instanceof Variable || !is_string($subject->name)) {
+			$this->walk($subject);
+
+			return [];
+		}
+
+		$mark = count($this->held);
+		$this->hold++;
+		$this->walk($subject);
+		$this->hold--;
+		$held = array_slice($this->held, $mark);
+		$this->held = array_slice($this->held, 0, $mark);
+
+		return $held;
+	}
+
+	private function match(Match_ $match): void
+	{
+		$subject = $this->subject($match->cond);
+		$compare = $this->current;
+		$ends = [];
+		$default = null;
+		foreach ($match->arms as $arm) {
+			$body = $this->block();
+			$this->current = $compare;
+			if ($arm->conds === null) {
+				$default = $body;
+			}
+
+			foreach ($arm->conds ?? [] as $cond) {
+				$this->walk($cond);
+				foreach ($subject as $index) {
+					$this->step($index);
+				}
+
+				$this->edge($this->current, $body);
+				$compare = $this->current = $this->branch($this->current);
+			}
+
+			$this->current = $body;
+			$id = spl_object_id($arm);
+			$this->entries[$id] = $this->at();
+			$this->walk($arm->body);
+			$this->exits[$id] = $this->at();
+			$ends[] = $this->current;
+		}
+
+		if ($default !== null) {
+			$this->edge($compare, $default);
+		} else {
+			$this->current = $compare;
+			$this->throwing($match, 'unhandledmatcherror');
+		}
+
+		$this->join($ends);
 	}
 
 	// What a function reaching its caller's scope by name does there (`extract()`, `compact()`, `assert('code')`,
@@ -1083,6 +2009,27 @@ final class VariableEffectsBuilder
 		}
 	}
 
+	// An operand evaluated only on some runs (the right side of `&&`, `||`, `??`).
+	private function optional(Expr $expr): void
+	{
+		$from = $this->current;
+		$this->current = $this->branch($from);
+		$this->walk($expr);
+		$this->join([$from, $this->current]);
+	}
+
+	// A local used directly as an operand is read by the operation, after the other operands are evaluated.
+	private function operand(Expr $expr): void
+	{
+		if ($expr instanceof Variable && is_string($expr->name)) {
+			$this->hold++;
+			$this->walk($expr);
+			$this->hold--;
+		} else {
+			$this->walk($expr);
+		}
+	}
+
 	// A read of a local, the root of a fetch chain or alone.
 	private function read(Variable $variable, Expr $place): void
 	{
@@ -1148,25 +2095,54 @@ final class VariableEffectsBuilder
 			$base = $base->var;
 		}
 
+		$nullsafe = false;
+		foreach ($chain as $link) {
+			$nullsafe = $nullsafe || $link instanceof NullsafePropertyFetch;
+		}
+
+		// The fetches of a chain on a local run after its offsets and names are evaluated (PHP delays them), unless a
+		// nullsafe operator has to look at what an inner one gives.
+		$mark = count($this->held);
+		$entry = $this->entries[spl_object_id($expr)] ?? $this->at();
 		if ($base instanceof Variable) {
+			self::$visits++;
 			if ($base->hasAttribute('comments')) {
 				$this->annotate($base);
 			}
 
+			if (!$nullsafe) {
+				$this->hold++;
+			}
+
 			$this->read($base, $expr);
+			if (!$nullsafe) {
+				$this->hold--;
+			}
 		} else {
+			$this->chainVar = true;
 			$this->walk($base);
 		}
 
 		for ($index = count($chain) - 1; $index >= 0; $index--) {
 			$link = $chain[$index];
-			if ($link instanceof ArrayDimFetch) {
-				if ($link->dim !== null) {
-					$this->walk($link->dim);
-				}
-			} elseif ($link->name instanceof Expr) {
-				$this->walk($link->name);
+			if ($link instanceof NullsafePropertyFetch) {
+				$this->skip();
 			}
+
+			$part = $link instanceof ArrayDimFetch ? $link->dim : ($link->name instanceof Expr ? $link->name : null);
+			if ($part !== null) {
+				if ($nullsafe) {
+					$this->walk($part);
+				} else {
+					$this->operand($part);
+				}
+			}
+		}
+
+		$this->release($mark);
+		foreach ($chain as $link) {
+			$this->entries[spl_object_id($link)] = $entry;
+			$this->exits[spl_object_id($link)] = $this->at();
 		}
 	}
 
@@ -1201,7 +2177,10 @@ final class VariableEffectsBuilder
 			return;
 		}
 
-		$this->written($target, $this->place($target), $kind, $reason, $at, Tier::CERTAIN);
+		$mark = count($this->held);
+		$root = $this->place($target);
+		$this->release($mark);
+		$this->written($target, $root, $kind, $reason, $at, Tier::CERTAIN);
 	}
 
 	private function listItems(List_ $list, Node $at): void
@@ -1241,13 +2220,13 @@ final class VariableEffectsBuilder
 			return $target;
 		}
 
-		$root = $this->chain($target);
+		$root = $this->chain($target, true);
 		$this->place--;
 
 		return $root;
 	}
 
-	private function chain(Expr $expr): ?Variable
+	private function chain(Expr $expr, bool $operands = false): ?Variable
 	{
 		if ($expr instanceof Variable) {
 			if (!is_string($expr->name)) {
@@ -1257,20 +2236,24 @@ final class VariableEffectsBuilder
 			return $expr;
 		}
 
-		if ($expr instanceof ArrayDimFetch) {
-			$root = $this->chain($expr->var);
-			if ($expr->dim !== null) {
-				$this->walk($expr->dim);
+		if (
+			$expr instanceof ArrayDimFetch
+			|| $expr instanceof PropertyFetch
+			|| $expr instanceof NullsafePropertyFetch
+		) {
+			$id = spl_object_id($expr);
+			$this->entries[$id] = $this->at();
+			$root = $this->chain($expr->var, $operands);
+			$part = $expr instanceof ArrayDimFetch ? $expr->dim : ($expr->name instanceof Expr ? $expr->name : null);
+			if ($part !== null) {
+				if ($operands) {
+					$this->operand($part);
+				} else {
+					$this->walk($part);
+				}
 			}
 
-			return $root;
-		}
-
-		if ($expr instanceof PropertyFetch || $expr instanceof NullsafePropertyFetch) {
-			$root = $this->chain($expr->var);
-			if ($expr->name instanceof Expr) {
-				$this->walk($expr->name);
-			}
+			$this->exits[$id] = $this->at();
 
 			return $root;
 		}
@@ -1521,8 +2504,14 @@ final class VariableEffectsBuilder
 			$this->place > 0,
 			$place,
 		);
+		$index = count($this->effects) - 1;
+		if ($this->hold > 0) {
+			$this->held[] = $index;
+		} else {
+			$this->step($index);
+		}
 
-		return count($this->effects) - 1;
+		return $index;
 	}
 
 }

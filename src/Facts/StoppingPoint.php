@@ -1,0 +1,58 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Trace\Facts;
+
+use PhpParser\Node;
+
+// A way a body ends: its end, a return (an arrow function's expression), a throw or exit. A throw names how surely a
+// catch of the body takes it (by the thrown class's name only at the syntax tier); a never-returning call is not known
+// at this tier.
+final class StoppingPoint
+{
+
+	public const END = 'end';
+
+	public const RETURN = 'return';
+
+	public const THROW = 'throw';
+
+	public const EXIT = 'exit';
+
+	private string $kind;
+
+	private Node $node;
+
+	private int $caught;
+
+	private int $runs;
+
+	public function __construct(string $kind, Node $node, int $caught, int $runs)
+	{
+		$this->kind = $kind;
+		$this->node = $node;
+		$this->caught = $caught;
+		$this->runs = $runs;
+	}
+
+	public function getKind(): string
+	{
+		return $this->kind;
+	}
+
+	public function getNode(): Node
+	{
+		return $this->node;
+	}
+
+	public function getCaught(): int
+	{
+		return $this->caught;
+	}
+
+	// NEVER when no path from the body's entry reaches it.
+	public function getRuns(): int
+	{
+		return $this->runs;
+	}
+
+}
