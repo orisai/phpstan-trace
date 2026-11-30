@@ -45,6 +45,10 @@ services:
 	orisai.trace.scopeFeed:
 		class: OriPhpstan\Trace\Facts\ScopeFeed
 
+	# Feeds a body's whole scope tier from a walk its caller provides (Facts\ScopeWalk) and completes it.
+	orisai.trace.scopePass:
+		class: OriPhpstan\Trace\Facts\ScopePass
+
 	orisai.trace.installedVersions:
 		factory: OriPhpstan\Trace\Support\ProjectInstalledVersions::get('orisai/phpstan-trace')
 		autowired: false
