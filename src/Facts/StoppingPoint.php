@@ -28,12 +28,19 @@ final class StoppingPoint
 
 	private int $runs;
 
-	public function __construct(string $kind, Node $node, int $caught, int $runs)
+	/** @var list<int> */
+	private array $positions;
+
+	/**
+	 * @param list<int> $positions where the flow it is of stops there
+	 */
+	public function __construct(string $kind, Node $node, int $caught, int $runs, array $positions = [])
 	{
 		$this->kind = $kind;
 		$this->node = $node;
 		$this->caught = $caught;
 		$this->runs = $runs;
+		$this->positions = $positions;
 	}
 
 	public function getKind(): string
@@ -55,6 +62,16 @@ final class StoppingPoint
 	public function getRuns(): int
 	{
 		return $this->runs;
+	}
+
+	/**
+	 * @return list<int>
+	 *
+	 * @internal
+	 */
+	public function getPositions(): array
+	{
+		return $this->positions;
 	}
 
 }

@@ -199,6 +199,33 @@ final class ControlFlow
 		);
 	}
 
+	// The writes of the variable that may be the last when the body ends: at its end, a return, an exit, a throw no
+	// catch of the body takes, a call that never returns (an exception a call throws past every catch is not an end).
+	public function reachingWritesAtExit(
+		string $name,
+		?Assumptions $assumptions = null,
+		bool $throughs = false
+	): ReachingWrites
+	{
+		return $this->reachingAt([self::EXIT * self::BLOCK], $name, $this->assumed($assumptions), $throughs);
+	}
+
+	// The writes of the variable that may be the last where the stopping point (of this flow's stoppingPoints()) stops
+	// the body: a return's after its value, a throw's after the thrown value, the end after the last statement.
+	public function reachingWritesAtStop(
+		StoppingPoint $stop,
+		string $name,
+		?Assumptions $assumptions = null,
+		bool $throughs = false
+	): ReachingWrites
+	{
+		if ($stop->getPositions() === []) {
+			throw new LogicException('The stopping point is not of a flow.');
+		}
+
+		return $this->reachingAt($stop->getPositions(), $name, $this->assumed($assumptions), $throughs);
+	}
+
 	// Whether $to runs after $from has run: on every path from $from that ends the body normally or by return, throw
 	// or exit (CERTAIN), on some (POSSIBLE) or on none (NEVER).
 
@@ -332,7 +359,7 @@ final class ControlFlow
 				$runs = Tier::CERTAIN;
 			}
 
-			$points[] = new StoppingPoint($kind, $node, $caught, $runs);
+			$points[] = new StoppingPoint($kind, $node, $caught, $runs, [$position]);
 		}
 
 		return $points;

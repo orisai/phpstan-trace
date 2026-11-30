@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Facts;
 
+use LogicException;
 use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\ReachingWrites;
 use OriPhpstan\Trace\Facts\StoppingPoint;
@@ -293,6 +294,51 @@ final class ControlFlowTest extends TestCase
 			'certain',
 			self::tierName($flow->changedBetween($body, $m, 'a')) === 'never' ? 'certain' : 'x',
 		);
+	}
+
+	public function testTheWritesAtTheExitsNeedNoNodeToPointAt(): void
+	{
+		$body = self::bodyOf('<?php function f() {
+			$x = 0;
+			if ($a) { $x = 1; return; }
+			if ($b) { $x = 2; throw new E(); }
+			try { $x = 3; throw new F(); } catch (F $f) {}
+			if ($c) { $x = 4; exit; }
+			$x = 5;
+		}');
+		$flow = VariableEffects::of($body)->flow();
+		self::assertSame(
+			'write@2|write@3|write@5|write@6 possible',
+			self::render($flow->reachingWritesAtExit('x'), $body->getStartLine()),
+		);
+		$stops = [];
+		foreach ($flow->stoppingPoints() as $stop) {
+			$stops[] = $stop->getKind() . ' ' . self::render(
+				$flow->reachingWritesAtStop($stop, 'x'),
+				$body->getStartLine(),
+			);
+		}
+
+		self::assertSame(
+			[
+				'return write@2 certain',
+				'throw write@3 certain',
+				'throw write@4 certain',
+				'exit write@5 certain',
+				'end write@6 certain',
+			],
+			$stops,
+		);
+		self::assertSame(
+			'undefined certain',
+			self::render(VariableEffects::of(self::bodyOf('<?php $y = 1;'))->flow()->reachingWritesAtExit('x'), 0),
+		);
+		self::assertSame(
+			'write@0 certain',
+			self::render(VariableEffects::of(self::bodyOf('<?php $x = 1;'))->flow()->reachingWritesAtExit('x'), 1),
+		);
+		$this->expectException(LogicException::class);
+		$flow->reachingWritesAtStop(new StoppingPoint(StoppingPoint::END, $body, 0, 0), 'x');
 	}
 
 	public function testTheStructureIsBuiltOnceAndQueriesWalkNoSyntax(): void
