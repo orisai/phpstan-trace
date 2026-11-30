@@ -87,6 +87,10 @@ $walkers = [
 	"$trace/Summary/MethodSummaries.php" => 'collectFunctions',
 	"$trace/Ir/CallableCreation.php" => 'collect',
 ];
+if (is_file("$trace/Facts/VariableEffectsBuilder.php")) {
+	$walkers["$trace/Facts/VariableEffectsBuilder.php"] = ['walk', 'chain'];
+}
+
 foreach ($walkers as $file => $functions) {
 	foreach ((array) $functions as $function) {
 		atStart($file, $function, '\Gsx::walk(__METHOD__);');

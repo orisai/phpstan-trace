@@ -11,7 +11,7 @@ foreach (array_slice($argv, 2) as $file) {
 
 $analysed = (int) $argv[1];
 $groups = [
-	'core: summary and file index, once per parsed body/file' => '~Trace\\\\(Summary\\\\(SummaryBuilder|MethodSummaries|ScopeAccess)|Ir\\\\(Leaf|CallableCreation)|Compose\\\\ArrayLocals)~',
+	'core: summary and file index, once per parsed body/file' => '~Trace\\\\(Summary\\\\(SummaryBuilder|MethodSummaries|ScopeAccess)|Ir\\\\(Leaf|CallableCreation)|Compose\\\\ArrayLocals|Facts\\\\VariableEffectsBuilder)~',
 	'core: syntax re-derived per question inside the walk' => '~Trace\\\\(Dispatch\\\\DeclaredClasses|Compose\\\\Composer)::~',
 	'domain: per-file indexes (read-ahead, registration, adds, appends, DI, senders)' => '~(Forms\\\\Index\\\\|Component\\\\Adds\\\\ComponentAddExtractor|EventAppendIndex|ContainerUsageExtractor|HandlerSenders|EventSenders|ContainerModel::fileClasses|ModelledMembers::replaced|RenderFactsAssembler)~',
 	'domain: per-body / per-read syntax walks' => '~.~',
