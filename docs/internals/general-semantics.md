@@ -1,0 +1,846 @@
+Maintainer documentation; the user-facing guide is ../../README.md.
+
+# General semantics in the core (study)
+
+Study of 2026-11-30, no behaviour changed. Measured at phpstan-trace `854e254`, phpstan-nette `88e67ce7`,
+phpstan-spaghetti `8bd60ee`. Class references without a namespace are `OriPhpstan\Trace\…` (this repository),
+`Nette\…` is `OriPhpstan\Nette\…` (`phpstan-nette/src/`), `Spaghetti\…` is `OriPhpstan\Spaghetti\…`
+(`phpstan-spaghetti/src/`). Methods are named, never lines (lines rot).
+
+## The owner's direction
+
+On finding that every package and domain defines "a variable write" for itself (2026-11-29/30):
+
+> "To make reads and writes of variables consistent and to track local shape references and modifications to them,
+> this should be generalized in the tracing."
+
+> "This might be the very reason why shared walk pays off so little. Things like 'this is write', 'this is read',
+> 'this is part of another object referenced locally', 'this is in a condition branch', 'this condition branch is dead
+> and won't ever run' and similar should be generalized and extensions only make them understand code that is
+> otherwise not analysable."
+
+Rulings that bind every proposal below:
+
+- no answer depends on which ran first (phpstan-nette design rulings, "No answer depends on which ran first",
+  2026-11-28);
+- a certain finding is never wrong;
+- a warm run computes nothing;
+- unit tests assert counts, not time;
+- per-process trace reuse and its two designs (reusing provisional answers across generations; forking the composer
+  after a constructor) are deferred until this is settled: "We can do both together once other work is finished";
+- "local answers in general should carry the shape (and further modifications of it, for referenced objects that are
+  mutable and not cloned)" (2026-11-29);
+- a clone becomes exactly its own object, a core change (today the ruling "Local answers carry the shape" says "a
+  clone is a new identity the trace does not follow").
+
+## Summary
+
+**The ten findings that matter most** (details and examples in section 1):
+
+1. **No single definition of "a write" exists anywhere, the core included.** The core alone decides writes in six
+   places that disagree (`Compose\Values::assigned()`, `Summary\SummaryBuilder::writesAny()`,
+   `Compose\CallableComposition::isAssignedOnce()`/`writesOtherwise()`, `Dispatch\DeclaredClasses::assignedOnce()`/
+   `writes()`, `Compose\Composer::environment()`, `Compose\ArrayLocals::allowed()`); phpstan-nette adds about
+   twenty more, phpstan-spaghetti seven plus six it does not document. The by-reference argument alone has about
+   eight definitions in phpstan-nette, four lists of "functions reaching the scope by name" exist in spaghetti and
+   seven in nette (section 1a).
+2. **`catch (E $e)` is a write nobody in the core sees** (`TryNode` carries the types only, `Composer::tryNode()` binds
+   nothing): `$e = $form; try { x(); } catch (E $e) {} $e->addText('a');` adds to `$form` in the trace.
+3. **A clone is the original object** in the core (`Values::of()` returns the original's allocations; PHP 8.5
+   `clone($o, [...])` even stores the "with" properties into the original's fields, `Composer::cloneWith()`), while the
+   component tree adds a copy id (`Nette\NetteTracing\ComponentTree\ComponentTreeTraceHooks::cloned()`), the attachment
+   domain treats it as the original and the add extractor takes the original's origin.
+4. **Field stores and reference groups never replace** (`PathState::withField()` unites; `Values::toLocal()` unions
+   into the reference group): `$o->f = $a; $o->f = $b;` holds {a, b}. `$this`'s own fields are not kept at all
+   (`Values::holdsFields()` is false for `ValueId::ENTRY`), so every domain handles `$this->p = …` itself.
+5. **"Before", "between" and "after" are decided by byte offsets in at least 23 files (83 comparisons)**, blind to
+   loops and branches: `Nette\Forms\Rule\ReadPoint` (13), `Nette\Forms\Tracing\TracedFormShapes` (14),
+   `Nette\Forms\Component\ValuesOrigin` (6), spaghetti's `Rule\IncludeDefinedVariableRule::readsAfter()`. The core
+   offers no "reaches"/"between" query; its only point query is `PathObserver::reached()`, one observer per composer
+   (forms' `BodyPositions`).
+6. **The core never asks PHPStan whether a branch is dead.** Conditions go only to `TraceHooks::condition()`
+   (`Composer::branch()`), each domain re-derives a boolean algebra (`Nette\NetteTracing\NetteModel::condition()`,
+   `ComponentTreeTraceHooks::condition()`, `AttachmentTraceHooks::condition()`), loop conditions are never asked and
+   evaluated once before the loop (`SummaryBuilder::statement()` puts a `while`/`for` condition before the `Loop`
+   node), so `while (false) { $f->addText('a'); }` adds `a` as possible and a call in a `while` condition runs once.
+7. **Assignments outside an expression statement or a `return` are invisible to the core** (`Ir\Leaf::getAssignments()`):
+   `echo $a = new X;`, a `for` step, a `switch` subject, `foo($x = new A, $x)`; nested `throw`/`exit`
+   (`$v = $x ?? throw new E();`) end no path.
+8. **A closure's by-value capture is taken at three different points in the core alone** (at creation for a stored
+   callable `CallableComposition::created()`, at the call for a literal argument `Composer::captured()`, "any
+   assignment of the body, nested closures included" for a dead frame `Composer::environment()`); PHP captures at
+   creation. Domains add three more (extractor: every outer origin; forms' local answer: the form at body exit;
+   `Nette\Latte\Bridge\Tracing\AssignedValueTyper`: the whole-body type).
+9. **Measured: library syntax walks visit 24.5 times as many nodes as the analysed code holds** on a first run of the
+   profiling application (6.26 M node visits for 255,569 analysed nodes; core trace walks add 1.85 passes, PHPStan's
+   own analysis is one), and only 0.53 passes on a cold run with the stores kept. 4.0 of the 24.5 passes are the
+   core re-deriving syntax per question inside the walk (`DeclaredClasses::assignedOnce()`/`capturesByReference()`),
+   4.9 the core's own summary and per-leaf re-walks, 5.3 domain per-body/per-read walks, 10.2 domain per-file indexes
+   (section 4).
+10. **The shared walk of trace-extraction.md section 3 would save at most 12 % of the core's body walks** (12,620 body
+    walks → at least 11,106 if each body were walked as often as its busiest domain walks it): the walks repeat
+    because forms enters the same bodies from 33 different states on average, not because several domains walk them.
+    What a shared definition saves is the syntax the domains and the core re-derive inside and beside those walks:
+    between 6 and 21 of the 24.5 passes (section 4). The owner's hypothesis holds for the second half, not for the
+    walks themselves.
+
+**The proposal** (section 3): a per-body `BodyFacts` the core computes once per body node and process from the
+summary pass, with a scope tier fed by a PHPStan walk the consumer already runs (`ScopeSink`), exposing variable
+effects per point, reaching writes, `reaches`/`changedBetween`, arms with PHPStan-decided reachability, stopping points,
+local objects with their aliases and modification events, closure captures; tiers (certain / possible / never) and
+reasons on every fact. A domain contributes `CallEffects` (what an unreadable call does: modifies, creates, returns
+its receiver, runs or keeps callables, terminates), body models, include answers and event sources, and never walks
+syntax.
+
+**Migration** (section 5): one definition of the variable effects first, consumed inside the core by its own three
+"assigned once" checks, then by spaghetti's visitors and nette's `ReadPoint`, each step byte-identical and pinned by a
+differential run; then reaching writes and stopping points, PHPStan's dead arms, identity, clone, shapes; the deferred
+reuse designs and the merged walk last; the query-builder domain as the first new consumer.
+
+**Decisions for the owner** (section 6): ten, the first four: a method call on a held object is a core modification
+event with a domain model per method and "unknown method = possible modification" (recommended yes); non-object
+values (strings) only as a domain-provided value lattice, not core semantics (recommended); tiers on every fact
+(recommended yes); spaghetti keeps the include graph, contexts and markers, the core takes the effects (recommended).
+
+## 1. Inventory
+
+Every place in the three repositories that decides something general about PHP for itself. Verified against the
+code; the earlier inventories (phpstan-nette `docs/internals/variable-effects-inventory.md`, phpstan-spaghetti
+`docs/internals/variable-effects-inventory.md`) are corrected where they are wrong (marked **corrected**). G marks
+general PHP semantics (belongs in the core), D domain knowledge, G/D a general mechanism with a domain trigger.
+
+### 1a. Variable effects
+
+#### The mechanisms
+
+Core:
+
+| Id | Mechanism | Scope | Flow |
+|---|---|---|---|
+| C-val | `Compose\Values::assigned()`/`assignment()`/`toLocal()`/`referenced()`/`cleared()`/`untracked()` on `Ir\Leaf::getAssignments()` | per path, statement after the domain's `leaf()` | yes |
+| C-unroll | `Summary\SummaryBuilder::writesAny()` (blocks a foreach unrolling) | loop body, closures excluded | no |
+| C-once | `Compose\CallableComposition::isAssignedOnce()`/`writesOtherwise()` (a callable local "can be no other callable") | body, closures included | no |
+| C-decl | `Dispatch\DeclaredClasses::assignedOnce()`/`writes()`/`capturesByReference()` (a local typed by its one assignment) | body, own closures separate | no |
+| C-env | `Compose\Composer::environment()` (what a dead frame's local may hold for a late closure) | every plain `Assign`, nested closures included | no |
+| C-arr | `Compose\ArrayLocals::allowed()`/`sealed()` (which array locals keep items) | body | no |
+| C-scope | `Summary\ScopeAccess::of()` (`extract`, `compact`, `get_defined_vars`, `parse_str` any arity, `$$`, `eval`, include) | statement | — |
+
+phpstan-nette (G unless marked): `Nette\Forms\Rule\ReadPoint::subtree()`/`boundNames()`/`changedBetween()`/`aliasOf()`/
+`holders()`; `Nette\Forms\Component\ValuesOrigin::lastAssignBefore()`/`writtenBetween()`;
+`Nette\Forms\Component\ContainerModel::isButtonParam()`/`resolveReceiverClasses()`/`paramClassForVariable()`;
+`Nette\Forms\Analyzer\LocalVariableClassTracker::assignmentsTo()`; `Nette\Forms\Analyzer\WrittenValues::followed()`;
+`Nette\Forms\Graph\PropertyFormAccess::bindsProperty()`; `Nette\Forms\Tracing\TracedFormShapes::reads()`/`writtenAt()`/
+`captured()`; `Nette\Forms\Index\RegistrationRecognizer::localAliases()`/`paramBindings()`;
+`Nette\Component\Adds\ComponentAddExtractor::computeVariableOrigins()`/`writtenArguments()`/`setElsewhere()`;
+`Nette\Component\Adds\UntypedScope`; `Nette\Component\Tracing\StatementMentions::of()`;
+`Nette\Component\Tracing\AttachmentTraceHooks::leaf()`/`assigned()`/`exactOf()`;
+`Nette\NetteTracing\ComponentTree\ComponentTreeTraceHooks::stores()`;
+`Nette\NetteTracing\ComponentTree\ComponentTreeModel::literalsOf()`/`definitions()`/`defines()`/`writes()`;
+`Nette\Component\Tree\HandlerSenders::writes()`/`createdBy()`; `Nette\Component\Tracing\Events\EventAppendIndex::variableOrigins()`;
+`Nette\Dic\Inject\CallInjectsIndex::classesOf()`; `Nette\Latte\Bridge\Tracing\AssignedValueTyper::assignmentsOf()`/
+`variableType()`/`declaredOf()`/`captures()`; `Nette\Latte\Bridge\Tracing\TemplateEffects::arrayVariable()`/
+`passedByReference()`; `Nette\Latte\Bridge\Tracing\TemplatePathResolver::assignedValues()`;
+`Nette\Latte\Bridge\TemplateProperties\FileUses::collectVariables()`/`writeTargets()`; compiled templates:
+`Nette\Latte\DeadCode\TemplateVariableReads::of()`, `Nette\Latte\Postprocess\ImplicitBindingPruner` (its own backward
+liveness, D: generated code). Correct use of PHPStan's guards: `Nette\Latte\Rule\PathVariableRule`.
+
+phpstan-spaghetti (top level of a file unless stated; spaghetti's ids):
+
+| Id | Mechanism |
+|---|---|
+| W-syn | `Spaghetti\Summary\WrittenVariablesVisitor` (`mayWrite()`, closed over includes by `SummaryBuilder::closeOverIncludes()`) |
+| W-typed | PHPStan's `VariableAssignNode` seen by `Spaghetti\Summary\SummaryBuilder::walk()` and `Rule\HeaderAssignmentCheck` |
+| W-certain | `Spaghetti\Includes\SourceFacts::certainRegion()`/`mayReturn()` + `Summary\ByReferencePromise::promised()`, closed by `SummaryBuilder::writtenByFiles()` |
+| W-reach | `Spaghetti\Typing\OutputWriters::mark()`/`writes()` (own write set, through `ArrayDimFetch` but not `PropertyFetch`, every direct variable argument a may-write) |
+| IDX | `Spaghetti\Rule\IncludeDefinedVariableRule::indexOf()`/`readsAfter()` (reads and assignments by byte offset, every function-like its own body) |
+| R-names / R-values | `Spaghetti\Summary\ReadVariablesVisitor::$names`/`$values` |
+| R-req | `Spaghetti\Summary\SummaryBuilder::requireRead()` on PHPStan's `Variable` callback with PHPStan's guards |
+| First | `WrittenVariablesVisitor::readFirst()`, `Spaghetti\Includes\IncludeReach::readsFirst()` |
+| Assigned | `Spaghetti\Typing\SeedVisitor::assignedNames()` (D: header placement) |
+
+#### Per construct
+
+Cells name what the mechanism does; "—" means it does not see the construct.
+
+| Construct | Core C-val | Other core | nette (main ones) | spaghetti | PHP | Class |
+|---|---|---|---|---|---|---|
+| `$a = e` | rebinds to e's ids; `UNKNOWN` when e may be an object and holds none (also `$a = $b` with `$b` untracked) | C-decl/C-once count it | all: write | all: write | write | G |
+| `$a .= e`, `+=` | rebinds to nothing | C-unroll, C-once: write | `ReadPoint`: change; extractor, `TemplatePathResolver`: ignored (`$f .= '.latte'` keeps `/x`) | W-syn write; R-values read; First: read (correct) | read + write | G |
+| `$a ??= e` | old ∪ new (`Values::of()`) | — | `AssignedValueTyper`: unknown | W-syn write, R-req guarded | guarded read + write on the null path | G |
+| `$a['k'] = e` | ignored; disqualifies a kept array local (`ArrayLocals::allowed()`); `$this->p['k'] = e` is a field store into `p`; emits `offsetSet` | C-unroll: write of `$a` | `ReadPoint`: no write; `TemplateEffects::arrayVariable()`: a key (maybe unless top-level) | W-syn write of `$a`; **W-certain: never (corrected)**, `certainRegion()` keeps only `Variable`/`List_`/`Array_` targets; **R-req: not a read for `=` (corrected)**, PHPStan enters an expression assign | modification of the held array value, `$a` defined after | G |
+| `$o->p = e` | modification: field union if `$o`'s id keeps fields; nothing for `$this` | — | `ReadPoint`, `ValuesOrigin::writtenBetween()`, `HandlerSenders::writes()`, `AssignedValueTyper`: **a write of `$o`** | W-syn write of `$o`; W-reach: no; IDX: a read of `$o` | modification of the object, `$o` unchanged | G |
+| `[$a, $b] = e` | by key from a literal or kept array, else cleared | C-decl, C-once: write | `ReadPoint::writesOf()`: write, `changedBetween()`: **no change** | write of each; `[$r[$i]] = …` makes `$i` a W-syn write (wrong) | write of each target; `$i` read | G |
+| `foreach ($x as $k => $v)` | write per run (iterated field, `iterated()` hook, else `UNKNOWN`); by ref: `UNKNOWN`, no reference | C-decl: write | `ReadPoint`: write, no change; `CallInjectsIndex`: ignored | W-syn write; not certain | write per iteration (by ref: bind) | G |
+| `catch (E $e)` | **blind**, keeps the old ids | C-once: write; C-decl: blind | extractor: typed write; `ReadPoint`, attachment, `AssignedValueTyper`: blind; `TemplateVariableReads`: write | W-syn write (possible); W-typed yes | write of a new `E` on the catch path | G |
+| `static $a`, `global $a` | cleared, untracked (later writes escape) | C-decl: **any** `static`/`global` makes every name "other" | extractor: unknown; `ReadPoint`: blind; `ComponentTreeModel::writes()`: any `Static_`/`Global_` | W-syn write; no W-typed node | bind to a static / the global | G |
+| `$a = &$b` | reference group, a write unions into the others; a reference to a property, element or `$this` untracked | C-once: write of both | extractor: both unknown; `ReadPoint`: plain write; tree `stores()`: ignored | W-syn write of both; **R-req: `$b` not a read (corrected)** | bind; later writes of either change both | G |
+| `$a++` | ignored | C-unroll, C-once: write | ignored except `ReadPoint` | W-syn write, outside the certain region | read + write | G |
+| `unset($a)` | cleared, leaves its group | — | `ReadPoint`: changes **everything**; IDX: a read | W-syn write; certain | unset | G |
+| `unset($a['k'])`, `unset($o->p)` | element: `offsetUnset` only; property: field kept | — | — | `unset($a['k'])`: W-typed yes (new row) | modification | G |
+| by-ref argument | written back only from an entered first-party body, a plain variable to a non-variadic parameter (`Composer::referencedArguments()`); unread callee: handed, not rebound, `@param-out` never read | C-unroll: any `FuncCall` argument; C-once: any argument | about eight rules (table below) | W-syn: every argument of every call; W-typed: PHPStan's write-back; W-certain: promised (`ByReferencePromise`) | write when the parameter is by reference | G |
+| `use ($x)` | three points (finding 8) | — | extractor: every outer origin; local answer: the form at body exit; `AssignedValueTyper`: whole-body type | **R-req: a requirement (corrected)**: PHPStan walks `use` in the outer scope | read at creation | G |
+| `use (&$x)` | in, written back only while the enclosing activation is live (`capturedBack()`) | C-once: not once | `FileUses`: a copy; `TracedFormShapes::captured()`: by-ref = by-value | W-syn write, never certain | bind for the closure's lifetime | G |
+| arrow function | literal: every outer non-parameter local; stored: the names it reads (`CallableComposition::captures()`, enters nested closures) | — | `TemplateEffects::escapes()` counts nested closures' parameters; `AssignedValueTyper`, `FileUses`: `fn() => $x = 1` is an **outer write** | body not collected | by-value capture of what it reads; never writes outside | G |
+| `extract()`, `$$n`, `eval`, `compact`, `get_defined_vars`, `parse_str` | exposed (opened), **not rebound** | C-once, C-decl: own lists | seven lists (below); extractor: unknown | R: all; W-syn: all for `extract`, one-argument `parse_str`/`mb_parse_str`, `$$`, `eval`, `$GLOBALS[$k]`; not for `call_user_func('extract', …)`/`assert('…')` (R does) | per function | G |
+| include | locals the `IncludeAnswer` names are exposed, not rebound; the target's writes not traced | C-once: not once | extractor: unknown; `ComponentTreeModel`: ignored | W-syn: the target's writes, closed over includes; W-certain: fixpoint | the target runs in the scope | G (graph and headers D) |
+| `isset($a)`, `empty($a)`, `$a ?? x` | — (not a write) | — | `ExistenceCheckMarkingNodeVisitor`: the whole fetch chain guarded | R-names/values: read; R-req: guarded; First: read-first | guarded read | G |
+
+The by-reference argument in phpstan-nette (disagreement D1 below):
+
+| Mechanism | Rule |
+|---|---|
+| core `Composer::referencedArguments()`/`nativeHanded()` | write-back only into an entered body |
+| `ComponentAddExtractor::writtenArguments()` | the analysing process's runtime reflection for internal functions; every plain variable for user calls |
+| `ComponentTreeModel::defines()` | `FuncCall` only, PHPStan's `passedByReference()` |
+| `StatementMentions`, `HandlerSenders` | call-site `Arg::byRef` only (invalid since PHP 5.4) |
+| `AttachmentTraceHooks::opaqueCall()` | `OpaqueCall` reason `unbound` |
+| `AssignedValueTyper::argumentParameter()` | by-ref out type; unresolved → unknown |
+| `TemplateEffects::passedByReference()` | unresolved → not by reference |
+| `ReadPoint` | blind |
+
+Functions reaching the scope by name: core `ScopeAccess::FUNCTIONS`; `CallableComposition::isAssignedOnce()`;
+`DeclaredClasses::writes()`; nette `StatementMentions::ALL_LOCALS` (adds `func_get_args`), `ComponentAddExtractor::
+setElsewhere()` (adds `mb_parse_str`), `UntypedScope` (`parse_str` below two arguments), `ComponentTreeModel`,
+`HandlerSenders::writes()`, `ImplicitBindingPruner::POISON_FUNCTIONS`; spaghetti `ReadVariablesVisitor::ScopeFunctions`
+(adds `assert(string)`, `call_user_func` of a literal name), `WrittenVariablesVisitor::call()`. PHPStan models
+`extract()` itself (`MutatingScope`'s after-extract state).
+
+PHPStan has a shared definition of its own: `PHPStan\Node\VariableWritesNode` and `Node\Variable\VariableWrite`
+(both `@api`, kinds assign, read-modify-write, inc/dec, array-dim write, list item, foreach, catch, closure use…), built
+per statement result and emitted for function-like bodies only (six `VariableLivenessResolver::resolve()` calls), never
+for a file's top level. It is the closest existing "one definition"; section 3 builds on its vocabulary.
+
+#### Disagreements (a)
+
+| # | Example | Mechanisms | Right |
+|---|---|---|---|
+| A1 | `$x = new A(); try { f(); } catch (B $x) {} $x->run();` | C-decl: A; C-val: A; extractor: A\|B | A\|B; `$x` is a `B` on the catch path |
+| A2 | `$form->addText('x'); $f = function () { $form = new Form(); }; $form['x'];` | `ReadPoint::subtree()`, `ValuesOrigin`, `ContainerModel::isButtonParam()`, `HandlerSenders::createdBy()`, `RegistrationRecognizer::localAliases()`, C-env, C-once count the closure's write as the outer `$form`'s | the closure has its own scope; only `use (&$form)` writes reach out, when it runs |
+| A3 | `$edit = $form['e']; $form->foo = 1; $edit;` | `ReadPoint::aliasOf()` loses the alias (a write of `$form`) | `$form` modified, not rebound |
+| A4 | `$form->addText('a'); foreach ($others as $form) {} $form['a'];` | `ReadPoint::changedBetween()` sees no change: proves the add | `$form` may be another object: not proven |
+| A5 | `function f(Form $form, $name) { $this->norm($name); $form->addText($name); }` with `norm(&$n)` | `ComponentTreeModel`: `'a'`; core: rewritten only when it enters `norm`; `StatementMentions`: blind | a resolved by-ref parameter rewrites (`@param-out` gives the type); unresolved: unknown |
+| A6 | `$t = new Mailer(); $t = $this->getTemplate(); $t->title = 'x';` | `FileUses`: Mailer (first wins); `AssignedValueTyper`: Mailer\|Template | Template |
+| A7 | `$s = new A(); $s->run(); $s = new B(); $s->run();` | `AssignedValueTyper` (the core's `receiverClass()` for Latte): A\|B, both calls opaque | `A::run()`, then `B::run()` |
+| A8 | `$x = new A(); $x->go(); /** @var B $x */ $x = $this->make();` | `AssignedValueTyper::declaredOf()`: B at `go()` | A |
+| A9 | `$name = 'a'; $this->addComponent(new C(), $name); $name = 'b';` | `ComponentTreeModel::literalsOf()`: {a, b} | `'a'` (PHPStan's scope agrees) |
+| A10 | `$p = ['a' => 1]; $this->template->setParameters($p); $p['b'] = 2;` | `TemplateEffects::arrayVariable()`: {a, b}, b certain | {a}; arrays are values |
+| A11 | `$name = 'a'; include 'x.php'; $form->addText($name);` | `ComponentTreeModel`, extractor: `'a'` | unknown unless the include's answer excludes `$name` (attachment asks `IncludeReach`: right) |
+| A12 | `$file = 'a.latte'; extract($vars); setFile($file);` | core: `$file` keeps its ids | unknown (`EXTR_OVERWRITE`) |
+| A13 | `function m(Form $f) { $f = new MyForm(); $f['a']; }` | `LocalVariableClassTracker`, `AttachmentTraceHooks::receiverClass()`: Form; `TracedFormShapes::reads()` never answers a parameter | MyForm (the core holds the allocation: right) |
+| A14 | `$count = $count + 1;` in an included file | spaghetti First: write-first (the target is entered before the value) | read first: PHP evaluates the right side first |
+| A15 | `a.php`: `$x = 1; include 'b.php';` with `b.php`: `echo $x;` | `IncludeReach::readsFirst('x')` is true (order-free union over targets) | false: `a.php` writes before `b.php` runs |
+| A16 | `call_user_func('extract', $row); echo $a;` | spaghetti R: all; W-syn: finite | writes anything too |
+| A17 | `mb_parse_str($q, $out)` | extractor: every local elsewhere | PHP 8 writes `$out` only |
+| A18 | `[$rows[$i]] = [1];` | W-syn writes `$i` | `$i` read, `$rows` modified |
+| A19 | `fn () => array_map(function ($t) { return $t; }, [])` | `TemplateEffects::escapes()`: `$t` captured | only outer locals the arrow function reads |
+| A20 | `$f = $x; if ($x instanceof A) { $f->onClick[] = …; }` | `ContainerModel::resolveReceiverClasses()` types the assignment's value with the inner scope | the type at the assignment |
+
+### 1b. Object identity and aliasing
+
+| Decision | Mechanisms | Class |
+|---|---|---|
+| which names hold one object | core: may-alias sets of `ValueId`s per local and path (`PathState::$locals`, `Values`); allocations per `new` site × last three calls (`ValueId::allocation()`, `CONTEXT_DEPTH`), one object for every loop iteration; nette: printed text (`ReadPoint::holders()`/`aliasOf()`/`printed()`, `VisibleAdds::addsIn()`, `Nette\Forms\Rule\ControlExistence::chain()`), origin tokens (`ComponentAddExtractor::origins()`), local names (`TemplateEffects::init()`, `local:<frame>:<name>`), the only flow-sensitive must-alias (`AttachmentTraceState`/`AttachmentTraceHooks::exactOf()`), a flow-insensitive copy closure (`RegistrationRecognizer::localAliases()`) | G |
+| what modifies a held object | core: nothing of its own; a domain's `leaf()`/`boundaryCall()` per method; field store union; nette: `ComponentTreeModel` (tree operations, D), `StatementMentions`/`AttachmentTraceHooks::escaping()` (own escape classification, own lists of reading/invoking builtins) | G event, D per method |
+| clone | core: the original (`Values::of()`, `Composer::cloneWith()`); tree: an untracked copy id at the clone's offset (`ComponentTreeTraceHooks::cloned()`); attachment: the original (`exactOf(Clone_)` null); extractor: the original's origin | G |
+| closure capture | finding 8, A19; `TemplateEffects::carriers()` carries only by-ref uses; `TracedFormShapes::captured()` ignores by-ref | G |
+| store into and read back from fields | core: allocations and `holdsFields()` ids only, union; `$this` never; elements kept only for literal-key array locals (`ArrayLocals`); nette: `PropertyFormAccess::bindsProperty()` (own escape of `$this->p`), `TracedFormShapes::readsOnOther()` (`$self = $this; $self->p` is "another object") | G |
+| handing to a call | core `handsOver()` decides entering; `opaqueCall()`/`escaped()` when unread; `Composer::nativeHanded()`/`internalHanded()` (by-ref and callables only for internal functions, every argument for an internal object); nette: `RegistrationRecognizer::handedOverAccesses()` keyed by method name + argument index universe-wide | G |
+| returning | core: `ValueId::RETURNED` local, `returnedOutside()` escapes; nette: `HandlerSenders::createdBy()` (returns by position range), `TemplateEffects::returnedParameters()` counts closure returns, `TemplatePathResolver::returnedParts()` excludes them | G |
+
+Disagreements (b):
+
+| # | Example | Today | Right |
+|---|---|---|---|
+| B1 | `$b = clone $a; $b->x = $o; $a->x;` | core: `$a->x` gains `$o` | unchanged; `$b` is its own object with a shallow copy of `$a`'s fields |
+| B2 | `$o->f = $a; $o->f = $b; $o->f` | {a, b} | b (strong update when `$o` is one object on every path) |
+| B3 | `$a = &$b; $b = $y; $a` | old ∪ y | y |
+| B4 | `$a = $this->createTemplate(); $a->setFile('a.latte'); $b = $a; $a = $this->createTemplate(); $b->render();` | `TemplateEffects::init()` keys by name: `$b` loses the file | two objects; `$b` renders `a.latte` |
+| B5 | `$x = null; $this->onY[] = function () use (&$x) { $x->m(); }; $x = new A();` | core: the closure sees `null` (no later outer write reaches a deferred by-ref capture) | `A` |
+| B6 | `$this->p = $grid; … $this->p->addColumn()` | the core keeps no field of `$this`: every domain decides | the trace's own object's fields per path (a method entered from outside starts from no path's state, which is why it is not done; a decision, 6.6) |
+
+### 1c. Control flow
+
+| Decision | Mechanisms | Class |
+|---|---|---|
+| statement order inside a body | core: the IR's evaluation order (`SummaryBuilder::calls()`), exposed only through `PathObserver::reached()` and `MethodSummary::getLeaves()` (source order with a syntactic "conditional" flag); nette by offsets: `ReadPoint::point()`/`spanning()`/`ranBefore()` (no loop back edges), `ReadPoint::changedBetween()`, `ValuesOrigin`, `SubmitterContext::submittedByFacts()`, `HandlerSenders::createdBy()`, `CallInjectsIndex::extract()`, `Nette\DicTracing\ContainerEventHandlers::appends()` (crosses factories), `AttachmentTracer::statementsOfCalls()` (re-derives the core's segmentation); spaghetti: IDX by offsets, `IncludeReach::readsFirst()` order-free, First pre-order | G |
+| "conditional" | core: syntactic flag of `getLeaves()`, used as certainty by `Nette\Latte\Bridge\Tracing\TemplateClassCandidates::candidatesOfLeaves()`; `Nette\Forms\…\ContainerRegistrationDetector::branchInnerNodeIds()` (lexically inside if/switch/loop/try/ternary/match; `&&`, `??`, `?->`, an earlier `return` not); `StatementMentions::isConditional()`; `TemplateEffects::arrayVariable()` (not a top-level statement) | G |
+| early exits | core: `Jump` (`return`, `throw`, `exit`, `break n`, `continue n`), `never` return types and `terminates()` after the body ran, nested `throw`/`exit` not (finding 7); nette: `ReadPoint::leaves()`, `SubmitterContext::leaves()` (last statement only, no `never`), `Nette\Forms\Analyzer\HandlerEnds` (own every-path analysis, knows `@return never` and `error()`); spaghetti: `certainRegion()` stops at the first top-level statement containing a `return`, ignores `throw`, `exit`, `goto` and every namespace but the first | G |
+| try/catch/finally | core: `Composer::tryNode()` (thrown class from `throw new C`, unknown class enters and passes; `finally` on every way but `exit`); writes before a throwing call reach a `catch` only for a `ConvergingState` domain; nette: `CaughtReadNodeVisitor`/`CaughtReadMarker`, `ReadPoint::readBefore()`; spaghetti: `Rule\HeaderOutputCaughtCollector` + `HeaderOutputEndRule::isCaught()` (`ObjectType` over catch names, statement throws only, `finally` ignored) | G |
+| loops | core: body re-run until locals stop growing (`Composer::loop()`/`carried()`), foreach over ≤ 8 literal items unrolled, condition outside the loop (finding 6); spaghetti `SourceFacts::sites()` (in loop; any `goto` makes every site in-loop) | G |
+| reachability of a write at a point | core: none as a query; spaghetti W-reach on PHPStan's scope (`Seed::Wrote` markers), falling back to positions when PHPStan widens them in a loop (`HeaderOutputEndRule::offendingWrites()`) | G |
+
+Disagreements (c):
+
+| # | Example | Today | Right |
+|---|---|---|---|
+| F1 | `$form->addText('x'); foreach ($rows as $r) { $form['x']->setValue($r); $form = new Form(); }` | `ReadPoint::ranBefore()`: the add certainly ran | from the second iteration `$form` has no `x` |
+| F2 | `if ($skip) return; $this->addText($n);` | `ContainerRegistrationDetector`: unconditional (so is `$ok && $this->addText($n)`) | conditional |
+| F3 | `try { … } catch (E $e) { $this->redirect('this'); }` | `ReadPoint::leaves()`, `SubmitterContext::leaves()`: the catch does not leave | it leaves (`never`) |
+| F4 | `fn () => throw new E()` inside a handler | `HandlerEnds::endsSomewhere()` descends into it (the closure check does not stop `NodeFinder`): MAYBE | the handler's own ends only |
+| F5 | `usort($x, function ($a, $b) { return $a <=> $b; }); return ['a' => 1];` | `TemplateEffects::returnedParameters()` opens the set | only the body's own returns |
+| F6 | `$f = null; try { $f = new Form(); $this->load(); } catch (E $e) { $f->addText('a'); }` | the catch sees `null` unless the domain is converging | `$f` may be the form |
+| F7 | `while ($row = $it->next()) { $form->addText($row); }` | the condition's call runs once, before the loop | before every iteration |
+| F8 | `closed.php`: `if (!$ok) { throw new E(); } $i = 0;`, included in a `try` | spaghetti `certainRegion()`: `$i` certain | possible (the throw path writes nothing) |
+| F9 | `/** @var-out int $x */ $x = 'a'; $ok && $x = 1;` | W-reach: writer line 3 on every path | {2, 3} |
+| F10 | `foreach ($ids as $id) { if ($n++) { echo $label; } include 'label.php'; }` | IDX: the read is before the include | a later iteration reads what the include wrote |
+| F11 | `if ($form->addText('a')->isFilled()) {}` | `BodyPositions` merges the call's span with the synthetic condition leaf's: the read gets before ∪ after | before |
+
+### 1d. Dead branches and known conditions
+
+Who asks PHPStan's scope (right): nette `Nette\Forms\Component\SubmitterContext` (`getScopeType`), `ExistenceGuard::guarded()`
+(`hasExpressionType`), `ControlExistence`, `FormAccessExpressionTypeResolver::variableType()`,
+`FormShapeUnknownAccessRule::guarded()`, the component rules (`ComponentExistenceRule`, `DirectFactoryCallRule`,
+`GetComponentsArgumentsRule`, `UnattachedParentAccessRule`), `AttachmentTracer::traceAt()`, `TemplateUsageProvider`,
+`PathVariableRule`; `ScopeValueTyper` runs a second `NodeScopeResolver::processStmtNodesInternal()` per body (the
+domain's `Compose\ExpressionTypes` for template values). spaghetti: `IncludePathResolver::scopeStrings()` and the
+ternary's `toBoolean()`, `Typing\IncludeRuns` (once flags), W-reach, `UnreachableAfterMarkerRule`,
+`SeedEffects::specify()`, `OnceFlags::mayHaveRunUnresolved()`.
+
+Who re-derives: the core never consults a scope (`Composer::branch()` asks `condition()` per arm; `?:`, `&&`, `||`, `??`
+are always maybe; loop conditions are never asked). `NetteModel::condition()` (own `!`/`&&`/`||`/`true`/`false` algebra;
+loose `==` and non-strict `in_array()` taken as identity: `$this->action == '1e1'` with `'10'` is false for the model,
+true in PHP), `AttachmentTraceHooks::condition()` (`x === null` false for an exact object),
+`ComponentTreeTraceHooks::condition()`/`returnsNull()` and `ComponentTreeModel::boundToNull()` (native return types,
+literal bindings), `Nette\Forms\Tracing\LiteralTypes::of()` (a scope-free constant evaluator), `SubmitterContext::
+submitterComparison()`, `ValuesOrigin::isValuesCall()`; none of `ReadPoint`, `ContainerRegistrationDetector`,
+`HandlerEnds`, `VisibleAdds` considers a dead branch; `TemplateClassCandidates` takes an `if (false)` arm as MAYBE.
+spaghetti's graph build folds without a scope (`IncludePathResolver::fold()`): both ternary branches and every
+non-throw `match` arm, even for literal conditions (`include PHP_VERSION_ID >= 80000 ? 'a.php' : 'b.php'` has two
+edges, PHPStan's walk one), and `ConstantTable` gives a constant every value any file `define()`s.
+
+The split is: **dead or decided by PHP semantics and declared types** (constant conditions, `never`, native
+nullability, loose comparison) is general and PHPStan decides it better; **decided by a domain's state** (the
+presenter's action, a child's presence in the tree, an exact component) is domain knowledge, but the boolean algebra
+around the atoms is general.
+
+### 1e. Call resolution
+
+| Decision | Mechanisms | Class |
+|---|---|---|
+| which callee runs | core `Dispatch\CallResolver` (`$this`/`static::`/`self::`/`parent::`, trait aliases), `DeclaredClasses::classOf()` (scope-free), `TraceHooks::receiverClass()` for other receivers; nette: `Nette\Component\Adds\ComponentAdds` (a whole interprocedural engine: `callees()`, `implementationsOf()` by a `token_get_all` scan, `resolve()`, `functionOf()` with a hand namespace fallback), `AssignedValueTyper` (it **is** the core's receiver typing for Latte traces, through `LatteTraceHooks::receiverClass()`), `TemplateRecognizer::typeOfExpr()` (a third typer), `AttachmentTraceHooks::receiverClass()`, `CrossClassEventHandlers::originClasses()`, `EventAppendIndex::typeNames()`, `CallInjectsIndex`, `LocalVariableClassTracker`, `HandlerEnds::classOf()`, `ReadPoint::addedByCallee()` (own private/final resolution, depth 3), `Nette\Forms\Analyzer\CalleeShapeResolver::methodNodeOf()` (reflection → re-parse → match by start line only), `RenderContextTracer::runsOnlyThroughItsCalls()` | G |
+| by-reference parameters | 1a; spaghetti `ByReferencePromise` re-implements part of PHPStan's argument handling (acceptor selection, named and variadic arguments, out types, parameter-out extensions) | G |
+| variadics, unpacking, named arguments | core: a variadic parameter or one after an unpacked argument binds nothing (`unbound` opaque call); `AssignedValueTyper`/`TemplateEffects::calledParameters()`/`TemplateRecognizer::argValue()` handle them each | G |
+| callables as values | core `Ir\CallableCreation`, `ValueId::callable()`, `CallableComposition`; nette `ComponentAddExtractor::isCallableArray()`/`reference()`, `FormsTraceHooks::handlerName()` (a variable holding a callable is `'{closure}'`) | G |
+| closure parameter binding | `ContainerModel::capturingClosureFor()`, `FormValuesParamTypeResolver::findClosureParam()` take the outermost closure with a parameter of that name (`function (Form $form) { $form->onRender[] = function (Form $form) {…}; }`: the outer one; PHP: the innermost) | G |
+| event and handler dispatch | core `TraceHooks::eventHandlers()`, `Composer::fireEvent()`/`appendedHandlers()`; nette `SmartObjectEvents::appends()` (own `$this->onX[] =`, enters closures), `EventAppendIndex::appended()` (other receivers, not in closures, drops `foreach ($grids as $grid) { $grid->onReload[] = …; }`), `SignalWiring::collect()` (statement-level `Expression(Assign)` only), `EventContextLocator::index()` (misses `$h = function …; $form->onSuccess[] = $h;`), `ContainerModel::handlerMethodAssigns()`/`isRuleCallbackContext()`, `TracedFormShapes::registering()` (any two-item array whose second item is the name: `$opts = ['x', 'save']` registers `save`), `FormsTraceHooks::mayRegister()` (`strncmp('on')` vs `EventPropertyName::matches()`'s `on` + uppercase), `EventSenders`, `HandlerSenders`, `CrossClassEventHandlers`, `ContainerEventHandlers` | G mechanism ("a callable stored into an event property and run where the event fires"), D vocabulary (which properties are events, who fires them) |
+| includes | core `Includes\IncludeResolver` contract (spaghetti's `Seam\IncludeResolver` answers it), `IncludeReach`; spaghetti's graph, `_once` flags (`Typing\IncludeRuns`, `OnceFlags`), path folding | G effects, D graph and headers |
+
+### 1f. First-party, vendor and test code
+
+Core: `ProjectPaths::firstParty()` (the configured `paths`, never command-line paths, excluded paths stay inside),
+`VendorBoundary::isFirstParty()` (realpaths, memoised, raw path when realpath fails), `Support\TestCode`
+(`autoload-dev`). nette duplicates: `Nette\Latte\Includes\FirstPartyPaths::contains()` (a copy of
+`VendorBoundary::ofPaths()` on the same input, without the memo), `ComponentAdds::isFirstParty()` (false when realpath
+fails), `MethodImplementations::scanned()` (own exclusion plus package roots, partly D). spaghetti uses none:
+`Summary\FileUniverse` is `%paths%` ∪ `%analysedPaths%` through PHPStan's file finder, so excluded paths are outside it
+and command-line paths inside; paths are normalised lexically (`IncludePathResolver::normalize()`); a test file's
+include site contributes to the included file's entry. With `excludePaths: [lib/old]`, `include 'lib/old/x.php'` is
+foreign for spaghetti and first-party for the core. One definition is a ruling question (6.9), not PHP semantics.
+
+### 1g. Stores and memos keyed by such facts
+
+- node identity (`spl_object_id`): `MethodSummaries` (summaries and `collected()`), `DeclaredClasses`,
+  `CallableComposition::$assignedOnce`, `ComponentTreeTraceHooks::$stores`, `ComponentTreeModel` (identity-checked),
+  `AttachmentTraceHooks` `$mentions`/`$leaves`/`$includeReaches` (not identity-checked), `ComponentAddExtractor`,
+  `LatteTraceHooks` leaf memos (statement + frame + `PathState::localsKey()`), `TemplateEffects`;
+- a statement list (attribute on its first node, checked by first/last/count): `Nette\Forms\Inference\SyntaxMemo`
+  (`ReadPoint.closures`/`positions`/`subtree`, `VisibleAdds`, `EventContextLocator`);
+- a file position: `AttachmentTraceHooks::$verdicts` by the call's start (chained `$x->getParent()->getParent()`
+  shares one: a likely collision), `BodyPositions::$reached` (start:end, merges equal spans, F11), `TypedAddSites`,
+  `ScopeValueTyper` (body start + classes, node types by relative span), `VisibleAdds::$adds`, clone and created ids;
+- a line (two bodies on one line collide): `MethodSummaries::methodNodesByLine()`/`methodNode()` and its users
+  (`SignalWiring`, `TemplateEffects`, `TemplatePathResolver`, `TemplateRecognizer`, `RenderFactsAssembler`,
+  `RenderContextTracer`, `AssignedValueTyper::enclosingFrame()`), `CalleeShapeResolver::methodNode()`, `ComponentAdds`,
+  `AttachmentTracer::method()`, frame keys `file:startLine`;
+- a local name: Latte template identity `local:<frame>:<name>` (B4);
+- a body: forms' local answers `"\0local\0class\0method"` (persisted, validated by read files);
+- a content hash (right for syntax): nette `FileFactIndex`, `EventAppendIndex`, `ComponentAddIndex`, `CallInjectsIndex`,
+  `ResolvedAppendStore`, `ChildAnswerStore`, `ScopeValueTyper`'s disk cache; spaghetti `SourceFacts` (content hash +
+  `SummarySalt::parse()`), `WalkCache` (graph digest, file, context), `SummaryStore`; spaghetti does not use the core's
+  `Support\TokenFactsStore` or `FileHashes`.
+
+## 2. What the core has today
+
+**IR** (`Summary\SummaryBuilder::build()`, syntax only, no scope): a `MethodSummary` per function-like body or script top
+level (`MethodSummaries::scriptNode()`'s `{main}`): an ordered program of `Ir\Leaf` (a statement a domain reads; a
+condition or loop header as a synthetic `Expression`), `CallSite` (calls in evaluation order, receiver and arguments
+first; `new`; a pipe), `Branch` (if/elseif/else, switch with fall-through, match, and inside expressions `?:`, `??`,
+`??=`, `&&`, `||`, nullsafe), `Loop` (assigned variables, the iterated element, an unrolled literal), `TryNode` (catch
+types, finally), `Jump` (with the thrown class of `throw new C`), `MagicCall` (`__toString`, `count`, iterator,
+`offset*`), `PropertyAccess` (hooks, `__get`/`__set`). Closures are listed apart (`getClosures()`), each its own
+summary. A body using `goto` is unread (`jumps()`). `getLeaves()` flattens with a syntactic "conditional" flag. One
+`MethodSummaries` per process (`orisai.trace.methodSummaries`) parses each file once through `Parse\SharedRichParser`
+and summarises each node once; `release()` forgets all at once. `BodyCollector`s run once per body
+(`collected()`): `SignalWiring`, `TemplateClassSites`.
+
+**Path state** (`Compose\PathState`): path variables (`withVar()`, split paths: the lifecycle's action and view,
+`\0thrown`), one `DomainState`, locals per activation (`Frame::activation()`: the body under its chain of calls) as
+sets of `ValueId` strings, a heap of fields for allocations and `holdsFields()` ids (union only). `Flow` buckets the
+ways out (`next`, `return`, `throw`, `exit`, `break:n`, `continue:n`, `abort:<kind>`) and joins paths with equal
+variables (and partitions, `PartitionedState`, up to `Flow::MAX_PARTITIONS` 8); a join records a reason
+(`conditionally in X::m()`).
+
+**Values** (`Compose\ValueId`): `@this` (ENTRY), `@new:<class>@<site>/<context>` (allocation; `CONTEXT_DEPTH` 3),
+`@fn:<file>:<pos>` (callables), `@unknown`, domain ids without `@` (`cmp:<parent>/<name>`, Latte's `own`). `Values::of()`
+reads what an expression may be on a path; what it cannot read the domain's `value()` answers. Locals hold objects
+only ("never asked for a value that cannot be an object", `TraceHooks::value()`); arrays only as literal-key items of
+kept locals (`ArrayLocals`).
+
+**Composition** (`Compose\Composer`): `invoke*()` entry points, `program()` per node, `callSite()` → resolution
+(`CallResolver`), model (`BodyModels`, `models()`/`boundaryCall()`, `replaces()`), entering (`enter()`/`body()`), foreign
+frames for other objects when `handsOver()`, opaque calls with reasons (`unresolved`, `unreadable`, `limit`, `unbound`,
+`deferred`, `overridable`); `branch()` asks `condition()`; `loop()` re-runs to a fixpoint of locals (and of a
+`ConvergingState`); `tryNode()`; `fireEvent()`; callable values run at invocation, as arms where handed or stored.
+
+**Hooks** (`Compose\TraceHooks`, 25 methods): effects of a statement (`leaf()`), of a call not entered
+(`boundaryCall()`, `undeclaredCall()`, `callsBack()`), of a `new` (`allocation()`), what an unread expression is
+(`value()`, `iterated()`, `receiverClass()`, `magicAccessor()`), whether to enter (`handsOver()`, `models()`,
+`skipsCall()`, `replaces()`, `mayOverride()`), termination (`terminates()`, `mayTerminate()`), conditions
+(`condition()`), loss of sight (`opaqueCall()`, `escaped()`, `exposed()`), events (`eventHandlers()`), fields
+(`holdsFields()`), the path before a call (`beforeCall()`), unreachable statements of a running body
+(`unreachable()`). A hook may change the path's domain state and variables, never its locals (the core assigns them
+after `leaf()`, `Values::assigned()`). Observers: one `PathObserver` (`reached()`, `left()`), one `TraceRecorder`.
+
+**What a domain is not asked**: what a statement writes or reads, which names alias, whether a branch is dead,
+whether a point is before another. It answers those by its own walks (below) or by re-reading `PathState` through
+`Values::of()`.
+
+**Budgets**: `MAX_DEPTH` 64, `MAX_VENDOR_DEPTH` 8, `MAX_VENDOR_ENTRIES` 512, `MAX_BODY_ENTRIES` 4,096 per trace;
+`BudgetListener` told once; a spent trace answers open.
+
+**Order independence**: `Support\OpenQuestions` (cycles cut whichever asked first; provisional answers kept within a
+generation; guards; taint), `Support\QuestionMemo` (keeps a value for the process only when nothing beneath was cut).
+`computing(kind)` tallies the values computed.
+
+**Where the domains bypass it** (their own walks over syntax; section 4 counts them):
+
+- phpstan-nette forms: `ReadPoint` + `SyntaxMemo` (presence before a read on a receiver the trace did not create:
+  writes, changes, aliases, holders by offsets), `VisibleAdds` (printed receiver + name over the body),
+  `EventContextLocator`, `ValuesOrigin`, `SubmitterContext`, `HandlerEnds`, `ContainerModel`'s per-call walks,
+  `TracedFormShapes::reads()`/`callGraph()`/`registering()`/`absentNamed()`, `FormsTraceHooks::heldInProperties()`
+  (per reached leaf and path, unmemoised), the per-file `FileFactIndex` → `RegistrationRecognizer` (about fifteen walks
+  per method on a cold cache) and `Nette\Forms\Graph\ClosureScope`;
+- component: `ComponentAddExtractor` (twice per file: sites and index), `UntypedScope`, `FunctionReturns`,
+  `EventAppendIndex`, `EventSenders`, `HandlerSenders`, `CallInjectsIndex`, `ChildAnswerStore::absentNamed()`, inside
+  the trace `ComponentTreeTraceHooks::stores()`, `ComponentTreeModel::definitions()`/`writes()`, `StatementMentions`,
+  `AttachmentTracer`;
+- Latte: `AssignedValueTyper` (as the core's receiver typing), `ScopeValueTyper` (a PHPStan pass per body),
+  `TemplateEffects` (per statement and locals state), `TemplatePathResolver`, `RenderFactsAssembler`,
+  `Latte\Bridge\TemplateProperties\FileUses` (two passes per body of every candidate file);
+- phpstan-spaghetti uses no part of the walk: only `Support\BootstrapFilesLoader`, `Support\PhpstanRuntimeStubs` and the
+  include contract (`Seam\`, enforced by its `SeamTest`). Its walk is PHPStan's own inference
+  (`NodeScopeResolver::processFileNodes()` per context, `Spaghetti\Summary\SummaryBuilder::walk()`), with markers in
+  PHPStan's flow; its per-file facts are twelve syntax passes per changed file (`SourceFacts::extract()`: the rich
+  parse with `SeedVisitor`, `ReadVariablesVisitor`, `WrittenVariablesVisitor`, names, constants, sites, the end
+  marker, the certain region, `reachesThis()`, `hasCode()`), plus `IncludeDefinedVariableRule::indexOf()` (an
+  uncached rich parse and a full traversal per file with a resolvable include) and `IncludePathResolver::fold()` about
+  seven times per include node during the analysis. **It should not use the composer for typing** (its answers are
+  PHPStan's types and certainty, which only PHPStan's walk gives), but it should take the general definitions — the
+  variable effects, guardedness, stopping points, try/catch coverage, reaching writes — from the core, fed by the walk
+  it already runs (section 3, `ScopeSink`), instead of its seven own definitions.
+
+## 3. Proposal: the facts the core owns
+
+### 3.1 The rule
+
+The core computes, once per body node and process, every general fact about the body; a domain reads them and
+contributes only models of code the core cannot analyse. **A domain never walks syntax**: no `NodeFinder`,
+`NodeTraverser`, `getSubNodeNames()` or offset comparison over a body outside the core. A domain may still recognise
+its API at a point the core hands it (a call site with its resolved method, a property store, a statement) — that is
+reading a node, not walking a body.
+
+### 3.2 What PHPStan already knows and the core uses instead of duplicating
+
+| Fact | PHPStan's notion | Used how |
+|---|---|---|
+| types at a point | `Scope::getType()`/`getNativeType()` | the scope tier; domains' `ExpressionTypes` today |
+| narrowing, dead arms | the scope at an arm's first statement; `getType($cond)` constant true/false; `UnreachableStatementNode` | `Arm::getRuns()` NEVER/CERTAIN |
+| never-returning code | a `never` expression ends the statement; always-terminating statements | `StoppingPoint::NEVER_CALL` |
+| definedness | `Scope::hasVariableType()` (yes / maybe / no) | `ReachingWrites::getDefined()` in the scope tier |
+| guarded reads | `Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()` | `VariableEffect::GUARDED_READ` in the scope tier (spaghetti's R-req) |
+| by-reference writes | virtual `VariableAssignNode`s for written-back arguments, `@param-out`, parameter-out extensions | `MAY_WRITE` → `WRITE` with the out type |
+| receivers returned | `@return $this`/`static`/`self`, `@phpstan-self-out` | `CallEffect::$returnsReceiver` by default |
+| callables run now or later | `isImmediatelyInvokedCallable()`, `getClosureThisType()` | `CallEffect::$runsCallables`/`$keepsCallables` by default |
+| side effects | `hasSideEffects()`, `@phpstan-pure`/`@phpstan-impure` | "modifies nothing" for unread methods (6.1) |
+| variable writes of a function-like | `VariableWritesNode`/`VariableWrite` (`@api`) | the vocabulary of `VariableEffect`; not the top level, so not enough alone |
+
+What PHPStan has no public notion of, so the core computes it: **object identity** (PHPStan types values; two
+variables of one type are not known to be one object); **modification of an object through a call** (only by-reference
+parameters and self-out types); **cross-body effects** (what a callee body does to its arguments); **points and order
+within a statement** (PHPStan visits in order but exposes no ids or "between"); **reaching writes** (PHPStan tracks
+types, not the write that gave them — spaghetti encodes write positions into a pseudo-variable's type to get them);
+include semantics in a scope (spaghetti's).
+
+### 3.3 Two tiers of computation, one answer
+
+- **Syntax tier**, always: computed from the summary pass of the body (the IR already holds the evaluation order and
+  the statements; effects are read off the same nodes in the same pass, so no new walk). Deterministic per node.
+- **Scope tier**, for first-party bodies: dead arms, never-calls, guardedness, by-reference out types, definedness.
+  Fed by a PHPStan walk a consumer already runs (`ScopeSink`: spaghetti's per-context walk, PHPStan's analysis of the
+  file, `ScopeValueTyper`'s pass), never by "whichever walk happened first": a body's facts are computed with the scope
+  tier exactly when the body is first-party and a scope pass for it exists by rule (decision 6.4), and `isScoped()`
+  is part of every key a consumer stores.
+
+### 3.4 Tiers, reasons, openness
+
+Every fact carries `Tier::CERTAIN` (holds on every run reaching the point; a certain finding may rest on it),
+`POSSIBLE` (some run, or not excluded) or `NEVER` (no run the core can see), and a `Reason` for anything not certain
+(`conditional`, `scope`, `include`, `byRef`, `unread`, `captured`, `goto`, `budget`, `domain:<…>`). The existing tiers map
+onto it: the tree's `Certainty` (present/maybe/never), forms' presence, spaghetti's certain/possible tier, PHPStan's
+`TrinaryLogic`. An open value (a domain's `UNRESOLVED_ORIGIN`, the tree's open container) is a fact with `POSSIBLE` and
+its reasons; a fact never claims `CERTAIN` past an `unread`, `scope`, `include` or `budget` reason.
+
+### 3.5 The API (sketch, not implemented; parses on PHP 7.4)
+
+The value objects are final classes with a constructor and getters; shown here by their fields. The complete sketch
+was linted with `php7.4 -l`.
+
+```php
+namespace OriPhpstan\Trace\Facts;
+
+final class Tier { public const CERTAIN = 2; public const POSSIBLE = 1; public const NEVER = 0;
+	public static function join(int $a, int $b): int; }
+
+final class Reason { /* CONDITIONAL, SCOPE_ACCESS, INCLUDE, BY_REFERENCE, UNREAD_CALL, CAPTURED_BY_REFERENCE, GOTO,
+	BUDGET, DOMAIN prefix */ public function __construct(string $kind, string $where); }
+
+// A statement or call of a body in evaluation order; dense ids per body, never compared across bodies.
+final class Point { public function __construct(int $id, int $line, int $position); }
+
+final class VariableEffect
+{
+	public const READ = 'read';            // $a, "$a", $a->m(), f($a) by value, $a['k']
+	public const GUARDED_READ = 'guarded'; // isset($a), empty($a), $a ?? x, the read of $a ??= x
+	public const WRITE = 'write';          // =, list(), foreach, catch, the write of ??=
+	public const UPDATE = 'update';        // .=, +=, ++, --
+	public const UNSET = 'unset';
+	public const BIND = 'bind';            // =&, foreach by reference, global, static
+	public const WRITE_THROUGH = 'through';// $a['k'] = x, $a->p = x: same value, modified
+	public const MAY_WRITE = 'mayWrite';   // by-ref argument, extract(), include, a use(&$a) closure run here
+	public const EXPOSED = 'exposed';      // compact(), get_defined_vars(), include may read it
+	public function __construct(string $kind, ?string $name /* null: every variable */, Point $point, int $tier,
+		?Reason $reason, ?\PhpParser\Node\Expr $value);
+}
+
+final class ReachingWrites { /** @param list<VariableEffect> $writes @param list<Reason> $reasons */
+	public function __construct(array $writes, int $defined /* Tier */, array $reasons); }
+
+final class StoppingPoint { /* RETURN, THROW, EXIT, NEVER_CALL, END */
+	public function __construct(string $kind, Point $point, int $tier, ?\PHPStan\Type\Type $thrown,
+		int $caught /* Tier of an enclosing catch of the body taking it */); }
+
+final class Arm { /** @param list<int> $points */
+	public function __construct(?\PhpParser\Node\Expr $condition, int $runs /* NEVER: dead by PHPStan */,
+		?Reason $decidedBy, array $points); }
+
+final class Place { /** @param list<string> $path */ public function __construct(string $root, array $path = []); }
+
+// An object the body names: created here (NEW, CLONE — a new object, fields copied shallow — CREATED_BY_CALL) or
+// arriving (PARAMETER, THIS, RESULT). The composer instantiates it per activation as a ValueId.
+final class LocalObject { public function __construct(int $id, string $origin, Point $point, ?int $clonedFrom = null); }
+
+final class ObjectEvent { /* MODIFIED, MAY_MODIFY (unmodelled call), HANDED, ESCAPED, RETURNED, CAPTURED */
+	public function __construct(string $kind, int $object, Point $point, int $tier,
+		?\PhpParser\Node\Expr\CallLike $call); }
+
+interface BodyFacts
+{
+	/** @return ClassMethod|Function_|Closure|ArrowFunction */
+	public function getNode();
+	public function isScoped(): bool;
+	/** @return list<Point> */
+	public function points(): array;
+	public function pointOf(\PhpParser\Node $node): ?Point;
+	/** @return list<VariableEffect> in evaluation order */
+	public function effectsAt(Point $point): array;
+	/** @return list<VariableEffect> */
+	public function effectsOn(string $name): array;
+	public function reachingWrites(string $name, Point $point): ReachingWrites;
+	public function reaches(Point $from, Point $to): int;               // Tier: every path / some / none
+	public function changedBetween(string $name, Point $from, Point $to): int;
+	public function runs(Point $point): int;                            // NEVER after a stopping point, in a dead arm
+	/** @return list<Arm> outermost first */
+	public function armsAround(Point $point): array;
+	/** @return list<StoppingPoint> */
+	public function stoppingPoints(): array;
+	/** @return list<LocalObject> */
+	public function objects(): array;
+	/** @return array<int, int> object id => Tier */
+	public function heldAt(Place $place, Point $point): array;
+	/** @return list<list<Place>> must-alias groups */
+	public function aliasesAt(Point $point): array;
+	/** @return list<ObjectEvent> */
+	public function eventsOf(int $object): array;
+	/** @param Closure|ArrowFunction $closure @return array<string, bool> name => by reference */
+	public function captures($closure): array;
+	/** @return list<Reason> why the facts are partial (goto, budget) */
+	public function openness(): array;
+}
+
+interface BodyFactsProvider
+{
+	/** @param ClassMethod|Function_|Closure|ArrowFunction $node */
+	public function of($node, string $file): BodyFacts;
+	public function scopeSink(string $file): ScopeSink;   // fed by a PHPStan walk the consumer already runs
+}
+
+interface ScopeSink { public function node(\PhpParser\Node $node, \PHPStan\Analyser\Scope $scope): void;
+	public function finish(): void; }
+
+// What a domain contributes for a call the core does not read: never a walk.
+final class CallEffect
+{
+	/** @var list<int> */ public array $modifiesArguments = [];  // positions, -1 the receiver
+	public bool $modifiesNothing = false;
+	public bool $returnsReceiver = false;
+	public ?int $returnsArgument = null;
+	public ?\PHPStan\Reflection\ClassReflection $creates = null; // with $childName: a child of the receiver
+	public ?\PhpParser\Node\Expr $childName = null;
+	/** @var list<int> */ public array $runsCallables = [];
+	/** @var list<int> */ public array $keepsCallables = [];
+	public bool $terminates = false;
+}
+
+interface CallEffects
+{
+	public function effectOf(\PHPStan\Reflection\ExtendedMethodReflection $method,
+		\PhpParser\Node\Expr\CallLike $call, \PHPStan\Reflection\ClassReflection $receiver): ?CallEffect;
+	public function fingerprint(): string; // part of every store key
+}
+```
+
+What the composer then does with them: `Values::assigned()` applies `effectsAt()` (one definition, the catch variable
+and assignments in any expression included); a `Branch` arm whose `getRuns()` is NEVER is skipped before
+`condition()` is asked; `condition()` is asked only for domain atoms, the core combining `!`/`&&`/`||` and PHP's
+comparisons; a clone is a new allocation with the fields copied; a field store into an object held by a single-object
+must-alias place on every path replaces (strong update); `CallEffect` replaces the per-domain modelling in
+`boundaryCall()` of the generic part (receiver returned, creation, callables), `boundaryCall()` keeping the domain
+part (what an add does to the tree).
+
+What a domain contributes afterwards, examples: "this call adds child X of class Y to its receiver and returns it"
+(`ComponentTree`/`FormFactories`), "this include runs file F and may write these variables" (`IncludeResolver`), "this
+method returns its receiver" (only where PHPStan's declaration does not say so), "this event fires handlers with these
+arguments" (`SmartObjectEvents`, `EventHandlerSource`), "a `TextResponse` renders the template it keeps", "this
+builder method adds a clause". What it no longer does: decide a write, an alias, an order, a dead branch, a capture.
+
+### 3.6 Budgets, cycles and order
+
+- `BodyFacts` of one body is linear in the body's size and depends on the body node, its file, the scope tier and the
+  `CallEffects` fingerprints only: no budget, no open question, order-independent by construction.
+- Facts that cross bodies (a first-party helper modifies its argument; a callee's returned object) are what the
+  composer computes today, and stay under its budgets and under `OpenQuestions`: a cut question or a spent budget
+  makes the consuming fact `POSSIBLE` with reason `budget`/`cycle`, never `CERTAIN`. Per-body effect summaries
+  (profile 2026-11-27 proposal 1, "additive effect summaries built by the trace") are a later layer on top, keyed like
+  the answers (6.8).
+- A memo of facts is keyed by node identity like `MethodSummaries` and released with it (the release rule there:
+  freed nodes' ids are reused).
+
+### 3.7 Store keys
+
+A persisted answer that consumed facts already records its read files with hashes; it adds the facts' format version
+(a `FACTS_VERSION` constant salted like `FormShapeCache`'s code version), every contributing `CallEffects::fingerprint()`
+(as `BodyModelRegistry::digest()` and `IncludeResolvers::digest()` are today) and `isScoped()` of each body it read.
+Per-file facts (spaghetti's, the nette indexes) stay keyed by content hash plus the facts version. Nothing is keyed by
+a domain's question below the answer (tracing.md, Direction).
+
+## 4. The shared walk revisited, counted
+
+### Method
+
+phpstan-nette `88e67ce7` and this core extracted with `git archive` into a scratch directory, `vendor` copied with the
+installed core replaced by this repository's `src`; the profiling generator (`phpstan-nette/tools/profiling/
+generate.php`) at `30 50 15 30 300` (565 analysed files: 300 model classes, 7,500 methods, 206,850 nodes; 265 other files,
+48,719 nodes, 980 function-likes and 38 scripts; **255,569 analysed nodes**); one process, `--debug`,
+`orisai.trace.buildWorkers: 1`, `run.sh`'s settings, load below 1. Instrumentation (`tools/semantics/`, kept):
+`instrument.php` counts every node a library `NodeFinder`/`NodeTraverser` visits by its caller, every node of the
+hand-written recursive walkers (`getSubNodeNames()`), `BodyNodes::find()` by its caller, every `Composer::body()` walk
+with the hooks' class, the paths entering and the body's AST size, the summary builds, `MethodSummaries::collected()`,
+`OpenQuestions::computing()`, `SyntaxMemo`'s computations; `report.php`, `groups.php` and `merge-bound.php` read the
+dumps, `count-nodes.php` counts the analysed nodes. A "pass" is node visits ÷ 255,569 (vendor files the trace reads
+are in the numerator, so it is a ratio, not literally whole passes). Findings were identical in every run (139 lines).
+
+### Core body walks (first run)
+
+| domain (hooks) | body walks | paths entering | distinct bodies | first-party walks | AST nodes walked |
+|---|---:|---:|---:|---:|---:|
+| Latte | 2,528 | 2,548 | 802 | 2,528 | 76,316 |
+| component tree | 1,174 | 1,518 | 169 | 551 | 43,936 |
+| forms | 8,908 | 11,788 | 268 | 3,115 | 352,502 |
+| attachment | 10 | 10 | 10 | 10 | 303 |
+| **all** | **12,620** | **15,864** | **860** | | 473,057 (1.85 passes) |
+
+- 860 distinct bodies, 1,249 body–domain pairs: 537 bodies walked by one domain, 257 by two, 66 by three.
+- Walks per body: mean 14.7, median 3, p90 15, maximum 1,064. Per domain: forms 33 walks per body, tree 7, Latte 3.2.
+- **A merged walk** that walks each body as often as its busiest domain does — a lower bound of any shared walk —
+  gives 11,106 walks (−12.0 %), 14,006 paths (−11.7 %).
+- Context: the 2026-11-29 count (tracing.md, "Per-process reuse of traces") was 34,088 path entries with tree 8,427,
+  forms 21,134, Latte 2,548. With the body models off (`traceModelledBodies: true`) this application gives 28,428
+  (forms 23,231, tree 2,639, Latte 2,548, findings identical): the Kdyby and nette/forms models halve forms and the
+  tree; Latte is unchanged to the entry. The rest of the difference is changes since that count, not attributed.
+- `OpenQuestions::computing()`: forms answer 110, forms body 23, tree answer 72, render facts 611, scope pass 108, memo
+  seeds 170, memo trace 51, memo row 11, resolved append 46, php parse 1,689. Summaries built: 1,085.
+
+### Library syntax walks (first run)
+
+| group | node visits | passes | mechanisms |
+|---|---:|---:|---:|
+| domain per-file indexes | 2,613,409 | 10.23 | 27 |
+| domain per-body / per-read walks | 1,349,186 | 5.28 | 47 |
+| core summary and per-leaf re-walks | 1,259,688 | 4.93 | 9 |
+| core syntax re-derived per question inside the walk | 1,029,875 | 4.03 | 5 |
+| PHPStan inference re-run by `ScopeValueTyper` | 3,621 | 0.01 | 1 |
+| **total** | **6,255,779** | **24.48** | 89 |
+
+The largest, by caller:
+
+| node visits | mechanism | group |
+|---:|---|---|
+| 541,218 | `Summary\MethodSummaries::methodNodesByLine()` | core index |
+| 513,643 | `Dispatch\DeclaredClasses::capturesByReference()` | core per question |
+| 492,596 | `Dispatch\DeclaredClasses::assignedOnce()` | core per question |
+| 410,368 | `Nette\Forms\Graph\ClosureScope::innerNodeIds()` | domain per body |
+| 363,268 | `Nette\Forms\Index\RegistrationRecognizer::componentMutations()` | domain per file |
+| 436,799 | `Nette\Component\Adds\ComponentAddExtractor::visit()` + `pushChildren()` | domain per file |
+| 267,026 | `Ir\CallableCreation::collect()` (per leaf) | core per leaf |
+| 511,318 | `Nette\Forms\Index\FileFactIndex::extractFacts()` + `fileClassLikes()` (one pass each) | domain per file |
+| 194,825 | `Nette\Latte\Bridge\RenderFactsAssembler::callsAndInstantiations()` | domain per file |
+| 733,482 | `RegistrationRecognizer::returnedVariableNamesForStmts()`, `passThroughEdges()`, `localAliases()`, `handedOverAccesses()` | domain per file |
+| 180,962 | `Summary\ScopeAccess::of()` (per statement) | core per leaf |
+| 174,829 | `Nette\Forms\Tracing\FormsTraceHooks::heldInProperties()` (per leaf and path) | domain in the walk |
+| 152,152 | `Nette\Component\Tracing\ModelledMembers::replaced()` | domain per file |
+| 141,553 | `Nette\NetteTracing\ComponentTree\ComponentTreeTraceHooks::stores()` | domain in the walk |
+| 137,413 | `Nette\Latte\Bridge\Tracing\ScopeValueTyper::locate()` + `context()` | domain per body |
+| 85,376 + 82,568 | `SummaryBuilder::build()` (its call finder) + `yields()` (per leaf and condition) | core |
+
+The forms rule side is small here: `SyntaxMemo::of()` 1,126 calls, 200 computations, `ReadPoint::addedBefore()` 107,
+`aliasOf()` 21 (894 + 474 node visits).
+
+**Cold run with the stores kept** (the same process setup, second run): 0.53 passes (136,342 node visits), core walks
+10 (attachment only): the stores do their job; everything above is a first-run (and after-an-edit) cost.
+
+### What the facts would save
+
+- **Certain** (the facts replace them by lookups): the core's per-question syntax (4.03 passes) and per-leaf re-walks
+  (`CallableCreation::collect()` 1.04, `ScopeAccess::of()` 0.71, `yields()` 0.32, `Leaf::collect()` 0.14,
+  `ArrayLocals::walk()` 0.09: 2.30 passes): 6.3 passes, against about 0.5 passes the facts add to the one summary
+  build (the build already visits every node; recording effects there is the same walk).
+- **Likely** (domain walks that decide general semantics, section 1): the per-body and in-walk walks of 1a–1c
+  (`ClosureScope`, `heldInProperties()`, `stores()`, `ComponentTreeModel`, `AssignedValueTyper`, `ScopeValueTyper::
+  locate()`/`context()`, `ValuesOrigin`, `ReadPoint`, `VisibleAdds`, `EventContextLocator`, `TemplatePathResolver`,
+  `SubmitterContext`, `HandlerEnds`, …): 3.5–5.3 passes depending on how much of each is domain recognition that
+  stays as a point callback.
+- **Possible** (one shared per-file pass for the indexes, each index registering the node kinds it recognises, and
+  reading the facts for aliases and origins): 10.2 passes → about 1 + the indexes' callbacks, 8–9 passes saved.
+- Range: **6 to 21 of 24.5 passes**, i.e. 25 % to 85 % of the library's syntax node visits of a first run; none on a
+  cold or warm run (0.5 and 0 passes today).
+- **The trace walks themselves**: a merged walk saves at most 12 % (above). Facts make each walk cheaper (no hook
+  re-derives syntax per leaf and path: `heldInProperties()`, `stores()`, `DeclaredClasses`), not fewer. Fewer walks need
+  the deferred reuse designs (21 % repeated roots measured on 2026-11-29; the post-constructor prefix ≈7 %).
+- **Assumptions**: node visits as the unit (a `NodeFinder` visit and a callback are comparable, an IR step is counted
+  by the body's AST size); one application shape (forms- and factory-heavy, profile 2026-11-27 "plausibility"); the
+  per-file index share depends on how many files hold no domain code (here 300 of 565 are model classes every index
+  still walks).
+- **Risks**: answers change where today's definitions are wrong (section 1's examples); byte-identical migration
+  needs each old definition reproduced as a named selection over the facts first (section 5); a scope tier adds a
+  PHPStan pass for bodies no consumer scopes today (decision 6.4); facts held per node raise the peak memory with the
+  summaries (released together).
+
+## 5. Migration order
+
+Every step lands alone with byte-identical findings, answers and persisted stores unless marked **answer change**,
+proven by a differential run: the old and the new mechanism computed side by side over the fixture corpora (forms
+`DumpType` and inference, Latte `App`/`Fleet`, `LatteForms`, component fixtures; spaghetti's `Typing\*InferenceTest`
+fixtures and `Integration\FactsCacheTest`'s generated tree and reference digests) and over the generator application,
+asserting zero differences, as the perf round did for `SyntaxMemo` (0 differences over ~64,000 reads); then the old
+one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` for the walk counts), never time.
+
+1. **`VariableEffect` per point, syntax tier, internal** (`Facts\VariableEffects` from the summary build). First
+   consumers inside the core: `SummaryBuilder::writesAny()`, `CallableComposition::isAssignedOnce()`,
+   `DeclaredClasses::assignedOnce()`/`writes()`, each rewritten as a named selection over the effects that reproduces
+   its current answer (including its current mistakes, listed in the test). Deletes three body walks (4.0 passes
+   measured). Proof: the three old functions run beside the new over every body the corpora summarise.
+2. **Spaghetti's write and read sets** consume the effects of the top level: `WrittenVariablesVisitor` (W-syn),
+   `ReadVariablesVisitor` (R-names, R-values), `readFirst()`, `SeedVisitor::assignedNames()`; still selections that
+   reproduce today's sets. Requires the core summary of a script's top level as spaghetti parses it (its own rich parse
+   with `SeedVisitor`; the effects must ignore marker statements). Proof: `FactsCacheTest`'s digests and the reference
+   application's summaries byte-identical. Deletes two visitors and a NodeFinder.
+3. **Reaching writes and `changedBetween()`/`reaches()`** (syntax tier, flow over the IR). Consumers: nette's
+   `ReadPoint::writesOf()`/`changedBetween()`/`aliasOf()`/`holders()`/`ranBefore()` (then `SyntaxMemo` goes), spaghetti's
+   IDX (`IncludeDefinedVariableRule::indexOf()`/`readsAfter()`), `ValuesOrigin::lastAssignBefore()`. Byte-identical
+   only with selections reproducing the offset semantics; the corrected semantics (A2–A4, F1, F10) is the **answer
+   change** of step 3b, after the owner's ruling per finding class.
+4. **Stopping points and try/catch coverage**, then the **scope tier** (`ScopeSink`): spaghetti's `HeaderOutputEndCollector`
+   stops, `HeaderOutputCaughtCollector`/`isCaught()`, `certainRegion()`, R-req's guards; nette's `HandlerEnds`,
+   `ReadPoint::leaves()`, `SubmitterContext::leaves()`. Spaghetti feeds the sink from its own walk (its walk is the scope
+   tier for scripts); its W-reach markers stay until reaching writes in the scope tier reproduce them.
+5. **Dead arms from PHPStan in the composer** (`Arm::getRuns()` before `condition()`), loop conditions evaluated per
+   iteration, nested `throw`/`exit` as jumps, assignments in any expression (`Leaf::getAssignments()` beyond
+   expression statements), the catch variable bound: **answer change** (more precise only, never less: a NEVER arm
+   removes paths), needs a ruling ("at least as precise", as for tree answers projected from forms).
+6. **Identity in the facts**: `LocalObject`, `aliasesAt()`, `eventsOf()`, `CallEffects`. Consumers: `AttachmentTraceState`'s
+   must-alias (`exactOf()`), `ReadPoint::holders()`/`aliasOf()`, `VisibleAdds`' printed keys, `ComponentAddExtractor::
+   computeVariableOrigins()`, `TemplateEffects::init()`'s name-keyed identities (B4), `RegistrationRecognizer::
+   localAliases()`. Receiver typing from held allocations in `CallResolver` (then `DeclaredClasses`, then the scope),
+   replacing `AssignedValueTyper` as `receiverClass()`.
+7. **Clone as its own object** (deferred item; core change in `Values::of()` and `Composer::cloneWith()`): a new
+   allocation at the clone site with the original's fields copied; drops `ComponentTreeTraceHooks::cloned()`. **Answer
+   change** (B1) — ruled by the owner already.
+8. **Strong updates and `$this`'s fields** (B2, B3, B6): **answer change**, decision 6.6.
+9. **Locals carrying shapes for properties and handler parameters** (the owner's "local answers carry the shape …
+   referenced objects that are mutable and not cloned"): needs steps 6–8 (a property path is a `Place`, a handler
+   parameter is bound to the fired object's id, `ObjectEvent::MODIFIED` carries the later modifications).
+10. **Keyed domain states and per-domain hooks** (trace-extraction.md section 3, contracts only; a single-domain walk
+    unchanged).
+11. **Per-process reuse and the two reuse designs** (provisional answers across generations; the composer forked after
+    a constructor), together, as the owner said; with facts the memo key is smaller (no domain re-derivation in the
+    state).
+12. **The merged walk**, last (expected ≤ 12 % of walks, section 4).
+13. **The query-builder domain** (phpstan-nette `docs/internals/query-tracing-study.md`) as the first new consumer.
+    From the facts, beyond what forms need: entry points at every body creating a builder (`objects()` with
+    `CREATED_BY_CALL` from a `CallEffects` of `select()`/`command()`), a caller index for returned builders (call sites
+    and `RETURNED` events), `CallEffect` models for every builder method (modifies the receiver, returns it), "a
+    reused variable starts a new query" (a `WRITE` rebinds — the general rule, already the core's), the clause's
+    presence per path (tiers), and string values for SQL text (decision 6.2). It needs no syntax walk of its own.
+
+## 6. Decisions for the owner
+
+1. **Is a modification of a held object through a method call a core fact, with a domain model per method and an
+   unknown method = possible modification?** Example: `$form->setDefaults($d); $form->getName(); $fluent->where('a')`.
+   Today a domain decides per call in `boundaryCall()`, and anything unmodelled is opaque. *Recommendation: yes.* The
+   core emits `ObjectEvent::MODIFIED` for a first-party body it reads, `MAY_MODIFY` for an unread call, `modifiesNothing`
+   when PHPStan says pure (`@phpstan-pure`, `hasSideEffects()` no) or a `CallEffects` says so; a domain's model only
+   says *how* (what child, what clause).
+2. **Does the core carry non-object values (SQL strings)?** Example: `$sql = 'SELECT …'; if ($x) { $sql .= ' WHERE a = %i'; }`.
+   *Recommendation: not as core semantics.* PHPStan's constant-string unions answer 95 % of the sites at one point; the
+   core offers a value-lattice extension point per local (join, widen, the domain's abstract value) only when the
+   query domain's experiment (110 cross-body builders) proves it, and the variable effects already say where a string
+   local is written.
+3. **Are tiers part of every fact?** Example: `reachingWrites('x', p)` certain vs possible decides spaghetti's
+   "undefined" vs "possibly undefined". *Recommendation: yes*, on every effect, arm, stop, held object and event, with
+   reasons; it is the only way a certain finding stays never wrong.
+4. **When does a body get the scope tier?** Example: a first-party helper the trace enters in the pre-analysis build,
+   before PHPStan analyses its file. *Recommendation: every first-party body, always, through one scope pass per body
+   per process (the `ScopeValueTyper` precedent, 108 passes here) or a consumer's walk (spaghetti) — never "if a scope
+   happens to exist"; vendor bodies syntax tier only.* The alternative (syntax tier only) keeps PHPStan's dead arms out
+   of the trace.
+5. **How much of spaghetti's include semantics moves into the core?** *Recommendation: the effects only* — what an
+   include may read and write (the `IncludeAnswer` contract plus the facts), `_once` as a path fact; the graph,
+   contexts, headers, `@var-out`/`@var-optional`, markers and path folding stay in spaghetti. Spaghetti does not adopt
+   the composer.
+6. **Strong updates and the traced object's own fields.** Example: `$o->f = $a; $o->f = $b; $o->f` and
+   `$this->grid = new Grid(); $this->grid->addColumn()`. *Recommendation: strong update when one object on every path
+   (must-alias certain); `$this`'s fields kept per path within a trace, with "a method entered from outside starts
+   from no state" kept as the rule for public methods.* Answer change.
+7. **Byte-identical or "at least as precise" per step?** *Recommendation: byte-identical for steps 1–4 and 6 (old
+   definitions reproduced as selections), "at least as precise" with a differential report for 3b, 5, 7, 8, each
+   reviewed by the owner on the listed examples before it lands.*
+8. **Per-body effect summaries (callee modifies its argument) — in the facts or in the composer?** *Recommendation:
+   in the composer, as today, keyed like answers and under `OpenQuestions`; facts stay intra-body so they need no
+   cycles or budgets.*
+9. **One first-party definition for all three packages?** Example: `excludePaths: [lib/old]`, `include 'lib/old/x.php'`:
+   foreign in spaghetti, first-party in the core; a command-line path outside `paths`. *Recommendation: the core's
+   `ProjectPaths` + `VendorBoundary` (realpaths) for both; spaghetti's "not analysed" finding stays its own rule.*
+10. **Which wrong answers are fixed rather than reproduced?** Section 1 lists 40+ disagreements; some are conservative
+    (only add findings, A15), some unsound (A2, A3, A4, F1, F8 can make a certain finding wrong). *Recommendation: fix
+    the unsound ones in the same release as the facts land (3b), keep the conservative ones as named selections until
+    each consumer moves.*
