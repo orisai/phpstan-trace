@@ -31,13 +31,15 @@ final class ControlFlowTest extends TestCase
 				'unset@4 certain',
 				'writeThrough@5 certain',
 				'writeThrough@5 certain',
+				'unset@7 certain',
 			],
 			self::reaching('echo $x;
 				$x = 1; $x = 2; echo $x;
 				$x .= "a"; echo $x;
 				unset($x); echo $x;
 				$x[] = 1; echo $x; $x["k"] = 2;
-				echo $x;'),
+				echo $x;
+				unset($x); unset($x["k"]); echo $x;'),
 		);
 	}
 

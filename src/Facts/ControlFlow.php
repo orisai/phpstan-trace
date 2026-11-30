@@ -407,9 +407,9 @@ final class ControlFlow
 				$state = [$index => true];
 			} elseif ($kind === VariableEffect::WRITE || $kind === VariableEffect::MAY_WRITE) {
 				$state[$index] = true;
-			} elseif ($kind === VariableEffect::WRITE_THROUGH) {
-				// A write through an undefined (or unset) variable defines it (`$a[] = 1`); through a defined one it
-				// modifies the value the earlier write gave.
+			} elseif ($kind === VariableEffect::WRITE_THROUGH && !$effect->getReason()->is(Reason::UNSET)) {
+				// A write through an undefined (or unset) variable defines it (`$a[] = 1`; unset() of its offset does
+				// not); through a defined one it modifies the value the earlier write gave.
 				$undefined = false;
 				foreach ($state as $known => $_) {
 					if ($known < 0 || $this->effects[$known]->getKind() === VariableEffect::UNSET) {
