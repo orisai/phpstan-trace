@@ -26,7 +26,7 @@ parameters:
 	ignoreErrors:
 		# The core's own tests read its @internal classes, which the extensions built on it must not.
 		-
-			message: '#internal (class|interface|trait) OriPhpstan\\Trace\\#'
+			message: '#internal (class|interface|trait|method) OriPhpstan\\Trace\\#'
 			path: ../tests/*
 		# The PHP 8.5 fixtures do not parse as the PHP the analysis is fixed to; their test parses them as PHP 8.5.
 		-

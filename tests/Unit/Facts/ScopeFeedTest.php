@@ -100,6 +100,60 @@ final class ScopeFeedTest extends RuleTestCase
 		]);
 	}
 
+	public function testPhpstanDecidesDeadArmsAndLoopsThatRun(): void
+	{
+		$this->analyse([__DIR__ . '/Fixtures/ScopeFeed/deadArms.php'], [
+			['stops syntax end@5:certain, scope end@5:certain; scoped yes', 5],
+			['$x syntax write@7 write@9 possible, scope write@7 certain', 11],
+			['stops syntax end@14:certain, scope end@14:certain; scoped yes', 14],
+			['$x syntax write@17 write@19 possible, scope write@17 certain', 21],
+			['stops syntax end@24:certain, scope end@24:certain; scoped yes', 24],
+			['$x syntax write@28 write@30 write@32 possible, scope write@28 write@30 possible', 34],
+			['stops syntax end@40:certain, scope end@40:certain; scoped yes', 40],
+			['call is_string: resolved, returns (0 byValue read certain write never)', 43],
+			['$x syntax write@42 write@44 possible, scope write@42 write@44 possible, phpDoc write@44 certain', 46],
+			['stops syntax end@49:certain, scope end@49:certain; scoped yes', 49],
+			['$x syntax write@53 write@53 possible, scope write@53 certain', 56],
+			['$y syntax write@52 write@54 write@55 possible, scope write@52 certain', 56],
+			['stops syntax end@59:certain, scope end@59:certain; scoped yes', 59],
+			['$x syntax write@61 write@63 possible, scope write@61 certain', 65],
+			['$y syntax write@62 write@64 possible, scope write@62 write@64 possible', 65],
+			['stops syntax end@68:certain, scope end@68:certain; scoped yes', 68],
+			['$x syntax write@70 write@72 possible, scope write@72 certain', 74],
+			['stops syntax end@77:certain, scope end@77:certain; scoped yes', 77],
+			['$total syntax write@79 write@81 possible, scope write@81 certain', 83],
+			['stops syntax end@86:certain, scope end@86:certain; scoped yes', 86],
+			['$total syntax write@88 write@90 possible, scope write@88 certain', 92],
+			['stops syntax end@95:certain, scope end@95:certain; scoped yes', 95],
+			[
+				'call rand: resolved, returns (0 byValue read certain write never; 1 byValue read certain write never'
+				. ')',
+				101,
+			],
+			['$x syntax write@98 write@100 possible, scope write@100 certain', 103],
+			['stops syntax end@106:certain, scope end@106:certain; scoped yes', 106],
+			[
+				'call rand: resolved, returns (0 byValue read certain write never; 1 byValue read certain write never'
+				. ')',
+				111,
+			],
+			['$x syntax write@108 write@110 possible, scope write@110 certain', 115],
+		]);
+	}
+
+	/**
+	 * @requires PHP >= 8.0
+	 */
+	public function testPhpstanDecidesMatchArmsAndSwitchCases(): void
+	{
+		$this->analyse([__DIR__ . '/Fixtures/ScopeFeed/deadArms80.php'], [
+			['stops syntax end@5:certain, scope end@5:certain; scoped yes', 5],
+			['$x syntax write@10 write@11 write@12 possible, scope write@10 certain', 14],
+			['stops syntax end@17:certain, scope end@17:certain; scoped yes', 17],
+			['$x syntax write@19 write@23 write@26 possible, scope write@23 certain', 29],
+		]);
+	}
+
 	protected function getRule(): Rule
 	{
 		$container = self::getContainer();

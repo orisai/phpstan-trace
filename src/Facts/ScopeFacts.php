@@ -32,8 +32,11 @@ final class ScopeFacts
 	/** @var array<int, array{CallLike, CallScope}> */
 	private array $calls = [];
 
-	/** @var array<int, array{Expr, int}> */
+	/** @var array<int, array{Expr, int, int}> condition => it, its value by native types, by PHPDoc types (tiers) */
 	private array $conditions = [];
+
+	/** @var array<int, array{Node, int, int}> a loop's deciding node => it, whether its first iteration runs (tiers) */
+	private array $loops = [];
 
 	/** @var array<int, array<int, true>> call node => the positions of the arguments a walk wrote back */
 	private array $writeBacks = [];
@@ -54,8 +57,8 @@ final class ScopeFacts
 	/** @var array{string, list<VariableEffect>}|null */
 	private ?array $effects = null;
 
-	/** @var array{string, ControlFlow}|null */
-	private ?array $flow = null;
+	/** @var array<int, array{string, ControlFlow}> by whether PHPDoc types are taken as certain */
+	private array $flows = [];
 
 	public function __construct(VariableEffects $facts)
 	{
@@ -129,25 +132,46 @@ final class ScopeFacts
 		}
 	}
 
+	// Whether the node is a condition of the body whose outcome chooses a way: an if's, elseif's, while's, do-while's or
+	// for's (the last) condition, a ternary's, the left side of `&&`, `||`, `and`, `or` and `??`, a match arm's or switch
+	// case's condition.
 	public function knowsCondition(Expr $condition): bool
 	{
-		return $this->facts->flow()->knows($condition);
+		return $this->facts->conditionOf($condition) !== null;
 	}
 
-	// A condition of the body the scope decides: always true (CERTAIN) or always false (NEVER). Kept and digested; the
-	// flow does not use it yet (step 5: dead arms and loop conditions).
-	public function feedCondition(Expr $condition, bool $value): void
+	// What a walk's scope says of a condition where it is evaluated: always true, always false, or either (null). With
+	// $native false the value holds by PHPDoc types only (the native types leave it open). A disagreement joins to
+	// either.
+	public function feedCondition(Expr $condition, ?bool $value, bool $native = true): void
 	{
 		if (!$this->knowsCondition($condition)) {
 			throw new LogicException('The condition is not of the body.');
 		}
 
-		$id = spl_object_id($condition);
-		$tier = $value ? Tier::CERTAIN : Tier::NEVER;
-		$known = $this->conditions[$id][1] ?? null;
-		$joined = $known !== null ? Tier::join($known, $tier) : $tier;
-		if ($joined !== $known) {
-			$this->conditions[$id] = [$condition, $joined];
+		$this->conditions = self::fed($this->conditions, $condition, $value, $native, $changed);
+		if ($changed) {
+			$this->digest = null;
+		}
+	}
+
+	// Whether the node decides whether a loop's first iteration runs: a while or for statement (its condition where the
+	// loop starts), a foreach's iterated expression (empty or not).
+	public function knowsLoop(Node $loop): bool
+	{
+		return $this->facts->decidesLoop($loop);
+	}
+
+	// What a walk's scope says of a loop's first iteration: it surely runs, it never does, or either (null); $native as
+	// for a condition.
+	public function feedLoop(Node $loop, ?bool $runs, bool $native = true): void
+	{
+		if (!$this->knowsLoop($loop)) {
+			throw new LogicException('The loop is not of the body.');
+		}
+
+		$this->loops = self::fed($this->loops, $loop, $runs, $native, $changed);
+		if ($changed) {
 			$this->digest = null;
 		}
 	}
@@ -159,12 +183,21 @@ final class ScopeFacts
 		return $known !== null && $known[0] === $call ? $known[1] : null;
 	}
 
-	// CERTAIN: always true, NEVER: always false, POSSIBLE: either (or the feeds disagreed), null: nothing fed.
-	public function conditionAt(Expr $condition): ?int
+	// CERTAIN: always true, NEVER: always false, POSSIBLE: either (or the feeds disagreed), null: nothing fed; by native
+	// types, or with $phpDocTypesAsCertain by PHPDoc types too (PHPStan's treatPhpDocTypesAsCertain).
+	public function conditionAt(Expr $condition, bool $phpDocTypesAsCertain = false): ?int
 	{
 		$known = $this->conditions[spl_object_id($condition)] ?? null;
 
-		return $known !== null && $known[0] === $condition ? $known[1] : null;
+		return $known !== null && $known[0] === $condition ? $known[$phpDocTypesAsCertain ? 2 : 1] : null;
+	}
+
+	// CERTAIN: the loop's first iteration runs, NEVER: the loop never runs, POSSIBLE: either, null: nothing fed.
+	public function loopAt(Node $loop, bool $phpDocTypesAsCertain = false): ?int
+	{
+		$known = $this->loops[spl_object_id($loop)] ?? null;
+
+		return $known !== null && $known[0] === $loop ? $known[$phpDocTypesAsCertain ? 2 : 1] : null;
 	}
 
 	// The consumer's walk of the body ended: every call and condition it reaches was fed. ScopeFeed marks it at PHPStan's
@@ -182,7 +215,7 @@ final class ScopeFacts
 
 	public function isScoped(): bool
 	{
-		return $this->calls !== [] || $this->conditions !== [] || $this->writeBacks !== [];
+		return $this->calls !== [] || $this->conditions !== [] || $this->loops !== [] || $this->writeBacks !== [];
 	}
 
 	// What was fed, by the nodes' positions in their file: part of every key of what is stored from these answers.
@@ -199,12 +232,19 @@ final class ScopeFacts
 
 		foreach ($this->writeBackNodes as $id => $node) {
 			if (!isset($this->calls[$id])) {
-				$parts[self::position($node)] = 'writeBack ' . implode(',', array_keys($this->writeBacks[$id]));
+				$parts[self::position($node) . ':writeBack'] = 'writeBack ' . implode(
+					',',
+					array_keys($this->writeBacks[$id]),
+				);
 			}
 		}
 
-		foreach ($this->conditions as [$node, $tier]) {
-			$parts[self::position($node)] = 'condition ' . $tier;
+		foreach ($this->conditions as [$node, $native, $phpDoc]) {
+			$parts[self::position($node) . ':condition'] = 'condition ' . $native . $phpDoc;
+		}
+
+		foreach ($this->loops as [$node, $native, $phpDoc]) {
+			$parts[self::position($node) . ':loop'] = 'loop ' . $native . $phpDoc;
 		}
 
 		ksort($parts);
@@ -254,13 +294,18 @@ final class ScopeFacts
 		return $scoped;
 	}
 
-	// The order the body runs its effects in at the scope tier: the scoped effects, and a call that never returns ends
-	// its path (a stopping point of its own).
-	public function flow(): ControlFlow
+	// The order the body runs its effects in at the scope tier: the scoped effects; a call that never returns ends its
+	// path (a stopping point of its own); a condition's outcome it never has takes no way (its arm is dead: the writes
+	// in it reach nothing, the writes it would have replaced still reach); a loop whose first iteration surely runs has
+	// no zero-iteration path, one that never runs no way into its body. By native types; with $phpDocTypesAsCertain by
+	// PHPDoc types too, as PHPStan's own flow with treatPhpDocTypesAsCertain (a decision only PHPDoc types make is not
+	// certain: without the flag its arm may run).
+	public function flow(bool $phpDocTypesAsCertain = false): ControlFlow
 	{
 		$digest = $this->digest();
-		if ($this->flow !== null && $this->flow[0] === $digest) {
-			return $this->flow[1];
+		$known = $this->flows[(int) $phpDocTypesAsCertain] ?? null;
+		if ($known !== null && $known[0] === $digest) {
+			return $known[1];
 		}
 
 		$never = [];
@@ -284,10 +329,46 @@ final class ScopeFacts
 			}
 		}
 
-		$flow = $this->facts->scopedFlow($effects, $never, ['defining' => $defining]);
-		$this->flow = [$digest, $flow];
+		$conditions = [];
+		foreach ($this->conditions as $id => $decided) {
+			$conditions[$id] = $decided[$phpDocTypesAsCertain ? 2 : 1];
+		}
+
+		$loops = [];
+		foreach ($this->loops as $id => $decided) {
+			$loops[$id] = $decided[$phpDocTypesAsCertain ? 2 : 1];
+		}
+
+		$flow = $this->facts->scopedFlow(
+			$effects,
+			$never,
+			['defining' => $defining, 'conditions' => $conditions, 'loops' => $loops],
+		);
+		$this->flows[(int) $phpDocTypesAsCertain] = [$digest, $flow];
 
 		return $flow;
+	}
+
+	/**
+	 * @template T of Node
+	 * @param array<int, array{T, int, int}> $known
+	 * @param T $node
+	 * @param-out bool $changed
+	 * @return array<int, array{T, int, int}>
+	 */
+	private static function fed(array $known, Node $node, ?bool $value, bool $native, ?bool &$changed): array
+	{
+		$tier = $value === null ? Tier::POSSIBLE : ($value ? Tier::CERTAIN : Tier::NEVER);
+		$nativeTier = $native ? $tier : Tier::POSSIBLE;
+		$id = spl_object_id($node);
+		$before = $known[$id] ?? null;
+		$joined = $before !== null
+			? [$node, Tier::join($before[1], $nativeTier), Tier::join($before[2], $tier)]
+			: [$node, $nativeTier, $tier];
+		$changed = $joined !== $before;
+		$known[$id] = $joined;
+
+		return $known;
 	}
 
 	private static function position(Node $node): string

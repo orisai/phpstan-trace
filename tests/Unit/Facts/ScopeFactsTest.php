@@ -13,6 +13,7 @@ use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt\Echo_;
 use PhpParser\Node\Stmt\If_;
+use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeFinder;
 use PHPUnit\Framework\TestCase;
 use function array_map;
@@ -239,6 +240,69 @@ final class ScopeFactsTest extends TestCase
 			['write@2'],
 			self::writes($scope->flow()->reachingWrites(self::echo($effects), 'm')->getEffects()),
 		);
+	}
+
+	public function testALoopThatSurelyRunsKeepsItsConditionsFirstEvaluation(): void
+	{
+		$body = self::bodyOf('<?php
+			$x = 0;
+			$f = true;
+			while ($f || $x < 1) {
+				$f = false;
+				$x = 1;
+			}
+			echo $x;
+		');
+		$effects = VariableEffects::of($body);
+		$while = (new NodeFinder())->findFirstInstanceOf([$body], While_::class);
+		self::assertNotNull($while);
+		self::assertTrue($effects->scope()->knowsLoop($while));
+		self::assertFalse($effects->scope()->knowsLoop($while->cond));
+		$effects->scope()->feedLoop($while, true);
+		$read = (new NodeFinder())->findFirst([$while->cond], static fn ($node): bool => $node instanceof Variable
+				&& $node->name === 'x');
+		self::assertInstanceOf(Variable::class, $read);
+		$flow = $effects->scope()->flow();
+		self::assertSame(['write@2', 'write@6'], self::writes($flow->reachingWrites($read, 'x')->getEffects()));
+		self::assertSame(['write@6'], self::writes($flow->reachingWrites(self::echo($effects), 'x')->getEffects()));
+		self::assertSame(Tier::POSSIBLE, $flow->reaches($body->stmts[1] ?? $read, $read));
+		self::assertSame(Tier::POSSIBLE, $flow->ranBefore($read, self::echo($effects)));
+		self::assertSame(Tier::CERTAIN, $flow->changedBetween($body->stmts[1] ?? $read, self::echo($effects), 'x'));
+		self::assertSame(
+			Tier::POSSIBLE,
+			$effects->flow()->changedBetween($body->stmts[1] ?? $read, self::echo($effects), 'x'),
+		);
+		self::assertSame(Tier::CERTAIN, $effects->scope()->loopAt($while));
+	}
+
+	public function testANeverCallInADeadArmEndsNothing(): void
+	{
+		$body = self::bodyOf('<?php
+			$m = 0;
+			if ($c) { stop(); $m = 1; }
+			echo $m;
+		');
+		$effects = VariableEffects::of($body);
+		[$stop] = $effects->calls();
+		$if = (new NodeFinder())->findFirstInstanceOf([$body], If_::class);
+		self::assertNotNull($if);
+		$scope = $effects->scope();
+		$scope->feedCall($stop, new CallScope(true, Tier::NEVER, []));
+		$scope->feedCondition($if->cond, false);
+		self::assertSame(
+			['write@2'],
+			self::writes($scope->flow()->reachingWrites(self::echo($effects), 'm')->getEffects()),
+		);
+		$stops = [];
+		foreach ($scope->flow()->stoppingPoints() as $stopping) {
+			$stops[] = $stopping->getKind() . ' ' . $stopping->getRuns();
+		}
+
+		self::assertSame(
+			[StoppingPoint::END . ' ' . Tier::CERTAIN, StoppingPoint::NEVER_CALL . ' ' . Tier::NEVER],
+			$stops,
+		);
+		self::assertSame(Tier::CERTAIN, $scope->flow()->ranBefore($body->stmts[0] ?? $if, self::echo($effects)));
 	}
 
 	public function testOnlyTheBodysOwnNodesAreFed(): void

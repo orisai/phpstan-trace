@@ -124,6 +124,16 @@ final class VariableEffectsBuilder
 		Include_::TYPE_REQUIRE_ONCE => 'require_once',
 	];
 
+	// How the scope decides a condition: its boolean value, whether its left side is set and not null (`??`), whether
+	// the subject is identical to it (a match arm) or equal (a switch case).
+	public const CONDITION_BOOLEAN = 'boolean';
+
+	public const CONDITION_COALESCE = 'coalesce';
+
+	public const CONDITION_MATCH = 'match';
+
+	public const CONDITION_SWITCH = 'switch';
+
 	/** @var list<VariableEffect> */
 	private array $effects = [];
 
@@ -192,6 +202,19 @@ final class VariableEffectsBuilder
 
 	/** @var array<int, array{CallLike, int}> effect => the call and the position of the argument it is of */
 	private array $arguments = [];
+
+	/**
+	 * @var array<int, array{Node, string, list<array{int, int, bool}>, Node|null}> condition => the condition, how the
+	 *     scope decides it (CONDITION_*), the edges each outcome takes (from, to, outcome), the subject it is compared to
+	 */
+	private array $conditions = [];
+
+	/**
+	 * @var array<int, array{Node, int, int, int, int, int, int}> the node deciding a loop's first iteration (a while or
+	 *     for statement, a foreach's iterated expression) => it, the block before the loop, the loop's head blocks (from,
+	 *     to before), the block the condition ends in, the block after the loop, the body's first block
+	 */
+	private array $loopRegions = [];
 
 	private int $hold = 0;
 
@@ -333,6 +356,8 @@ final class VariableEffectsBuilder
 				'operations' => $builder->operations,
 				'operationOrder' => $builder->operationOrder,
 				'arguments' => $builder->arguments,
+				'conditions' => $builder->conditions,
+				'loops' => $builder->loopRegions,
 				'open' => $builder->open,
 			],
 		);
@@ -527,9 +552,13 @@ final class VariableEffectsBuilder
 
 		if ($stmt instanceof Foreach_) {
 			$this->walk($stmt->expr);
+			$pre = $this->current;
 			$head = $this->follow();
 			$after = $this->block();
 			$this->current = $this->branch($head);
+			$this->loopRegions[spl_object_id(
+				$stmt->expr,
+			)] = [$stmt->expr, $pre, $head, $after, $head, $after, $this->current];
 			$this->edge($head, $after);
 			$this->loops[] = [$after, $head, count($this->tries)];
 			if ($stmt->keyVar !== null) {
@@ -558,6 +587,7 @@ final class VariableEffectsBuilder
 				$this->walk($inner);
 			}
 
+			$pre = $this->current;
 			$head = $this->follow();
 			foreach ($stmt->cond as $inner) {
 				$this->walk($inner);
@@ -565,11 +595,19 @@ final class VariableEffectsBuilder
 
 			$after = $this->block();
 			$next = $this->block();
+			$exit = $this->current;
 			if ($stmt->cond !== []) {
-				$this->edge($this->current, $after);
+				$this->edge($exit, $after);
 			}
 
-			$this->current = $this->branch($this->current);
+			$this->current = $this->branch($exit);
+			if ($stmt->cond !== []) {
+				$last = $stmt->cond[count($stmt->cond) - 1];
+				$this->label($last, self::CONDITION_BOOLEAN, $exit, $after, false);
+				$this->label($last, self::CONDITION_BOOLEAN, $exit, $this->current, true);
+				$this->loopRegions[spl_object_id($stmt)] = [$stmt, $pre, $head, $after, $exit, $after, $this->current];
+			}
+
 			$this->loops[] = [$after, $next, count($this->tries)];
 			foreach ($stmt->stmts as $inner) {
 				$this->walk($inner);
@@ -589,11 +627,16 @@ final class VariableEffectsBuilder
 		}
 
 		if ($stmt instanceof While_) {
+			$pre = $this->current;
 			$head = $this->follow();
 			$this->walk($stmt->cond);
 			$after = $this->block();
-			$this->edge($this->current, $after);
-			$this->current = $this->branch($this->current);
+			$exit = $this->current;
+			$this->edge($exit, $after);
+			$this->current = $this->branch($exit);
+			$this->label($stmt->cond, self::CONDITION_BOOLEAN, $exit, $after, false);
+			$this->label($stmt->cond, self::CONDITION_BOOLEAN, $exit, $this->current, true);
+			$this->loopRegions[spl_object_id($stmt)] = [$stmt, $pre, $head, $after, $exit, $after, $this->current];
 			$this->loops[] = [$after, $head, count($this->tries)];
 			foreach ($stmt->stmts as $inner) {
 				$this->walk($inner);
@@ -621,6 +664,8 @@ final class VariableEffectsBuilder
 			$this->walk($stmt->cond);
 			$this->edge($this->current, $body);
 			$this->edge($this->current, $after);
+			$this->label($stmt->cond, self::CONDITION_BOOLEAN, $this->current, $body, true);
+			$this->label($stmt->cond, self::CONDITION_BOOLEAN, $this->current, $after, false);
 			$this->current = $after;
 
 			return;
@@ -629,7 +674,9 @@ final class VariableEffectsBuilder
 		if ($stmt instanceof If_) {
 			$this->walk($stmt->cond);
 			$ends = [];
+			$condition = $stmt->cond;
 			$this->current = $this->branch($otherwise = $this->current);
+			$this->label($condition, self::CONDITION_BOOLEAN, $otherwise, $this->current, true);
 			foreach ($stmt->stmts as $inner) {
 				$this->walk($inner);
 			}
@@ -637,13 +684,16 @@ final class VariableEffectsBuilder
 			$ends[] = $this->current;
 			foreach ($stmt->elseifs as $elseIf) {
 				$this->current = $this->branch($otherwise);
+				$this->label($condition, self::CONDITION_BOOLEAN, $otherwise, $this->current, false);
 				$id = spl_object_id($elseIf);
 				$from = count($this->effects);
 				$closures = count($this->closures);
 				$this->entries[$id] = $this->at();
 				$this->note($elseIf);
 				$this->walk($elseIf->cond);
+				$condition = $elseIf->cond;
 				$this->current = $this->branch($otherwise = $this->current);
+				$this->label($condition, self::CONDITION_BOOLEAN, $otherwise, $this->current, true);
 				foreach ($elseIf->stmts as $inner) {
 					$this->walk($inner);
 				}
@@ -655,13 +705,15 @@ final class VariableEffectsBuilder
 
 			if ($stmt->else !== null) {
 				$this->current = $this->branch($otherwise);
+				$this->label($condition, self::CONDITION_BOOLEAN, $otherwise, $this->current, false);
 				$this->part($stmt->else, $stmt->else->stmts);
 				$ends[] = $this->current;
+				$this->join($ends);
 			} else {
 				$ends[] = $otherwise;
+				$this->join($ends);
+				$this->label($condition, self::CONDITION_BOOLEAN, $otherwise, $this->current, false);
 			}
-
-			$this->join($ends);
 
 			return;
 		}
@@ -981,7 +1033,7 @@ final class VariableEffectsBuilder
 
 		if ($expr instanceof Coalesce) {
 			$this->guarded($expr->left, new Reason(Reason::COALESCE));
-			$this->optional($expr->right);
+			$this->optional($expr->right, $expr->left, self::CONDITION_COALESCE, false);
 
 			return;
 		}
@@ -993,7 +1045,12 @@ final class VariableEffectsBuilder
 			|| $expr instanceof LogicalOr
 		) {
 			$this->walk($expr->left);
-			$this->optional($expr->right);
+			$this->optional(
+				$expr->right,
+				$expr->left,
+				self::CONDITION_BOOLEAN,
+				$expr instanceof BooleanAnd || $expr instanceof LogicalAnd,
+			);
 
 			return;
 		}
@@ -1020,14 +1077,19 @@ final class VariableEffectsBuilder
 			$ends = [$from];
 			if ($expr->if !== null) {
 				$this->current = $this->branch($from);
+				$this->label($expr->cond, self::CONDITION_BOOLEAN, $from, $this->current, true);
 				$this->walk($expr->if);
 				$ends = [$this->current];
 			}
 
 			$this->current = $this->branch($from);
+			$this->label($expr->cond, self::CONDITION_BOOLEAN, $from, $this->current, false);
 			$this->walk($expr->else);
 			$ends[] = $this->current;
 			$this->join($ends);
+			if ($expr->if === null) {
+				$this->label($expr->cond, self::CONDITION_BOOLEAN, $from, $this->current, true);
+			}
 
 			return;
 		}
@@ -1756,7 +1818,17 @@ final class VariableEffectsBuilder
 				}
 
 				$this->edge($this->current, $bodies[$position]);
-				$compare = $this->current = $this->branch($this->current);
+				$this->label(
+					$case->cond,
+					self::CONDITION_SWITCH,
+					$this->current,
+					$bodies[$position],
+					true,
+					$stmt->cond,
+				);
+				$compared = $this->current;
+				$compare = $this->current = $this->branch($compared);
+				$this->label($case->cond, self::CONDITION_SWITCH, $compared, $compare, false, $stmt->cond);
 			} else {
 				$default = $position;
 			}
@@ -1826,7 +1898,10 @@ final class VariableEffectsBuilder
 				}
 
 				$this->edge($this->current, $body);
-				$compare = $this->current = $this->branch($this->current);
+				$this->label($cond, self::CONDITION_MATCH, $this->current, $body, true, $match->cond);
+				$compared = $this->current;
+				$compare = $this->current = $this->branch($compared);
+				$this->label($cond, self::CONDITION_MATCH, $compared, $compare, false, $match->cond);
 			}
 
 			$this->current = $body;
@@ -2252,13 +2327,26 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// An operand evaluated only on some runs (the right side of `&&`, `||`, `??`).
-	private function optional(Expr $expr): void
+	// An operand evaluated only on some runs (the right side of `&&`, `||`, `??`): when the condition has the outcome.
+	private function optional(Expr $expr, Expr $condition, string $how, bool $outcome): void
 	{
 		$from = $this->current;
 		$this->current = $this->branch($from);
+		$this->label($condition, $how, $from, $this->current, $outcome);
 		$this->walk($expr);
 		$this->join([$from, $this->current]);
+		$this->label($condition, $how, $from, $this->current, !$outcome);
+	}
+
+	// An edge the condition's outcome takes (the scope tier removes the edges of an outcome it never has).
+	private function label(Node $condition, string $how, int $from, int $to, bool $outcome, ?Node $subject = null): void
+	{
+		$id = spl_object_id($condition);
+		if (!isset($this->conditions[$id])) {
+			$this->conditions[$id] = [$condition, $how, [], $subject];
+		}
+
+		$this->conditions[$id][2][] = [$from, $to, $outcome];
 	}
 
 	// A local used directly as an operand is read by the operation, after the other operands are evaluated.

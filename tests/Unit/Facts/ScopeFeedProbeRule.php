@@ -101,11 +101,14 @@ final class ScopeFeedProbeRule implements Rule
 					continue;
 				}
 
+				$scopeTier = self::reaching($scoped->flow()->reachingWrites($expr, $expr->name));
+				$phpDoc = self::reaching($scoped->flow(true)->reachingWrites($expr, $expr->name));
 				$errors[] = RuleErrorBuilder::message(sprintf(
-					'$%s syntax %s, scope %s',
+					'$%s syntax %s, scope %s%s',
 					$expr->name,
 					self::reaching($facts->flow()->reachingWrites($expr, $expr->name)),
-					self::reaching($scoped->flow()->reachingWrites($expr, $expr->name)),
+					$scopeTier,
+					$phpDoc !== $scopeTier ? ', phpDoc ' . $phpDoc : '',
 				))->identifier('probe.reaching')->line($expr->getStartLine())->build();
 			}
 		}

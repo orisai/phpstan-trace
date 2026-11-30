@@ -5,22 +5,27 @@ namespace OriPhpstan\Trace\Facts;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\ArrowFunction;
+use PhpParser\Node\Expr\BinaryOp\Equal;
+use PhpParser\Node\Expr\BinaryOp\Identical;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Isset_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
+use PhpParser\Node\Expr\NullsafePropertyFetch;
+use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\StaticCall;
-use PhpParser\Node\Expr\Ternary;
+use PhpParser\Node\Expr\StaticPropertyFetch;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Stmt\ClassMethod;
-use PhpParser\Node\Stmt\ElseIf_;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Function_;
-use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\While_;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\Container;
@@ -85,6 +90,43 @@ final class ScopeFeed
 			return;
 		}
 
+		if ($node instanceof Expr) {
+			$condition = $facts->conditionOf($node);
+			if ($condition !== null) {
+				[$value, $native] = $this->decision($node, $condition[0], $condition[1], $scope);
+				$scoped->feedCondition($node, $value, $native);
+			}
+
+			if ($scoped->knowsLoop($node)) {
+				// A foreach's iterated expression: the loop runs when it is not empty.
+				$scoped->feedLoop(
+					$node,
+					...self::decided(
+						self::iterates($scope->getType($node)),
+						self::iterates($scope->getNativeType($node)),
+					),
+				);
+			}
+		}
+
+		// Where the loop starts (before a for's initialisation, so only a for without one): its first iteration.
+		$condition = null;
+		if ($node instanceof While_) {
+			$condition = $node->cond;
+		} elseif ($node instanceof For_ && $node->init === [] && $node->cond !== []) {
+			$condition = $node->cond[count($node->cond) - 1];
+		}
+
+		if ($condition !== null && $scoped->knowsLoop($node)) {
+			$scoped->feedLoop(
+				$node,
+				...self::decided(
+					self::value($scope->getType($condition)),
+					self::value($scope->getNativeType($condition)),
+				),
+			);
+		}
+
 		if (
 			$node instanceof FunctionCallableNode // @phpstan-ignore phpstanApi.instanceofAssumption (a first-class callable)
 			|| $node instanceof MethodCallableNode // @phpstan-ignore phpstanApi.instanceofAssumption
@@ -105,23 +147,78 @@ final class ScopeFeed
 			if ($call !== null) {
 				$scoped->feedCall($call, $this->call($call, $scope));
 			}
+		}
+	}
 
-			return;
+	// The condition's value in the scope it is evaluated in, as PHPStan's constant-condition rules read it: by the
+	// PHPDoc-aware type and by the native type; a value only the PHPDoc types decide is fed as not native.
+
+	/**
+	 * @return array{bool|null, bool}
+	 */
+	private function decision(Expr $condition, string $how, ?Node $subject, Scope $scope): array
+	{
+		if ($how === VariableEffectsBuilder::CONDITION_COALESCE) {
+			$set = self::isPlace($condition) ? new Isset_([$condition]) : null;
+
+			return self::decided(
+				$set !== null ? self::value($scope->getType($set)) : self::notNull($scope->getType($condition)),
+				$set !== null ? self::value($scope->getNativeType($set)) : self::notNull(
+					$scope->getNativeType($condition),
+				),
+			);
 		}
 
-		$conditions = [];
-		if ($node instanceof If_ || $node instanceof ElseIf_ || $node instanceof While_ || $node instanceof Ternary) {
-			$conditions[] = $node->cond;
-		} elseif ($node instanceof For_ && $node->cond !== []) {
-			$conditions[] = $node->cond[count($node->cond) - 1];
+		if ($subject instanceof Expr && $how === VariableEffectsBuilder::CONDITION_MATCH) {
+			$condition = new Identical($subject, $condition);
+		} elseif ($subject instanceof Expr && $how === VariableEffectsBuilder::CONDITION_SWITCH) {
+			$condition = new Equal($subject, $condition);
 		}
 
-		foreach ($conditions as $condition) {
-			$value = $scope->getType($condition)->toBoolean();
-			if (($value->isTrue()->yes() || $value->isFalse()->yes()) && $scoped->knowsCondition($condition)) {
-				$scoped->feedCondition($condition, $value->isTrue()->yes());
-			}
-		}
+		return self::decided(
+			self::value($scope->getType($condition)),
+			self::value($scope->getNativeType($condition)),
+		);
+	}
+
+	/**
+	 * @return array{bool|null, bool}
+	 */
+	private static function decided(?bool $phpDoc, ?bool $native): array
+	{
+		return $native !== null ? [$native, true] : [$phpDoc, false];
+	}
+
+	private static function value(Type $type): ?bool
+	{
+		$value = $type->toBoolean();
+		$true = $value->isTrue()->yes();
+		$false = $value->isFalse()->yes();
+
+		return $true === $false ? null : $true;
+	}
+
+	private static function notNull(Type $type): ?bool
+	{
+		$null = $type->isNull();
+
+		return $null->maybe() ? null : $null->no();
+	}
+
+	private static function iterates(Type $type): ?bool
+	{
+		$iterates = $type->isIterableAtLeastOnce();
+
+		return $iterates->maybe() ? null : $iterates->yes();
+	}
+
+	private static function isPlace(Expr $expr): bool
+	{
+		return $expr instanceof Variable
+			|| $expr instanceof ArrayDimFetch
+			|| $expr instanceof PropertyFetch
+			|| $expr instanceof NullsafePropertyFetch
+			|| $expr instanceof StaticPropertyFetch;
 	}
 
 	/**

@@ -70,6 +70,8 @@ final class VariableEffects
 	 *     operations: list<Node>,
 	 *     operationOrder: list<int>,
 	 *     arguments: array<int, array{CallLike, int}>,
+	 *     conditions: array<int, array{Node, string, list<array{int, int, bool}>, Node|null}>,
+	 *     loops: array<int, array{Node, int, int, int, int, int, int}>,
 	 *     open: bool
 	 * }
 	 */
@@ -104,6 +106,8 @@ final class VariableEffects
 	 *     operations: list<Node>,
 	 *     operationOrder: list<int>,
 	 *     arguments: array<int, array{CallLike, int}>,
+	 *     conditions: array<int, array{Node, string, list<array{int, int, bool}>, Node|null}>,
+	 *     loops: array<int, array{Node, int, int, int, int, int, int}>,
 	 *     open: bool
 	 * } $flow
 	 */
@@ -277,9 +281,32 @@ final class VariableEffects
 	}
 
 	/**
+	 * @return array{string, Node|null}|null how the scope decides the condition (VariableEffectsBuilder::CONDITION_*)
+	 *     and the subject it is compared to; null when it is no condition of the body
+	 *
+	 * @internal
+	 */
+	public function conditionOf(Node $node): ?array
+	{
+		$known = $this->flowData['conditions'][spl_object_id($node)] ?? null;
+
+		return $known !== null && $known[0] === $node ? [$known[1], $known[3]] : null;
+	}
+
+	/**
+	 * @internal
+	 */
+	public function decidesLoop(Node $node): bool
+	{
+		$known = $this->flowData['loops'][spl_object_id($node)] ?? null;
+
+		return $known !== null && $known[0] === $node;
+	}
+
+	/**
 	 * @param list<VariableEffect> $effects
 	 * @param list<Node> $neverCalls
-	 * @param array{defining?: array<int, true>} $scope
+	 * @param array{defining?: array<int, true>, conditions?: array<int, int>, loops?: array<int, int>} $scope
 	 *
 	 * @internal
 	 */

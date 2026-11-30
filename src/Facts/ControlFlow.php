@@ -99,6 +99,9 @@ final class ControlFlow
 	/** @var array<int, true> may-writes of by-reference arguments, which define the variable */
 	private array $defining = [];
 
+	/** @var array<int, int> block => its copy, of a loop head whose first iteration surely runs */
+	private array $copies = [];
+
 	/** @var array<int, true>|null the blocks only a call that never returns leads to */
 	private ?array $cutOff = null;
 
@@ -124,10 +127,14 @@ final class ControlFlow
 	 *     operations: list<Node>,
 	 *     operationOrder: list<int>,
 	 *     arguments: array<int, array{CallLike, int}>,
+	 *     conditions: array<int, array{Node, string, list<array{int, int, bool}>, Node|null}>,
+	 *     loops: array<int, array{Node, int, int, int, int, int, int}>,
 	 *     open: bool
 	 * } $flow
 	 * @param list<Node> $neverCalls the calls, of the operations, the scope says never return
-	 * @param array{defining?: array<int, true>} $scope what the scope tier decided besides the effects
+	 * @param array{defining?: array<int, true>, conditions?: array<int, int>, loops?: array<int, int>} $scope what
+	 *     the scope tier decided besides the effects: by-reference may-writes, conditions (by node: CERTAIN always
+	 *     true, NEVER always false) and loops (by their deciding node: CERTAIN the first iteration runs, NEVER none)
 	 */
 	public function __construct(Node $node, array $effects, array $flow, array $neverCalls = [], array $scope = [])
 	{
@@ -146,6 +153,7 @@ final class ControlFlow
 		$this->operations = $flow['operations'];
 		$this->operationOrder = $flow['operationOrder'];
 		$this->neverCalls = $neverCalls;
+		$this->decide($flow['conditions'], $flow['loops'], $scope['conditions'] ?? [], $scope['loops'] ?? []);
 		foreach ($neverCalls as $call) {
 			foreach ($this->operationPositions($call) as $position) {
 				$block = intdiv($position, self::BLOCK);
@@ -155,6 +163,146 @@ final class ControlFlow
 				}
 			}
 		}
+	}
+
+	// The scope tier's decisions: a loop whose first iteration surely runs gets a copy of its head for the entry, whose
+	// way past the body is gone (the zero-iteration path), and a loop that never runs loses the way into its body; the
+	// edges out of a condition's dead outcome are gone, in the copies too. Positions in a copied block stand for the copy's
+	// too (positionsOf()).
+
+	/**
+	 * @param array<int, array{Node, string, list<array{int, int, bool}>, Node|null}> $labels
+	 * @param array<int, array{Node, int, int, int, int, int, int}> $regions
+	 * @param array<int, int> $conditions
+	 * @param array<int, int> $loops
+	 */
+	private function decide(array $labels, array $regions, array $conditions, array $loops): void
+	{
+		$dead = [];
+		$live = [];
+		foreach ($loops as $id => $tier) {
+			$loop = $regions[$id] ?? null;
+			if ($loop === null || $tier === Tier::POSSIBLE) {
+				continue;
+			}
+
+			[, $pre, $head, $end, $exit, $after, $body] = $loop;
+			if ($tier === Tier::NEVER) {
+				$dead[] = [$exit, $body];
+
+				continue;
+			}
+
+			$map = [];
+			for ($block = $head; $block < $end; $block++) {
+				$map[$block] = count($this->blocks);
+				$this->blocks[] = $this->blocks[$block];
+				$this->successors[] = [];
+			}
+
+			foreach ($map as $block => $copy) {
+				foreach ($this->successors[$block] as $successor) {
+					if ($block !== $exit || $successor !== $after) {
+						$this->successors[$copy][] = $map[$successor] ?? $successor;
+					}
+				}
+
+				if (isset($this->throws[$block])) {
+					$this->throws[$copy] = $map[$this->throws[$block]] ?? $this->throws[$block];
+				}
+			}
+
+			foreach ($this->successors[$pre] as $index => $successor) {
+				if ($successor === $head) {
+					$this->successors[$pre][$index] = $map[$head];
+				}
+			}
+
+			$this->copies += $map;
+		}
+
+		foreach ($conditions as $id => $tier) {
+			if ($tier === Tier::POSSIBLE || !isset($labels[$id])) {
+				continue;
+			}
+
+			foreach ($labels[$id][2] as [$from, $to, $outcome]) {
+				if ($outcome === ($tier === Tier::CERTAIN)) {
+					$live[] = [$from, $to];
+				} else {
+					$dead[] = [$from, $to];
+				}
+			}
+		}
+
+		$removed = [];
+		foreach ($dead as [$from, $to]) {
+			$removed[$from][$to] = true;
+			if (isset($this->copies[$from])) {
+				$removed[$this->copies[$from]][$this->copies[$to] ?? $to] = true;
+			}
+		}
+
+		foreach ($live as [$from, $to]) {
+			unset($removed[$from][$to]);
+			if (isset($this->copies[$from])) {
+				unset($removed[$this->copies[$from]][$this->copies[$to] ?? $to]);
+			}
+		}
+
+		foreach ($removed as $from => $targets) {
+			$kept = [];
+			foreach ($this->successors[$from] as $successor) {
+				if (!isset($targets[$successor])) {
+					$kept[] = $successor;
+				}
+			}
+
+			$this->successors[$from] = $kept;
+		}
+
+		if ($this->copies === []) {
+			return;
+		}
+
+		foreach ($this->happens as $index => $positions) {
+			$aliased = [];
+			foreach ($positions as $position) {
+				foreach ($this->positionsOf($position) as $alias) {
+					$aliased[] = $alias;
+				}
+			}
+
+			$this->happens[$index] = $aliased;
+		}
+	}
+
+	/**
+	 * @return list<int> the position and its twin in a copy of its block
+	 */
+	private function positionsOf(int $position): array
+	{
+		$copy = $this->copies[intdiv($position, self::BLOCK)] ?? null;
+
+		return $copy === null ? [$position] : [$position, $copy * self::BLOCK + $position % self::BLOCK];
+	}
+
+	/**
+	 * @param Node|Point $at
+	 * @return list<int>
+	 */
+	private function befores($at): array
+	{
+		return $this->positionsOf($this->before($at));
+	}
+
+	/**
+	 * @param Node|Point $at
+	 * @return list<int>
+	 */
+	private function afters($at): array
+	{
+		return $this->positionsOf($this->after($at));
 	}
 
 	public static function reachingComputed(): int
@@ -183,7 +331,7 @@ final class ControlFlow
 		bool $throughs = false
 	): ReachingWrites
 	{
-		return $this->reachingAt([$this->before($at)], $name, $this->assumed($assumptions), $throughs);
+		return $this->reachingAt($this->befores($at), $name, $this->assumed($assumptions), $throughs);
 	}
 
 	// The writes of the variable that may be the last before the effect happens (of its own variable by default).
@@ -231,7 +379,14 @@ final class ControlFlow
 			throw new LogicException('The stopping point is not of a flow.');
 		}
 
-		return $this->reachingAt($stop->getPositions(), $name, $this->assumed($assumptions), $throughs);
+		$positions = [];
+		foreach ($stop->getPositions() as $position) {
+			foreach ($this->positionsOf($position) as $aliased) {
+				$positions[] = $aliased;
+			}
+		}
+
+		return $this->reachingAt($positions, $name, $this->assumed($assumptions), $throughs);
 	}
 
 	// Whether $to runs after $from has run: on every path from $from that ends the body normally or by return, throw
@@ -243,9 +398,9 @@ final class ControlFlow
 	 */
 	public function reaches($from, $to): int
 	{
-		$after = $this->after($from);
-		$before = $this->before($to);
-		if (!$this->reach($after, $before)) {
+		$after = $this->afters($from);
+		$before = $this->befores($to);
+		if (!$this->reachAny($after, $before)) {
 			return Tier::NEVER;
 		}
 
@@ -253,7 +408,7 @@ final class ControlFlow
 			return Tier::POSSIBLE;
 		}
 
-		return $this->reach($after, self::EXIT * self::BLOCK, $before) ? Tier::POSSIBLE : Tier::CERTAIN;
+		return $this->reachAny($after, [self::EXIT * self::BLOCK], $before) ? Tier::POSSIBLE : Tier::CERTAIN;
 	}
 
 	// Whether $earlier has run whenever $at runs: on every path from the body's entry to $at (CERTAIN), on some, on
@@ -265,9 +420,9 @@ final class ControlFlow
 	 */
 	public function ranBefore($earlier, $at): int
 	{
-		$after = $this->after($earlier);
-		$before = $this->before($at);
-		if (!$this->reach(0, $after) || !$this->reach($after, $before)) {
+		$after = $this->afters($earlier);
+		$before = $this->befores($at);
+		if (!$this->reachAny([0], $after) || !$this->reachAny($after, $before)) {
 			return Tier::NEVER;
 		}
 
@@ -275,7 +430,7 @@ final class ControlFlow
 			return Tier::POSSIBLE;
 		}
 
-		return $this->reach(0, $before, $after) ? Tier::POSSIBLE : Tier::CERTAIN;
+		return $this->reachAny([0], $before, $after) ? Tier::POSSIBLE : Tier::CERTAIN;
 	}
 
 	// Whether the variable is written, updated, unset, bound or may be written (with $throughs also written through)
@@ -295,9 +450,9 @@ final class ControlFlow
 	): int
 	{
 		$assumptions = $this->assumed($assumptions);
-		$after = $this->after($from);
-		$before = $this->before($to);
-		if (!$this->reach($after, $before)) {
+		$after = $this->afters($from);
+		$before = $this->befores($to);
+		if (!$this->reachAny($after, $before)) {
 			return Tier::NEVER;
 		}
 
@@ -334,7 +489,8 @@ final class ControlFlow
 					$cuts[intdiv($position, self::BLOCK)][$position % self::BLOCK] = true;
 				}
 
-				$changed = $changed || ($this->reach($after, $position) && $this->reach($position + 1, $before));
+				$changed = $changed
+					|| ($this->reachAny($after, [$position]) && $this->reachAny([$position + 1], $before));
 			}
 		}
 
@@ -342,7 +498,7 @@ final class ControlFlow
 			return isset($this->aliased()[$name]) ? Tier::POSSIBLE : Tier::NEVER;
 		}
 
-		return $this->reach($after, $before, null, $cuts) ? Tier::POSSIBLE : Tier::CERTAIN;
+		return $this->reachAny($after, $before, [], $cuts) ? Tier::POSSIBLE : Tier::CERTAIN;
 	}
 
 	/**
@@ -359,9 +515,10 @@ final class ControlFlow
 
 		$points = [];
 		foreach ($stops as [$kind, $node, $caught, $position]) {
-			if (!$this->reach(0, $position)) {
+			$positions = $this->positionsOf($position);
+			if (!$this->reachAny([0], $positions)) {
 				$runs = Tier::NEVER;
-			} elseif ($this->open || $this->reach(0, self::EXIT * self::BLOCK, $position)) {
+			} elseif ($this->open || $this->reachAny([0], [self::EXIT * self::BLOCK], $positions)) {
 				$runs = Tier::POSSIBLE;
 			} else {
 				$runs = Tier::CERTAIN;
@@ -468,7 +625,11 @@ final class ControlFlow
 		foreach (array_keys($reaching) as $index) {
 			$effect = $index >= self::DEFINED ? $index - self::DEFINED : $index;
 			$distinct[$effect] = true;
-			if ($index >= self::DEFINED || $index < 0 || $this->effects[$index]->getKind() !== VariableEffect::WRITE_THROUGH) {
+			if (
+				$index >= self::DEFINED
+				|| $index < 0
+				|| $this->effects[$index]->getKind() !== VariableEffect::WRITE_THROUGH
+			) {
 				$bases[$effect] = true;
 			}
 		}
@@ -826,12 +987,33 @@ final class ControlFlow
 		return $index;
 	}
 
-	// Whether a path leads from position $from to position $to without passing $avoid or an effect in $cuts.
+	// Whether a path leads from one of the positions to one of the others without passing any of $avoid or an effect in
+	// $cuts.
 
 	/**
+	 * @param list<int> $from
+	 * @param list<int> $to
+	 * @param list<int> $avoid
 	 * @param array<int, array<int, true>> $cuts
 	 */
-	private function reach(int $from, int $to, ?int $avoid = null, array $cuts = []): bool
+	private function reachAny(array $from, array $to, array $avoid = [], array $cuts = []): bool
+	{
+		foreach ($from as $start) {
+			foreach ($to as $end) {
+				if ($this->reach($start, $end, $avoid, $cuts)) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @param list<int> $avoid
+	 * @param array<int, array<int, true>> $cuts
+	 */
+	private function reach(int $from, int $to, array $avoid = [], array $cuts = []): bool
 	{
 		$fromBlock = intdiv($from, self::BLOCK);
 		$fromOffset = $from % self::BLOCK;
@@ -930,10 +1112,11 @@ final class ControlFlow
 	// that never returns.
 
 	/**
+	 * @param list<int> $avoid
 	 * @param array<int, array<int, true>> $cuts
 	 * @return list<int>
 	 */
-	private function next(int $block, int $offset, ?int $avoid, array $cuts): array
+	private function next(int $block, int $offset, array $avoid, array $cuts): array
 	{
 		$end = $this->ends[$block] ?? null;
 		if ($end !== null && $end >= $offset) {
@@ -952,19 +1135,22 @@ final class ControlFlow
 	}
 
 	/**
+	 * @param list<int> $avoid
 	 * @param array<int, array<int, true>> $cuts
 	 */
-	private function blocked(int $block, int $from, int $to, ?int $avoid, array $cuts, bool $ends = true): bool
+	private function blocked(int $block, int $from, int $to, array $avoid, array $cuts, bool $ends = true): bool
 	{
 		$end = $ends ? $this->ends[$block] ?? null : null;
 		if ($end !== null && $end >= $from && $end < $to) {
 			return true;
 		}
 
-		if ($avoid !== null && intdiv($avoid, self::BLOCK) === $block) {
-			$offset = $avoid % self::BLOCK;
-			if ($offset >= $from && $offset <= $to) {
-				return true;
+		foreach ($avoid as $position) {
+			if (intdiv($position, self::BLOCK) === $block) {
+				$offset = $position % self::BLOCK;
+				if ($offset >= $from && $offset <= $to) {
+					return true;
+				}
 			}
 		}
 
