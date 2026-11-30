@@ -844,3 +844,51 @@ one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` 
     (only add findings, A15), some unsound (A2, A3, A4, F1, F8 can make a certain finding wrong). *Recommendation: fix
     the unsound ones in the same release as the facts land (3b), keep the conservative ones as named selections until
     each consumer moves.*
+
+## Owner's decisions (2026-11-30)
+
+The owner agreed with the proposal: "I agree with the proposal." The decisions of the section above stand as
+recommended:
+
+1. A method call on a held object is a core modification event; an unknown method is a possible modification, a method
+   PHPStan knows to be pure modifies nothing.
+2. The core does not carry non-object values (SQL strings) as core semantics; a value extension point is added only
+   once the query experiment proves the need.
+3. Every fact carries a tier.
+4. phpstan-spaghetti takes the core's variable effects and keeps its include graph, contexts, headers and markers; it
+   does not adopt the composer.
+5. Steps 1–4 and 6 are byte-identical; steps 3b, 5, 7 and 8 are reviewed as "at least as precise".
+6. The unsound answers found are fixed in their own step, not reproduced.
+
+### Cloning, every way an object is copied
+
+Added by the owner to the identity work (steps 6 and 7): "One thing I'd add is check of various clonning methods -
+explicit clone, the "clone with" from PHP 8.5 and internal clonning of immutable objects like nette/http's Url and
+PSR's request and response object and their with* methods".
+
+The identity facts therefore cover, each with fixtures and the vendor source read per supported line:
+
+- **Explicit `clone $o`**: a new object with copied fields; later modifications of either do not reach the other.
+  `__clone()` runs on the copy: a deep-cloning `__clone()` (first-party, read; vendor, modelled) gives the copy its own
+  children, a missing one shares the children by reference (the copy's field holds the SAME child object: an add to
+  that child is visible through both parents).
+- **`clone($o, ['prop' => $value])`** (PHP 8.5 clone-with): a new object whose named properties hold the given values;
+  the original keeps its own. Today the core's `cloneWith()` stores the "with" properties into the ORIGINAL's fields:
+  that is fixed with step 7. The fixtures run on the PHP 8.5 profile only; the sources still parse on 7.4.
+- **Immutable "withers"**: a method that clones `$this`, changes the copy and returns it (`with*()` of PSR-7 messages,
+  requests, responses and URIs; `Nette\Http\UrlImmutable::with*()`, `Nette\Http\Request::withUrl()`,
+  `DateTimeImmutable::modify()`/`with*()`/`set*()`, readonly classes with clone-with). The receiver is NOT modified and
+  the result is NOT the receiver: `$b = $a->withHost('x')` leaves `$a` as it was, and a discarded result
+  (`$a->withHost('x');`) changes nothing. First-party withers are read from their bodies (`$c = clone $this; …
+  return $c;`, `return clone($this, [...])`, `return new static(...)`); vendor ones come from PHPStan's knowledge where
+  it has it (pure / immutable / `@phpstan-pure`, `@psalm-immutable`, a `static` return on an immutable class) and from
+  body models otherwise. This is the counterpart of the existing "fluent `$this` return keeps the object" rule: a
+  method returning `static` is the receiver only where its body returns `$this`, and a copy where it returns a clone.
+- **Mutable twins**: `Nette\Http\Url` (mutable: `setHost()` returns `$this`) against `UrlImmutable`; a model must not
+  confuse them.
+- **Copies made by the engine or a library**: `unserialize(serialize($o))`, `array` copies holding objects (the array
+  is copied, the objects are shared), `iterator_to_array`, spread into a new array, a by-value closure capture of an
+  object (the handle is copied, the object is shared).
+
+A discarded wither result is a provable mistake and a candidate for a finding of its own; whether a package reports it
+is that package's decision.
