@@ -164,6 +164,18 @@ final class ScopeFactsTest extends TestCase
 		);
 	}
 
+	public function testCompletingChangesNoAnswer(): void
+	{
+		$effects = VariableEffects::of(self::bodyOf(self::CODE));
+		$scope = $effects->scope();
+		$digest = $scope->digest();
+		self::assertFalse($scope->isComplete());
+		$scope->complete();
+		self::assertTrue($scope->isComplete());
+		self::assertFalse($scope->isScoped());
+		self::assertSame($digest, $scope->digest());
+	}
+
 	public function testFeedingRefinesOnlyWhatTheSyntaxTierLeftPossible(): void
 	{
 		$effects = VariableEffects::of(self::bodyOf('<?php $o = clone($x, $p); compact("a");'));

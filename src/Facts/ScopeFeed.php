@@ -5,6 +5,8 @@ namespace OriPhpstan\Trace\Facts;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\ArrowFunction;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
@@ -13,15 +15,22 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Ternary;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
+use PhpParser\Node\PropertyHook;
+use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\ElseIf_;
 use PhpParser\Node\Stmt\For_;
+use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\While_;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\Container;
+use PHPStan\Node\ClosureReturnStatementsNode;
 use PHPStan\Node\FunctionCallableNode;
+use PHPStan\Node\FunctionReturnStatementsNode;
 use PHPStan\Node\InstantiationCallableNode;
 use PHPStan\Node\MethodCallableNode;
+use PHPStan\Node\MethodReturnStatementsNode;
+use PHPStan\Node\PropertyHookReturnStatementsNode;
 use PHPStan\Node\StaticMethodCallableNode;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedParameterReflection;
@@ -62,10 +71,16 @@ final class ScopeFeed
 
 	public function feed(Node $node, Scope $scope, VariableEffects $facts): void
 	{
-		$facts = $facts->scope();
+		$scoped = $facts->scope();
+		if ($this->ends($node, $facts->getNode())) {
+			$scoped->complete();
+
+			return;
+		}
+
 		$written = WriteBackAdapter::variableOf($node);
 		if ($written !== null) {
-			$facts->feedWriteBack($written);
+			$scoped->feedWriteBack($written);
 
 			return;
 		}
@@ -86,9 +101,9 @@ final class ScopeFeed
 			|| $node instanceof StaticCall
 			|| $node instanceof New_
 		) {
-			$call = $facts->callOf($node);
+			$call = $scoped->callOf($node);
 			if ($call !== null) {
-				$facts->feedCall($call, $this->call($call, $scope));
+				$scoped->feedCall($call, $this->call($call, $scope));
 			}
 
 			return;
@@ -103,10 +118,31 @@ final class ScopeFeed
 
 		foreach ($conditions as $condition) {
 			$value = $scope->getType($condition)->toBoolean();
-			if (($value->isTrue()->yes() || $value->isFalse()->yes()) && $facts->knowsCondition($condition)) {
-				$facts->feedCondition($condition, $value->isTrue()->yes());
+			if (($value->isTrue()->yes() || $value->isFalse()->yes()) && $scoped->knowsCondition($condition)) {
+				$scoped->feedCondition($condition, $value->isTrue()->yes());
 			}
 		}
+	}
+
+	/**
+	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $body
+	 */
+	private function ends(Node $node, $body): bool
+	{
+		if ($node instanceof FunctionReturnStatementsNode) { // @phpstan-ignore phpstanApi.instanceofAssumption
+			return $node->getFunction() === $body;
+		}
+
+		if ($node instanceof MethodReturnStatementsNode) { // @phpstan-ignore phpstanApi.instanceofAssumption
+			return $node->getClassMethod() === $body;
+		}
+
+		if ($node instanceof ClosureReturnStatementsNode) { // @phpstan-ignore phpstanApi.instanceofAssumption
+			return $node->getClosureExpr() === $body;
+		}
+
+		return $node instanceof PropertyHookReturnStatementsNode // @phpstan-ignore phpstanApi.instanceofAssumption
+			&& $node->getPropertyHookNode() === $body;
 	}
 
 	private function call(Call $call, Scope $scope): CallScope

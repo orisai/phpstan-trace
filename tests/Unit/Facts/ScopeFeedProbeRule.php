@@ -61,6 +61,7 @@ final class ScopeFeedProbeRule implements Rule
 
 		$facts = VariableEffects::of($node->getFunction());
 		$scoped = $facts->scope();
+		$this->feed->feed($node, $scope, $facts);
 		$errors = [];
 		foreach ($facts->calls() as $call) {
 			$fed = $scoped->callAt($call->getNode());
@@ -110,10 +111,11 @@ final class ScopeFeedProbeRule implements Rule
 		}
 
 		$errors[] = RuleErrorBuilder::message(sprintf(
-			'stops syntax %s, scope %s; scoped %s',
+			'stops syntax %s, scope %s; scoped %s%s',
 			self::stops($facts->flow()),
 			self::stops($scoped->flow()),
 			$scoped->isScoped() ? 'yes' : 'no',
+			$scoped->isComplete() ? '' : '; incomplete',
 		))->identifier('probe.stops')->line($node->getFunction()->getStartLine())->build();
 		$this->facts = null;
 

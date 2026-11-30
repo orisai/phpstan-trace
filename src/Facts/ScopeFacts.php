@@ -20,6 +20,10 @@ use function sprintf;
 // was fed, never on the order: an answer fed twice joins with itself, and two answers that disagree join to POSSIBLE
 // with a reason. Feeding only refines what the syntax tier left POSSIBLE; a CERTAIN or NEVER syntax-tier effect stays.
 // Nothing fed: the answers are the syntax tier's. Anything stored from these answers keys on isScoped() and digest().
+// An answer is a function of what was fed when it is asked: a query made while the consumer's walk is still inside the
+// body sees the calls and conditions the walk has not reached yet at the syntax tier (sound: never more certain than
+// the truth, possibly less precise than after the walk). Feeding the whole body first and asking after the walk ended
+// (complete(), isComplete()) gives the body's full scope tier.
 final class ScopeFacts
 {
 
@@ -44,6 +48,8 @@ final class ScopeFacts
 	private ?array $argumentsByValue = null;
 
 	private ?string $digest = null;
+
+	private bool $complete = false;
 
 	/** @var array{string, list<VariableEffect>}|null */
 	private ?array $effects = null;
@@ -159,6 +165,19 @@ final class ScopeFacts
 		$known = $this->conditions[spl_object_id($condition)] ?? null;
 
 		return $known !== null && $known[0] === $condition ? $known[1] : null;
+	}
+
+	// The consumer's walk of the body ended: every call and condition it reaches was fed. ScopeFeed marks it at PHPStan's
+	// return statements node of a function, method, closure or property hook; a walk of a file's top level (or of an
+	// arrow function) says it here. It changes no answer, it says the answers are the walk's last.
+	public function complete(): void
+	{
+		$this->complete = true;
+	}
+
+	public function isComplete(): bool
+	{
+		return $this->complete;
 	}
 
 	public function isScoped(): bool
