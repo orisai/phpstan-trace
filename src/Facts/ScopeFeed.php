@@ -9,6 +9,7 @@ use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\BinaryOp\Equal;
 use PhpParser\Node\Expr\BinaryOp\Identical;
+use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Isset_;
@@ -48,6 +49,8 @@ use PHPStan\Type\FunctionParameterOutTypeExtension;
 use PHPStan\Type\MethodParameterOutTypeExtension;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\StaticMethodParameterOutTypeExtension;
+use PHPStan\Type\StaticType;
+use PHPStan\Type\ThisType;
 use PHPStan\Type\Type;
 use function count;
 use function end;
@@ -134,6 +137,18 @@ final class ScopeFeed
 			|| $node instanceof InstantiationCallableNode // @phpstan-ignore phpstanApi.instanceofAssumption
 		) {
 			$node = $node->getOriginalNode();
+		}
+
+		$cloned = $node instanceof Clone_ ? $node->expr : null;
+		if ($node instanceof FuncCall && $node->name instanceof Name && $node->name->toLowerString() === 'clone') {
+			$cloned = $node->getArgs()[0]->value ?? null;
+		}
+
+		if ($cloned !== null && $node instanceof Expr && $facts->flow()->knows($node)) {
+			$effect = self::cloneEffect($scope->getType($cloned));
+			if ($effect !== null) {
+				$scoped->feedClone($node, $effect);
+			}
 		}
 
 		if (
@@ -294,7 +309,81 @@ final class ScopeFeed
 			);
 		}
 
-		return new CallScope(true, $returns, $arguments);
+		return new CallScope(true, $returns, $arguments, false, self::effect($node, $callee, $acceptor));
+	}
+
+	// What PHPStan knows a call does to objects: a callee without side effects (pure, `@phpstan-pure`) modifies nothing;
+	// a method of an immutable class (`@immutable`, `@readonly`, a readonly class) never modifies its receiver; a
+	// method returning `$this` returns its receiver; a pure or immutable one returning `static` or its own class may
+	// return a copy or the receiver (decided only by its body or a model). unserialize() returns new objects. Null when
+	// nothing is known (the core's default: anything).
+
+	/**
+	 * @param FunctionReflection|ExtendedMethodReflection|null $callee
+	 */
+	private static function effect(Expr\CallLike $node, $callee, ParametersAcceptor $acceptor): ?CallEffect
+	{
+		if ($callee === null) {
+			return null;
+		}
+
+		$pure = $callee->hasSideEffects()->no();
+		$effect = $pure ? CallEffect::pure()->because('pure') : null;
+		if ($callee instanceof FunctionReflection) {
+			return $callee->getName() === 'unserialize'
+				? CallEffect::unknown()->returning(CallEffect::RETURNS_FRESH)->because('unserialize')
+				: $effect;
+		}
+
+		if ($node instanceof New_) {
+			return $effect;
+		}
+
+		$class = $callee->getDeclaringClass();
+		$immutable = $class->isImmutable() || $class->isReadOnly();
+		if ($immutable) {
+			$effect = ($effect ?? CallEffect::unknown())->withReceiver(Tier::NEVER)->because('immutable');
+		}
+
+		// The declaration's return type: the call's own has `$this` and `static` resolved to the receiver's class.
+		$declared = $class->hasNativeMethod($callee->getName())
+			? $class->getNativeMethod($callee->getName())->getVariants()
+			: [];
+		$returned = count($declared) === 1 ? $declared[0]->getReturnType() : $acceptor->getReturnType();
+		if ($returned instanceof ThisType) {
+			return ($effect ?? CallEffect::unknown())->returning(CallEffect::RETURNS_RECEIVER);
+		}
+
+		$own = $returned->getObjectClassNames() === [$class->getName()];
+		if (
+			($pure || $immutable)
+			&& ($returned instanceof StaticType || $own)
+		) {
+			return ($effect ?? CallEffect::unknown())->returning(CallEffect::RETURNS_COPY_OR_RECEIVER);
+		}
+
+		return $effect;
+	}
+
+	// A clone of objects whose classes have no `__clone()` copies their fields as they are.
+	private static function cloneEffect(Type $type): ?CallEffect
+	{
+		if (!$type->isObject()->yes()) {
+			return null;
+		}
+
+		$classes = $type->getObjectClassReflections();
+		if ($classes === []) {
+			return null;
+		}
+
+		foreach ($classes as $class) {
+			if ($class->hasNativeMethod('__clone')) {
+				return null;
+			}
+		}
+
+		return CallEffect::cloned([]);
 	}
 
 	/**

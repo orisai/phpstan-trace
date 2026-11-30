@@ -154,6 +154,28 @@ final class ScopeFeedTest extends RuleTestCase
 		]);
 	}
 
+	/**
+	 * @requires PHP >= 8.0
+	 */
+	public function testPhpstanKnowsWithersFluentSettersAndClonesWithoutCloneMethods(): void
+	{
+		require_once __DIR__ . '/Fixtures/ScopeFeed/objects.php';
+		$this->analyse([__DIR__ . '/Fixtures/ScopeFeed/objects.php'], [
+			['stops syntax end@57:certain, scope end@57:certain; scoped yes', 57],
+			['call withHost: resolved, returns (0 byValue read certain write never)', 59],
+			['call withHost: resolved, returns (0 byValue read certain write never)', 60],
+			['discarded copyOrReceiver', 60],
+			['call setHost: resolved, returns (0 byValue read certain write never)', 61],
+			['call ScopeFeedObjects\\Plain: unresolved, returns ()', 62],
+			['call ScopeFeedObjects\\Box: unresolved, returns ()', 65],
+			['call dumpObjects: unresolved, returns ()', 68],
+			['objects $copy syntax result, scope copy? parameter:url?', 68],
+			['objects $same syntax result, scope parameter:mutable', 68],
+			['objects $plainCopy->item syntax parameter:x? other, scope parameter:x', 68],
+			['objects $boxCopy->item syntax parameter:x? other, scope parameter:x? other', 68],
+		]);
+	}
+
 	protected function getRule(): Rule
 	{
 		$container = self::getContainer();

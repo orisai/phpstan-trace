@@ -22,12 +22,22 @@ final class CallScope
 
 	private bool $disagreement;
 
+	private ?CallEffect $effect;
+
 	/**
 	 * @param array<int, ArgumentScope> $arguments
+	 * @param CallEffect|null $effect what PHPStan knows the call does to objects (purity, a fluent or copying result)
 	 */
-	public function __construct(bool $resolved, int $returns, array $arguments, bool $disagreement = false)
+	public function __construct(
+		bool $resolved,
+		int $returns,
+		array $arguments,
+		bool $disagreement = false,
+		?CallEffect $effect = null
+	)
 	{
 		ksort($arguments);
+		$this->effect = $effect;
 		$this->resolved = $resolved;
 		$this->returns = $returns;
 		$this->arguments = $arguments;
@@ -60,6 +70,12 @@ final class CallScope
 	public function getArgument(int $position): ?ArgumentScope
 	{
 		return $this->arguments[$position] ?? null;
+	}
+
+	// What the scope tier knows the call does to objects (the identity facts' default for it), null when nothing.
+	public function getEffect(): ?CallEffect
+	{
+		return $this->effect;
 	}
 
 	/**
@@ -99,11 +115,17 @@ final class CallScope
 			}
 		}
 
+		$effect = null;
+		if ($this->effect !== null && $other->effect !== null) {
+			$effect = $this->effect->join($other->effect);
+		}
+
 		return new self(
 			$this->resolved && $other->resolved,
 			Tier::join($this->returns, $other->returns),
 			$arguments,
 			true,
+			$effect,
 		);
 	}
 
@@ -115,7 +137,7 @@ final class CallScope
 		}
 
 		return ($this->resolved ? 'r' : 'u') . $this->returns . ($this->disagreement ? '!' : '')
-			. '(' . implode(',', $arguments) . ')';
+			. '(' . implode(',', $arguments) . ')' . ($this->effect !== null ? '{' . $this->effect->key() . '}' : '');
 	}
 
 }

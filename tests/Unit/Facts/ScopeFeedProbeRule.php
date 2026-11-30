@@ -3,14 +3,20 @@
 namespace Tests\OriPhpstan\Trace\Unit\Facts;
 
 use OriPhpstan\Trace\Facts\ControlFlow;
+use OriPhpstan\Trace\Facts\HeldObjects;
+use OriPhpstan\Trace\Facts\Place;
 use OriPhpstan\Trace\Facts\ReachingWrites;
 use OriPhpstan\Trace\Facts\ScopeFeed;
 use OriPhpstan\Trace\Facts\StoppingPoint;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
+use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Echo_;
+use PhpParser\Node\Stmt\Expression;
+use PhpParser\PrettyPrinter\Standard;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\FunctionReturnStatementsNode;
 use PHPStan\Node\InFunctionNode;
@@ -18,6 +24,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use function implode;
 use function is_string;
+use function sort;
 use function sprintf;
 
 /**
@@ -113,6 +120,36 @@ final class ScopeFeedProbeRule implements Rule
 			}
 		}
 
+		foreach ($node->getFunction()->stmts as $stmt) {
+			if (
+				!$stmt instanceof Expression
+				|| !$stmt->expr instanceof FuncCall
+				|| !$stmt->expr->name instanceof Name
+				|| $stmt->expr->name->toString() !== 'dumpObjects'
+			) {
+				continue;
+			}
+
+			foreach ($stmt->expr->getArgs() as $arg) {
+				$place = $arg->value instanceof Variable && is_string($arg->value->name)
+					? $arg->value->name
+					: Place::of($arg->value);
+				$errors[] = RuleErrorBuilder::message(sprintf(
+					'objects %s syntax %s, scope %s',
+					(new Standard())->prettyPrintExpr($arg->value),
+					self::held($facts->objects()->identitiesAt($place, $stmt->expr)),
+					self::held($scoped->objects()->identitiesAt($place, $stmt->expr)),
+				))->identifier('probe.objects')->line($stmt->getStartLine())->build();
+			}
+
+			foreach ($scoped->objects()->discardedCopies() as $discarded) {
+				$errors[] = RuleErrorBuilder::message(sprintf(
+					'discarded %s',
+					$discarded->getReason()->getDetail(),
+				))->identifier('probe.objects')->line($discarded->getNode()->getStartLine())->build();
+			}
+		}
+
 		$errors[] = RuleErrorBuilder::message(sprintf(
 			'stops syntax %s, scope %s; scoped %s%s',
 			self::stops($facts->flow()),
@@ -123,6 +160,19 @@ final class ScopeFeedProbeRule implements Rule
 		$this->facts = null;
 
 		return $errors;
+	}
+
+	private static function held(HeldObjects $held): string
+	{
+		$names = [];
+		foreach ($held->objects() as $object) {
+			$names[] = $object->getKind() . ($object->getName() !== null ? ':' . $object->getName() : '')
+				. ($held->tierOf($object) === Tier::CERTAIN ? '' : '?');
+		}
+
+		sort($names);
+
+		return implode(' ', $names) . ($held->mayHoldOther() ? ' other' : '');
 	}
 
 	private static function reaching(ReachingWrites $reaching): string

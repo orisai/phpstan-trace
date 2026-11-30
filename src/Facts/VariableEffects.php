@@ -86,6 +86,9 @@ final class VariableEffects
 
 	private ?Structure $structure = null;
 
+	/** @var array<int, array{Assumptions|null, ObjectFacts}> */
+	private array $objects = [];
+
 	/** @var list<list<VariableEffect>>|null */
 	private ?array $byPoint = null;
 
@@ -285,6 +288,23 @@ final class VariableEffects
 			$this->structureData['statementOf'],
 			$this->declarations,
 		);
+	}
+
+	// The objects the body names at the syntax tier: what each place may hold where, aliases, what modifies them,
+	// escapes, copies; with assumptions, what a domain says its calls do (Assumptions::withCall()) replaces the core's
+	// defaults (a call of unknown effect). The scope tier's: scope()->objects().
+	public function objects(?Assumptions $assumptions = null): ObjectFacts
+	{
+		$key = $assumptions !== null ? spl_object_id($assumptions) : 0;
+		$known = $this->objects[$key] ?? null;
+		if ($known !== null && $known[0] === $assumptions) {
+			return $known[1];
+		}
+
+		$objects = ObjectFlow::build($this, $this->flow(), $this->effects, $assumptions, null);
+		$this->objects[$key] = [$assumptions, $objects];
+
+		return $objects;
 	}
 
 	// The scope tier of these facts: what a PHPStan walk feeds (ScopeFeed) and the answers with it.

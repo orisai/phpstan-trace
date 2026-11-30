@@ -480,8 +480,6 @@ final class ControlFlow
 			return Tier::POSSIBLE;
 		}
 
-		$cuts = [];
-		$changed = false;
 		$changes = [];
 		foreach ($this->effects as $index => $effect) {
 			if ($assumptions !== null && $this->replaced($effect, $name, $assumptions)) {
@@ -503,6 +501,48 @@ final class ControlFlow
 			}
 		}
 
+		$passed = $this->passing($changes, $after, $before);
+		if ($passed === Tier::NEVER) {
+			return isset($this->aliased()[$name]) ? Tier::POSSIBLE : Tier::NEVER;
+		}
+
+		return $passed;
+	}
+
+	// Whether a path from $from having run to $to running passes one of the positions: CERTAIN when every path passes
+	// a position of a CERTAIN change, POSSIBLE when some path passes one, NEVER when none (or $to is not reached).
+
+	/**
+	 * @param list<array{int, list<int>}> $changes a tier and the positions it happens at
+	 * @param Node|Point $from
+	 * @param Node|Point $to
+	 *
+	 * @internal
+	 */
+	public function passes(array $changes, $from, $to): int
+	{
+		$after = $this->afters($from);
+		$before = $this->befores($to);
+		if (!$this->reachAny($after, $before)) {
+			return Tier::NEVER;
+		}
+
+		if ($this->open) {
+			return $changes === [] ? Tier::NEVER : Tier::POSSIBLE;
+		}
+
+		return $this->passing($changes, $after, $before);
+	}
+
+	/**
+	 * @param list<array{int, list<int>}> $changes
+	 * @param list<int> $after
+	 * @param list<int> $before
+	 */
+	private function passing(array $changes, array $after, array $before): int
+	{
+		$cuts = [];
+		$changed = false;
 		foreach ($changes as [$change, $positions]) {
 			foreach ($positions as $position) {
 				if ($change === Tier::CERTAIN) {
@@ -515,10 +555,69 @@ final class ControlFlow
 		}
 
 		if (!$changed) {
-			return isset($this->aliased()[$name]) ? Tier::POSSIBLE : Tier::NEVER;
+			return Tier::NEVER;
 		}
 
 		return $this->reachAny($after, $before, [], $cuts) ? Tier::POSSIBLE : Tier::CERTAIN;
+	}
+
+	/**
+	 * @return array{
+	 *     blocks: list<list<int>>,
+	 *     successors: list<list<int>>,
+	 *     throws: array<int, int>,
+	 *     ends: array<int, int>,
+	 *     stops: list<array{string, Node, int, int}>,
+	 *     operations: list<Node>,
+	 *     definite: array<int, true>,
+	 *     open: bool
+	 * } the structure as this flow follows it (the scope tier's decisions applied)
+	 *
+	 * @internal
+	 */
+	public function graph(): array
+	{
+		return [
+			'blocks' => $this->blocks,
+			'successors' => $this->successors,
+			'throws' => $this->throws,
+			'ends' => $this->ends,
+			'stops' => $this->stops,
+			'operations' => $this->operations,
+			'definite' => $this->definite,
+			'open' => $this->open,
+		];
+	}
+
+	/**
+	 * @param Node|Point $at
+	 * @return list<int> the positions before the node runs
+	 *
+	 * @internal
+	 */
+	public function positionsBefore($at): array
+	{
+		return $this->befores($at);
+	}
+
+	/**
+	 * @return list<int> the position and its twin in a copied loop head
+	 *
+	 * @internal
+	 */
+	public function aliasesOf(int $position): array
+	{
+		return $this->positionsOf($position);
+	}
+
+	/**
+	 * @return list<int>
+	 *
+	 * @internal
+	 */
+	public function positionsOfEffect(int $index): array
+	{
+		return $this->happens[$index] ?? [];
 	}
 
 	/**
@@ -943,7 +1042,7 @@ final class ControlFlow
 
 	private function assumed(?Assumptions $assumptions): ?Assumptions
 	{
-		if ($assumptions === null || $assumptions->isEmpty()) {
+		if ($assumptions === null || $assumptions->operations() === []) {
 			return null;
 		}
 

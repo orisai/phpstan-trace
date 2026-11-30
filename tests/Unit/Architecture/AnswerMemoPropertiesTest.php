@@ -110,17 +110,31 @@ final class AnswerMemoPropertiesTest extends TestCase
 				['readFiles', 'assigned', 'recordings'],
 				self::PER_TRACE,
 			),
-			'Facts/Assumptions.php' => ['operations' => 'an immutable value a consumer builds, no memo'],
+			'Facts/Assumptions.php' => array_fill_keys(
+				['operations', 'calls', 'fingerprints'],
+				'an immutable value a consumer builds, no memo',
+			),
+			'Facts/CallEffect.php' => array_fill_keys(
+				['arguments', 'callables'],
+				'an immutable value a domain or the scope feed builds, no memo',
+			),
 			'Facts/ControlFlow.php' => array_fill_keys(
 				['reaching', 'assumed', 'ends', 'defining', 'copies'],
 				self::PER_BODY,
 			),
+			'Facts/ObjectFlow.php' => array_fill_keys(
+				['calls', 'sites', 'meta', 'stops', 'before', 'events', 'sources', 'discarded', 'made', 'created'],
+				'per build: one pass over one body\'s flow, kept by the ObjectFacts it returns (released with the syntax tree)',
+			),
 			'Facts/ScopeFacts.php' => array_fill_keys(
-				['calls', 'conditions', 'loops', 'writeBacks', 'writeBackNodes', 'flows'],
+				['calls', 'conditions', 'loops', 'writeBacks', 'writeBackNodes', 'flows', 'clones', 'objects'],
 				'per body: what a PHPStan walk fed for the body, joined order-independently, released with its syntax tree',
 			),
 			'Facts/ScopeFeed.php' => ['extensions' => self::INPUT_ONLY],
 			'Facts/Structure.php' => ['chains' => self::PER_BODY],
+			'Facts/VariableEffects.php' => [
+				'objects' => 'per body: the identity facts per assumptions object, keyed by identity and released with the syntax tree',
+			],
 			'Facts/VariableEffectsBuilder.php' => array_fill_keys(
 				[
 					'effects',

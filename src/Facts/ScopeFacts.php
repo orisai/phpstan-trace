@@ -60,6 +60,12 @@ final class ScopeFacts
 	/** @var array<int, array{string, ControlFlow}> by whether PHPDoc types are taken as certain */
 	private array $flows = [];
 
+	/** @var array<int, array{Expr, CallEffect}> clone node => it, what its __clone() does */
+	private array $clones = [];
+
+	/** @var array<string, array{string, ObjectFacts}> by the assumptions and whether PHPDoc types are taken as certain */
+	private array $objects = [];
+
 	public function __construct(VariableEffects $facts)
 	{
 		$this->facts = $facts;
@@ -176,6 +182,49 @@ final class ScopeFacts
 		}
 	}
 
+	// What a clone of the body (`clone $o`, PHP 8.5's `clone($o, [...])`) does: whether the cloned classes have a
+	// `__clone()` (CallEffect::cloned([]) when none has one); two feeds join.
+	public function feedClone(Expr $clone, CallEffect $effect): void
+	{
+		$id = spl_object_id($clone);
+		$known = $this->clones[$id] ?? null;
+		$joined = $known !== null && $known[0] === $clone ? $known[1]->join($effect) : $effect;
+		if ($known === null || $known[1] !== $joined) {
+			$this->clones[$id] = [$clone, $joined];
+			$this->digest = null;
+		}
+	}
+
+	public function cloneAt(Expr $clone): ?CallEffect
+	{
+		$known = $this->clones[spl_object_id($clone)] ?? null;
+
+		return $known !== null && $known[0] === $clone ? $known[1] : null;
+	}
+
+	// The identity facts at the scope tier: over this tier's flow, with what was fed of each call (purity, fluent and
+	// copying results) and clone as the defaults, the assumptions' call effects first.
+	public function objects(?Assumptions $assumptions = null, bool $phpDocTypesAsCertain = false): ObjectFacts
+	{
+		$digest = $this->digest();
+		$key = ($assumptions !== null ? spl_object_id($assumptions) : 0) . ':' . (int) $phpDocTypesAsCertain;
+		$known = $this->objects[$key] ?? null;
+		if ($known !== null && $known[0] === $digest . ($assumptions !== null ? $assumptions->digest() : '')) {
+			return $known[1];
+		}
+
+		$objects = ObjectFlow::build(
+			$this->facts,
+			$this->flow($phpDocTypesAsCertain),
+			$this->effects(),
+			$assumptions,
+			$this,
+		);
+		$this->objects[$key] = [$digest . ($assumptions !== null ? $assumptions->digest() : ''), $objects];
+
+		return $objects;
+	}
+
 	public function callAt(Node $call): ?CallScope
 	{
 		$known = $this->calls[spl_object_id($call)] ?? null;
@@ -215,7 +264,11 @@ final class ScopeFacts
 
 	public function isScoped(): bool
 	{
-		return $this->calls !== [] || $this->conditions !== [] || $this->loops !== [] || $this->writeBacks !== [];
+		return $this->calls !== []
+			|| $this->conditions !== []
+			|| $this->loops !== []
+			|| $this->writeBacks !== []
+			|| $this->clones !== [];
 	}
 
 	// What was fed, by the nodes' positions in their file: part of every key of what is stored from these answers.
@@ -245,6 +298,10 @@ final class ScopeFacts
 
 		foreach ($this->loops as [$node, $native, $phpDoc]) {
 			$parts[self::position($node) . ':loop'] = 'loop ' . $native . $phpDoc;
+		}
+
+		foreach ($this->clones as [$node, $effect]) {
+			$parts[self::position($node) . ':clone'] = 'clone ' . $effect->key();
 		}
 
 		ksort($parts);
