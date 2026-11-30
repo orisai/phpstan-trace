@@ -407,12 +407,22 @@ final class ControlFlow
 				$state = [$index => true];
 			} elseif ($kind === VariableEffect::WRITE || $kind === VariableEffect::MAY_WRITE) {
 				$state[$index] = true;
-			} elseif ($kind === VariableEffect::WRITE_THROUGH && isset($state[-1])) {
-				if ($certain) {
-					unset($state[-1]);
+			} elseif ($kind === VariableEffect::WRITE_THROUGH) {
+				// A write through an undefined (or unset) variable defines it (`$a[] = 1`); through a defined one it
+				// modifies the value the earlier write gave.
+				$undefined = false;
+				foreach ($state as $known => $_) {
+					if ($known < 0 || $this->effects[$known]->getKind() === VariableEffect::UNSET) {
+						$undefined = true;
+						if ($certain) {
+							unset($state[$known]);
+						}
+					}
 				}
 
-				$state[$index] = true;
+				if ($undefined) {
+					$state[$index] = true;
+				}
 			}
 
 			return;

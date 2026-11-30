@@ -24,11 +24,20 @@ final class ControlFlowTest extends TestCase
 	public function testASequenceKeepsTheLastWrite(): void
 	{
 		self::assertSame(
-			['undefined certain', 'write@2 certain', 'update@3 certain', 'unset@4 certain'],
+			[
+				'undefined certain',
+				'write@2 certain',
+				'update@3 certain',
+				'unset@4 certain',
+				'writeThrough@5 certain',
+				'writeThrough@5 certain',
+			],
 			self::reaching('echo $x;
 				$x = 1; $x = 2; echo $x;
 				$x .= "a"; echo $x;
-				unset($x); echo $x;'),
+				unset($x); echo $x;
+				$x[] = 1; echo $x; $x["k"] = 2;
+				echo $x;'),
 		);
 	}
 
