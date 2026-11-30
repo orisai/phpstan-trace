@@ -120,6 +120,13 @@ if (is_file("$trace/Facts/ControlFlow.php")) {
 	$entries["$trace/Facts/ControlFlow.php"] = ['in', 'reach'];
 }
 
+// The scope tier: what a consumer's walk feeds (per node handed, per call and condition fed) and the scoped flows built.
+if (is_file("$trace/Facts/ScopeFeed.php")) {
+	$entries["$trace/Facts/ScopeFeed.php"] = ['feed', 'call'];
+	$entries["$trace/Facts/ScopeFacts.php"] = ['feedCall', 'feedCondition', 'flow'];
+	$entries["$trace/Facts/VariableEffects.php"] = ['scopedFlow'];
+}
+
 foreach ($entries as $file => $functions) {
 	foreach ($functions as $function) {
 		atStart($file, $function, '\Gsx::call(__METHOD__);');
