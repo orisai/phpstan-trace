@@ -771,11 +771,14 @@ one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` 
    IDX (`IncludeDefinedVariableRule::indexOf()`/`readsAfter()`), `ValuesOrigin::lastAssignBefore()`. Byte-identical
    only with selections reproducing the offset semantics; the corrected semantics (A2–A4, F1, F10) is the **answer
    change** of step 3b, after the owner's ruling per finding class.
-4. **Stopping points and try/catch coverage**, then the **scope tier** (`ScopeSink`): spaghetti's `HeaderOutputEndCollector`
+4. **Core side done 2026-11-30** ([below](#step-4-the-core-side-the-scope-tier-2026-11-30)): the scope tier
+   (`ScopeFacts`, fed by `ScopeFeed`), never-returning calls as stopping points; consumers not moved yet.
+   **Stopping points and try/catch coverage**, then the **scope tier** (`ScopeSink`): spaghetti's `HeaderOutputEndCollector`
    stops, `HeaderOutputCaughtCollector`/`isCaught()`, `certainRegion()`, R-req's guards; nette's `HandlerEnds`,
    `ReadPoint::leaves()`, `SubmitterContext::leaves()`. Spaghetti feeds the sink from its own walk (its walk is the scope
    tier for scripts); its W-reach markers stay until reaching writes in the scope tier reproduce them.
-5. **Dead arms from PHPStan in the composer** (`Arm::getRuns()` before `condition()`), loop conditions evaluated per
+5. **Next increment of the scope tier's channel** (conditions are fed and digested since step 4, unused).
+   **Dead arms from PHPStan in the composer** (`Arm::getRuns()` before `condition()`), loop conditions evaluated per
    iteration, nested `throw`/`exit` as jumps, assignments in any expression (`Leaf::getAssignments()` beyond
    expression statements), the catch variable bound: **answer change** (more precise only, never less: a NEVER arm
    removes paths), needs a ruling ("at least as precise", as for tree answers projected from forms).
@@ -1134,6 +1137,90 @@ shadowing it is not considered at the syntax tier).
 - Behaviour: annotations of a body now include tags on nodes it does not walk (spaghetti's R-names gain the 4 pinned
   cases); point ids after such a tag shift by one (points are body-internal); a `call_user_func()` in the namespace of a
   top level parsed without `NameResolver` is dynamic (was compiled).
+
+### Step 4, the core side: the scope tier (2026-11-30)
+
+The syntax tier leaves open what PHPStan knows: which by-reference arguments a call really writes, which calls never
+return, which conditions are decided. A consumer that already runs a PHPStan walk over a body feeds those answers into
+the body's facts; the facts then answer at the scope tier. Nothing consumes the tier yet.
+
+**The contract.** `VariableEffects::scope()` gives the body's `Facts\ScopeFacts` (the sketch's `ScopeSink`), one per
+facts object, kept with it and so released with the AST. The syntax tier is unchanged: `effects()` and `flow()` answer
+as before whatever was fed. The scope tier is a view: `ScopeFacts::effects()` (the same effects in the same order, those
+a fed call resolves changed) and `ScopeFacts::flow()` (a `ControlFlow` over them in which a call that never returns ends
+its path); with nothing fed they answer as the syntax tier. Every answer is a function of the syntax facts and the set
+of answers fed, never of the order they were fed in or of which consumer fed them.
+
+| Fed | Syntax tier | Scope tier |
+|---|---|---|
+| a by-value parameter (`byValue($r)`, `$h->byValue($d)`, an argument no declared parameter takes) | `$r` read POSSIBLE, may-write POSSIBLE | read CERTAIN, may-write NEVER |
+| a by-reference parameter with an out type (`@param-out`, a stub's or the signature map's, a parameter-out extension: `preg_match($p, $s, $m)`) | read POSSIBLE, may-write POSSIBLE | read NEVER, WRITE CERTAIN (replaces what reached) |
+| a by-reference parameter without one (`getimagesize('x', $info)`, `unpromised($q)`, a method's, a static method's, a constructor's) | the same | read NEVER (the parameter creates the variable) or CERTAIN (it reads it, `sort()`), may-write POSSIBLE |
+| a write through a place (`f($a['k'])`), a store (`f(C::$p)`) | write through / store POSSIBLE | as the write above: CERTAIN, POSSIBLE or NEVER |
+| a call that never returns (an explicit `never` type: `@return never`, `never`, PHPStan's own) | the path goes on | the path ends at the call: a `StoppingPoint::NEVER_CALL`, writes before it do not reach what follows, `reaches()` from it is NEVER |
+| an unresolved callee, an unpacked argument, a first-class callable (`f(...)`, which calls nothing) | — | unchanged |
+| a condition always true or false (`If_`, `ElseIf_`, `While_`, a `for`'s last condition, a ternary) | — | kept and digested; **not used yet**: dead arms, loop conditions and nested exits are step 5's increment over the same channel |
+
+**Monotone and order-independent.** Feeding refines only what the syntax tier left POSSIBLE: a CERTAIN or NEVER
+syntax-tier effect (a clone-with's read, `compact()`'s literal names, a look-alike) is never changed. Two answers for one
+call join (`CallScope::join()`, commutative and associative): equal answers are one answer; a disagreeing tier becomes
+POSSIBLE, the callee unresolved unless both resolved it, an out type kept only when both had it, an argument only one
+answer has dropped, and the answer carries the reason `scopeDisagreement`; a condition fed true and false is POSSIBLE.
+`ScopeFactsTest` pins it: two orders give one digest and one answer, a disagreement joins, a CERTAIN syntax effect stays.
+
+**Store keys.** `ScopeFacts::isScoped()` (anything fed) and `ScopeFacts::digest()` (what was fed, by the nodes' file
+positions, the answers' canonical keys) are part of every key of anything stored from scope-tier answers, beside the
+facts' version and `Assumptions::digest()`. The scoped effects and flow are memoised per digest.
+
+**The feeder.** `Facts\ScopeFeed` (service `orisai.trace.scopeFeed`): `feed(Node $node, Scope $scope, VariableEffects
+$facts)` from a rule, collector or node callback the consumer already runs; it takes the body's own calls (a declared
+function-like's are skipped; PHPStan's first-class callable nodes stand for their calls) and conditions. It uses PHPStan's
+public API only: `Scope::getType()`/`getMethodReflection()`/`resolveTypeByName()`/`resolveName()`, `ReflectionProvider`,
+`ParametersAcceptorSelector::selectFromArgs()`, `ParameterReflection::passedByReference()`,
+`ExtendedParameterReflection::getOutType()`, the parameter-out extensions by their tags (`Container::getServicesByTag()`),
+`NeverType::isExplicit()`, the `*CallableNode` virtual nodes (`@api`, an instanceof the `phpstanApi` rule asks to
+justify). PHPStan's internal by-reference write-back node (`VariableAssignNode`) is not needed: the write follows from
+the parameter's reflection, so no adapter class exists. `ScopeFeedTest` runs it through PHPStan's `RuleTestCase` with a
+probe rule (`ScopeFeedProbeRule`) over `Fixtures/ScopeFeed`: `preg_match` (out type), `getimagesize` (none), user
+functions with and without `@param-out` and by value, a method, a static method, a constructor, an extra argument, a
+`never` function ending a path, an unresolved callee, a first-class callable (PHP 8.1 and later).
+
+**Re-validated against `ReadPoint::changedBetween()`** (the last round's scratch check, now inside a PHPStan walk of
+phpstan-nette's fixtures with the scope tier fed by `ScopeFeed`: 1,398 files, 65,402 questions between top-level
+statements up to three apart): of the **1,273** differences whose only cause is a by-reference may-write (1,271 on the
+last round's raw parse), **1,000 are exact** at the scope tier (the argument is passed by value: `$x->m($form)`,
+`new C($form)`, `getComponents($deep)` with no declared parameter). **273 remain**: 172 where every call between has a
+callee PHPStan does not resolve in the fixtures (undefined functions and classes, `dumpType()`), 76 where such a call
+sits beside resolved ones, 25 where PHP may indeed write (`settype($typed, 'string')`, a by-reference parameter) or the
+argument is unpacked (`getComponent(...$args)`). All differences: 3,197 at the syntax tier, 2,199 at the scope tier;
+the scope tier changes 1,008 answers, all from "possibly changed" to "not changed".
+
+**Dependents.** Nothing consumes the tier: the profiling application (`generate.php … 30 50 15 30 300`, one process,
+`buildWorkers: 1`, `maximumNumberOfProcesses: 1`, first run with `--debug`) gives output md5
+`b8cb0df8a7c39e16e5cb9909aa6bba73` with the core of `a2e177e` and with this round's (`src` and `extension.neon`
+overlaid on a scratch copy of phpstan-nette `6e271632`). phpstan-spaghetti `802e8c0`'s `tests/Unit/Seam` over this
+round's `src`: 167 of 171 pass; the 4 failing are its pins of the doc tags the core did not locate
+(`testTheSelectionsCannotYetAnswerWhatTheEffectsDoNotLocate`: argument, match arm, arrow function parameter, array
+item), which the selections now answer as the old visitors did; its 7 call pins wait for `calls()`.
+
+**Changed public signatures** (step 4): `ControlFlow::__construct($node, $effects, $flow, array $neverCalls = [])` (the
+`$flow` array holds `arguments`); added `VariableEffects::scope()`, `ControlFlow::knows()`, `StoppingPoint::NEVER_CALL`,
+`Facts\{ScopeFacts, ScopeFeed, CallScope, ArgumentScope}`; internal: `VariableEffect::withScope()`,
+`VariableEffects::argumentEffects()`, `VariableEffects::scopedFlow()`.
+
+**Open, with examples, for the owner.**
+
+1. A by-reference argument without an out type stays a possible write; PHP defines an undefined variable passed by
+   reference (as `null`), so after `unpromised($q)` `$q` is defined, but the scope tier still lists the undefined entry
+   among the reaching writes. Proposal: a by-reference parameter that creates the variable removes "undefined" (the
+   call defines it) while keeping the earlier write.
+2. A by-reference parameter PHPStan models itself without an out type (`sort($a)`, `end($a)`) is a possible write; the
+   consumer's `ByReferencePromise` counts it as promised. Proposal: keep possible (`end()` does not change the value);
+   a model that wants it certain states it through `Assumptions`.
+3. The scope tier resolves the arguments of the body's own effects, not `globals()` (`f($GLOBALS['x'])`). Proposal:
+   extend when a consumer asks.
+4. Which walk feeds a body is the consumer's (decision 6.4 recommends every first-party body through one scope pass per
+   body); the facts only guarantee that answers and keys say what was fed.
 
 ## 6. Decisions for the owner
 

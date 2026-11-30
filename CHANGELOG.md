@@ -27,3 +27,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The control flow of a body (`Facts\ControlFlow`): reaching writes (with the modifications through offsets on
   request), whether one point reaches another or ran before it, whether a variable changed between two points, and how
   the body ends; what a consumer knows a call or include writes enters as `Facts\Assumptions`
+- The scope tier of a body's facts (`Facts\ScopeFacts`), fed from a PHPStan walk a consumer runs (`Facts\ScopeFeed`,
+  service `orisai.trace.scopeFeed`): by-reference arguments resolved by their parameters, calls that never return as
+  stopping points, decided conditions kept for the next step

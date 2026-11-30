@@ -44,6 +44,12 @@ Added for the first consumer's requests ([general-semantics.md](general-semantic
 and arguments) and `Facts\Assumptions` (what a consumer knows a call or include writes, given to `reachingWrites()`,
 `reachingWritesBefore()` and `changedBetween()`); `VariableEffects::of()` takes a property hook.
 
+Added for step 4, the scope tier ([general-semantics.md](general-semantics.md#step-4-the-core-side-the-scope-tier-2026-11-30),
+2026-11-30): `Facts\{ScopeFacts, ScopeFeed, CallScope, ArgumentScope}` (`VariableEffects::scope()`: what a consumer's
+PHPStan walk feeds per call and condition, and the scope-tier effects and flow), service `orisai.trace.scopeFeed`.
+Internal methods of public classes: `VariableEffect::withScope()`, `VariableEffects::argumentEffects()`,
+`VariableEffects::scopedFlow()`.
+
 Internal (`@internal`): `Facts\{VariableEffectsBuilder, Selection}`, `Ir\{Arm, Branch, Jump, Loop, MagicCall, Node, PropertyAccess, TryNode}`,
 `Summary\{SummaryBuilder, ScopeAccess}`, `Compose\{CallableComposition, ArrayLocals}`,
 `Debug\{TraceDump, TraceDumpRule, TraceHistory, TraceRecording, ShortNamePrinter}`,
