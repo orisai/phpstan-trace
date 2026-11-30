@@ -21,6 +21,7 @@ use function count;
 use function function_exists;
 use function implode;
 use function is_array;
+use function is_bool;
 use function is_callable;
 use function is_string;
 use function mt_srand;
@@ -49,17 +50,32 @@ final class ControlFlowDifferentialTest extends TestCase
 		self::assertGreaterThan(5_000, $result['checks']);
 	}
 
+	// The scope tier fed what PHPStan decides of literal conditions, subjects and arrays (and of loops that surely run
+	// once) against the same runs: it must hold on every run, be more precise than the syntax tier where it decided,
+	// and feeding it must leave the syntax tier's answers as they were.
+	public function testTheScopeTierHoldsOnEveryRunWhereLiteralsDecide(): void
+	{
+		$result = self::compare(self::SEED, self::BODIES, true);
+		self::assertSame([], $result['differences']);
+		self::assertSame(self::BODIES, $result['bodies']);
+		self::assertGreaterThan(50_000, $result['runs']);
+		self::assertGreaterThan(1_000, $result['decided']);
+		self::assertGreaterThan(5_000, $result['syntaxAnswers']);
+		self::assertSame(0, $result['syntaxChanged']);
+		self::assertLessThan($result['impreciseSyntax'], $result['imprecise']);
+	}
+
 	/**
-	 * @return array{bodies: int, runs: int, checks: int, imprecise: int, differences: list<string>}
+	 * @return array{bodies: int, runs: int, checks: int, imprecise: int, impreciseSyntax: int, decided: int, syntaxAnswers: int, syntaxChanged: int, differences: list<string>}
 	 */
-	public static function compare(int $seed, int $count): array
+	public static function compare(int $seed, int $count, bool $literals = false): array
 	{
 		mt_srand($seed);
-		$generator = new GeneratedBodies();
+		$generator = new GeneratedBodies($literals);
 		$names = [];
 		$parts = [];
 		for ($index = 0; $index < $count; $index++) {
-			$names[] = $name = sprintf('generatedBody%d_%d', $seed, $index);
+			$names[] = $name = sprintf('generatedBody%s%d_%d', $literals ? 'L' : '', $seed, $index);
 			$parts[] = $generator->body($name, 3);
 		}
 
@@ -73,13 +89,50 @@ final class ControlFlowDifferentialTest extends TestCase
 			$functions[$function->name->toString()] = $function;
 		}
 
-		$result = ['bodies' => 0, 'runs' => 0, 'checks' => 0, 'imprecise' => 0, 'differences' => []];
+		$result = [
+			'bodies' => 0,
+			'runs' => 0,
+			'checks' => 0,
+			'imprecise' => 0,
+			'impreciseSyntax' => 0,
+			'decided' => 0,
+			'syntaxAnswers' => 0,
+			'syntaxChanged' => 0,
+			'differences' => [],
+		];
 		foreach ($names as $name) {
 			$result['bodies']++;
 			$body = $functions[$name];
 			$runs = self::runs(GeneratedBodies::NAMESPACE . '\\' . $name);
 			$result['runs'] += count($runs);
-			self::check($body, $runs, $generator->tokens, $result);
+			$effects = VariableEffects::of($body);
+			if (!$literals) {
+				self::merge($result, self::check($body, $effects->flow(), $runs, $generator->tokens), '');
+
+				continue;
+			}
+
+			$before = self::answers($body, $effects->flow());
+			$result['decided'] += self::feedLiterals($body, $effects);
+			$after = self::answers($body, $effects->flow());
+			$result['syntaxAnswers'] += count($before);
+			foreach ($before as $key => $answer) {
+				if (($after[$key] ?? null) !== $answer) {
+					$result['syntaxChanged']++;
+				}
+			}
+
+			$syntax = self::check($body, $effects->flow(), $runs, $generator->tokens);
+			$result['impreciseSyntax'] += $syntax['imprecise'];
+			foreach ($syntax['differences'] as $difference) {
+				$result['differences'][] = 'syntax tier: ' . $difference;
+			}
+
+			self::merge(
+				$result,
+				self::check($body, $effects->scope()->flow(), $runs, $generator->tokens),
+				'scope tier: ',
+			);
 		}
 
 		return $result;
@@ -115,13 +168,118 @@ final class ControlFlowDifferentialTest extends TestCase
 	}
 
 	/**
+	 * @param array{bodies: int, runs: int, checks: int, imprecise: int, impreciseSyntax: int, decided: int, syntaxAnswers: int, syntaxChanged: int, differences: list<string>} $result
+	 * @param array{checks: int, imprecise: int, differences: list<string>} $checked
+	 */
+	private static function merge(array &$result, array $checked, string $prefix): void
+	{
+		$result['checks'] += $checked['checks'];
+		$result['imprecise'] += $checked['imprecise'];
+		foreach ($checked['differences'] as $difference) {
+			$result['differences'][] = $prefix . $difference;
+		}
+	}
+
+	// What PHPStan decides of the body's literals, fed into its scope tier: a literal condition, a match arm or switch
+	// case comparing literals, a literal array iterated, a literal while condition and `$f || …` after `$f = true`
+	// (the first iteration). How many decisions were fed.
+	private static function feedLiterals(Function_ $body, VariableEffects $effects): int
+	{
+		$scope = $effects->scope();
+		$fed = 0;
+		foreach ((new NodeFinder())->find($body->stmts ?? [], static fn (Node $node): bool => true) as $node) {
+			$condition = $node instanceof Node\Expr ? $effects->conditionOf($node) : null;
+			if ($node instanceof Node\Expr && $condition !== null) {
+				$value = self::literal($node);
+				if ($condition[1] !== null) {
+					$subject = self::literal($condition[1]);
+					$value = $value === null || $subject === null ? null : $subject === $value;
+				}
+
+				if (is_bool($value)) {
+					$scope->feedCondition($node, $value);
+					$fed++;
+				}
+			}
+
+			if ($scope->knowsLoop($node)) {
+				$runs = null;
+				if ($node instanceof Node\Expr\Array_) {
+					$runs = $node->items !== [];
+				} elseif ($node instanceof Node\Stmt\While_) {
+					$runs = $node->cond instanceof Node\Expr\BinaryOp\BooleanOr
+						&& $node->cond->left instanceof Variable
+						? true
+						: self::literal($node->cond);
+				}
+
+				if (is_bool($runs)) {
+					$scope->feedLoop($node, $runs);
+					$fed++;
+				}
+			}
+		}
+
+		return $fed;
+	}
+
+	/**
+	 * @return bool|int|null
+	 */
+	private static function literal(Node $node)
+	{
+		if ($node instanceof Node\Expr\ConstFetch) {
+			return $node->name->toLowerString() === 'true'
+				? true
+				: ($node->name->toLowerString() === 'false' ? false : null);
+		}
+
+		return $node instanceof Node\Scalar\Int_ ? $node->value : null;
+	}
+
+	// Every answer of the flow the checks ask, by question.
+
+	/**
+	 * @return array<string, string>
+	 */
+	private static function answers(Function_ $body, ControlFlow $flow): array
+	{
+		$markers = [];
+		foreach ((new NodeFinder())->findInstanceOf($body->stmts ?? [], Expression::class) as $stmt) {
+			$marker = self::marker($stmt);
+			if ($marker !== null) {
+				$markers[$marker[0]] = [$stmt, $marker[1]];
+			}
+		}
+
+		$answers = [];
+		foreach ($markers as $id => [$stmt, $variable]) {
+			foreach (['v0', 'v1'] as $name) {
+				$writes = [];
+				foreach ($flow->reachingWrites($variable, $name)->getWrites() as $write) {
+					$writes[] = self::tokenOf($write->getEffect()) . $write->getTier();
+				}
+
+				$answers[$id . ' ' . $name] = implode(',', $writes);
+			}
+
+			foreach ($markers as $to => [$toStmt]) {
+				$answers[$id . '>' . $to] = $flow->reaches($stmt, $toStmt) . $flow->ranBefore($stmt, $toStmt)
+					. $flow->changedBetween($stmt, $toStmt, 'v0') . $flow->changedBetween($stmt, $toStmt, 'v1');
+			}
+		}
+
+		return $answers;
+	}
+
+	/**
 	 * @param list<list<string|array{string, string}>> $runs
 	 * @param array<string, string> $tokens
-	 * @param array{bodies: int, runs: int, checks: int, imprecise: int, differences: list<string>} $result
+	 * @return array{checks: int, imprecise: int, differences: list<string>}
 	 */
-	private static function check(Function_ $body, array $runs, array $tokens, array &$result): void
+	private static function check(Function_ $body, ControlFlow $flow, array $runs, array $tokens): array
 	{
-		$flow = VariableEffects::of($body)->flow();
+		$result = ['checks' => 0, 'imprecise' => 0, 'differences' => []];
 		$markers = [];
 		foreach ((new NodeFinder())->findInstanceOf($body->stmts ?? [], Expression::class) as $stmt) {
 			$marker = self::marker($stmt);
@@ -188,11 +346,13 @@ final class ControlFlowDifferentialTest extends TestCase
 				}
 			}
 		}
+
+		return $result;
 	}
 
 	/**
 	 * @param list<list<string|array{string, string}>> $runs
-	 * @param array{bodies: int, runs: int, checks: int, imprecise: int, differences: list<string>} $result
+	 * @param array{checks: int, imprecise: int, differences: list<string>} $result
 	 */
 	private static function checkOrder(
 		string $name,
@@ -258,7 +418,7 @@ final class ControlFlowDifferentialTest extends TestCase
 	/**
 	 * @param list<list<string|array{string, string}>> $runs
 	 * @param array<string, string> $tokens
-	 * @param array{bodies: int, runs: int, checks: int, imprecise: int, differences: list<string>} $result
+	 * @param array{checks: int, imprecise: int, differences: list<string>} $result
 	 */
 	private static function checkChange(
 		string $name,

@@ -30,6 +30,15 @@ final class GeneratedBodies
 
 	private int $statements = 0;
 
+	private bool $literals;
+
+	// With literals, some conditions, subjects and iterated arrays are literals PHPStan decides (`if (false)`,
+	// `foreach ([1, 2] …)`, `match (1)`), and some loops surely run once (`$f = true; while ($f || …) { $f = false; …`).
+	public function __construct(bool $literals = false)
+	{
+		$this->literals = $literals;
+	}
+
 	public function body(string $name, int $depth): string
 	{
 		$this->loops = [];
@@ -83,14 +92,16 @@ final class GeneratedBodies
 				return sprintf('Probe::$log[] = [\'%s\', %s ?? \'U\'];', $this->marker(), $variable);
 			case 4:
 				return sprintf(
-					'Probe::c() %s (%s = %s);',
+					'%s %s (%s = %s);',
+					$this->condition(),
 					mt_rand(0, 1) === 0 ? '&&' : '||',
 					$variable,
 					$this->token($variable),
 				);
 			case 5:
 				return sprintf(
-					'Probe::c() ? (%s = %s) : ($v%d = %s);',
+					'%s ? (%s = %s) : ($v%d = %s);',
+					$this->condition(),
 					$variable,
 					$this->token($variable),
 					$other = mt_rand(0, 1),
@@ -108,12 +119,14 @@ final class GeneratedBodies
 				$else = mt_rand(0, 2);
 
 				return sprintf(
-					"if (Probe::c()) {\n%s%s}",
+					"if (%s) {\n%s%s}",
+					$this->condition(),
 					$this->block($depth - 1, $indent + 1),
 					str_repeat("\t", $indent),
 				)
 					. ($else === 1 ? sprintf(
-						" elseif (Probe::c()) {\n%s%s}",
+						" elseif (%s) {\n%s%s}",
+						$this->condition(),
 						$this->block($depth - 1, $indent + 1),
 						str_repeat("\t", $indent),
 					) : '')
@@ -146,7 +159,7 @@ final class GeneratedBodies
 					);
 				}
 
-				return sprintf("switch (Probe::n()) {\n%s%s}", $cases, str_repeat("\t", $indent));
+				return sprintf("switch (%s) {\n%s%s}", $this->subject(), $cases, str_repeat("\t", $indent));
 			case 13:
 			case 14:
 				return $this->tryCatch($depth, $indent);
@@ -165,7 +178,8 @@ final class GeneratedBodies
 				}
 
 				return sprintf(
-					'match (Probe::n()) { 0 => %s = %s, 1 => $v%d = %s%s };',
+					'match (%s) { 0 => %s = %s, 1 => $v%d = %s%s };',
+					$this->subject(),
 					$variable,
 					$this->token($variable),
 					$other = mt_rand(0, 1),
@@ -185,7 +199,28 @@ final class GeneratedBodies
 	{
 		$body = $this->inLoop($depth, $indent + 1, false);
 		$tabs = str_repeat("\t", $indent);
-		switch (mt_rand(0, 3)) {
+		switch (mt_rand(0, $this->literals ? 8 : 3)) {
+			case 4:
+				return sprintf("while (false) {\n%s%s}", $body, $tabs);
+			case 5:
+				return sprintf("foreach ([1, 2] as \$item) {\n%s%s}", $body, $tabs);
+			case 6:
+				return sprintf("foreach ([] as \$item) {\n%s%s}", $body, $tabs);
+			case 7:
+				return sprintf("do {\n%s%s} while (false);", $body, $tabs);
+			case 8:
+				$first = '$f' . ++$this->id;
+
+				return sprintf(
+					"%s = true;\n%swhile (%s || Probe::c()) {\n%s\t%s = false;\n%s%s}",
+					$first,
+					$tabs,
+					$first,
+					$tabs,
+					$first,
+					$body,
+					$tabs,
+				);
 			case 0:
 				return sprintf("while (Probe::c()) {\n%s%s}", $body, $tabs);
 			case 1:
@@ -248,6 +283,20 @@ final class GeneratedBodies
 		}
 
 		return $code;
+	}
+
+	private function condition(): string
+	{
+		if (!$this->literals) {
+			return 'Probe::c()';
+		}
+
+		return ['true', 'false', 'Probe::c()'][mt_rand(0, 2)];
+	}
+
+	private function subject(): string
+	{
+		return $this->literals && mt_rand(0, 1) === 0 ? (string) mt_rand(0, 2) : 'Probe::n()';
 	}
 
 	private function token(string $variable): string
