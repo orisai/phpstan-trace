@@ -303,6 +303,11 @@ final class ScopeFactsTest extends TestCase
 			$stops,
 		);
 		self::assertSame(Tier::CERTAIN, $scope->flow()->ranBefore($body->stmts[0] ?? $if, self::echo($effects)));
+		self::assertSame(Tier::NEVER, $scope->flow()->runs($stop->getNode()));
+		self::assertSame(Tier::POSSIBLE, $effects->flow()->runs($stop->getNode()));
+		self::assertSame(Tier::CERTAIN, $scope->flow()->runs(self::echo($effects)));
+		$scope->feedCondition($if->cond, true);
+		self::assertSame(Tier::POSSIBLE, $scope->flow()->runs($stop->getNode()));
 	}
 
 	public function testOnlyTheBodysOwnNodesAreFed(): void

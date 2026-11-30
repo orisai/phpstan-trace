@@ -411,6 +411,26 @@ final class ControlFlow
 		return $this->reachAny($after, [self::EXIT * self::BLOCK], $before) ? Tier::POSSIBLE : Tier::CERTAIN;
 	}
 
+	// Whether the node runs: on every path from the body's entry that ends it normally or by return, throw or exit
+	// (CERTAIN), on some (POSSIBLE), on none (NEVER: after a stopping point, in an arm the scope tier knows is dead).
+
+	/**
+	 * @param Node|Point $at
+	 */
+	public function runs($at): int
+	{
+		$before = $this->befores($at);
+		if (!$this->reachAny([0], $before)) {
+			return Tier::NEVER;
+		}
+
+		if ($this->open) {
+			return Tier::POSSIBLE;
+		}
+
+		return $this->reachAny([0], [self::EXIT * self::BLOCK], $before) ? Tier::POSSIBLE : Tier::CERTAIN;
+	}
+
 	// Whether $earlier has run whenever $at runs: on every path from the body's entry to $at (CERTAIN), on some, on
 	// none (or $at never runs: NEVER).
 
