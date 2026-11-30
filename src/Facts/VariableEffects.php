@@ -11,11 +11,14 @@ use PhpParser\Node\Stmt\Function_;
 use function array_key_first;
 use function array_key_last;
 use function array_slice;
+use function is_array;
 use function spl_object_id;
 
 // The effects of a body on its local variables in evaluation order (the syntax tier: no scope), computed once per body
-// node and kept on it, so they live as long as the parsed file. The entry (point 0) binds the parameters and what a
-// closure or an arrow function captures; a closure or an arrow function inside the body is a body of its own.
+// node and analysed PHP version and kept on the node, so they live as long as the parsed file. The entry (point 0)
+// binds the parameters and what a closure or an arrow function captures; a function-like declared inside the body is a
+// body of its own. Without a PHP version an effect whose existence depends on it (`assert('…')` below PHP 8) is
+// possible.
 final class VariableEffects
 {
 
@@ -25,6 +28,8 @@ final class VariableEffects
 
 	/** @var ClassMethod|Function_|Closure|ArrowFunction */
 	private $node;
+
+	private ?int $phpVersionId;
 
 	/** @var list<Point> */
 	private array $points;
@@ -38,6 +43,15 @@ final class VariableEffects
 	/** @var list<array{Closure|ArrowFunction, bool}> */
 	private array $closureNodes;
 
+	/** @var list<VariableEffect> */
+	private array $annotations;
+
+	/** @var list<VariableEffect> */
+	private array $globals;
+
+	/** @var list<Declaration> */
+	private array $declarations;
+
 	/** @var list<list<VariableEffect>>|null */
 	private ?array $byPoint = null;
 
@@ -47,29 +61,52 @@ final class VariableEffects
 	 * @param list<VariableEffect> $effects
 	 * @param array<int, array{int, int, int, int}> $ranges
 	 * @param list<array{Closure|ArrowFunction, bool}> $closureNodes
+	 * @param list<VariableEffect> $annotations
+	 * @param list<VariableEffect> $globals
+	 * @param list<Declaration> $declarations
 	 */
-	public function __construct($node, array $points, array $effects, array $ranges, array $closureNodes)
+	public function __construct(
+		$node,
+		?int $phpVersionId,
+		array $points,
+		array $effects,
+		array $ranges,
+		array $closureNodes,
+		array $annotations,
+		array $globals,
+		array $declarations
+	)
 	{
 		$this->node = $node;
+		$this->phpVersionId = $phpVersionId;
 		$this->points = $points;
 		$this->effects = $effects;
 		$this->ranges = $ranges;
 		$this->closureNodes = $closureNodes;
+		$this->annotations = $annotations;
+		$this->globals = $globals;
+		$this->declarations = $declarations;
 	}
 
 	/**
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
+	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format), null when unknown
 	 */
-	public static function of($node): self
+	public static function of($node, ?int $phpVersionId = null): self
 	{
+		$key = $phpVersionId ?? 0;
 		$known = $node->getAttribute(self::ATTRIBUTE);
-		if ($known instanceof self && $known->node === $node) {
-			return $known;
+		if (
+			is_array($known)
+			&& ($known[$key] ?? null) instanceof self
+			&& $known[$key]->node === $node
+		) {
+			return $known[$key];
 		}
 
 		self::$computed++;
-		$effects = VariableEffectsBuilder::build($node);
-		$node->setAttribute(self::ATTRIBUTE, $effects);
+		$effects = VariableEffectsBuilder::build($node, $phpVersionId);
+		$node->setAttribute(self::ATTRIBUTE, [$key => $effects] + (is_array($known) ? $known : []));
 
 		return $effects;
 	}
@@ -171,6 +208,37 @@ final class VariableEffects
 		return array_slice($this->effects, $first[0], $last[1] - $first[0]);
 	}
 
+	// The PHPDoc tags naming a variable at a statement of the body (`@var T $x`, `@phpstan-var`, `@psalm-var`), in
+	// order: a mention that types the variable there, neither a read nor a write.
+
+	/**
+	 * @return list<VariableEffect>
+	 */
+	public function annotations(): array
+	{
+		return $this->annotations;
+	}
+
+	// The effects of the body on variables of the global scope: through `$GLOBALS` and by `global`.
+
+	/**
+	 * @return list<VariableEffect>
+	 */
+	public function globals(): array
+	{
+		return $this->globals;
+	}
+
+	// The function-likes declared in the body, in order, without the bodies nested in them; nothing is computed.
+
+	/**
+	 * @return list<Declaration>
+	 */
+	public function declarations(): array
+	{
+		return $this->declarations;
+	}
+
 	/**
 	 * @return list<self>
 	 */
@@ -178,7 +246,7 @@ final class VariableEffects
 	{
 		$closures = [];
 		foreach ($this->closureNodes as [$closure]) {
-			$closures[] = self::of($closure);
+			$closures[] = self::of($closure, $this->phpVersionId);
 		}
 
 		return $closures;
@@ -205,7 +273,7 @@ final class VariableEffects
 		$closures = [];
 		for ($index = $first[2]; $index < $last[3]; $index++) {
 			if ($this->closureNodes[$index][1]) {
-				$closures[] = self::of($this->closureNodes[$index][0]);
+				$closures[] = self::of($this->closureNodes[$index][0], $this->phpVersionId);
 			}
 		}
 

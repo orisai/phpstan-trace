@@ -7,7 +7,10 @@ use PhpParser\Node\Expr\Variable;
 
 // What a point does to a local variable of its body. A name of null is a variable named at run time (`$$name`, with its
 // node) or every variable (`extract()`, an include, without one). An effect in a written place is part of computing the
-// place an assignment, a foreach, a list, an operator or unset() writes (`$i` of `$a[$i] = 1`).
+// place an assignment, a foreach, a list, an operator or unset() writes (`$i` of `$a[$i] = 1`). A global effect is on
+// a variable of the global scope (`$GLOBALS['x']`, `global $x`), listed apart from the local ones. A store writes a
+// place no local holds (`[$o->m()->p] = $x`, `C::$p = 1`). An annotation is a PHPDoc tag naming the variable at a
+// statement (`@var T $x`): neither a read nor a write, listed apart.
 final class VariableEffect
 {
 
@@ -29,6 +32,10 @@ final class VariableEffect
 
 	public const EXPOSED = 'exposed';
 
+	public const STORE = 'store';
+
+	public const ANNOTATED = 'annotated';
+
 	private string $kind;
 
 	private ?string $name;
@@ -45,6 +52,14 @@ final class VariableEffect
 
 	private bool $inWrittenPlace;
 
+	private ?Expr $placeExpr;
+
+	private ?Place $place = null;
+
+	private bool $global;
+
+	private ?string $annotatedType;
+
 	public function __construct(
 		string $kind,
 		?string $name,
@@ -53,7 +68,10 @@ final class VariableEffect
 		int $tier,
 		Reason $reason,
 		?Expr $value,
-		bool $inWrittenPlace
+		bool $inWrittenPlace,
+		?Expr $placeExpr = null,
+		bool $global = false,
+		?string $annotatedType = null
 	)
 	{
 		$this->kind = $kind;
@@ -64,6 +82,9 @@ final class VariableEffect
 		$this->reason = $reason;
 		$this->value = $value;
 		$this->inWrittenPlace = $inWrittenPlace;
+		$this->placeExpr = $placeExpr;
+		$this->global = $global;
+		$this->annotatedType = $annotatedType;
 	}
 
 	public function getKind(): string
@@ -109,6 +130,33 @@ final class VariableEffect
 	public function isInWrittenPlace(): bool
 	{
 		return $this->inWrittenPlace;
+	}
+
+	// The place the effect acts on: the variable, or the offset, property or static property it reads or writes
+	// through; null for an effect on every variable or for an annotation.
+	public function getPlace(): ?Place
+	{
+		if ($this->place === null && $this->placeExpr !== null) {
+			$this->place = Place::of($this->placeExpr);
+		}
+
+		return $this->place;
+	}
+
+	public function isGlobal(): bool
+	{
+		return $this->global;
+	}
+
+	public function isAnnotation(): bool
+	{
+		return $this->kind === self::ANNOTATED;
+	}
+
+	// The type an annotation gives the variable, as written in the tag.
+	public function getAnnotatedType(): ?string
+	{
+		return $this->annotatedType;
 	}
 
 }

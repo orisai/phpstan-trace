@@ -51,6 +51,18 @@ final class Reason
 
 	public const EVAL = 'eval';
 
+	public const ASSERT = 'assert';
+
+	public const CALL_USER_FUNC = 'callUserFunc';
+
+	public const FUNC_GET_ARGS = 'funcGetArgs';
+
+	public const CLONE_WITH = 'cloneWith';
+
+	public const GLOBALS = 'globals';
+
+	public const VAR_TAG = 'varTag';
+
 	private string $kind;
 
 	private string $detail;
