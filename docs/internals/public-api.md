@@ -24,7 +24,13 @@ Additions to the study's list, each deliberate:
 - `Model\FileBodyModels`, `Model\ModelVocabulary`, `Parse\*`, `VendorBoundary`: services and user-facing names.
 - the whole of `Support` but its three helpers: `OpenQuestions`, `QuestionMemo`, `ForkedRunner` and the moved support.
 
-Internal (`@internal`): `Ir\{Arm, Branch, Jump, Loop, MagicCall, Node, PropertyAccess, TryNode}`,
+Added for the dependents' steps 2 and 3 of the general semantics migration ([general-semantics.md](general-semantics.md#5-migration-order),
+2026-11-30), not consumed by a dependent yet: the variable effects query, `Facts\{VariableEffects, VariableEffect,
+Point, Reason, Tier}` (`VariableEffects::of($body)`: the effects per point, on a name, of statements, the nested
+closures' effects). phpstan-spaghetti's write and read sets (step 2) and phpstan-nette's `ReadPoint` (step 3) are to
+read them instead of walking the syntax. A dependent's `TracingApiTest` lists them when it starts to.
+
+Internal (`@internal`): `Facts\{VariableEffectsBuilder, Selection}`, `Ir\{Arm, Branch, Jump, Loop, MagicCall, Node, PropertyAccess, TryNode}`,
 `Summary\{SummaryBuilder, ScopeAccess}`, `Compose\{CallableComposition, ArrayLocals}`,
 `Debug\{TraceDump, TraceDumpRule, TraceHistory, TraceRecording, ShortNamePrinter}`,
 `Includes\{IncludeResolvers, IncludeResolversMetaExtension}`, `Model\BodyModelsMetaExtension`,

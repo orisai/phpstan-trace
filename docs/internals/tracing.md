@@ -114,6 +114,22 @@ declarations, as a synthetic `{main}` function, null for a file that only declar
 body without descending into a function or class declared inside it, so a script's locals are not a nested
 function's.
 
+## Variable effects
+
+`Facts\VariableEffects::of($body)` is what a body does to its local variables, in evaluation order, from the syntax
+alone (no scope yet: the scope tier is step 4 of [general-semantics.md](general-semantics.md#5-migration-order)). One
+pass per body node (`VariableEffectsBuilder`), kept as an attribute of the node, so it lives and is released with the
+parsed file; a closure or an arrow function inside is a body of its own (`closures()`). Each `VariableEffect` has a kind
+(read, guarded read, write, update, unset, bind, write through an offset or property, may-write, exposed), the name
+(null: every variable, or a variable variable with its node), a `Point` (0 is the entry, binding the parameters and the
+captures; then every node an effect happens at, numbered in evaluation order), a `Tier` (certain, possible, never) given
+that the point runs, a `Reason` (the construct and its variant: `assignOperator:Concat`, `byReference:method`,
+`scopeByName:extract`), the assigned value and whether it is part of computing a written place (`$i` of
+`$a[$i] = 1`). The core's own write checks are named selections over it (`Facts\Selection`): the callable local
+assigned once (`CallableComposition`), the one declaring assignment of a local (`DeclaredClasses`) and a foreach
+unrolling's writes (`SummaryBuilder`), each answering as the walk it replaced, which disagree with each other
+([general-semantics.md](general-semantics.md#step-1-landed-2026-11-30)).
+
 ## Parses
 
 `SharedRichParser` (`orisai.trace.sharedRichParser`) is the one rich parse of a file per process for every

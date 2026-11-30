@@ -40,3 +40,22 @@ The rulings about the core, made while it lived in orisai/phpstan-nette and move
   core service, `orisai.trace.projectPaths` (`Tracing\ProjectPaths`, `%paths%`), gives every domain the set; a test
   overrides the service's argument.
 
+
+## General semantics in the core, 2026-11-30
+
+The owner agreed with the proposal of [general-semantics.md](general-semantics.md) ("I agree with the proposal.") and
+its decisions stand as recommended; they bind this package:
+
+- **A method call on a held object is a core modification event**: an unknown method is a possible modification, a
+  method PHPStan knows to be pure modifies nothing; a domain's model says only how (what child, what clause).
+- **The core does not carry non-object values** (SQL strings) as core semantics; a value extension point is added only
+  once the query experiment proves the need.
+- **Every fact carries a tier** (certain / possible / never) and a reason.
+- **phpstan-spaghetti takes the core's variable effects** and keeps its include graph, contexts, headers and markers; it
+  does not adopt the composer.
+- **Steps 1–4 and 6 of the migration are byte-identical** (old definitions reproduced as named selections over the
+  facts, proven by a differential run); steps 3b, 5, 7 and 8 are reviewed as "at least as precise".
+- **The unsound answers found are fixed in their own step, not reproduced.**
+- **Cloning covers every way an object is copied** (added to the identity work, steps 6 and 7): explicit `clone`,
+  PHP 8.5's clone-with, the immutable withers of PSR-7 messages, `Nette\Http\UrlImmutable`, `DateTimeImmutable` and
+  readonly classes, the mutable twins, and copies made by the engine or a library.

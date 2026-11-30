@@ -754,7 +754,8 @@ fixtures and `Integration\FactsCacheTest`'s generated tree and reference digests
 asserting zero differences, as the perf round did for `SyntaxMemo` (0 differences over ~64,000 reads); then the old
 one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` for the walk counts), never time.
 
-1. **`VariableEffect` per point, syntax tier, internal** (`Facts\VariableEffects` from the summary build). First
+1. **Done 2026-11-30** ([below](#step-1-landed-2026-11-30)). **`VariableEffect` per point, syntax tier, internal**
+   (`Facts\VariableEffects` from the summary build). First
    consumers inside the core: `SummaryBuilder::writesAny()`, `CallableComposition::isAssignedOnce()`,
    `DeclaredClasses::assignedOnce()`/`writes()`, each rewritten as a named selection over the effects that reproduces
    its current answer (including its current mistakes, listed in the test). Deletes three body walks (4.0 passes
@@ -801,6 +802,116 @@ one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` 
     and `RETURNED` events), `CallEffect` models for every builder method (modifies the receiver, returns it), "a
     reused variable starts a new query" (a `WRITE` rebinds — the general rule, already the core's), the clause's
     presence per path (tiers), and string values for SQL text (decision 6.2). It needs no syntax walk of its own.
+
+### Step 1 landed (2026-11-30)
+
+**What landed.** `Facts\VariableEffects::of($body)` (public, for steps 2–3; `public-api.md`): the effects of one
+function-like body or script top level on its locals, from one syntax pass of its own (`Facts\VariableEffectsBuilder`,
+internal), kept as an attribute of the body node (released with the AST; `VariableEffects::computed()` is the test
+counter). `Facts\VariableEffect`: kind, name (null: every variable, or a variable variable with its `Variable` node),
+`Point`, `Tier`, `Reason`, the assigned value, and whether the effect is part of computing a written place. The three
+checks are `Facts\Selection::assignedOnceAsCallableComposition()`, `assignedOnceAsDeclaredClasses()` and
+`writesAnyAsForeachUnrolling()` (internal); the old walks are deleted from `src/` and kept in
+`tests/Unit/Facts/LegacyWriteChecks.php` for `SelectionDifferentialTest` until step 3b.
+
+**Effects per construct** (`VariableEffectsTest`, one fixture method per row of section 1a's table; PHP 8 and 8.5
+syntax in `Constructs80`/`Constructs85`, skipped below PHP 8.0):
+
+| Construct | Effects (kind, tier, reason) |
+|---|---|
+| parameter `$a`, `&$b`, `...$c` | entry: write / bind, certain, `parameter` (detail `&`, `...`) |
+| closure `use ($x)` / `use (&$x)` | creating body: exposed, certain, `closureUse:byValue`/`byReference`; the closure's entry: write / bind |
+| arrow function | creating body: exposed per name its body names (not its parameters, not `$this`), `arrowFunction:byValue`; its entry: write |
+| `$a` | read, certain, `value` |
+| `$a = e` | e's effects, then write `$a`, certain, `assign`, value e |
+| `$a .= e`, `+=`, … | update, certain, `assignOperator:<Concat…>` |
+| `$a ??= e` | guarded read, certain, then write, possible, `assignOperator:Coalesce` |
+| `$a[$i] = e`, `$o->p = e`, `$this->p = e` | read `$i` in the written place, write through `$a`/`$o`/`$this`, certain, `assign` |
+| `[$a, $r[$i]] = e`, `foreach (… as [$a])` | write `$a`, write through `$r`, `list`; `$i` in the written place |
+| `foreach ($x as $k => $v)` / `as &$r` | write `$k` `foreach:key`, write / bind `$v` `foreach:value` |
+| `catch (E $e)` | write, certain, `catch` |
+| `static $s`, `global $g` | exposed, certain, `static` / `global` |
+| `$a = &$b`, `[&$d]` | bind `$b` `referenced:assign` / `referenced:arrayItem`, bind `$a` `reference` |
+| `$a++`, `--$b` | update, certain, `increment:++` / `increment:--` |
+| `unset($a)`, `unset($a['k'])` | unset / write through, certain, `unset` |
+| `f($a)`, `$o->m($a)`, `C::s($a)`, `new C($a)` | read, possible, then at the call may-write, possible, `byReference:function`/`method`/`nullsafeMethod`/`static`/`new`; `f($a['k'])` write through, possible |
+| `extract()`, one-argument `parse_str()`/`mb_parse_str()` | may-write `*`, possible, `scopeByName:<function>`; two arguments: never |
+| `compact()` / `get_defined_vars()` | read `*`, possible / certain, `scopeByName` |
+| `$$n` | read or write of a variable variable, possible |
+| `eval`, `include`/`require` | may-write `*`, possible, `eval` / `include:<kind>` |
+| `isset($a, $b['k'])`, `empty($c)`, `$d ?? e` | guarded read of the root local, `isset`/`empty`/`coalesce` |
+| a first-class callable of a scope function (`extract(...)`) | the function's effect, never |
+
+**Where it deviates from section 3's sketch**, each for a reason: a point is every node an effect happens at (a
+`Variable`, an assignment, a call for its by-reference write-back), not a statement or call, so the order within a
+statement is kept; point 0 is the body's entry (parameters, captures), which the sketch did not have; every effect has a
+`Reason` (the construct, its variant as the detail), not only uncertain ones, since the selections need the construct
+of certain effects too; `global`/`static` are `EXPOSED` (the brief's grouping; the sketch had `BIND`) and so are
+closure and arrow captures in the creating body; `compact()`/`get_defined_vars()` are reads of every variable, not
+`EXPOSED`; a `NEVER` effect marks a construct that looks like a scope access but is none (a first-class `extract(...)`,
+a two-argument `parse_str()`, `unset()` of a place on no local, call-time `&` on no place), kept because old checks
+count them; `isInWrittenPlace()` (PHPStan's `isInExpressionAssign()`) and `closuresInWrittenPlaces()` exist for the
+foreach unrolling's selection. The pass is its own, not a part of `SummaryBuilder::build()`: the build itself asks it
+(the unrolling), `DeclaredClasses` asks it for bodies whose summary is not needed, and it is computed only on the first
+question. A direct variable argument is a possible read (a by-reference parameter does not read: `preg_match($p, $s,
+$m)`), certain only with the scope tier.
+
+**Proof.** `SelectionDifferentialTest` runs the old and the new answer of each check over every PHP file of
+`tests/Unit/Fixtures`, `src` and the installed `vendor`: 2,639 files (9 more do not parse), 16,456 bodies, 133,840 decisions (64,580 body–name pairs asked of both assigned-once checks, 4,680 foreach questions) on PHP 8.4; 2,610 files, 16,151 bodies, 130,550 decisions with the PHP 7.4 profile's `vendor-php74`, **0 differences**. It asks
+every body (each function-like and a file's top level as `{main}`) for every name it mentions (both assigned-once
+checks), and each foreach of a body for its loop variables and for every name of the body (the unrolling's writes).
+Crafted edge cases the corpus lacks (a closure inside a written place, `unset()` of a call's property, call-time `&` on a
+call, `[$v::$x[1]] = 1`) agree too.
+
+**Dependents.** A scratch copy of phpstan-nette `d4d9a3af` (its installed core is this repository's `a8118fd`, whose
+`src` equals `3cf21ef`) with the new `src` over its `vendor/orisai/phpstan-trace/src`: `tests/Unit/{Tracing,
+NetteTracing,Component,Forms}` and `tests/Integration/{Tracing,Component,Forms}` pass (18, 38, 181, 637 with 10 skipped
+for nette/forms 3.3, 4, 117, 107 tests). The profiling application (`generate.php … 30 50 15 30 300`, one process,
+`buildWorkers: 1`, `maximumNumberOfProcesses: 1`), before and after, output md5: first and cold run (`--debug`)
+`238223198a2bd93ab18efa630280ab68` both, prime and warm run (result cache) `e5ab1ee42730df26f5b8e2fb434a59e8` both;
+the instrumented first runs give the same 139 findings (`c45a53e6790752ec34ee674eafc5f97c`). phpstan-spaghetti uses
+the core's support classes, the include contract and, in one test, `SummaryBuilder::build()`
+(`Typing\SiblingTracingTest`), which passes over the new `src`; nothing else of it is touched.
+
+**Visits.** `tools/semantics/` on the same application's first run (section 4's method, whose numbers the before
+run reproduced to the visit): the core's syntax re-derived per question goes from 1,029,875 node visits (4.03 passes:
+`DeclaredClasses::capturesByReference()` 513,643, `assignedOnce()` 492,596, `CallableComposition::isAssignedOnce()`
+18,100) to 5,536 (0.02: `Composer::captures()`, `environment()`, not in step 1); the effects pass adds 8,356
+(`VariableEffectsBuilder::walk()` 7,987 + `chain()` 369; a direct variable argument is emitted without a counted visit),
+because it runs only for the bodies asked. Library syntax walks: 6,255,779 → 5,239,796 (24.48 → 20.50 passes, −16 %).
+The unrolling had no literal foreach to decide here.
+
+**The disagreement worklist for step 3b.** Each selection keeps its old answer; what PHP does is in section 1a.
+
+| Construct | `…AsCallableComposition` | `…AsDeclaredClasses` | `…AsForeachUnrolling` |
+|---|---|---|---|
+| `catch (E $f)` (A1) | a write | not a write | not a write: a foreach over a literal unrolls while a catch rewrites its variable |
+| `$f++` / `$f--` | `++` a write, `--` not | neither | both |
+| a direct argument `m($f)` (A5) | a write, any call | not a write | a write for a function call only (`$o->m($v)`, `C::s($v)`, `new C($v)` are not) |
+| `$x = &$f` (the source), `[&$f]` | a write | not a write | not a write |
+| `include`, `eval` (A11) | every local | nothing | nothing |
+| `extract()`, `parse_str()`, `compact()`, `get_defined_vars()` (A12) | any arity, a first-class callable included; reads count as writes | the same | nothing unless the variable is a direct argument; `mb_parse_str()` in none |
+| `$$n` | any occurrence, read or write, nested closures included | any occurrence of its own body | a write or written place only |
+| `global $g`, `static $s` | only the name asked | any name | any name |
+| `unset()` | only the name asked | only the name asked | any `unset()`, of anything |
+| a closure body writing the name (A2) | a write of the outer local | not a write | not a write, but any name inside a closure in a written place is |
+| a nested closure's `use (&$f)` | a write | a write (any depth) | not a write |
+| reads in a written place (`$a[$f] = 1`, A18) | not a write | not a write | a write |
+| write through (`$f->p = 1`, `$f['k'] = 1`) | not a write | not a write | a write |
+| the closure's own `use ($f)` | bound (needs no write) | not assigned once | — |
+| PHP 8.5 `clone($f, [...])` (a `FuncCall` named `clone` in PHP-Parser) | a write (an argument) | not a write | a write (a function argument) |
+
+**Corrections to sections 1 and 3 found while implementing.** C-unroll does not exclude closures altogether: a closure
+or arrow function inside a written place (`$a[function () { return $v; }] = 1`) is walked whole, its parameters
+included, and any name in it counts. C-unroll counts any `unset()`, `global` and `static`, of any name, and any
+call-time `&`; it ignores `catch`. C-once ignores `$f--` but counts `$f++`. C-decl ignores the source of `$x = &$f`.
+The effects are not "read off the summary build": the build needs them (the unrolling), so they are a pass of their
+own, asked lazily. The 4.0-pass estimate held: 3.98 passes saved net.
+
+The unsound ones (a certain answer can be wrong): the unrolling's `catch`, method arguments, `include`/`extract()` and
+closure-captured references; `DeclaredClasses`' `catch` (A1), arguments (A5) and `include` (A11). The conservative
+ones: `compact()`/`get_defined_vars()` and two-argument `parse_str()` counted as writes, reads in written places, any
+`global`/`static`/`unset()`.
 
 ## 6. Decisions for the owner
 
