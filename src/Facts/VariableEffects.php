@@ -53,6 +53,9 @@ final class VariableEffects
 	/** @var list<Declaration> */
 	private array $declarations;
 
+	/** @var list<Call> */
+	private array $calls;
+
 	/**
 	 * @var array{
 	 *     blocks: list<list<int>>,
@@ -82,6 +85,7 @@ final class VariableEffects
 	 * @param list<VariableEffect> $annotations
 	 * @param list<VariableEffect> $globals
 	 * @param list<Declaration> $declarations
+	 * @param list<Call> $calls
 	 * @param array{
 	 *     blocks: list<list<int>>,
 	 *     successors: list<list<int>>,
@@ -104,6 +108,7 @@ final class VariableEffects
 		array $annotations,
 		array $globals,
 		array $declarations,
+		array $calls,
 		array $flow
 	)
 	{
@@ -116,6 +121,7 @@ final class VariableEffects
 		$this->annotations = $annotations;
 		$this->globals = $globals;
 		$this->declarations = $declarations;
+		$this->calls = $calls;
 		$this->flowData = $flow;
 	}
 
@@ -276,6 +282,17 @@ final class VariableEffects
 	public function declarations(): array
 	{
 		return $this->declarations;
+	}
+
+	// The call sites of the body (functions, methods, static methods, `new`), in the order the calls run; those of the
+	// function-likes it declares are theirs.
+
+	/**
+	 * @return list<Call>
+	 */
+	public function calls(): array
+	{
+		return $this->calls;
 	}
 
 	/**

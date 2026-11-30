@@ -69,6 +69,24 @@ final class ScopeAccessTest extends TestCase
 		self::assertSame($expected('possible'), self::effectsOf($code, null, true));
 	}
 
+	public function testAnUnresolvedCallUserFuncInANamespaceOfTheWalkIsDynamic(): void
+	{
+		$body = self::mainOf('<?php namespace N; call_user_func("extract", $r);');
+		$described = [];
+		foreach (VariableEffects::of($body, 80_400)->effects() as $effect) {
+			$described[] = self::describe($effect);
+		}
+
+		self::assertSame(
+			[
+				'read $r possible byReference:function',
+				'mayWrite $r possible byReference:function',
+				'mayWrite * never callUserFunc:extract',
+			],
+			$described,
+		);
+	}
+
 	public function testFunctionArgumentsReadTheParameters(): void
 	{
 		self::assertSame(

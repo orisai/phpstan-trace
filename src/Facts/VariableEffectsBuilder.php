@@ -44,8 +44,10 @@ use PhpParser\Node\Expr\StaticPropertyFetch;
 use PhpParser\Node\Expr\Ternary;
 use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
+use PhpParser\Node\Name\Relative;
 use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\InterpolatedString;
@@ -64,6 +66,7 @@ use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\Goto_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Label;
+use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\Static_;
@@ -149,6 +152,11 @@ final class VariableEffectsBuilder
 
 	/** @var list<Declaration> */
 	private array $declarations = [];
+
+	/** @var list<Call> */
+	private array $calls = [];
+
+	private string $namespace = '';
 
 	/** @var ClassMethod|Function_|Closure|ArrowFunction|PropertyHook */
 	private $body;
@@ -303,6 +311,7 @@ final class VariableEffectsBuilder
 			$builder->annotations,
 			$builder->globals,
 			$builder->declarations,
+			$builder->calls,
 			[
 				'blocks' => $builder->blocks,
 				'successors' => $builder->successors,
@@ -743,6 +752,15 @@ final class VariableEffectsBuilder
 					);
 				}
 			}
+
+			return;
+		}
+
+		if ($stmt instanceof Namespace_) {
+			$namespace = $this->namespace;
+			$this->namespace = $stmt->name !== null ? $stmt->name->toString() : '';
+			$this->children($stmt);
+			$this->namespace = $namespace;
 
 			return;
 		}
@@ -1241,6 +1259,7 @@ final class VariableEffectsBuilder
 		}
 
 		$this->operation();
+		$this->calls[] = $this->describe($call, $kind, $args);
 		foreach ($args as $arg) {
 			$root = self::rootOf($arg->value);
 			if ($root === null) {
@@ -1973,7 +1992,10 @@ final class VariableEffectsBuilder
 		}
 
 		$compiled = $name[0] !== '\\'
-			&& ($call->name instanceof FullyQualified || !$call->name->hasAttribute('namespacedName'));
+			&& (
+				$call->name instanceof FullyQualified
+				|| (!$call->name->hasAttribute('namespacedName') && $this->namespace === '')
+			);
 		$reason = new Reason(Reason::CALL_USER_FUNC, $function);
 		if (!$compiled) {
 			$this->scopeByName(
@@ -2028,6 +2050,88 @@ final class VariableEffectsBuilder
 
 	// The methods of a class in order, each followed by the hooks of the properties its parameters promote, and the
 	// hooks of each property.
+
+	/**
+	 * @param FuncCall|MethodCall|NullsafeMethodCall|StaticCall|New_ $call
+	 * @param list<Arg> $args
+	 */
+	private function describe(CallLike $call, string $kind, array $args): Call
+	{
+		$name = null;
+		$candidates = [];
+		$class = null;
+		if ($call instanceof FuncCall) {
+			if ($call->name instanceof Name) {
+				$name = $call->name->toString();
+				$candidates = $this->functionCandidates($call->name);
+			}
+		} elseif ($call instanceof New_ || $call instanceof StaticCall) {
+			if ($call->class instanceof Name) {
+				$class = $this->resolvedClass($call->class);
+			}
+
+			if ($call instanceof StaticCall && $call->name instanceof Identifier) {
+				$name = $call->name->toString();
+			}
+		} elseif ($call->name instanceof Identifier) {
+			$name = $call->name->toString();
+		}
+
+		return new Call($kind, $call, $name, $candidates, $class, $args);
+	}
+
+	// PHP-Parser's NameResolver puts the namespaced name of an unqualified function on it and resolves the others; a
+	// name it did not resolve is taken in the namespace the walk is in.
+
+	/**
+	 * @return list<string>
+	 */
+	private function functionCandidates(Name $name): array
+	{
+		if ($name instanceof FullyQualified) {
+			return [$name->toString()];
+		}
+
+		$namespaced = $name->getAttribute('namespacedName');
+		if ($namespaced instanceof Name) {
+			return [$namespaced->toString(), $name->toString()];
+		}
+
+		$resolved = $name->getAttribute('resolvedName');
+		if ($resolved instanceof Name) {
+			return [ltrim($resolved->toString(), '\\')];
+		}
+
+		if ($name instanceof Relative) {
+			return [ltrim($this->namespace . '\\' . $name->toString(), '\\')];
+		}
+
+		if ($this->namespace === '') {
+			return [$name->toString()];
+		}
+
+		return $name->isUnqualified()
+			? [$this->namespace . '\\' . $name->toString(), $name->toString()]
+			: [$this->namespace . '\\' . $name->toString()];
+	}
+
+	private function resolvedClass(Name $name): string
+	{
+		if ($name instanceof FullyQualified || $name->isSpecialClassName()) {
+			return $name->toString();
+		}
+
+		$resolved = $name->getAttribute('resolvedName');
+		if ($resolved instanceof Name) {
+			return ltrim($resolved->toString(), '\\');
+		}
+
+		return ltrim(
+			($name instanceof Relative || $this->namespace !== '' ? $this->namespace . '\\' : '') . $name->toString(),
+			'\\',
+		);
+	}
+
 	private function declareMethods(ClassLike $class): void
 	{
 		foreach ($class->stmts as $member) {
