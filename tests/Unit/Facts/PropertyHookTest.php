@@ -97,11 +97,14 @@ final class PropertyHookTest extends TestCase
 
 		self::assertSame(
 			[
-				'plain::get: read $this certain value at $this->plain, read $GLOBALS certain value at $GLOBALS[factor] | global read $factor certain value at $GLOBALS[factor] | stops return, end',
+				'plain::get: read $this certain value at $this->plain, read $GLOBALS certain value at $GLOBALS[factor]'
+					. ' | global read $factor certain value at $GLOBALS[factor] | stops return, end',
 				'plain::set: write $v certain parameter, read $v certain value, writeThrough $this certain assign at $this->plain |  | stops end',
 				'short::get: read $this certain value at $this->short |  | stops return',
-				'short::set: write $value certain parameter:implicit, read $value possible byReference:function, mayWrite $value possible byReference:function |  | stops end',
-				'promoted::set: write $value certain parameter:implicit, read $value certain value, write $copy certain assign, read $copy certain value, writeThrough $this certain assign at $this->promoted |  | stops end',
+				'short::set: write $value certain parameter:implicit, read $value possible byReference:function,'
+					. ' mayWrite $value possible byReference:function |  | stops end',
+				'promoted::set: write $value certain parameter:implicit, read $value certain value, write $copy certain assign,'
+					. ' read $copy certain value, writeThrough $this certain assign at $this->promoted |  | stops end',
 				'abstract::get:  |  | stops end',
 			],
 			$described,
