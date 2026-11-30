@@ -29,6 +29,10 @@ final class ControlFlow
 
 	public const BLOCK = 1_048_576;
 
+	// A block's step below -1 is an operation (a call, an include, an eval) without an effect of its own: OPERATION
+	// for the first of the body, one less for each next.
+	public const OPERATION = -2;
+
 	private const REBINDING = [
 		VariableEffect::WRITE => true,
 		VariableEffect::UPDATE => true,
@@ -67,8 +71,20 @@ final class ControlFlow
 
 	private bool $open;
 
+	/** @var list<Node> */
+	private array $operations;
+
+	/** @var list<int> how many effects of the body precede each operation */
+	private array $operationOrder;
+
+	/** @var array<int, int>|null */
+	private ?array $operationIndexes = null;
+
 	/** @var array<string, array<int, array<int, true>>> */
 	private array $reaching = [];
+
+	/** @var array<int, Assumptions> the assumptions asked with, validated and kept so their ids stay theirs */
+	private array $assumed = [];
 
 	/** @var array<string, true>|null */
 	private ?array $aliased = null;
@@ -89,6 +105,8 @@ final class ControlFlow
 	 *     happens: array<int, list<int>>,
 	 *     definite: array<int, true>,
 	 *     stops: list<array{string, Node, int, int}>,
+	 *     operations: list<Node>,
+	 *     operationOrder: list<int>,
 	 *     open: bool
 	 * } $flow
 	 */
@@ -105,6 +123,8 @@ final class ControlFlow
 		$this->definite = $flow['definite'];
 		$this->stops = $flow['stops'];
 		$this->open = $flow['open'];
+		$this->operations = $flow['operations'];
+		$this->operationOrder = $flow['operationOrder'];
 	}
 
 	public static function reachingComputed(): int
@@ -118,25 +138,43 @@ final class ControlFlow
 		return $this->open;
 	}
 
-	// The writes of the variable that may be the last before the node runs (a variable read: before it is read).
+	// The writes of the variable that may be the last before the node runs (a variable read: before it is read). With
+	// assumptions, an assumed operation writes as assumed instead of its own effects on the variable; with $throughs,
+	// a write through an offset or property of a defined value (a modification: `$a[] = 1`) is listed too, after the
+	// write it modifies, which still reaches.
 
 	/**
 	 * @param Node|Point $at
 	 */
-	public function reachingWrites($at, string $name): ReachingWrites
+	public function reachingWrites(
+		$at,
+		string $name,
+		?Assumptions $assumptions = null,
+		bool $throughs = false
+	): ReachingWrites
 	{
-		return $this->reachingAt([$this->before($at)], $name);
+		return $this->reachingAt([$this->before($at)], $name, $this->assumed($assumptions), $throughs);
 	}
 
 	// The writes of the variable that may be the last before the effect happens (of its own variable by default).
-	public function reachingWritesBefore(VariableEffect $effect, ?string $name = null): ReachingWrites
+	public function reachingWritesBefore(
+		VariableEffect $effect,
+		?string $name = null,
+		?Assumptions $assumptions = null,
+		bool $throughs = false
+	): ReachingWrites
 	{
 		$name ??= $effect->getName();
 		if ($name === null) {
 			throw new LogicException('An effect on no named variable needs the name asked about.');
 		}
 
-		return $this->reachingAt($this->happens[$this->indexOf($effect)] ?? [], $name);
+		return $this->reachingAt(
+			$this->happens[$this->indexOf($effect)] ?? [],
+			$name,
+			$this->assumed($assumptions),
+			$throughs,
+		);
 	}
 
 	// Whether $to runs after $from has run: on every path from $from that ends the body normally or by return, throw
@@ -184,14 +222,22 @@ final class ControlFlow
 	}
 
 	// Whether the variable is written, updated, unset, bound or may be written (with $throughs also written through)
-	// between $from having run and $to running: on every path (CERTAIN), on some, on none.
+	// between $from having run and $to running: on every path (CERTAIN), on some, on none; an assumed operation changes
+	// it as assumed.
 
 	/**
 	 * @param Node|Point $from
 	 * @param Node|Point $to
 	 */
-	public function changedBetween($from, $to, string $name, bool $throughs = false): int
+	public function changedBetween(
+		$from,
+		$to,
+		string $name,
+		bool $throughs = false,
+		?Assumptions $assumptions = null
+	): int
 	{
+		$assumptions = $this->assumed($assumptions);
 		$after = $this->after($from);
 		$before = $this->before($to);
 		if (!$this->reach($after, $before)) {
@@ -204,13 +250,29 @@ final class ControlFlow
 
 		$cuts = [];
 		$changed = false;
+		$changes = [];
 		foreach ($this->effects as $index => $effect) {
-			$change = $this->change($index, $effect, $name, $throughs);
-			if ($change === Tier::NEVER) {
+			if ($assumptions !== null && $this->replaced($effect, $name, $assumptions)) {
 				continue;
 			}
 
-			foreach ($this->happens[$index] ?? [] as $position) {
+			$change = $this->change($index, $effect, $name, $throughs);
+			if ($change !== Tier::NEVER) {
+				$changes[] = [$change, $this->happens[$index] ?? []];
+			}
+		}
+
+		if ($assumptions !== null) {
+			foreach ($assumptions->operations() as $operation) {
+				$tier = $assumptions->tierAt($operation, $name);
+				if ($tier !== null && $tier !== Tier::NEVER) {
+					$changes[] = [$tier, $this->operationPositions($operation)];
+				}
+			}
+		}
+
+		foreach ($changes as [$change, $positions]) {
+			foreach ($positions as $position) {
 				if ($change === Tier::CERTAIN) {
 					$cuts[intdiv($position, self::BLOCK)][$position % self::BLOCK] = true;
 				}
@@ -286,7 +348,12 @@ final class ControlFlow
 	/**
 	 * @param list<int> $positions
 	 */
-	private function reachingAt(array $positions, string $name): ReachingWrites
+	private function reachingAt(
+		array $positions,
+		string $name,
+		?Assumptions $assumptions,
+		bool $throughs
+	): ReachingWrites
 	{
 		$partial = [];
 		if ($this->open) {
@@ -300,13 +367,15 @@ final class ControlFlow
 		$reaching = [];
 		if ($this->open) {
 			$reaching[-1] = true;
-			foreach ($this->effects as $index => $effect) {
-				$state = [];
-				$this->apply($index, $name, $state);
-				$reaching += $state;
+			foreach ($this->blocks as $steps) {
+				foreach ($steps as $index) {
+					$state = [];
+					$this->apply($index, $name, $state, $assumptions, $throughs);
+					$reaching += $state;
+				}
 			}
 		} else {
-			$in = $this->in($name);
+			$in = $this->in($name, $assumptions, $throughs);
 			foreach ($positions as $position) {
 				$block = intdiv($position, self::BLOCK);
 				if (!isset($in[$block])) {
@@ -315,18 +384,34 @@ final class ControlFlow
 
 				$state = $in[$block];
 				for ($offset = 0; $offset < $position % self::BLOCK; $offset++) {
-					$this->apply($this->blocks[$block][$offset], $name, $state);
+					$this->apply($this->blocks[$block][$offset], $name, $state, $assumptions, $throughs);
 				}
 
 				$reaching += $state;
 			}
 		}
 
-		ksort($reaching);
 		$tier = count($reaching) === 1 && $partial === [] ? Tier::CERTAIN : Tier::POSSIBLE;
-		$writes = [];
+		$ordered = [];
 		foreach (array_keys($reaching) as $index) {
-			$writes[] = new ReachingWrite($index < 0 ? null : $this->effects[$index] ?? null, $tier);
+			if ($index >= 0) {
+				$ordered[2 * $index + 1] = new ReachingWrite($this->effects[$index], $tier);
+			} elseif ($index === -1) {
+				$ordered[-1] = new ReachingWrite(null, $tier);
+			} else {
+				$operation = self::OPERATION - $index;
+				$ordered[2 * $this->operationOrder[$operation]] = new ReachingWrite(
+					null,
+					$tier,
+					$this->operations[$operation],
+				);
+			}
+		}
+
+		ksort($ordered);
+		$writes = [];
+		foreach ($ordered as $write) {
+			$writes[] = $write;
 		}
 
 		return new ReachingWrites($writes, $partial);
@@ -335,10 +420,13 @@ final class ControlFlow
 	/**
 	 * @return array<int, array<int, true>> the writes reaching each block's start, of the blocks the entry reaches
 	 */
-	private function in(string $name): array
+	private function in(string $name, ?Assumptions $assumptions, bool $throughs): array
 	{
-		if (isset($this->reaching[$name])) {
-			return $this->reaching[$name];
+		$key = $name . ($throughs ? "\0through" : '') . ($assumptions !== null ? "\0" . spl_object_id(
+			$assumptions,
+		) : '');
+		if (isset($this->reaching[$key])) {
+			return $this->reaching[$key];
 		}
 
 		self::$reachingComputed++;
@@ -350,7 +438,7 @@ final class ControlFlow
 			$start = $in[$block] ?? [];
 			$state = $start;
 			foreach ($this->blocks[$block] as $index) {
-				$this->apply($index, $name, $state);
+				$this->apply($index, $name, $state, $assumptions, $throughs);
 			}
 
 			$targets = [];
@@ -373,20 +461,36 @@ final class ControlFlow
 			}
 		}
 
-		return $this->reaching[$name] = $in;
+		return $this->reaching[$key] = $in;
 	}
 
 	/**
 	 * @param array<int, true> $state
 	 */
-	private function apply(int $index, string $name, array &$state): void
+	private function apply(int $index, string $name, array &$state, ?Assumptions $assumptions, bool $throughs): void
 	{
+		if ($index <= self::OPERATION) {
+			$tier = $assumptions !== null
+				? $assumptions->tierAt($this->operations[self::OPERATION - $index], $name)
+				: null;
+			if ($tier === Tier::CERTAIN) {
+				$state = [$index => true];
+			} elseif ($tier === Tier::POSSIBLE) {
+				$state[$index] = true;
+			}
+
+			return;
+		}
+
 		if ($index < 0) {
 			return;
 		}
 
 		$effect = $this->effects[$index];
-		if ($effect->getTier() === Tier::NEVER) {
+		if (
+			$effect->getTier() === Tier::NEVER
+			|| ($assumptions !== null && $this->replaced($effect, $name, $assumptions))
+		) {
 			return;
 		}
 
@@ -420,7 +524,7 @@ final class ControlFlow
 					}
 				}
 
-				if ($undefined) {
+				if ($undefined || $throughs) {
 					$state[$index] = true;
 				}
 			}
@@ -511,6 +615,66 @@ final class ControlFlow
 		}
 
 		return $this->aliased;
+	}
+
+	// Whether an assumption about the operation the effect happens at replaces it for the variable.
+	private function replaced(VariableEffect $effect, string $name, Assumptions $assumptions): bool
+	{
+		$effectName = $effect->getName();
+		if ($effectName !== $name && ($effectName !== null || $effect->getVariable() !== null)) {
+			return false;
+		}
+
+		return $assumptions->tierAt($effect->getPoint()->getNode(), $name) !== null;
+	}
+
+	private function assumed(?Assumptions $assumptions): ?Assumptions
+	{
+		if ($assumptions === null || $assumptions->isEmpty()) {
+			return null;
+		}
+
+		$id = spl_object_id($assumptions);
+		if (($this->assumed[$id] ?? null) === $assumptions) {
+			return $assumptions;
+		}
+
+		foreach ($assumptions->operations() as $operation) {
+			if ($this->operationPositions($operation) === []) {
+				throw new LogicException('An assumption names a node that is no call, include or eval of the body.');
+			}
+		}
+
+		return $this->assumed[$id] = $assumptions;
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	private function operationPositions(Node $operation): array
+	{
+		if ($this->operationIndexes === null) {
+			$this->operationIndexes = [];
+			foreach ($this->operations as $index => $known) {
+				$this->operationIndexes[spl_object_id($known)] = $index;
+			}
+		}
+
+		$index = $this->operationIndexes[spl_object_id($operation)] ?? null;
+		if ($index === null || $this->operations[$index] !== $operation) {
+			return [];
+		}
+
+		$positions = [];
+		foreach ($this->blocks as $block => $steps) {
+			foreach ($steps as $offset => $step) {
+				if ($step === self::OPERATION - $index) {
+					$positions[] = $block * self::BLOCK + $offset;
+				}
+			}
+		}
+
+		return $positions;
 	}
 
 	private function indexOf(VariableEffect $effect): int

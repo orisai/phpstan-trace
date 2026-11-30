@@ -66,6 +66,8 @@ final class VariableEffects
 	 *     happens: array<int, list<int>>,
 	 *     definite: array<int, true>,
 	 *     stops: list<array{string, Node, int, int}>,
+	 *     operations: list<Node>,
+	 *     operationOrder: list<int>,
 	 *     open: bool
 	 * }
 	 */
@@ -95,6 +97,8 @@ final class VariableEffects
 	 *     happens: array<int, list<int>>,
 	 *     definite: array<int, true>,
 	 *     stops: list<array{string, Node, int, int}>,
+	 *     operations: list<Node>,
+	 *     operationOrder: list<int>,
 	 *     open: bool
 	 * } $flow
 	 */

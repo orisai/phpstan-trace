@@ -184,6 +184,12 @@ final class VariableEffectsBuilder
 	/** @var array<int, true> effects certain on the branch the flow puts them on */
 	private array $definite = [];
 
+	/** @var list<Node> the calls, includes and evals, in the order they run */
+	private array $operations = [];
+
+	/** @var list<int> how many effects precede each operation */
+	private array $operationOrder = [];
+
 	private int $hold = 0;
 
 	/** @var list<int> */
@@ -321,6 +327,8 @@ final class VariableEffectsBuilder
 				'happens' => $builder->happens,
 				'definite' => $builder->definite,
 				'stops' => $builder->stops,
+				'operations' => $builder->operations,
+				'operationOrder' => $builder->operationOrder,
 				'open' => $builder->open,
 			],
 		);
@@ -413,6 +421,10 @@ final class VariableEffectsBuilder
 
 		$this->happens = $happens;
 		$this->definite = $definite;
+		$this->operationOrder = array_map(
+			static fn (int $order): int => $order >= $entry ? $order + $shift : $order,
+			$this->operationOrder,
+		);
 		$current = $this->current;
 		$this->current = ControlFlow::ENTRY;
 		for ($index = $entry; $index < $entry + $shift; $index++) {
@@ -1120,7 +1132,7 @@ final class VariableEffectsBuilder
 
 		if ($expr instanceof Include_) {
 			$this->walk($expr->expr);
-			$this->operation();
+			$this->operation($expr);
 			$this->emit(
 				VariableEffect::MAY_WRITE,
 				null,
@@ -1135,7 +1147,7 @@ final class VariableEffectsBuilder
 
 		if ($expr instanceof Eval_) {
 			$this->walk($expr->expr);
-			$this->operation();
+			$this->operation($expr);
 			$this->emit(VariableEffect::MAY_WRITE, null, null, $expr, Tier::POSSIBLE, new Reason(Reason::EVAL));
 
 			return;
@@ -1258,7 +1270,7 @@ final class VariableEffectsBuilder
 			$this->exits[$id] = $this->at();
 		}
 
-		$this->operation();
+		$this->operation($call);
 		$this->calls[] = $this->describe($call, $kind, $args);
 		foreach ($args as $arg) {
 			$root = self::rootOf($arg->value);
@@ -1417,10 +1429,13 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// An operation that may throw without an effect of its own (a call, an include): a position of its own inside a try.
-	private function operation(): void
+	// An operation that may throw without an effect of its own (a call, an include, an eval): a position of its own
+	// inside a try, and where an effect a consumer assumes for it happens (ControlFlow::OPERATION - its index).
+	private function operation(Node $node): void
 	{
-		$this->blocks[$this->current][] = -1;
+		$this->operations[] = $node;
+		$this->operationOrder[] = count($this->effects);
+		$this->blocks[$this->current][] = ControlFlow::OPERATION - count($this->operations) + 1;
 		if (isset($this->throws[$this->current])) {
 			$this->follow();
 		}
