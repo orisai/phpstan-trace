@@ -46,7 +46,11 @@ and arguments) and `Facts\Assumptions` (what a consumer knows a call or include 
 
 Added for step 4, the scope tier ([general-semantics.md](general-semantics.md#step-4-the-core-side-the-scope-tier-2026-11-30),
 2026-11-30): `Facts\{ScopeFacts, ScopeFeed, CallScope, ArgumentScope}` (`VariableEffects::scope()`: what a consumer's
-PHPStan walk feeds per call and condition, and the scope-tier effects and flow), service `orisai.trace.scopeFeed`.
+PHPStan walk feeds per call and condition, and the scope-tier effects and flow), service `orisai.trace.scopeFeed`:
+autowired, so a dependent injects the one feed by name as it does the other core services (`feed:
+@orisai.trace.scopeFeed`, like `questions: @orisai.trace.openQuestions`) or by a constructor parameter typed `ScopeFeed`
+of an autowired service, instead of constructing its own (a test without the container may still construct it: its
+constructor takes the reflection provider and PHPStan's container).
 Internal methods of public classes: `VariableEffect::withScope()`, `VariableEffects::argumentEffects()`,
 `VariableEffects::scopedFlow()`.
 

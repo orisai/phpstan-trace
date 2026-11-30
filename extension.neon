@@ -40,10 +40,10 @@ services:
 			label: orisai/phpstan-trace
 		autowired: false
 
-	# Feeds a body's scope tier (Facts\ScopeFacts) from a PHPStan walk a consumer runs (Facts\ScopeFeed::feed()).
+	# Feeds a body's scope tier (Facts\ScopeFacts) from a PHPStan walk a consumer runs (Facts\ScopeFeed::feed()); a
+	# dependent injects it by name (@orisai.trace.scopeFeed) or by type, so every consumer shares one feed.
 	orisai.trace.scopeFeed:
 		class: OriPhpstan\Trace\Facts\ScopeFeed
-		autowired: false
 
 	orisai.trace.installedVersions:
 		factory: OriPhpstan\Trace\Support\ProjectInstalledVersions::get('orisai/phpstan-trace')

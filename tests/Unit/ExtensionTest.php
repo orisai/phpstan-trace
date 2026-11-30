@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Trace\Unit;
 
+use OriPhpstan\Trace\Facts\ScopeFeed;
 use OriPhpstan\Trace\Support\ProjectInstalledVersions;
 use PHPStan\Testing\PHPStanTestCase;
 
@@ -41,6 +42,7 @@ final class ExtensionTest extends PHPStanTestCase
 			'orisai.trace.phpstanConfigSalt',
 			'orisai.trace.projectPaths',
 			'orisai.trace.rerunValues',
+			'orisai.trace.scopeFeed',
 			'orisai.trace.sharedRichParser',
 			'orisai.trace.tokenFacts',
 			'orisai.trace.traceDump',
@@ -48,6 +50,14 @@ final class ExtensionTest extends PHPStanTestCase
 		] as $name) {
 			self::assertIsObject(self::getContainer()->getService($name), $name);
 		}
+	}
+
+	public function testTheScopeFeedIsInjectedByNameOrByType(): void
+	{
+		self::assertSame(
+			self::getContainer()->getService('orisai.trace.scopeFeed'),
+			self::getContainer()->getByType(ScopeFeed::class),
+		);
 	}
 
 	public function testTheInstallIsTheOneListingThisPackage(): void
