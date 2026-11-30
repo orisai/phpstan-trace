@@ -4,6 +4,7 @@ namespace OriPhpstan\Trace\Facts;
 
 use LogicException;
 use PhpParser\Node;
+use PhpParser\Node\Expr\CallLike;
 use function array_key_first;
 use function array_keys;
 use function array_pop;
@@ -86,6 +87,15 @@ final class ControlFlow
 	/** @var array<int, Assumptions> the assumptions asked with, validated and kept so their ids stay theirs */
 	private array $assumed = [];
 
+	/** @var array<int, int> block => the offset of the first call in it that never returns */
+	private array $ends = [];
+
+	/** @var list<Node> */
+	private array $neverCalls;
+
+	/** @var array<int, true>|null the blocks only a call that never returns leads to */
+	private ?array $cutOff = null;
+
 	/** @var array<string, true>|null */
 	private ?array $aliased = null;
 
@@ -107,10 +117,12 @@ final class ControlFlow
 	 *     stops: list<array{string, Node, int, int}>,
 	 *     operations: list<Node>,
 	 *     operationOrder: list<int>,
+	 *     arguments: array<int, array{CallLike, int}>,
 	 *     open: bool
 	 * } $flow
+	 * @param list<Node> $neverCalls the calls, of the operations, the scope says never return
 	 */
-	public function __construct(Node $node, array $effects, array $flow)
+	public function __construct(Node $node, array $effects, array $flow, array $neverCalls = [])
 	{
 		$this->node = $node;
 		$this->effects = $effects;
@@ -125,6 +137,16 @@ final class ControlFlow
 		$this->open = $flow['open'];
 		$this->operations = $flow['operations'];
 		$this->operationOrder = $flow['operationOrder'];
+		$this->neverCalls = $neverCalls;
+		foreach ($neverCalls as $call) {
+			foreach ($this->operationPositions($call) as $position) {
+				$block = intdiv($position, self::BLOCK);
+				$offset = $position % self::BLOCK;
+				if (!isset($this->ends[$block]) || $this->ends[$block] > $offset) {
+					$this->ends[$block] = $offset;
+				}
+			}
+		}
 	}
 
 	public static function reachingComputed(): int
@@ -293,8 +315,15 @@ final class ControlFlow
 	 */
 	public function stoppingPoints(): array
 	{
+		$stops = $this->stops;
+		foreach ($this->neverCalls as $call) {
+			foreach ($this->operationPositions($call) as $position) {
+				$stops[] = [StoppingPoint::NEVER_CALL, $call, Tier::NEVER, $position];
+			}
+		}
+
 		$points = [];
-		foreach ($this->stops as [$kind, $node, $caught, $position]) {
+		foreach ($stops as [$kind, $node, $caught, $position]) {
 			if (!$this->reach(0, $position)) {
 				$runs = Tier::NEVER;
 			} elseif ($this->open || $this->reach(0, self::EXIT * self::BLOCK, $position)) {
@@ -307,6 +336,12 @@ final class ControlFlow
 		}
 
 		return $points;
+	}
+
+	// Whether the body evaluates the node (its own, not one of a function-like it declares).
+	public function knows(Node $node): bool
+	{
+		return $node === $this->node || isset($this->entries[spl_object_id($node)]);
 	}
 
 	/**
@@ -378,7 +413,7 @@ final class ControlFlow
 			$in = $this->in($name, $assumptions, $throughs);
 			foreach ($positions as $position) {
 				$block = intdiv($position, self::BLOCK);
-				if (!isset($in[$block])) {
+				if (!isset($in[$block]) || $position % self::BLOCK > ($this->ends[$block] ?? self::BLOCK)) {
 					continue;
 				}
 
@@ -437,12 +472,17 @@ final class ControlFlow
 			unset($work[$block]);
 			$start = $in[$block] ?? [];
 			$state = $start;
-			foreach ($this->blocks[$block] as $index) {
+			$end = $this->ends[$block] ?? null;
+			foreach ($this->blocks[$block] as $offset => $index) {
+				if ($end !== null && $offset > $end) {
+					break;
+				}
+
 				$this->apply($index, $name, $state, $assumptions, $throughs);
 			}
 
 			$targets = [];
-			foreach ($this->successors[$block] as $successor) {
+			foreach ($end !== null ? [self::EXIT] : $this->successors[$block] as $successor) {
 				$targets[] = [$successor, $state];
 			}
 
@@ -703,6 +743,10 @@ final class ControlFlow
 	{
 		$fromBlock = intdiv($from, self::BLOCK);
 		$fromOffset = $from % self::BLOCK;
+		if ($this->ends !== [] && $this->afterNeverCall($fromBlock, $fromOffset)) {
+			return false;
+		}
+
 		$toBlock = intdiv($to, self::BLOCK);
 		$toOffset = $to % self::BLOCK;
 		if ($fromBlock === $toBlock && $toOffset >= $fromOffset) {
@@ -714,10 +758,8 @@ final class ControlFlow
 			$work[] = $this->throws[$fromBlock];
 		}
 
-		if (!$this->blocked($fromBlock, $fromOffset, count($this->blocks[$fromBlock]), $avoid, $cuts)) {
-			foreach ($this->successors[$fromBlock] as $successor) {
-				$work[] = $successor;
-			}
+		foreach ($this->next($fromBlock, $fromOffset, $avoid, $cuts) as $successor) {
+			$work[] = $successor;
 		}
 
 		$seen = [];
@@ -740,11 +782,7 @@ final class ControlFlow
 				$work[] = $this->throws[$block];
 			}
 
-			if ($this->blocked($block, 0, count($this->blocks[$block]), $avoid, $cuts)) {
-				continue;
-			}
-
-			foreach ($this->successors[$block] as $successor) {
+			foreach ($this->next($block, 0, $avoid, $cuts) as $successor) {
 				$work[] = $successor;
 			}
 		}
@@ -752,11 +790,85 @@ final class ControlFlow
 		return false;
 	}
 
+	// Whether a position runs only after a call that never returns (in its block after it, or in a block nothing else
+	// leads to): no path starts there.
+	private function afterNeverCall(int $block, int $offset): bool
+	{
+		if ($offset > ($this->ends[$block] ?? self::BLOCK)) {
+			return true;
+		}
+
+		if ($this->cutOff === null) {
+			$this->cutOff = $this->reachable(false);
+			foreach ($this->reachable(true) as $live => $_) {
+				unset($this->cutOff[$live]);
+			}
+		}
+
+		return isset($this->cutOff[$block]);
+	}
+
+	/**
+	 * @return array<int, true>
+	 */
+	private function reachable(bool $ends): array
+	{
+		$seen = [];
+		$work = [self::ENTRY];
+		while ($work !== []) {
+			$block = array_pop($work);
+			if (isset($seen[$block])) {
+				continue;
+			}
+
+			$seen[$block] = true;
+			if (isset($this->throws[$block])) {
+				$work[] = $this->throws[$block];
+			}
+
+			foreach ($ends && isset($this->ends[$block]) ? [self::EXIT] : $this->successors[$block] as $successor) {
+				$work[] = $successor;
+			}
+		}
+
+		return $seen;
+	}
+
+	// The blocks a path entering the block at the offset continues to: its successors, or the body's exit after a call
+	// that never returns.
+
+	/**
+	 * @param array<int, array<int, true>> $cuts
+	 * @return list<int>
+	 */
+	private function next(int $block, int $offset, ?int $avoid, array $cuts): array
+	{
+		$end = $this->ends[$block] ?? null;
+		if ($end !== null && $end >= $offset) {
+			return $this->blocked($block, $offset, $end, $avoid, $cuts, false) ? [] : [self::EXIT];
+		}
+
+		return $this->blocked(
+			$block,
+			$offset,
+			count($this->blocks[$block]),
+			$avoid,
+			$cuts,
+		)
+			? []
+			: $this->successors[$block];
+	}
+
 	/**
 	 * @param array<int, array<int, true>> $cuts
 	 */
-	private function blocked(int $block, int $from, int $to, ?int $avoid, array $cuts): bool
+	private function blocked(int $block, int $from, int $to, ?int $avoid, array $cuts, bool $ends = true): bool
 	{
+		$end = $ends ? $this->ends[$block] ?? null : null;
+		if ($end !== null && $end >= $from && $end < $to) {
+			return true;
+		}
+
 		if ($avoid !== null && intdiv($avoid, self::BLOCK) === $block) {
 			$offset = $avoid % self::BLOCK;
 			if ($offset >= $from && $offset <= $to) {

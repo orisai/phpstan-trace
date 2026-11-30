@@ -190,6 +190,9 @@ final class VariableEffectsBuilder
 	/** @var list<int> how many effects precede each operation */
 	private array $operationOrder = [];
 
+	/** @var array<int, array{CallLike, int}> effect => the call and the position of the argument it is of */
+	private array $arguments = [];
+
 	private int $hold = 0;
 
 	/** @var list<int> */
@@ -329,6 +332,7 @@ final class VariableEffectsBuilder
 				'stops' => $builder->stops,
 				'operations' => $builder->operations,
 				'operationOrder' => $builder->operationOrder,
+				'arguments' => $builder->arguments,
 				'open' => $builder->open,
 			],
 		);
@@ -418,6 +422,13 @@ final class VariableEffectsBuilder
 		foreach ($this->definite as $index => $_) {
 			$definite[$index >= $entry ? $index + $shift : $index] = true;
 		}
+
+		$arguments = [];
+		foreach ($this->arguments as $index => $argument) {
+			$arguments[$index >= $entry ? $index + $shift : $index] = $argument;
+		}
+
+		$this->arguments = $arguments;
 
 		$this->happens = $happens;
 		$this->definite = $definite;
@@ -1227,6 +1238,7 @@ final class VariableEffectsBuilder
 				continue;
 			}
 
+			$position = count($args);
 			$args[] = $arg;
 			$id = spl_object_id($arg);
 			$this->entries[$id] = $this->at();
@@ -1241,7 +1253,7 @@ final class VariableEffectsBuilder
 					$this->walk($arg->value->name);
 				}
 
-				$this->emit(
+				$this->arguments[$this->emit(
 					VariableEffect::READ,
 					is_string($arg->value->name) ? $arg->value->name : null,
 					$arg->value,
@@ -1252,7 +1264,7 @@ final class VariableEffectsBuilder
 						: new Reason(Reason::BY_REFERENCE, $kind . ($arg->byRef ? '&' : '')),
 					null,
 					$arg->value,
-				);
+				)] = [$call, $position];
 				if ($arg->value->name === 'GLOBALS') {
 					$this->global(
 						VariableEffect::READ,
@@ -1272,7 +1284,7 @@ final class VariableEffectsBuilder
 
 		$this->operation($call);
 		$this->calls[] = $this->describe($call, $kind, $args);
-		foreach ($args as $arg) {
+		foreach ($args as $position => $arg) {
 			$root = self::rootOf($arg->value);
 			if ($root === null) {
 				if ($arg->byRef) {
@@ -1287,7 +1299,7 @@ final class VariableEffectsBuilder
 				}
 
 				if (!$cloneWith && self::isPlace($arg->value)) {
-					$this->emit(
+					$this->arguments[$this->emit(
 						VariableEffect::STORE,
 						null,
 						null,
@@ -1296,13 +1308,13 @@ final class VariableEffectsBuilder
 						new Reason(Reason::BY_REFERENCE, $kind . ($arg->byRef ? '&' : '')),
 						null,
 						$arg->value,
-					);
+					)] = [$call, $position];
 				}
 
 				continue;
 			}
 
-			$this->emit(
+			$this->arguments[$this->emit(
 				$root === $arg->value ? VariableEffect::MAY_WRITE : VariableEffect::WRITE_THROUGH,
 				is_string($root->name) ? $root->name : null,
 				$root,
@@ -1311,7 +1323,7 @@ final class VariableEffectsBuilder
 				new Reason(Reason::BY_REFERENCE, $kind . ($arg->byRef ? '&' : '')),
 				null,
 				$arg->value,
-			);
+			)] = [$call, $position];
 			if (!$cloneWith) {
 				$this->globalWrite(
 					$arg->value,

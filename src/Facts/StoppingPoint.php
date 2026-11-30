@@ -4,9 +4,9 @@ namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node;
 
-// A way a body ends: its end, a return (an arrow function's expression), a throw or exit. A throw names how surely a
-// catch of the body takes it (by the thrown class's name only at the syntax tier); a never-returning call is not known
-// at this tier.
+// A way a body ends: its end, a return (an arrow function's expression), a throw or exit, and at the scope tier a call
+// that never returns. A throw names how surely a catch of the body takes it (by the thrown class's name only at the
+// syntax tier).
 final class StoppingPoint
 {
 
@@ -17,6 +17,8 @@ final class StoppingPoint
 	public const THROW = 'throw';
 
 	public const EXIT = 'exit';
+
+	public const NEVER_CALL = 'neverCall';
 
 	private string $kind;
 

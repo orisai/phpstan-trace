@@ -87,6 +87,20 @@ final class VariableEffect
 		$this->annotatedType = $annotatedType;
 	}
 
+	// The same effect as the scope tier knows it: of another kind (a may-write that is a write) or tier.
+
+	/**
+	 * @internal
+	 */
+	public function withScope(string $kind, int $tier): self
+	{
+		$scoped = clone $this;
+		$scoped->kind = $kind;
+		$scoped->tier = $tier;
+
+		return $scoped;
+	}
+
 	public function getKind(): string
 	{
 		return $this->kind;

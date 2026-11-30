@@ -4,6 +4,7 @@ namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr\ArrowFunction;
+use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Stmt;
@@ -68,12 +69,15 @@ final class VariableEffects
 	 *     stops: list<array{string, Node, int, int}>,
 	 *     operations: list<Node>,
 	 *     operationOrder: list<int>,
+	 *     arguments: array<int, array{CallLike, int}>,
 	 *     open: bool
 	 * }
 	 */
 	private array $flowData;
 
 	private ?ControlFlow $flow = null;
+
+	private ?ScopeFacts $scope = null;
 
 	/** @var list<list<VariableEffect>>|null */
 	private ?array $byPoint = null;
@@ -99,6 +103,7 @@ final class VariableEffects
 	 *     stops: list<array{string, Node, int, int}>,
 	 *     operations: list<Node>,
 	 *     operationOrder: list<int>,
+	 *     arguments: array<int, array{CallLike, int}>,
 	 *     open: bool
 	 * } $flow
 	 */
@@ -253,6 +258,33 @@ final class VariableEffects
 	public function flow(): ControlFlow
 	{
 		return $this->flow ??= new ControlFlow($this->node, $this->effects, $this->flowData);
+	}
+
+	// The scope tier of these facts: what a PHPStan walk feeds (ScopeFeed) and the answers with it.
+	public function scope(): ScopeFacts
+	{
+		return $this->scope ??= new ScopeFacts($this);
+	}
+
+	/**
+	 * @return array<int, array{CallLike, int}> effect => the call and the position of the argument it is of
+	 *
+	 * @internal
+	 */
+	public function argumentEffects(): array
+	{
+		return $this->flowData['arguments'];
+	}
+
+	/**
+	 * @param list<VariableEffect> $effects
+	 * @param list<Node> $neverCalls
+	 *
+	 * @internal
+	 */
+	public function scopedFlow(array $effects, array $neverCalls): ControlFlow
+	{
+		return new ControlFlow($this->node, $effects, $this->flowData, $neverCalls);
 	}
 
 	// The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates
