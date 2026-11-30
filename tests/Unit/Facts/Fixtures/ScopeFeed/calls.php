@@ -94,3 +94,14 @@ function unresolved($o): void
 	$o->unknown($v);
 	echo $v;
 }
+
+function noParameters(): void
+{
+}
+
+function extraArgument(): void
+{
+	$e = 1;
+	noParameters($e);
+	echo $e;
+}

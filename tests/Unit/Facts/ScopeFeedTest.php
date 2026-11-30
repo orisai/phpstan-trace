@@ -54,6 +54,10 @@ final class ScopeFeedTest extends RuleTestCase
 			['stops syntax end@92:certain, scope end@92:certain; scoped yes', 92],
 			['call unknown: unresolved, returns ()', 94],
 			['$v syntax undefined mayWrite@94 possible, scope undefined mayWrite@94 possible', 95],
+			['stops syntax end@98:certain, scope end@98:certain; scoped no', 98],
+			['stops syntax end@102:certain, scope end@102:certain; scoped yes', 102],
+			['call noParameters: resolved, returns (0 read certain write never)', 105],
+			['$e syntax write@104 mayWrite@105 possible, scope write@104 certain', 106],
 		]);
 	}
 

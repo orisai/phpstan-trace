@@ -124,6 +124,11 @@ final class ScopeFeed
 		foreach ($args as $position => $arg) {
 			$parameter = self::parameter($acceptor, $arg, $position);
 			if ($parameter === null) {
+				if (!$arg->unpack && $arg->name === null) {
+					// An argument no parameter takes is passed by value.
+					$arguments[$position] = new ArgumentScope(Tier::CERTAIN, Tier::NEVER, false);
+				}
+
 				continue;
 			}
 
@@ -218,7 +223,9 @@ final class ScopeFeed
 			return $parameters[$position];
 		}
 
-		return $acceptor->isVariadic() && $parameters !== [] ? end($parameters) : null;
+		$last = end($parameters);
+
+		return $last !== false && $last->isVariadic() ? $last : null;
 	}
 
 	// Whether the callee promises the by-reference write: an out type (`@param-out`, a stub's, the signature map's) or
