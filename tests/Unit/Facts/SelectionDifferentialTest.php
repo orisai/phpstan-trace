@@ -145,7 +145,7 @@ final class SelectionDifferentialTest extends TestCase
 	 * @param list<string> $roots
 	 * @return list<string>
 	 */
-	private static function files(array $roots): array
+	public static function files(array $roots): array
 	{
 		$files = [];
 		foreach ($roots as $root) {

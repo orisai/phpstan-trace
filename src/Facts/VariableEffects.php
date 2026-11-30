@@ -244,8 +244,10 @@ final class VariableEffects
 		return $this->flow ??= new ControlFlow($this->node, $this->effects, $this->flowData);
 	}
 
-	// The PHPDoc tags naming a variable at a statement of the body (`@var T $x`, `@phpstan-var`, `@psalm-var`), in
-	// order: a mention that types the variable there, neither a read nor a write.
+	// The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates
+	// (a statement, an expression, an argument, an item, a match arm, a parameter, a closure use, a branch), in
+	// evaluation order: the point's node is the node carrying the comment, whose position the flow knows. A mention
+	// that types the variable there, neither a read nor a write; what it means is the consumer's.
 
 	/**
 	 * @return list<VariableEffect>

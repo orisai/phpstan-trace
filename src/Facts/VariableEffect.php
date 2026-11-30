@@ -9,8 +9,8 @@ use PhpParser\Node\Expr\Variable;
 // node) or every variable (`extract()`, an include, without one). An effect in a written place is part of computing the
 // place an assignment, a foreach, a list, an operator or unset() writes (`$i` of `$a[$i] = 1`). A global effect is on
 // a variable of the global scope (`$GLOBALS['x']`, `global $x`), listed apart from the local ones. A store writes a
-// place no local holds (`[$o->m()->p] = $x`, `C::$p = 1`). An annotation is a PHPDoc tag naming the variable at a
-// statement (`@var T $x`): neither a read nor a write, listed apart.
+// place no local holds (`[$o->m()->p] = $x`, `C::$p = 1`). An annotation is a PHPDoc tag naming the variable on the
+// node its point names (`@var T $x`): neither a read nor a write, listed apart.
 final class VariableEffect
 {
 

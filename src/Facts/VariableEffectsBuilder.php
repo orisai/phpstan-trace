@@ -225,6 +225,8 @@ final class VariableEffectsBuilder
 		$builder = new self($node, $phpVersionId);
 		$builder->point($node);
 		foreach ($node->params as $param) {
+			$builder->entries[spl_object_id($param)] = $builder->at();
+			$builder->note($param);
 			if ($param->var instanceof Variable && is_string($param->var->name)) {
 				$builder->emit(
 					$param->byRef ? VariableEffect::BIND : VariableEffect::WRITE,
@@ -237,10 +239,13 @@ final class VariableEffectsBuilder
 					$param->var,
 				);
 			}
+
+			$builder->exits[spl_object_id($param)] = $builder->at();
 		}
 
 		if ($node instanceof Closure) {
 			foreach ($node->uses as $use) {
+				$builder->note($use);
 				if (is_string($use->var->name)) {
 					$builder->emit(
 						$use->byRef ? VariableEffect::BIND : VariableEffect::WRITE,
@@ -404,6 +409,7 @@ final class VariableEffectsBuilder
 		$from = count($this->effects);
 		$closures = count($this->closures);
 		$this->entries[$id] = $this->at();
+		$this->note($node);
 		if ($first !== null) {
 			$this->walk($first);
 		}
@@ -565,6 +571,7 @@ final class VariableEffectsBuilder
 				$from = count($this->effects);
 				$closures = count($this->closures);
 				$this->entries[$id] = $this->at();
+				$this->note($elseIf);
 				$this->walk($elseIf->cond);
 				$this->current = $this->branch($otherwise = $this->current);
 				foreach ($elseIf->stmts as $inner) {
@@ -644,6 +651,8 @@ final class VariableEffectsBuilder
 					continue;
 				}
 
+				$this->note($var);
+
 				if (!is_string($var->name)) {
 					$this->walk($var->name);
 				}
@@ -677,6 +686,8 @@ final class VariableEffectsBuilder
 
 		if ($stmt instanceof Static_) {
 			foreach ($stmt->vars as $var) {
+				$this->note($var);
+				$this->note($var->var);
 				if ($var->default !== null) {
 					$this->walk($var->default);
 				}
@@ -1076,6 +1087,9 @@ final class VariableEffectsBuilder
 
 		if ($expr instanceof Array_) {
 			foreach ($expr->items as $item) {
+				$id = spl_object_id($item);
+				$this->entries[$id] = $this->at();
+				$this->note($item);
 				if ($item->key !== null) {
 					$this->walk($item->key);
 				}
@@ -1085,6 +1099,8 @@ final class VariableEffectsBuilder
 				} else {
 					$this->walk($item->value);
 				}
+
+				$this->exits[$id] = $this->at();
 			}
 
 			return;
@@ -1144,11 +1160,15 @@ final class VariableEffectsBuilder
 			}
 
 			$args[] = $arg;
+			$id = spl_object_id($arg);
+			$this->entries[$id] = $this->at();
+			$this->note($arg);
 			if ($arg->name !== null) {
 				$this->walk($arg->name);
 			}
 
 			if ($arg->value instanceof Variable) {
+				$this->note($arg->value);
 				if (!is_string($arg->value->name)) {
 					$this->walk($arg->value->name);
 				}
@@ -1178,6 +1198,8 @@ final class VariableEffectsBuilder
 			} else {
 				$this->walk($arg->value);
 			}
+
+			$this->exits[$id] = $this->at();
 		}
 
 		$this->operation();
@@ -1550,6 +1572,11 @@ final class VariableEffectsBuilder
 			$from = count($this->effects);
 			$closures = count($this->closures);
 			$this->entries[$id] = $this->at();
+			$this->note($catch);
+			if ($catch->var !== null) {
+				$this->note($catch->var);
+			}
+
 			if ($catch->var !== null && is_string($catch->var->name)) {
 				$this->emit(
 					VariableEffect::WRITE,
@@ -1637,6 +1664,7 @@ final class VariableEffectsBuilder
 			$closures = count($this->closures);
 			$this->current = $compare;
 			$this->entries[$id] = $this->at();
+			$this->note($case);
 			if ($case->cond !== null) {
 				$this->walk($case->cond);
 				foreach ($subject as $index) {
@@ -1702,6 +1730,7 @@ final class VariableEffectsBuilder
 		foreach ($match->arms as $arm) {
 			$body = $this->block();
 			$this->current = $compare;
+			$this->note($arm);
 			if ($arm->conds === null) {
 				$default = $body;
 			}
@@ -1966,6 +1995,20 @@ final class VariableEffectsBuilder
 		}
 	}
 
+	// A node the pass evaluates without walking it as a whole: a doc tag on it is annotated there, and the flow knows
+	// the position the evaluation reaches it at.
+	private function note(Node $node): void
+	{
+		if (!$node->hasAttribute('comments')) {
+			return;
+		}
+
+		$this->annotate($node);
+		$id = spl_object_id($node);
+		$this->entries[$id] ??= $this->at();
+		$this->exits[$id] ??= $this->at();
+	}
+
 	private function annotate(Node $node): void
 	{
 		foreach ($node->getComments() as $comment) {
@@ -2125,6 +2168,10 @@ final class VariableEffectsBuilder
 
 		for ($index = count($chain) - 1; $index >= 0; $index--) {
 			$link = $chain[$index];
+			if ($index > 0) {
+				$this->note($link);
+			}
+
 			if ($link instanceof NullsafePropertyFetch) {
 				$this->skip();
 			}
@@ -2190,6 +2237,7 @@ final class VariableEffectsBuilder
 				continue;
 			}
 
+			$this->note($item);
 			if ($item->key !== null) {
 				$this->place++;
 				$this->walk($item->key);
@@ -2211,6 +2259,7 @@ final class VariableEffectsBuilder
 	{
 		$this->place++;
 		if ($target instanceof Variable) {
+			$this->note($target);
 			if (!is_string($target->name)) {
 				$this->walk($target->name);
 			}
@@ -2228,6 +2277,7 @@ final class VariableEffectsBuilder
 
 	private function chain(Expr $expr, bool $operands = false): ?Variable
 	{
+		$this->note($expr);
 		if ($expr instanceof Variable) {
 			if (!is_string($expr->name)) {
 				$this->walk($expr->name);
@@ -2310,6 +2360,7 @@ final class VariableEffectsBuilder
 	private function reference(Expr $source, Node $at, string $detail): void
 	{
 		if ($source instanceof Variable) {
+			$this->note($source);
 			if (!is_string($source->name)) {
 				$this->walk($source->name);
 			}
