@@ -279,12 +279,13 @@ final class VariableEffects
 	/**
 	 * @param list<VariableEffect> $effects
 	 * @param list<Node> $neverCalls
+	 * @param array{defining?: array<int, true>} $scope
 	 *
 	 * @internal
 	 */
-	public function scopedFlow(array $effects, array $neverCalls): ControlFlow
+	public function scopedFlow(array $effects, array $neverCalls, array $scope = []): ControlFlow
 	{
-		return new ControlFlow($this->node, $effects, $this->flowData, $neverCalls);
+		return new ControlFlow($this->node, $effects, $this->flowData, $neverCalls, $scope);
 	}
 
 	// The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates

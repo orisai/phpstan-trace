@@ -111,7 +111,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 				self::PER_TRACE,
 			),
 			'Facts/Assumptions.php' => ['operations' => 'an immutable value a consumer builds, no memo'],
-			'Facts/ControlFlow.php' => array_fill_keys(['reaching', 'assumed', 'ends'], self::PER_BODY),
+			'Facts/ControlFlow.php' => array_fill_keys(['reaching', 'assumed', 'ends', 'defining'], self::PER_BODY),
 			'Facts/ScopeFacts.php' => array_fill_keys(
 				['calls', 'conditions', 'writeBacks', 'writeBackNodes'],
 				'per body: what a PHPStan walk fed for the body, joined order-independently, released with its syntax tree',

@@ -270,7 +270,21 @@ final class ScopeFacts
 			}
 		}
 
-		$flow = $this->facts->scopedFlow($this->effects(), $never);
+		$defining = [];
+		$effects = $this->effects();
+		foreach ($this->facts->argumentEffects() as $index => [$call, $position]) {
+			$argument = $this->callAt($call) !== null ? $this->callAt($call)->getArgument($position) : null;
+			if (
+				$argument !== null
+				&& $argument->isByReference()
+				&& $effects[$index]->getKind() === VariableEffect::MAY_WRITE
+				&& $effects[$index]->getName() !== null
+			) {
+				$defining[$index] = true;
+			}
+		}
+
+		$flow = $this->facts->scopedFlow($effects, $never, ['defining' => $defining]);
 		$this->flow = [$digest, $flow];
 
 		return $flow;

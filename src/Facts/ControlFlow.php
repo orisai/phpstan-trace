@@ -34,6 +34,9 @@ final class ControlFlow
 	// for the first of the body, one less for each next.
 	public const OPERATION = -2;
 
+	// A reaching write's key for a write through that defined the variable: the effect's index and this.
+	private const DEFINED = 1 << 40;
+
 	private const REBINDING = [
 		VariableEffect::WRITE => true,
 		VariableEffect::UPDATE => true,
@@ -93,6 +96,9 @@ final class ControlFlow
 	/** @var list<Node> */
 	private array $neverCalls;
 
+	/** @var array<int, true> may-writes of by-reference arguments, which define the variable */
+	private array $defining = [];
+
 	/** @var array<int, true>|null the blocks only a call that never returns leads to */
 	private ?array $cutOff = null;
 
@@ -121,9 +127,11 @@ final class ControlFlow
 	 *     open: bool
 	 * } $flow
 	 * @param list<Node> $neverCalls the calls, of the operations, the scope says never return
+	 * @param array{defining?: array<int, true>} $scope what the scope tier decided besides the effects
 	 */
-	public function __construct(Node $node, array $effects, array $flow, array $neverCalls = [])
+	public function __construct(Node $node, array $effects, array $flow, array $neverCalls = [], array $scope = [])
 	{
+		$this->defining = $scope['defining'] ?? [];
 		$this->node = $node;
 		$this->effects = $effects;
 		$this->blocks = $flow['blocks'];
@@ -453,18 +461,41 @@ final class ControlFlow
 			}
 		}
 
-		$tier = count($reaching) === 1 && $partial === [] ? Tier::CERTAIN : Tier::POSSIBLE;
-		$ordered = [];
+		// A write through that defined the variable is a base write, one that modified a defined value is not; with
+		// throughs, the only base write reaching is CERTAIN (on every path the value starts from it).
+		$bases = [];
+		$distinct = [];
 		foreach (array_keys($reaching) as $index) {
+			$effect = $index >= self::DEFINED ? $index - self::DEFINED : $index;
+			$distinct[$effect] = true;
+			if ($index >= self::DEFINED || $index < 0 || $this->effects[$index]->getKind() !== VariableEffect::WRITE_THROUGH) {
+				$bases[$effect] = true;
+			}
+		}
+
+		$tier = count($distinct) === 1 && $partial === [] ? Tier::CERTAIN : Tier::POSSIBLE;
+		$base = null;
+		if ($throughs && $tier === Tier::POSSIBLE && $partial === [] && count($bases) === 1) {
+			$base = array_key_first($bases);
+			if ($base === -1 || ($base >= 0 && $this->effects[$base]->getKind() === VariableEffect::UNSET)) {
+				$base = null;
+			}
+		}
+
+		$ordered = [];
+		foreach (array_keys($distinct) as $index) {
 			if ($index >= 0) {
-				$ordered[2 * $index + 1] = new ReachingWrite($this->effects[$index], $tier);
+				$ordered[2 * $index + 1] = new ReachingWrite(
+					$this->effects[$index],
+					$index === $base ? Tier::CERTAIN : $tier,
+				);
 			} elseif ($index === -1) {
 				$ordered[-1] = new ReachingWrite(null, $tier);
 			} else {
 				$operation = self::OPERATION - $index;
 				$ordered[2 * $this->operationOrder[$operation]] = new ReachingWrite(
 					null,
-					$tier,
+					$index === $base ? Tier::CERTAIN : $tier,
 					$this->operations[$operation],
 				);
 			}
@@ -577,21 +608,27 @@ final class ControlFlow
 			) {
 				$state = [$index => true];
 			} elseif ($kind === VariableEffect::WRITE || $kind === VariableEffect::MAY_WRITE) {
+				if (isset($this->defining[$index])) {
+					// A variable passed by reference exists after the call (PHP creates it as null).
+					$this->undefined($state, true);
+				}
+
 				$state[$index] = true;
 			} elseif ($kind === VariableEffect::WRITE_THROUGH && !$effect->getReason()->is(Reason::UNSET)) {
 				// A write through an undefined (or unset) variable defines it (`$a[] = 1`; unset() of its offset does
 				// not); through a defined one it modifies the value the earlier write gave.
-				$undefined = false;
+				$defined = false;
 				foreach ($state as $known => $_) {
-					if ($known < 0 || $this->effects[$known]->getKind() === VariableEffect::UNSET) {
-						$undefined = true;
-						if ($certain) {
-							unset($state[$known]);
-						}
+					if (!$this->isUndefining($known)) {
+						$defined = true;
 					}
 				}
 
-				if ($undefined || $throughs) {
+				if ($this->undefined($state, $certain)) {
+					$state[$index + self::DEFINED] = true;
+				}
+
+				if ($defined && $throughs) {
 					$state[$index] = true;
 				}
 			}
@@ -610,6 +647,34 @@ final class ControlFlow
 		} elseif (isset(self::REBINDING[$kind]) || $kind === VariableEffect::MAY_WRITE) {
 			$state[$index] = true;
 		}
+	}
+
+	// Whether a known write leaves the variable undefined: the body's entry, an unset (an assumed operation's write
+	// counts as one, as it always has for a write through).
+	private function isUndefining(int $known): bool
+	{
+		return $known < 0
+			|| ($known < self::DEFINED && $this->effects[$known]->getKind() === VariableEffect::UNSET);
+	}
+
+	// Whether the variable may be undefined in the state; with $remove, it no longer is.
+
+	/**
+	 * @param array<int, true> $state
+	 */
+	private function undefined(array &$state, bool $remove): bool
+	{
+		$undefined = false;
+		foreach ($state as $known => $_) {
+			if ($this->isUndefining($known)) {
+				$undefined = true;
+				if ($remove) {
+					unset($state[$known]);
+				}
+			}
+		}
+
+		return $undefined;
 	}
 
 	// How surely an effect changes the variable: NEVER when it does not.

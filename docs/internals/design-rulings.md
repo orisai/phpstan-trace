@@ -99,3 +99,22 @@ Coordinator's defaults (the owner said "Next steps as you please"), reported to 
 - **A consumer's knowledge of a call or include enters the answers as `Assumptions`** (certain / possible / no write per
   operation and variable), replacing the operation's own effects on that variable; the same object carries the domain
   call effects of step 6.
+
+## The scope tier's open questions of step 4, 2026-11-30
+
+Coordinator's defaults, reported to the owner 2026-11-30 (owner's answer pending;
+[general-semantics.md](general-semantics.md#step-4-the-core-side-the-scope-tier-2026-11-30), "Open, with examples"):
+
+- **A by-reference argument without an out type defines the variable** (PHP creates it as `null`): at the scope tier
+  the reaching set after `unpromised($q)` no longer holds "undefined at entry" for `$q`, while the writes before the call
+  still reach (`$q = 1; unpromised($q);` reaches both). Whatever the parameter's kind: PHP creates the variable for
+  every by-reference parameter (`createsNewVariable` or `readsArgument`).
+- **With throughs, the only base write on every path is CERTAIN**: `$seen = []; $seen[] = $x;` gives the write CERTAIN
+  and the append POSSIBLE. A base write is a write, a may-write, an assumed write, or a write through that defined an
+  undefined variable; a write through that modified a defined value is not one. Undefined on some path, two base
+  writes, or a partial answer keep every write POSSIBLE.
+- **A parameter PHPStan models itself without an out type stays POSSIBLE in the core** (`sort($a)`, `end($a)`,
+  `array_push($a, …)`): a consumer stating the write certain does so through `Assumptions`, deciding from
+  `ArgumentScope`'s separate facts (how it is passed, its out type's source, whether PHPStan wrote it back), not from
+  the tiers.
+

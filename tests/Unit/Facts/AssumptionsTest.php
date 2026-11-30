@@ -174,6 +174,50 @@ final class AssumptionsTest extends TestCase
 		self::assertSame('writeThrough@6 certain', self::described($flow->reachingWrites($second, 'new', null, true)));
 	}
 
+	public function testWithThroughsTheOnlyBaseWriteOnEveryPathIsCertain(): void
+	{
+		$body = self::bodyOf('<?php
+			$seen = [];
+			$seen[] = $x;
+			if ($c) { $seen["k"] = 1; }
+			echo $seen;
+			if ($c) { $maybe = []; }
+			$maybe[] = 1;
+			echo $maybe;
+			foreach ($rows as $row) { $built[] = $row; }
+			$built[] = 0;
+			echo $built;
+			if ($c) { $two = 1; } else { $two = 2; }
+			$two[] = 3;
+			echo $two;
+		');
+		$flow = VariableEffects::of($body)->flow();
+		$tiers = [];
+		foreach ((new NodeFinder())->findInstanceOf(self::stmts($body), Echo_::class) as $echo) {
+			$variable = $echo->exprs[0];
+			self::assertInstanceOf(Node\Expr\Variable::class, $variable);
+			self::assertIsString($variable->name);
+			$parts = [];
+			foreach ($flow->reachingWrites($echo, $variable->name, null, true)->getWrites() as $write) {
+				$effect = $write->getEffect();
+				$parts[] = ($effect !== null ? $effect->getKind() . '@' . $effect->getPoint()->getLine() : 'undefined')
+					. ' ' . ($write->getTier() === Tier::CERTAIN ? 'certain' : 'possible');
+			}
+
+			$tiers[] = implode(', ', $parts);
+		}
+
+		self::assertSame(
+			[
+				'write@2 certain, writeThrough@3 possible, writeThrough@4 possible',
+				'write@6 possible, writeThrough@7 possible',
+				'writeThrough@9 possible, writeThrough@10 possible',
+				'write@12 possible, write@12 possible, writeThrough@13 possible',
+			],
+			$tiers,
+		);
+	}
+
 	public function testABindingIsTheReachingWriteNamingItsLine(): void
 	{
 		$body = self::bodyOf('<?php function f() {
