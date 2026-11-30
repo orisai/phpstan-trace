@@ -54,11 +54,16 @@ use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Break_;
+use PhpParser\Node\Stmt\Case_;
+use PhpParser\Node\Stmt\Catch_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Continue_;
 use PhpParser\Node\Stmt\Do_;
+use PhpParser\Node\Stmt\Else_;
+use PhpParser\Node\Stmt\ElseIf_;
+use PhpParser\Node\Stmt\Finally_;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Foreach_;
 use PhpParser\Node\Stmt\Function_;
@@ -81,6 +86,7 @@ use function array_splice;
 use function count;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_string;
 use function ltrim;
 use function preg_match_all;
@@ -246,6 +252,18 @@ final class VariableEffectsBuilder
 
 	private bool $open = false;
 
+	/** @var list<array{Stmt, int|null, Node, string, int}> statement, the statement around it, the list's owner, name, index */
+	private array $statements = [];
+
+	/** @var list<int> */
+	private array $statementStack = [];
+
+	/** @var array<int, int> node => the innermost statement holding it */
+	private array $statementOf = [];
+
+	/** @var array<int, array<int, array{Node, string, int}>> owner => statement => the list holding it */
+	private array $listsOf = [];
+
 	private static int $visits = 0;
 
 	private ?int $phpVersionId;
@@ -360,6 +378,7 @@ final class VariableEffectsBuilder
 				'loops' => $builder->loopRegions,
 				'open' => $builder->open,
 			],
+			['statements' => $builder->statements, 'statementOf' => $builder->statementOf],
 		);
 	}
 
@@ -482,15 +501,72 @@ final class VariableEffectsBuilder
 		if ($node instanceof Stmt) {
 			$from = count($this->effects);
 			$closures = count($this->closures);
+			$this->enterStatement($node);
 			$this->statement($node);
+			array_pop($this->statementStack);
 			$this->ranges[$id] = [$from, count($this->effects), $closures, count($this->closures)];
 		} elseif ($node instanceof Expr) {
+			if ($this->statementStack !== []) {
+				$this->statementOf[$id] = $this->statementStack[count($this->statementStack) - 1];
+			}
+
 			$this->expression($node);
 		} else {
 			$this->children($node);
 		}
 
 		$this->exits[$id] = $this->at();
+	}
+
+	// A statement of the body: the list holding it (of the statement around it, or of a part of that statement: an
+	// elseif, else, case, catch or finally; of the body for the outermost) and its index there.
+	private function enterStatement(Stmt $stmt): void
+	{
+		$parent = $this->statementStack === [] ? null : $this->statementStack[count($this->statementStack) - 1];
+		$owner = $parent === null ? $this->body : $this->statements[$parent][0];
+		$ownerId = spl_object_id($owner);
+		if (!isset($this->listsOf[$ownerId])) {
+			$lists = [];
+			$parts = [$owner];
+			foreach ($owner->getSubNodeNames() as $name) {
+				// @phpstan-ignore property.dynamicName
+				$sub = $owner->$name;
+				foreach (is_array($sub) ? $sub : [$sub] as $item) {
+					if (
+						$item instanceof ElseIf_
+						|| $item instanceof Else_
+						|| $item instanceof Case_
+						|| $item instanceof Catch_
+						|| $item instanceof Finally_
+					) {
+						$parts[] = $item;
+					}
+				}
+			}
+
+			foreach ($parts as $part) {
+				foreach ($part->getSubNodeNames() as $name) {
+					// @phpstan-ignore property.dynamicName
+					$sub = $part->$name;
+					if (!is_array($sub)) {
+						continue;
+					}
+
+					foreach ($sub as $index => $item) {
+						if ($item instanceof Stmt && is_int($index)) {
+							$lists[spl_object_id($item)] ??= [$part, $name, $index];
+						}
+					}
+				}
+			}
+
+			$this->listsOf[$ownerId] = $lists;
+		}
+
+		[$listOwner, $list, $index] = $this->listsOf[$ownerId][spl_object_id($stmt)] ?? [$owner, '', -1];
+		$this->statements[] = [$stmt, $parent, $listOwner, $list, $index];
+		$this->statementStack[] = count($this->statements) - 1;
+		$this->statementOf[spl_object_id($stmt)] = count($this->statements) - 1;
 	}
 
 	// Walks a part of a statement the flow puts somewhere of its own (a branch, a case, a catch), as walk() would.
@@ -2280,6 +2356,10 @@ final class VariableEffectsBuilder
 
 		$this->annotate($node);
 		$id = spl_object_id($node);
+		if ($this->statementStack !== []) {
+			$this->statementOf[$id] ??= $this->statementStack[count($this->statementStack) - 1];
+		}
+
 		$this->entries[$id] ??= $this->at();
 		$this->exits[$id] ??= $this->at();
 	}
@@ -2812,6 +2892,10 @@ final class VariableEffectsBuilder
 	private function point(Node $node): Point
 	{
 		$id = spl_object_id($node);
+		if ($this->statementStack !== [] && !isset($this->statementOf[$id])) {
+			$this->statementOf[$id] = $this->statementStack[count($this->statementStack) - 1];
+		}
+
 		if (!isset($this->pointsByNode[$id])) {
 			$point = new Point(count($this->points), $node);
 			$this->points[] = $point;

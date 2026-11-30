@@ -120,6 +120,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 				'per body: what a PHPStan walk fed for the body, joined order-independently, released with its syntax tree',
 			),
 			'Facts/ScopeFeed.php' => ['extensions' => self::INPUT_ONLY],
+			'Facts/Structure.php' => ['chains' => self::PER_BODY],
 			'Facts/VariableEffectsBuilder.php' => array_fill_keys(
 				[
 					'effects',
@@ -147,6 +148,10 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'loops',
 					'stops',
 					'chains',
+					'statements',
+					'statementStack',
+					'statementOf',
+					'listsOf',
 				],
 				self::PER_BODY,
 			),

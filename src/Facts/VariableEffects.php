@@ -81,6 +81,11 @@ final class VariableEffects
 
 	private ?ScopeFacts $scope = null;
 
+	/** @var array{statements: list<array{Stmt, int|null, Node, string, int}>, statementOf: array<int, int>} */
+	private array $structureData;
+
+	private ?Structure $structure = null;
+
 	/** @var list<list<VariableEffect>>|null */
 	private ?array $byPoint = null;
 
@@ -110,6 +115,7 @@ final class VariableEffects
 	 *     loops: array<int, array{Node, int, int, int, int, int, int}>,
 	 *     open: bool
 	 * } $flow
+	 * @param array{statements?: list<array{Stmt, int|null, Node, string, int}>, statementOf?: array<int, int>} $structure
 	 */
 	public function __construct(
 		$node,
@@ -122,9 +128,14 @@ final class VariableEffects
 		array $globals,
 		array $declarations,
 		array $calls,
-		array $flow
+		array $flow,
+		array $structure = []
 	)
 	{
+		$this->structureData = [
+			'statements' => $structure['statements'] ?? [],
+			'statementOf' => $structure['statementOf'] ?? [],
+		];
 		$this->node = $node;
 		$this->phpVersionId = $phpVersionId;
 		$this->points = $points;
@@ -262,6 +273,18 @@ final class VariableEffects
 	public function flow(): ControlFlow
 	{
 		return $this->flow ??= new ControlFlow($this->node, $this->effects, $this->flowData);
+	}
+
+	// The statements holding each node the body evaluates: the lists and indexes from the body to it, the loops and
+	// tries around it.
+	public function structure(): Structure
+	{
+		return $this->structure ??= new Structure(
+			$this->node,
+			$this->structureData['statements'],
+			$this->structureData['statementOf'],
+			$this->declarations,
+		);
 	}
 
 	// The scope tier of these facts: what a PHPStan walk feeds (ScopeFeed) and the answers with it.
