@@ -89,6 +89,9 @@ $walkers = [
 ];
 if (is_file("$trace/Facts/VariableEffectsBuilder.php")) {
 	$walkers["$trace/Facts/VariableEffectsBuilder.php"] = ['walk', 'chain'];
+	if (str_contains((string) file_get_contents("$trace/Facts/VariableEffectsBuilder.php"), 'function readChain(')) {
+		$walkers["$trace/Facts/VariableEffectsBuilder.php"][] = 'readChain';
+	}
 }
 
 foreach ($walkers as $file => $functions) {
@@ -112,6 +115,11 @@ $entries = [
 	"$trace/Summary/MethodSummaries.php" => ['parse'],
 	"$trace/Compose/Composer.php" => ['invokeFunction', 'invokeScript', 'invokeNamed', 'invokeWith', 'invokeBound', 'invoke', 'fireEvent'],
 ];
+// The control flow's queries (reaching writes per variable) walk no syntax: counted as calls.
+if (is_file("$trace/Facts/ControlFlow.php")) {
+	$entries["$trace/Facts/ControlFlow.php"] = ['in', 'reach'];
+}
+
 foreach ($entries as $file => $functions) {
 	foreach ($functions as $function) {
 		atStart($file, $function, '\Gsx::call(__METHOD__);');
