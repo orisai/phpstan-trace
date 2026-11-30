@@ -1,0 +1,150 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Trace\Unit\Facts;
+
+use OriPhpstan\Trace\Facts\ControlFlow;
+use OriPhpstan\Trace\Facts\ReachingWrites;
+use OriPhpstan\Trace\Facts\ScopeFeed;
+use OriPhpstan\Trace\Facts\StoppingPoint;
+use OriPhpstan\Trace\Facts\Tier;
+use OriPhpstan\Trace\Facts\VariableEffects;
+use PhpParser\Node;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Stmt\Echo_;
+use PHPStan\Analyser\Scope;
+use PHPStan\Node\FunctionReturnStatementsNode;
+use PHPStan\Node\InFunctionNode;
+use PHPStan\Rules\Rule;
+use PHPStan\Rules\RuleErrorBuilder;
+use function implode;
+use function is_string;
+use function sprintf;
+
+/**
+ * Feeds each function's scope tier from PHPStan's walk and reports, at the function's end, what the scope tier answers
+ * against the syntax tier: each call fed, the reaching writes of each echoed variable, the stopping points.
+ *
+ * @implements Rule<Node>
+ */
+final class ScopeFeedProbeRule implements Rule
+{
+
+	private ScopeFeed $feed;
+
+	private ?VariableEffects $facts = null;
+
+	public function __construct(ScopeFeed $feed)
+	{
+		$this->feed = $feed;
+	}
+
+	public function getNodeType(): string
+	{
+		return Node::class;
+	}
+
+	public function processNode(Node $node, Scope $scope): array
+	{
+		if ($node instanceof InFunctionNode) { // @phpstan-ignore phpstanApi.instanceofAssumption
+			$this->facts = VariableEffects::of($node->getOriginalNode());
+
+			return [];
+		}
+
+		if (!$node instanceof FunctionReturnStatementsNode) { // @phpstan-ignore phpstanApi.instanceofAssumption
+			if ($this->facts !== null) {
+				$this->feed->feed($node, $scope, $this->facts);
+			}
+
+			return [];
+		}
+
+		$facts = VariableEffects::of($node->getFunction());
+		$scoped = $facts->scope();
+		$errors = [];
+		foreach ($facts->calls() as $call) {
+			$fed = $scoped->callAt($call->getNode());
+			if ($fed === null) {
+				continue;
+			}
+
+			$arguments = [];
+			foreach ($fed->getArguments() as $position => $argument) {
+				$arguments[] = sprintf(
+					'%d read %s write %s%s',
+					$position,
+					self::tier($argument->getRead()),
+					self::tier($argument->getWrite()),
+					$argument->hasOutType() ? ' out' : '',
+				);
+			}
+
+			$errors[] = RuleErrorBuilder::message(sprintf(
+				'call %s: %s, %s (%s)',
+				$call->getName() ?? $call->getClassName() ?? '?',
+				$fed->isResolved() ? 'resolved' : 'unresolved',
+				$fed->neverReturns() ? 'never returns' : 'returns',
+				implode('; ', $arguments),
+			))->identifier('probe.call')->line($call->getNode()->getStartLine())->build();
+		}
+
+		foreach ($node->getFunction()->stmts as $stmt) {
+			if (!$stmt instanceof Echo_) {
+				continue;
+			}
+
+			foreach ($stmt->exprs as $expr) {
+				if (!$expr instanceof Variable || !is_string($expr->name)) {
+					continue;
+				}
+
+				$errors[] = RuleErrorBuilder::message(sprintf(
+					'$%s syntax %s, scope %s',
+					$expr->name,
+					self::reaching($facts->flow()->reachingWrites($expr, $expr->name)),
+					self::reaching($scoped->flow()->reachingWrites($expr, $expr->name)),
+				))->identifier('probe.reaching')->line($expr->getStartLine())->build();
+			}
+		}
+
+		$errors[] = RuleErrorBuilder::message(sprintf(
+			'stops syntax %s, scope %s; scoped %s',
+			self::stops($facts->flow()),
+			self::stops($scoped->flow()),
+			$scoped->isScoped() ? 'yes' : 'no',
+		))->identifier('probe.stops')->line($node->getFunction()->getStartLine())->build();
+		$this->facts = null;
+
+		return $errors;
+	}
+
+	private static function reaching(ReachingWrites $reaching): string
+	{
+		$parts = [];
+		$tier = Tier::CERTAIN;
+		foreach ($reaching->getWrites() as $write) {
+			$tier = $write->getTier();
+			$effect = $write->getEffect();
+			$parts[] = $effect === null ? 'undefined' : $effect->getKind() . '@' . $effect->getPoint()->getLine();
+		}
+
+		return implode(' ', $parts) . ' ' . self::tier($tier);
+	}
+
+	private static function stops(ControlFlow $flow): string
+	{
+		$parts = [];
+		foreach ($flow->stoppingPoints() as $stop) {
+			$parts[] = $stop->getKind() . '@' . $stop->getNode()->getStartLine() . ':' . self::tier($stop->getRuns())
+				. ($stop->getKind() === StoppingPoint::NEVER_CALL ? '' : '');
+		}
+
+		return implode(' ', $parts);
+	}
+
+	private static function tier(int $tier): string
+	{
+		return $tier === Tier::CERTAIN ? 'certain' : ($tier === Tier::POSSIBLE ? 'possible' : 'never');
+	}
+
+}

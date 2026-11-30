@@ -1,0 +1,279 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Trace\Facts;
+
+use PhpParser\Node;
+use PhpParser\Node\Arg;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\NullsafeMethodCall;
+use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Expr\Ternary;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
+use PhpParser\Node\Stmt\ElseIf_;
+use PhpParser\Node\Stmt\For_;
+use PhpParser\Node\Stmt\If_;
+use PhpParser\Node\Stmt\While_;
+use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\Container;
+use PHPStan\Node\FunctionCallableNode;
+use PHPStan\Node\InstantiationCallableNode;
+use PHPStan\Node\MethodCallableNode;
+use PHPStan\Node\StaticMethodCallableNode;
+use PHPStan\Reflection\ExtendedMethodReflection;
+use PHPStan\Reflection\ExtendedParameterReflection;
+use PHPStan\Reflection\FunctionReflection;
+use PHPStan\Reflection\ParameterReflection;
+use PHPStan\Reflection\ParametersAcceptor;
+use PHPStan\Reflection\ParametersAcceptorSelector;
+use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Type\FunctionParameterOutTypeExtension;
+use PHPStan\Type\MethodParameterOutTypeExtension;
+use PHPStan\Type\NeverType;
+use PHPStan\Type\StaticMethodParameterOutTypeExtension;
+use PHPStan\Type\Type;
+use function count;
+use function end;
+
+// Feeds a body's scope tier from a PHPStan walk the consumer already runs: called with each node and its scope (a rule,
+// a collector or a node callback; PHPStan's first-class callable nodes stand for their calls), it answers the body's calls (callee resolved, a `never` call, each argument's read
+// and write by the parameter it binds: by value, by reference, promised by an out type, `@param-out`, a parameter-out
+// extension) and its conditions PHPStan decides. Nodes not of the body (a declared function-like's) are skipped. Only
+// PHPStan's public API: the scope's types and method reflections, the reflection provider, the parameter acceptor
+// selection, the parameter-out extensions by their tags.
+final class ScopeFeed
+{
+
+	private ReflectionProvider $reflectionProvider;
+
+	private Container $container;
+
+	/** @var array<string, array<mixed>> */
+	private array $extensions = [];
+
+	public function __construct(ReflectionProvider $reflectionProvider, Container $container)
+	{
+		$this->reflectionProvider = $reflectionProvider;
+		$this->container = $container;
+	}
+
+	public function feed(Node $node, Scope $scope, VariableEffects $facts): void
+	{
+		$facts = $facts->scope();
+		if (
+			$node instanceof FunctionCallableNode // @phpstan-ignore phpstanApi.instanceofAssumption (a first-class callable)
+			|| $node instanceof MethodCallableNode // @phpstan-ignore phpstanApi.instanceofAssumption
+			|| $node instanceof StaticMethodCallableNode // @phpstan-ignore phpstanApi.instanceofAssumption
+			|| $node instanceof InstantiationCallableNode // @phpstan-ignore phpstanApi.instanceofAssumption
+		) {
+			$node = $node->getOriginalNode();
+		}
+
+		if (
+			$node instanceof FuncCall
+			|| $node instanceof MethodCall
+			|| $node instanceof NullsafeMethodCall
+			|| $node instanceof StaticCall
+			|| $node instanceof New_
+		) {
+			$call = $facts->callOf($node);
+			if ($call !== null) {
+				$facts->feedCall($call, $this->call($call, $scope));
+			}
+
+			return;
+		}
+
+		$conditions = [];
+		if ($node instanceof If_ || $node instanceof ElseIf_ || $node instanceof While_ || $node instanceof Ternary) {
+			$conditions[] = $node->cond;
+		} elseif ($node instanceof For_ && $node->cond !== []) {
+			$conditions[] = $node->cond[count($node->cond) - 1];
+		}
+
+		foreach ($conditions as $condition) {
+			$value = $scope->getType($condition)->toBoolean();
+			if (($value->isTrue()->yes() || $value->isFalse()->yes()) && $facts->knowsCondition($condition)) {
+				$facts->feedCondition($condition, $value->isTrue()->yes());
+			}
+		}
+	}
+
+	private function call(Call $call, Scope $scope): CallScope
+	{
+		$node = $call->getNode();
+		[$callee, $variants, $namedVariants] = $this->callee($node, $scope);
+		if ($node->isFirstClassCallable()) {
+			return new CallScope($variants !== [], Tier::CERTAIN, []);
+		}
+
+		$type = $scope->getType($node);
+		$returns = $type instanceof NeverType && $type->isExplicit() ? Tier::NEVER : Tier::CERTAIN;
+		if ($variants === []) {
+			return new CallScope(false, $returns, []);
+		}
+
+		$args = $call->getArguments();
+		$acceptor = count($variants) === 1
+			? $variants[0]
+			: ParametersAcceptorSelector::selectFromArgs($scope, $args, $variants, $namedVariants);
+		$arguments = [];
+		foreach ($args as $position => $arg) {
+			$parameter = self::parameter($acceptor, $arg, $position);
+			if ($parameter === null) {
+				continue;
+			}
+
+			$reference = $parameter->passedByReference();
+			if ($reference->no()) {
+				$arguments[$position] = new ArgumentScope(Tier::CERTAIN, Tier::NEVER, false);
+
+				continue;
+			}
+
+			$promised = $this->promised($node, $callee, $parameter);
+			$arguments[$position] = new ArgumentScope(
+				$reference->createsNewVariable() ? Tier::NEVER : Tier::CERTAIN,
+				$promised ? Tier::CERTAIN : Tier::POSSIBLE,
+				$promised,
+			);
+		}
+
+		return new CallScope(true, $returns, $arguments);
+	}
+
+	/**
+	 * @return array{FunctionReflection|ExtendedMethodReflection|null, list<ParametersAcceptor>, list<ParametersAcceptor>|null}
+	 */
+	private function callee(Expr\CallLike $node, Scope $scope): array
+	{
+		$callee = null;
+		if ($node instanceof FuncCall) {
+			if (!$node->name instanceof Name) {
+				$type = $scope->getType($node->name);
+
+				return [null, $type->isCallable()->yes() ? $type->getCallableParametersAcceptors($scope) : [], null];
+			}
+
+			if ($this->reflectionProvider->hasFunction($node->name, $scope)) {
+				$callee = $this->reflectionProvider->getFunction($node->name, $scope);
+			}
+		} elseif (
+			(
+				$node instanceof MethodCall
+				|| $node instanceof NullsafeMethodCall
+			)
+			&& $node->name instanceof Identifier
+		) {
+			$callee = self::method($scope, $scope->getType($node->var), $node->name->toString());
+		} elseif ($node instanceof StaticCall && $node->name instanceof Identifier) {
+			$callee = self::method(
+				$scope,
+				$node->class instanceof Name ? $scope->resolveTypeByName($node->class) : $scope->getType($node->class),
+				$node->name->toString(),
+			);
+		} elseif ($node instanceof New_ && $node->class instanceof Name) {
+			$class = $scope->resolveName($node->class);
+			if ($this->reflectionProvider->hasClass($class)) {
+				$reflection = $this->reflectionProvider->getClass($class);
+				if ($reflection->hasConstructor()) {
+					$callee = $reflection->getConstructor();
+				} else {
+					return [null, [], null];
+				}
+			}
+		}
+
+		if ($callee === null) {
+			return [null, [], null];
+		}
+
+		return [$callee, $callee->getVariants(), $callee->getNamedArgumentsVariants()];
+	}
+
+	private static function method(Scope $scope, Type $type, string $name): ?ExtendedMethodReflection
+	{
+		return $type->isObject()->yes() && $type->hasMethod($name)->yes()
+			? $scope->getMethodReflection($type, $name)
+			: null;
+	}
+
+	private static function parameter(ParametersAcceptor $acceptor, Arg $arg, int $position): ?ParameterReflection
+	{
+		if ($arg->unpack) {
+			return null;
+		}
+
+		$parameters = $acceptor->getParameters();
+		if ($arg->name !== null) {
+			foreach ($parameters as $parameter) {
+				if ($parameter->getName() === $arg->name->toString()) {
+					return $parameter;
+				}
+			}
+		} elseif (isset($parameters[$position])) {
+			return $parameters[$position];
+		}
+
+		return $acceptor->isVariadic() && $parameters !== [] ? end($parameters) : null;
+	}
+
+	// Whether the callee promises the by-reference write: an out type (`@param-out`, a stub's, the signature map's) or
+	// a parameter-out extension claiming the parameter.
+
+	/**
+	 * @param FunctionReflection|ExtendedMethodReflection|null $callee
+	 */
+	private function promised(Expr\CallLike $node, $callee, ParameterReflection $parameter): bool
+	{
+		if ($parameter instanceof ExtendedParameterReflection && $parameter->getOutType() !== null) {
+			return true;
+		}
+
+		if ($node instanceof FuncCall && $callee instanceof FunctionReflection) {
+			foreach ($this->extensions('phpstan.functionParameterOutTypeExtension') as $extension) {
+				if (
+					$extension instanceof FunctionParameterOutTypeExtension
+					&& $extension->isFunctionSupported($callee, $parameter)
+				) {
+					return true;
+				}
+			}
+		} elseif (
+			($node instanceof MethodCall || $node instanceof NullsafeMethodCall)
+			&& $callee instanceof ExtendedMethodReflection
+		) {
+			foreach ($this->extensions('phpstan.methodParameterOutTypeExtension') as $extension) {
+				if (
+					$extension instanceof MethodParameterOutTypeExtension
+					&& $extension->isMethodSupported($callee, $parameter)
+				) {
+					return true;
+				}
+			}
+		} elseif ($node instanceof StaticCall && $callee instanceof ExtendedMethodReflection) {
+			foreach ($this->extensions('phpstan.staticMethodParameterOutTypeExtension') as $extension) {
+				if (
+					$extension instanceof StaticMethodParameterOutTypeExtension
+					&& $extension->isStaticMethodSupported($callee, $parameter)
+				) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @return array<mixed>
+	 */
+	private function extensions(string $tag): array
+	{
+		return $this->extensions[$tag] ??= $this->container->getServicesByTag($tag);
+	}
+
+}
