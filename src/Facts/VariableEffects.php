@@ -5,6 +5,7 @@ namespace OriPhpstan\Trace\Facts;
 use PhpParser\Node;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
@@ -26,7 +27,7 @@ final class VariableEffects
 
 	private static int $computed = 0;
 
-	/** @var ClassMethod|Function_|Closure|ArrowFunction */
+	/** @var ClassMethod|Function_|Closure|ArrowFunction|PropertyHook */
 	private $node;
 
 	private ?int $phpVersionId;
@@ -73,7 +74,7 @@ final class VariableEffects
 	private ?array $byPoint = null;
 
 	/**
-	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
+	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $node
 	 * @param list<Point> $points
 	 * @param list<VariableEffect> $effects
 	 * @param array<int, array{int, int, int, int}> $ranges
@@ -119,7 +120,7 @@ final class VariableEffects
 	}
 
 	/**
-	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
+	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $node
 	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format), null when unknown
 	 */
 	public static function of($node, ?int $phpVersionId = null): self
@@ -147,7 +148,7 @@ final class VariableEffects
 	}
 
 	/**
-	 * @return ClassMethod|Function_|Closure|ArrowFunction
+	 * @return ClassMethod|Function_|Closure|ArrowFunction|PropertyHook
 	 */
 	public function getNode()
 	{

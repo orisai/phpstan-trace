@@ -46,6 +46,7 @@ use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
+use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\String_;
@@ -63,6 +64,7 @@ use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\Goto_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Label;
+use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\Static_;
 use PhpParser\Node\Stmt\Switch_;
@@ -148,7 +150,7 @@ final class VariableEffectsBuilder
 	/** @var list<Declaration> */
 	private array $declarations = [];
 
-	/** @var ClassMethod|Function_|Closure|ArrowFunction */
+	/** @var ClassMethod|Function_|Closure|ArrowFunction|PropertyHook */
 	private $body;
 
 	/** @var list<list<int>> the effects each block of the flow runs, in order */
@@ -209,7 +211,7 @@ final class VariableEffectsBuilder
 	private ?int $phpVersionId;
 
 	/**
-	 * @param ClassMethod|Function_|Closure|ArrowFunction $body
+	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $body
 	 */
 	private function __construct($body, ?int $phpVersionId)
 	{
@@ -218,7 +220,7 @@ final class VariableEffectsBuilder
 	}
 
 	/**
-	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
+	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $node
 	 */
 	public static function build($node, ?int $phpVersionId): VariableEffects
 	{
@@ -243,6 +245,17 @@ final class VariableEffectsBuilder
 			$builder->exits[spl_object_id($param)] = $builder->at();
 		}
 
+		if ($node instanceof PropertyHook && $node->params === [] && $node->name->toLowerString() === 'set') {
+			$builder->emit(
+				VariableEffect::WRITE,
+				'value',
+				null,
+				$node,
+				Tier::CERTAIN,
+				new Reason(Reason::PARAMETER, 'implicit'),
+			);
+		}
+
 		if ($node instanceof Closure) {
 			foreach ($node->uses as $use) {
 				$builder->note($use);
@@ -261,7 +274,9 @@ final class VariableEffectsBuilder
 			}
 		}
 
-		if ($node instanceof ArrowFunction) {
+		if ($node instanceof PropertyHook) {
+			$builder->hook($node);
+		} elseif ($node instanceof ArrowFunction) {
 			$entry = count($builder->effects);
 			$builder->follow();
 			$builder->walk($node->expr);
@@ -305,6 +320,29 @@ final class VariableEffectsBuilder
 	public static function visits(): int
 	{
 		return self::$visits;
+	}
+
+	// A short `get => e` returns e; a short `set => e` stores e into the property it hooks, a store no local takes part
+	// in; an abstract hook has no body.
+	private function hook(PropertyHook $hook): void
+	{
+		if (is_array($hook->body)) {
+			foreach ($hook->body as $stmt) {
+				$this->walk($stmt);
+			}
+		} elseif ($hook->body !== null) {
+			$this->walk($hook->body);
+			if ($hook->name->toLowerString() === 'get') {
+				$this->stop(StoppingPoint::RETURN, $hook->body, Tier::NEVER);
+				$this->edge($this->current, ControlFlow::EXIT);
+				$this->current = $this->block();
+
+				return;
+			}
+		}
+
+		$this->stop(StoppingPoint::END, $hook, Tier::NEVER);
+		$this->edge($this->current, ControlFlow::EXIT);
 	}
 
 	// An arrow function binds by value, at its entry, every variable its body names but its parameters and `$this`.
@@ -1988,10 +2026,41 @@ final class VariableEffectsBuilder
 		return $this->phpVersionId === null || $this->phpVersionId < 80_000 ? $tier : Tier::NEVER;
 	}
 
+	// The methods of a class in order, each followed by the hooks of the properties its parameters promote, and the
+	// hooks of each property.
 	private function declareMethods(ClassLike $class): void
 	{
-		foreach ($class->getMethods() as $method) {
-			$this->declarations[] = new Declaration(Declaration::METHOD, $method, $class, false, $this->phpVersionId);
+		foreach ($class->stmts as $member) {
+			if ($member instanceof ClassMethod) {
+				$this->declarations[] = new Declaration(
+					Declaration::METHOD,
+					$member,
+					$class,
+					false,
+					$this->phpVersionId,
+				);
+				foreach ($member->params as $param) {
+					$this->declareHooks($param->hooks, $class);
+				}
+			} elseif ($member instanceof Property) {
+				$this->declareHooks($member->hooks, $class);
+			}
+		}
+	}
+
+	/**
+	 * @param array<PropertyHook> $hooks
+	 */
+	private function declareHooks(array $hooks, ClassLike $class): void
+	{
+		foreach ($hooks as $hook) {
+			$this->declarations[] = new Declaration(
+				Declaration::PROPERTY_HOOK,
+				$hook,
+				$class,
+				false,
+				$this->phpVersionId,
+			);
 		}
 	}
 

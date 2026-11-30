@@ -11,6 +11,7 @@ use PhpParser\Node\AttributeGroup;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\FunctionLike;
+use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
@@ -53,6 +54,7 @@ final class AnnotationCoverageTest extends TestCase
 			isset(/** @var int $n */ $o);
 			$r = &/** @var int $s */ $t;
 			$cl = function (/** @var int $inner */ $p) use (/** @var int $used */ $u) {};
+			class H { public int $p { set (/** @var int $hooked */ $v) { /** @var int $set */ $w = $v; } } }
 		');
 		$effects = VariableEffects::of($body);
 		$flow = $effects->flow();
@@ -102,6 +104,20 @@ final class AnnotationCoverageTest extends TestCase
 			),
 		);
 		self::assertSame(0, $closure->flow()->before($closure->annotations()[0]->getPoint()->getNode()));
+
+		$hook = $effects->declarations()[1]->effects();
+		self::assertSame(
+			['$hooked Param@17', '$set Stmt_Expression@17'],
+			array_map(
+				static fn (VariableEffect $annotation): string => sprintf(
+					'$%s %s@%d',
+					$annotation->getName(),
+					$annotation->getPoint()->getNode()->getType(),
+					$annotation->getPoint()->getNode()->getStartLine(),
+				),
+				$hook->annotations(),
+			),
+		);
 	}
 
 	public function testEveryDocTagOfTheCorpusIsAnnotatedOnce(): void
@@ -131,7 +147,8 @@ final class AnnotationCoverageTest extends TestCase
 			foreach ($finder->find($stmts, static fn (Node $node): bool => $node instanceof ClassMethod
 					|| $node instanceof Function_
 					|| $node instanceof Closure
-					|| $node instanceof ArrowFunction) as $body) {
+					|| $node instanceof ArrowFunction
+					|| $node instanceof PropertyHook) as $body) {
 				$bodies[] = $body;
 			}
 
@@ -141,6 +158,7 @@ final class AnnotationCoverageTest extends TestCase
 					&& !$body instanceof Function_
 					&& !$body instanceof Closure
 					&& !$body instanceof ArrowFunction
+					&& !$body instanceof PropertyHook
 				) {
 					continue;
 				}
@@ -156,7 +174,7 @@ final class AnnotationCoverageTest extends TestCase
 	}
 
 	/**
-	 * @param ClassMethod|Function_|Closure|ArrowFunction $body
+	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $body
 	 * @return list<string>
 	 */
 	private static function check($body, string $file, int &$tags): array
@@ -174,6 +192,12 @@ final class AnnotationCoverageTest extends TestCase
 
 		if ($body instanceof ArrowFunction) {
 			$own[] = $body->expr;
+		} elseif ($body instanceof PropertyHook) {
+			foreach (is_array($body->body) ? $body->body : [$body->body] as $stmt) {
+				if ($stmt !== null) {
+					$own[] = $stmt;
+				}
+			}
 		} else {
 			foreach ($body->stmts ?? [] as $stmt) {
 				$own[] = $stmt;

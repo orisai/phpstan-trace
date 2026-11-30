@@ -4,12 +4,13 @@ namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 
-// A function-like declared in a body: a named function, a method of a class declared there (an anonymous one
-// included), a closure or an arrow function. Listing it computes nothing; its effects are computed when asked.
+// A function-like declared in a body: a named function, a method or property hook of a class declared there (an
+// anonymous one included; the hooks of a promoted property follow their constructor), a closure or an arrow function. Listing it computes nothing; its effects are computed when asked.
 final class Declaration
 {
 
@@ -21,9 +22,11 @@ final class Declaration
 
 	public const ARROW_FUNCTION = 'arrowFunction';
 
+	public const PROPERTY_HOOK = 'propertyHook';
+
 	private string $kind;
 
-	/** @var ClassMethod|Function_|Closure|ArrowFunction */
+	/** @var ClassMethod|Function_|Closure|ArrowFunction|PropertyHook */
 	private $node;
 
 	private ?ClassLike $class;
@@ -33,7 +36,7 @@ final class Declaration
 	private ?int $phpVersionId;
 
 	/**
-	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
+	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $node
 	 */
 	public function __construct(string $kind, $node, ?ClassLike $class, bool $inWrittenPlace, ?int $phpVersionId)
 	{
@@ -50,14 +53,14 @@ final class Declaration
 	}
 
 	/**
-	 * @return ClassMethod|Function_|Closure|ArrowFunction
+	 * @return ClassMethod|Function_|Closure|ArrowFunction|PropertyHook
 	 */
 	public function getNode()
 	{
 		return $this->node;
 	}
 
-	// The class a method is declared in.
+	// The class a method or property hook is declared in.
 	public function getClass(): ?ClassLike
 	{
 		return $this->class;
