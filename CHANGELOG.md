@@ -25,8 +25,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (computed on demand, property hooks included), the call sites with their names and arguments, doc tags wherever the
   body carries them, and scope access by name per analysed PHP version
 - The control flow of a body (`Facts\ControlFlow`): reaching writes (with the modifications through offsets on
-  request), whether one point reaches another or ran before it, whether a variable changed between two points, and how
-  the body ends; what a consumer knows a call or include writes enters as `Facts\Assumptions`
+  request, the only base write among them certain), at a point, at the body's exit and at each stopping point, whether
+  one point reaches another, ran before it or runs at all, whether a variable changed between two points, and how the
+  body ends; what a consumer knows a call or include writes enters as `Facts\Assumptions`
 - The scope tier of a body's facts (`Facts\ScopeFacts`), fed from a PHPStan walk a consumer runs (`Facts\ScopeFeed`,
-  service `orisai.trace.scopeFeed`): by-reference arguments resolved by their parameters, calls that never return as
-  stopping points, decided conditions kept for the next step
+  service `orisai.trace.scopeFeed`, injectable by name or type): by-reference arguments resolved by their parameters
+  (how each is passed, where its out type comes from, whether PHPStan wrote it back; a variable passed by reference is
+  defined after the call), calls that never return as stopping points, the arms of conditions PHPStan decides (by
+  native types, or by PHPDoc types too on request) and loops it knows run at least once or never, and whether the walk
+  of the body is complete

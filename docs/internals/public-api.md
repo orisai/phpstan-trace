@@ -54,6 +54,15 @@ constructor takes the reflection provider and PHPStan's container).
 Internal methods of public classes: `VariableEffect::withScope()`, `VariableEffects::argumentEffects()`,
 `VariableEffects::scopedFlow()`.
 
+Added for step 5 and the first consumer's requests ([general-semantics.md](general-semantics.md#step-5-the-core-side-phpstan-decides-what-the-syntax-cannot-2026-11-30),
+2026-11-30): `ControlFlow::reachingWritesAtExit()`, `reachingWritesAtStop()`, `runs()`; `ArgumentScope::getPassing()`,
+`isByReference()`, `getOutTypeSource()`, `isWrittenBack()` and their constants; `ScopeFacts::knowsLoop()`,
+`feedLoop()`, `loopAt()`, `feedWriteBack()`, `complete()`, `isComplete()`, `flow(bool $phpDocTypesAsCertain)`,
+`conditionAt(…, bool $phpDocTypesAsCertain)`, `feedCondition(Expr, ?bool, bool $native)`. The service
+`orisai.trace.scopeFeed` is autowired. Internal methods of public classes: `VariableEffects::conditionOf()`,
+`decidesLoop()`, `CallScope::withWrittenBack()`, `ArgumentScope::withWrittenBack()`, `StoppingPoint::getPositions()`;
+internal class `Facts\WriteBackAdapter` (the one reader of PHPStan's `VariableAssignNode`).
+
 Internal (`@internal`): `Facts\{VariableEffectsBuilder, Selection}`, `Ir\{Arm, Branch, Jump, Loop, MagicCall, Node, PropertyAccess, TryNode}`,
 `Summary\{SummaryBuilder, ScopeAccess}`, `Compose\{CallableComposition, ArrayLocals}`,
 `Debug\{TraceDump, TraceDumpRule, TraceHistory, TraceRecording, ShortNamePrinter}`,

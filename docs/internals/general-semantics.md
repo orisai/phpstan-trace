@@ -777,7 +777,8 @@ one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` 
    stops, `HeaderOutputCaughtCollector`/`isCaught()`, `certainRegion()`, R-req's guards; nette's `HandlerEnds`,
    `ReadPoint::leaves()`, `SubmitterContext::leaves()`. Spaghetti feeds the sink from its own walk (its walk is the scope
    tier for scripts); its W-reach markers stay until reaching writes in the scope tier reproduce them.
-5. **Next increment of the scope tier's channel** (conditions are fed and digested since step 4, unused).
+5. **Core side done 2026-11-30** ([below](#step-5-the-core-side-phpstan-decides-what-the-syntax-cannot-2026-11-30)):
+   dead arms and loops that run in the scoped flow; the composer and the consumers not moved yet.
    **Dead arms from PHPStan in the composer** (`Arm::getRuns()` before `condition()`), loop conditions evaluated per
    iteration, nested `throw`/`exit` as jumps, assignments in any expression (`Leaf::getAssignments()` beyond
    expression statements), the catch variable bound: **answer change** (more precise only, never less: a NEVER arm
@@ -1159,7 +1160,7 @@ of answers fed, never of the order they were fed in or of which consumer fed the
 | a write through a place (`f($a['k'])`), a store (`f(C::$p)`) | write through / store POSSIBLE | as the write above: CERTAIN, POSSIBLE or NEVER |
 | a call that never returns (an explicit `never` type: `@return never`, `never`, PHPStan's own) | the path goes on | the path ends at the call: a `StoppingPoint::NEVER_CALL`, writes before it do not reach what follows, `reaches()` from it is NEVER |
 | an unresolved callee, an unpacked argument, a first-class callable (`f(...)`, which calls nothing) | — | unchanged |
-| a condition always true or false (`If_`, `ElseIf_`, `While_`, a `for`'s last condition, a ternary) | — | kept and digested; **not used yet**: dead arms, loop conditions and nested exits are step 5's increment over the same channel |
+| a condition always true or false (`If_`, `ElseIf_`, `While_`, a `for`'s last condition, a ternary) | — | kept and digested; used since step 5 ([below](#step-5-the-core-side-phpstan-decides-what-the-syntax-cannot-2026-11-30)) |
 
 **Monotone and order-independent.** Feeding refines only what the syntax tier left POSSIBLE: a CERTAIN or NEVER
 syntax-tier effect (a clone-with's read, `compact()`'s literal names, a look-alike) is never changed. Two answers for one
@@ -1179,8 +1180,9 @@ public API only: `Scope::getType()`/`getMethodReflection()`/`resolveTypeByName()
 `ParametersAcceptorSelector::selectFromArgs()`, `ParameterReflection::passedByReference()`,
 `ExtendedParameterReflection::getOutType()`, the parameter-out extensions by their tags (`Container::getServicesByTag()`),
 `NeverType::isExplicit()`, the `*CallableNode` virtual nodes (`@api`, an instanceof the `phpstanApi` rule asks to
-justify). PHPStan's internal by-reference write-back node (`VariableAssignNode`) is not needed: the write follows from
-the parameter's reflection, so no adapter class exists. `ScopeFeedTest` runs it through PHPStan's `RuleTestCase` with a
+justify). PHPStan's internal by-reference write-back node (`VariableAssignNode`) is not needed for the tiers: the write
+follows from the parameter's reflection (since step 5 one adapter reads it for the separate fact "PHPStan wrote the
+argument back", below). `ScopeFeedTest` runs it through PHPStan's `RuleTestCase` with a
 probe rule (`ScopeFeedProbeRule`) over `Fixtures/ScopeFeed`: `preg_match` (out type), `getimagesize` (none), user
 functions with and without `@param-out` and by value, a method, a static method, a constructor, an extra argument, a
 `never` function ending a path, an unresolved callee, a first-class callable (PHP 8.1 and later).
@@ -1221,6 +1223,137 @@ item), which the selections now answer as the old visitors did; its 7 call pins 
    extend when a consumer asks.
 4. Which walk feeds a body is the consumer's (decision 6.4 recommends every first-party body through one scope pass per
    body); the facts only guarantee that answers and keys say what was fed.
+
+### Step 5, the core side: PHPStan decides what the syntax cannot (2026-11-30)
+
+**The consumer's requests first** (phpstan-spaghetti `b85090b` adopted the flow in its step 3; each general, tested,
+`SelectionDifferentialTest` and `ControlFlowDifferentialTest` unchanged at 0 differences):
+
+| Request | Answer |
+|---|---|
+| reaching writes at the exits without a node | `ControlFlow::reachingWritesAtExit($name, $assumptions, $throughs)`: every way the body ends (its end, a return, an exit, a throw no catch of the body takes, a call that never returns; an exception a call throws past every catch is not an end); `reachingWritesAtStop(StoppingPoint $stop, …)` per stopping point of the same flow (a return after its value, the end after the last statement). `StoppingPoint` carries its positions (internal `getPositions()`). `ControlFlowTest::testTheWritesAtTheExitsNeedNoNodeToPointAt`. |
+| what the feed knows of a by-reference argument, as separate facts | `ArgumentScope::getPassing()` (`BY_VALUE`, `CREATES_VARIABLE`, `READS_ARGUMENT`: PHPStan's `passedByReference()` kind; null when feeds disagreed), `isByReference()`, `getOutTypeSource()` (`OUT_EXTENSION` a parameter-out extension, `OUT_PARAM_OUT` a callee's own or stubbed `@param-out` of a function or method not built in, `OUT_BUILTIN` the signature map or a stub of a built-in; PHPStan's precedence, extension first), `isWrittenBack()`. The last has no public API: PHPStan writes an argument back through `AssignHandler::processVirtualAssign()`, the rule-visible result being the internal `VariableAssignNode` whose variable is the argument's own node, for every `createsNewVariable` parameter (`ArgumentsHandler`) and for the built-ins it models itself (`FuncCallScopeEffectsHelper`: `sort()`, `rsort()`, `usort()`, the `*sort` family, `array_push()`/`array_unshift()` with two arguments, `array_pop()`, `array_shift()`, `shuffle()`, `array_splice()`, `array_walk()`), not `end()` or `reset()` (`readsArgument`, not modelled). `passedByReference()` alone cannot tell (`sort()` reads its argument yet is written back, `settype()` reads it and is not), so it is read through ONE adapter, `Facts\WriteBackAdapter` (internal, the only use of the node, `phpstanApi.class`/`phpstanApi.method` ignored there), and paired by node identity with the call's argument (`ScopeFacts::feedWriteBack()`, order-independent with the call's feed). Tier rules unchanged: `sort()` and `end()` stay a POSSIBLE write. `ScopeFeedTest` (`modelled()`): `sort` back, `end` not, `array_push` back, `settype` not, `preg_match` out from an extension. |
+| the feed injectable | `orisai.trace.scopeFeed` is autowired: by name (`@orisai.trace.scopeFeed`, as `@orisai.trace.openQuestions`) or by type (`ExtensionTest`). |
+| the order limit | `ScopeFacts`' contract: an answer is a function of what was fed when it is asked; a query mid-walk sees the calls and conditions not reached yet at the syntax tier (sound, possibly less precise). The recommended use is two-phase: feed the body's whole walk, then ask. `ScopeFacts::complete()`/`isComplete()` (it changes no answer); `ScopeFeed` marks it at PHPStan's return statements node of the body (function, method, closure, property hook); a file's top level or an arrow function is marked by the consumer. |
+| the owner-pending defaults (design-rulings.md, "The scope tier's open questions of step 4") | A by-reference argument without an out type defines the variable: `unpromised($q); echo $q;` reaches the call's may-write only, CERTAIN (was "undefined, may-write"); `$q = 1; unpromised($q);` reaches both. With throughs, the only base write on every path is CERTAIN (`$seen = []; $seen[] = $x;`: the write CERTAIN, the append POSSIBLE); a write through that defined an undefined variable is a base write (`if ($c) { $s = []; } $s[] = 1;` stays POSSIBLE). `sort`/`end`-style parameters stay POSSIBLE. |
+
+**Dead arms.** Every edge of the flow a condition's outcome takes is labelled by the builder (`VariableEffectsBuilder::
+label()`, kept in the flow data, internal): an `if`/`elseif` condition (its arm, the next `elseif`, the `else` or the
+way past), a ternary's (full and short), the left side of `&&`, `||`, `and`, `or` (the right operand runs or not), the
+left side of `??` (set and not null: the right side is dead), a `while`'s, `do-while`'s and `for`'s (last) condition,
+a `match` arm's condition (identical to the subject) and a `switch` case's (equal, PHP's loose comparison). The scope
+tier's flow (`ScopeFacts::flow()`) removes the edges of an outcome the condition never has; the syntax tier never
+changes. Writes in a dead arm reach nothing, the writes it would have replaced still reach, and a `never` call inside
+a dead arm ends nothing (`ScopeFactsTest::testANeverCallInADeadArmEndsNothing`: its stopping point runs NEVER, the
+echo after the `if` runs CERTAIN). `ControlFlow::runs($node)` answers whether a node runs at all (NEVER in a dead arm or
+after a stopping point). `instanceof` narrowing is a condition like any other (`$d instanceof \DateTimeInterface` of a
+`\DateTime` is always true natively). Not labelled: nullsafe short-circuits, `??=`, `assert()`'s branch.
+
+**Loops that run.** A loop's first iteration is decided where the loop starts: a `while` at its statement's scope (the
+entry scope PHPStan hands the `While_` callback), a `for` only without an initialisation (PHPStan hands the `For_`
+callback the scope before it, and no public node carries the scope after it), a `foreach` by its iterated expression
+(`isIterableAtLeastOnce()`: yes runs, no never). A loop that never runs loses the way into its body. A loop whose first
+iteration surely runs gets, in the scoped flow only, a copy of its head blocks (the condition's evaluation) for the
+entry, whose way past the body is removed: the zero-iteration path is gone, later iterations keep their exit. A
+position in a copied block stands for the copy's too (a read in the condition sees the writes before the loop and the
+body's). A condition decided for every iteration (the scope at the condition's own node, which PHPStan merges over the
+iterations: `while (true)`, `while (false)`, `do … while (false)`) removes its edges everywhere. The consumer case:
+`$total = 0; foreach ([1, 2] as $v) { $total = $v; } echo $total;` reaches only the loop's write.
+
+**What the feeder feeds** (`ScopeFeed::feed()`, public PHPStan API only): at a condition's own expression node (the
+scope PHPStan evaluates it in: an `elseif` after the earlier conditions failed, a `match` arm after the earlier arms),
+its boolean value; at a `While_` (and a `For_` without initialisation) its first iteration; at a `foreach`'s iterated
+expression its emptiness. Every condition reached is fed, decided or not, so a disagreement (the same body analysed in
+two contexts, one deciding, one not) joins to POSSIBLE. A consumer's existing walk provides it by handing every node of
+the body (a rule or collector on `Node`); one handing only calls (phpstan-spaghetti today) still feeds the conditions
+that are calls (`if (is_file($f))`).
+
+**The PHPDoc rule.** PHPStan's constant-condition rules read a condition through `ConstantConditionRuleHelper`:
+`getType()->toBoolean()` with `treatPhpDocTypesAsCertain` and `getNativeType()->toBoolean()` without, the tip "Because
+the type is coming from a PHPDoc" marking a decision the native type does not make. The feed records both
+(`feedCondition($cond, $value, $native)`, `feedLoop()` likewise): the native decision is the CERTAIN one, used by
+`ScopeFacts::flow()`; a decision only PHPDoc types make is POSSIBLE there (its arm may run) and used by
+`flow(true)`, PHPStan's own `treatPhpDocTypesAsCertain` notion. `conditionAt($cond, $phpDoc)` and `loopAt()` answer
+either. A function's result is native only by its declared return type: `is_string($s)` of a `@param string $s` and
+even `is_int($i)` of a native `int $i` are PHPDoc-decided (the type-specifying extensions are not native). Tested both
+ways (`deadArms.php`: `phpDocOnly()` keeps both writes natively and only the arm's with PHPDoc; `elseIfAlwaysTrue()`
+with `$i <= 0` after `$i > 0` failed removes the `else` natively).
+
+**Tests.** `ScopeFeedTest` through PHPStan's `RuleTestCase` and the probe rule over `Fixtures/ScopeFeed/deadArms.php`
+(`if (false)`, `if (true) … else`, an always-true `elseif`, PHPDoc only, ternary and short circuits, `??` on a never-null
+and a nullable left side, `instanceof`, `foreach` over `[1, 2]` and `[]`, `while` first iteration, `for (; true;)`) and
+`deadArms80.php` (`match`, `switch`), each with the exact reaching set at the syntax tier, the scope tier and (where it
+differs) with PHPDoc. `ScopeFactsTest`: a loop that surely runs (the read in its condition reaches the writes before the
+loop and the body's), a `never` call in a dead arm, write-backs fed in either order. `ControlFlowDifferentialTest::
+testTheScopeTierHoldsOnEveryRunWhereLiteralsDecide`: `GeneratedBodies` with literals (`if (true)`, `false && …`, `match
+(1)`, `switch (2)`, `while (false)`, `do … while (false)`, `foreach ([1, 2] …)`, `foreach ([] …)`, `$f = true; while ($f
+|| …) { $f = false; … }`), the decisions PHPStan makes of them fed, every body run for all 256 inputs. Seed 20261130:
+300 bodies, 76,800 runs, 15,832 checks, 1,270 decisions fed, **0 differences**; reaching sets with a write never
+observed 557 at the syntax tier, 209 at the scope tier; the syntax tier's 5,204 answers identical before and after
+feeding. Seeds 1–5 (1,000 bodies each) and 6 (1,500): 0 differences, imprecise sets 2,071 → 702, 2,162 → 719, 2,064 →
+701, 2,020 → 709, 2,183 → 741, 3,006 → 1,017; syntax answers unchanged (19,884 to 29,930 per seed). It bites: the
+outcomes swapped gives 65,424 differences, the copy keeping the zero-iteration exit while dropping the body 4,692; the
+aliasing of copied positions is pinned by the `ScopeFactsTest` loop (the differential's markers are never in a loop's
+condition).
+
+**Validated against the consumers** (scratch, nothing committed):
+
+- phpstan-spaghetti `b85090b`, its collector made to feed every top-level node (not only calls): `Overwrites/loop.php`'s
+  two tier differences of its step 3 (`$total` at the return and at the end: `$total = 0` and the loop's write) are
+  exact, the loop's write only, as the old markers had it. The only other change over its fixtures:
+  `ThrowExpression/throws.php` lines 19 and 25, `$input ?? throw …` after line 7's `$input ?? throw` made `$input`
+  non-null: the right side is dead, so the throw's stopping point has no reaching write at all (PHPStan's walk still
+  visits it); its `HeaderOutputCaughtRuleTest` would lose "written here" there. A consumer meeting an empty set at a
+  stop PHPStan reaches knows the core proved it unreachable. Unchanged (it feeds calls only), its `tests/Unit`
+  (1,948 tests, `Seam` 175 and `Rule` 46 among them) pass over the new `src`.
+- phpstan-nette `c946a303` (`ReadPoint` already a selection over the core's effects), the last rounds' comparison inside
+  a PHPStan walk of its fixtures with steps 4 and 5 fed by `ScopeFeed` (1,398 files, 3,402 bodies, 65,402
+  `changedBetween()` questions between top-level statements up to three apart, 2,741 `writesOf()` writes): `ReadPoint`
+  differs from the syntax tier in 1,420 answers and from the scope tier in 420 (the same 420 with PHPDoc). Step 4 makes
+  1,001 exact (by-value arguments) and changes 7 more (a `never` call ending a path, a by-value argument beside
+  another effect); **step 5 changes no
+  answer here**: 56 native (80 PHPDoc) decisions in 55 bodies, none between two of the statements asked, and no
+  `writesOf()` write in a dead arm. The remaining 420:
+
+| Class | Count | Example | Why |
+|---|---:|---|---|
+| a by-reference may-write the scope tier cannot resolve | 275 | `QueryBuilding.php:34-36 $qb` | 174 every call between unresolved in the fixtures, 76 beside resolved ones, 25 PHP may write (`MLocalNameSets.php` `$typed`) |
+| `ReadPoint` changed, no variable effect between | 111 | `FormBuilding.php:55-58 $input` (`$form->removeComponent()`), `Offset.php:196-198` (`unset($form['a'])`), `ParityForms.php:222-223 $warned` | domain events (identity, step 6) and `ReadPoint`'s conservative closure-capture rule |
+| `ReadPoint` changed by a write on a path that leaves | 17 | `ParityForms.php:446-462 $e` (the catch returns) | `ReadPoint` is flow-insensitive between two points |
+| the core changed, `ReadPoint` not | 17 | `ParityForms.php:157-162 $row` (a write between), `ReplicatorRowKeys.php:18-24 $row` (a foreach) | `ReadPoint`'s own exclusions (nette's rulings) |
+
+  The profiling application (`generate.php … 30 50 15 30 300`, `buildWorkers: 1`, `maximumNumberOfProcesses: 1`) with
+  the core of `e437364` and of this round overlaid on scratch copies of phpstan-nette `c946a303`: first and cold run
+  (`--debug`) `029a3b6708dddf02849694fe01f3cac0` both, prime and warm run `99709ed1a20cb1dfef68b3630dd563c0` both (paths
+  normalised).
+
+**Changed public signatures and behaviour** (step 5 and the requests):
+
+- `ScopeFacts::feedCondition(Expr $condition, ?bool $value, bool $native = true)` (was `bool $value`; null: undecided);
+  `knowsCondition()` now only for the conditions listed above (was any node the body evaluates); `conditionAt($cond,
+  bool $phpDocTypesAsCertain = false)`; `flow(bool $phpDocTypesAsCertain = false)`; added `knowsLoop()`, `feedLoop()`,
+  `loopAt()`, `feedWriteBack()`, `complete()`, `isComplete()`.
+- Behaviour of `ScopeFacts::flow()`: fed conditions and loops now remove ways; a by-reference argument defines its
+  variable. `ScopeFeed::feed()` feeds conditions at their expression nodes (was at the `If_`/`ElseIf_`/`While_`/`For_`/
+  `Ternary` statement nodes) and every condition reached (was only decided ones), loops, write-backs, completion.
+- `ArgumentScope::__construct($read, $write, $outType, ?string $passing = null, ?string $outTypeSource = null, bool
+  $writtenBack = false)` (the passing derived from the tiers when null); added `getPassing()`, `isByReference()`,
+  `getOutTypeSource()`, `isWrittenBack()`, the constants; `key()` and so `ScopeFacts::digest()` include them.
+- `ControlFlow`: added `reachingWritesAtExit()`, `reachingWritesAtStop()`, `runs()`; with `$throughs` the only base write
+  is CERTAIN (was POSSIBLE); `__construct(…, array $neverCalls = [], array $scope = [])`; the `$flow` array holds
+  `conditions` and `loops` (built by the core only).
+- `StoppingPoint::__construct($kind, $node, $caught, $runs, array $positions = [])`.
+- Service `orisai.trace.scopeFeed` autowired.
+- Internal: `VariableEffects::conditionOf()`, `decidesLoop()`, `scopedFlow(…, array $scope = [])`,
+  `VariableEffectsBuilder::CONDITION_*`, `CallScope::withWrittenBack()`, `ArgumentScope::withWrittenBack()`,
+  `StoppingPoint::getPositions()`, `Facts\WriteBackAdapter`.
+
+**What remains for steps 6 and later.** The composer does not read the scope tier yet (step 5's composer half: `Arm`
+runs before `condition()`, loop conditions per iteration, nested `throw`/`exit` as jumps, assignments in any expression,
+the catch variable bound; it needs the decision 6.4 "which bodies get a scope pass"). A `for` with an initialisation has
+no first-iteration decision (no public scope after the initialisation). `??=`, nullsafe short-circuits and `assert()`
+are not decided. Identity (step 6) owns the 111 `ReadPoint` changes without a variable effect (`removeComponent()`,
+`unset($form['a'])`).
 
 ## 6. Decisions for the owner
 
