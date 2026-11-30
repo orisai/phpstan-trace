@@ -765,7 +765,8 @@ one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` 
    reproduce today's sets. Requires the core summary of a script's top level as spaghetti parses it (its own rich parse
    with `SeedVisitor`; the effects must ignore marker statements). Proof: `FactsCacheTest`'s digests and the reference
    application's summaries byte-identical. Deletes two visitors and a NodeFinder.
-3. **Reaching writes and `changedBetween()`/`reaches()`** (syntax tier, flow over the IR). Consumers: nette's
+3. **Core side done 2026-11-30** ([below](#step-2s-requests-and-step-3-landed-2026-11-30)). **Reaching writes and
+   `changedBetween()`/`reaches()`** (syntax tier, flow over the IR). Consumers: nette's
    `ReadPoint::writesOf()`/`changedBetween()`/`aliasOf()`/`holders()`/`ranBefore()` (then `SyntaxMemo` goes), spaghetti's
    IDX (`IncludeDefinedVariableRule::indexOf()`/`readsAfter()`), `ValuesOrigin::lastAssignBefore()`. Byte-identical
    only with selections reproducing the offset semantics; the corrected semantics (A2–A4, F1, F10) is the **answer
@@ -912,6 +913,173 @@ The unsound ones (a certain answer can be wrong): the unrolling's `catch`, metho
 closure-captured references; `DeclaredClasses`' `catch` (A1), arguments (A5) and `include` (A11). The conservative
 ones: `compact()`/`get_defined_vars()` and two-argument `parse_str()` counted as writes, reads in written places, any
 `global`/`static`/`unset()`.
+
+### Step 2's requests and step 3 landed (2026-11-30)
+
+phpstan-spaghetti's step 2 kept a leftover traversal (`Seam\Effects\Residue`) for six cases the effects could not answer
+(its `docs/internals/variable-effects-inventory.md`); the core answers them now, each as general API with per-construct
+tests (`PlaceTest`, `ScopeAccessTest`, `DeclarationAndAnnotationTest`). Nothing consumes them yet.
+
+| Request | Answer |
+|---|---|
+| 1. `@var T $x` doc tags | `VariableEffects::annotations()`: kind `annotated`, reason `varTag` (detail `var`/`phpstan-var`/`psalm-var`), certain, `getAnnotatedType()` the type as written (`@var $x T` too), at the outermost node carrying the doc comment (PHP-Parser hands one comment to the statement and to the nodes starting with it: one annotation per tag). A list of its own and a kind of its own, not a read: no value flows and it is no write either, and every existing selection (the core's three, spaghetti's) chooses by kind and reason, so a new read would change them silently; a consumer counting "the variable is named here" (R-names) includes the list explicitly. |
+| 2. and 5. declarations | `VariableEffects::declarations()`: the named functions, the methods of the classes (anonymous ones included) and the closures and arrow functions of the body, in walk order, without the bodies nested in them; `Declaration::effects()` computes a body when asked. Listing 40 closures computes no body; an arrow function is computed with the body creating it, which needs its captures (as before). `closures()` still computes (its users need the effects). |
+| 3. the place of an effect | `VariableEffect::getPlace()`: `Place` = a base (a `Variable`, or what no local holds: a call's result, a static property's class, a temporary) and `PlaceStep`s outwards (offset, append, property, nullsafe property, static property), each with its constant key (string, int, a negative int literal) or the dynamic expression. A read carries the place of the fetch chain its local roots (`$a['k']['l']`; `$o->p` of `$o->p->m()`). `VariableEffects::globals()`: the effects on variables of the global scope, `isGlobal()`: `$GLOBALS['x'] = …` writes global `x` (deeper: a write through it), reads, `isset()` (guarded), `unset()`, `=&` (bind), a by-reference argument (may write), `$GLOBALS[$k]` (a global named at run time), `$GLOBALS` as a whole (a read of every global), `global $x` (binds global `x`); the local effects on `$GLOBALS` are unchanged. The same `Place` is what identity and local shapes (steps 6–9) key on. |
+| 4. scope access by name | Below; the analysed PHP version is an input, `VariableEffects::of($node, ?int $phpVersionId)` (memoised per node and version); without a version, an effect whose existence depends on it is possible. |
+| 6. rootless targets | `VariableEffect::STORE` (no name, no variable) with the place, for every written place no local holds: `[$o->m()->p] = $x` (`$o` read, a store at `($o->m())->p`), `C::$p['k'] = 1`, `unset(f()->p)`, a foreach or list target, a by-reference argument `f([$a][0])` (possible). |
+
+**Scope access, verified per version** (scratch scripts run on PHP 7.1, 7.4, 8.4, 8.5):
+
+- `assert('$x = 2')` (a string literal, an interpolated string, a concatenation): read and may write every variable,
+  reason `assert`, possible below 8.0 (7.1 and 7.4 evaluate the code in the caller's scope: `$x` is 2; deprecated since
+  7.2), never from 8.0 (a string is a value: `$x` stays 1). Assertions compiled out (`zend.assertions=-1`) evaluate
+  nothing, so the flow puts an `assert()` call, its arguments included, on a branch.
+- `call_user_func('extract', $a)`, `call_user_func_array('compact', ['a'])` and the other scope functions: PHP compiles
+  them as a direct call (`zend_compile_func_cuf()`/`zend_compile_func_cufa()` of `Zend/zend_compile.c`, tried by
+  `zend_try_compile_special_func()` only for a call resolved at compile time: fully qualified or outside a namespace) of
+  a string literal not starting with `\`, and the function then runs in the caller's scope on every version:
+  `call_user_func('extract', ['a' => 1])` sets `$a` on 8.4 and 8.5 too. Otherwise the call is dynamic — an unqualified
+  `call_user_func()` in a namespace, `'\extract'`, `$f = 'extract'; $f(…)`, `array_map('extract', …)` — and PHP refuses it
+  since 7.1 (`zend_forbid_dynamic_call()`, RFC "Forbid dynamic calls to scope introspection functions"): a warning and
+  no effect on 7.1–7.4, `Error: Cannot call extract() dynamically` from 8.0. Effects: compiled, the function's own with
+  reason `callUserFunc:<function>`; dynamic, possible below 7.1 (and without a version), never from 7.1; a
+  `call_user_func_array()` whose arguments are not a literal array reads or may write every variable. The name's
+  resolution is PHP-Parser's `NameResolver`'s (`FullyQualified`, or a `Name` without `namespacedName`).
+- `func_get_args()`: a certain read of every parameter (PHP 7 gives their current values); `func_get_arg(1)` of that
+  parameter (the variadic one from its position on), `func_get_arg($i)` a possible read of each; reason `funcGetArgs`.
+- one-argument `parse_str()`/`mb_parse_str()`: possible below 8.0, never from 8.0 (`ArgumentCountError`).
+- `get_defined_vars()` unchanged; `$GLOBALS`, request 3.
+
+**The owner-approved answers to step 1's questions** (design-rulings.md): PHP 8.5's `clone($o, [...])` reads `$o` (and a
+variable passed as the properties) certainly, reason `cloneWith`, and may write nothing; the may-write it had stays as a
+never-tier look-alike for the old checks. `compact('a', ['b'])` reads exactly `a` and `b`, certainly; an argument that
+is not literal reads every variable; the old read of every variable stays, never-tier, for the old checks. The
+look-alikes for step 3b: a first-class scope function, a two-argument `parse_str()`, `unset()` of a place no local holds,
+call-time `&` on no place, clone-with's may-write, `compact()`'s read of every variable with literal names.
+
+**Step 3, the core side: the control flow** (`VariableEffects::flow()`, `Facts\ControlFlow`, public): built in the same
+pass as the effects and kept with them, so one walk builds both and no query walks syntax. Blocks of effects run in
+order; each block has successors and, inside a try, the handler an exception goes to; a position is a block and how many
+of its effects ran. Every statement and expression the body evaluates has a position before and after it, a variable
+read the position PHP reads it at.
+
+| Construct | Flow |
+|---|---|
+| order inside a statement | left to right; the right side of an assignment before the store, a destructuring's value before its targets (in order), the receiver before the arguments, the arguments in order, a by-reference write-back after the call; **a local used directly as an operand of a binary operator is read when the operation runs**, after the other operand (`$x + ($x = 5)` is 10; not for `&&`, `\|\|`, `??`, `and`, `or`, `\|>`); **in a fetch chain on a local the local and the offsets that are locals are read after the other offsets and names** (PHP delays the fetches: `$a[($a = …) ? 'k' : 'k']` reads the new `$a`), in a written place after the right side (`$b[$i] = ($i = 2)` writes key 2) — verified on 7.4, 8.4, 8.5 |
+| `&&`, `\|\|`, `and`, `or`, `??`, `?:`, ternary | the right operand (each branch) runs on some runs |
+| `??=` | a guarded read, then the value and the write on a branch: there the write is certain |
+| nullsafe | on null the rest of the chain is skipped (`$a?->b()->c($x = 1)`) |
+| `assert()` | its call and arguments on a branch |
+| if / elseif / else | each condition after the earlier ones, its arm after it |
+| switch | the subject once — a local subject is re-read at each comparison (PHP compares the variable: `switch ($x) { case ($x = 2): }` matches) —, the cases' expressions in order until one matches, fall-through into the next case, the default after all comparisons; `break` and `continue` end it |
+| match | the subject as switch's; the arms' conditions in order, one arm's body; no default arm: an `UnhandledMatchError` thrown |
+| while, for | the condition before every iteration, the body back to it (a `for`'s step expressions between); a `for` without a condition leaves only by `break` |
+| do-while | the body first, the condition after each iteration |
+| foreach | the subject once; the key and value written at the head of each iteration; may iterate zero times |
+| break / continue n | to after / to the condition (a `for`'s step) of the n-th loop or switch, through the finally blocks between |
+| return, throw (statement or expression), exit/die | end the path; return and throw through the finally blocks between, exit not |
+| try / catch | every position of the try — before and after each effect and each call or include, which may throw without an effect of its own — may continue in its catches; a catch takes a thrown `new C` certainly when it names `C` or `Throwable` (the first such catch; the syntax tier knows no hierarchy), possibly when it names another class; an exception no catch certainly takes goes on to the finally or outward; the catch variable is written at the catch's entry |
+| finally | on every way out: normal end, return, break, continue, an exception (explicit or implicit); one finally block, whose continuations are united (a return's path may continue after the try: over-approximated) |
+| `goto` | the body is open: every answer possible |
+| closures, arrow functions | created only; their bodies are flows of their own |
+
+Queries (`Node|Point` for a position: before a node, after it):
+
+- `reachingWrites($at, $name)`, `reachingWritesBefore($effect)`: the writes that may be the last before the point,
+  `ReachingWrites` of `ReachingWrite` (an effect, or null: undefined at the body's entry). A write (certain, or on the
+  branch that makes it), an update, an unset, a bind, `global` and `static` replace; a may-write, a possible write, an
+  effect on every variable (include, eval, `extract()`, …) and a variable variable's write add; a write through an
+  undefined or unset variable defines it (`$a[] = 1`), through a defined one it modifies the value an earlier write gave
+  (no reaching write); never-tier effects do not happen. CERTAIN only for the sole reaching write, and never when the
+  variable is bound by reference anywhere in the body (`=&` either side, `global`, `static`, a by-reference parameter,
+  `foreach` by reference, `use (&$x)`: a call may change it) or the body has `goto` (`getPartial()` says why).
+  `getUndefined()`: whether the variable may be undefined there.
+- `reaches($from, $to)`: whether `$to` runs after `$from` ran: on every path ending the body (return, end, throw, exit;
+  an exception the body does not catch is not a path, "given the calls return"), on some, on none.
+- `ranBefore($earlier, $at)`: whether `$earlier` ran on every path from the entry to `$at`, some, none.
+- `changedBetween($from, $to, $name, $throughs = false)`: written, updated, unset, bound or maybe written (with
+  `$throughs`, written through too) on every path between, some, none.
+- `stoppingPoints()`: the end, each return, throw (with how surely a catch of the body takes it) and exit, with whether
+  the entry reaches it.
+
+**Complexity** (`ControlFlowTest::testTheStructureIsBuiltOnceAndQueriesWalkNoSyntax`): the builder's node visits
+(`VariableEffectsBuilder::visits()`) do not change over 450 queries after the build; a variable's reaching writes are
+computed once (`ControlFlow::reachingComputed()`); `flow()` is the same object each time.
+
+**Differential check** (`ControlFlowDifferentialTest`): bodies generated from a seed (`GeneratedBodies`: every
+construct above, nested three deep, writes through a logging call, by-reference may-writes, calls that may throw,
+`match` and nullsafe on PHP 8) are run for every input of 8 bits (conditions, subjects, iteration counts) and compared
+with the facts: a write a marker observes that the reaching writes exclude, a certain answer an observation contradicts,
+a marker reaching or running before another against `reaches()`/`ranBefore()`, a write between two markers against
+`changedBetween()`. Seed 20261130: 300 bodies, 76,800 runs, 18,750 checks, **0 differences**, 464 reaching sets with a
+write never observed (the over-approximation). Seeds 1–6 with 1,000–1,500 bodies each: 0 differences. It bites: without
+the implicit exception edges it reports 714 differences, without switch fall-through 3,589, without a loop's back edge
+3,418, with a may-write replacing 123. It found three missing exception edges while being written (the try's start, a
+finally's own blocks, a call with no effect between two markers).
+
+**Proof of no change.** The effects of step 1 are unchanged but for the approved items: `SelectionDifferentialTest` over
+2,646 files, 16,573 bodies, 135,302 decisions, 0 differences. phpstan-spaghetti's `tests/Unit/Seam` (146 tests, its
+selections' differential and edge cases) pass over the new `src` (a scratch copy). The profiling application
+(`generate.php … 30 50 15 30 300`, one process, `buildWorkers: 1`) before (`a072699`) and after: the same 139 findings
+(identical output but for the scratch paths), core walks 12,620 and path entries 15,864 both; the effects pass 8,356 →
+8,207 counted visits (`walk()` 7,987 → 7,689, `chain()` 369, `readChain()` 149 calls: a read chain is entered once, its
+links not walked one by one), library syntax walks 5,239,796 → 5,239,647; nothing asks the flow there yet (`ControlFlow::
+in()`/`reach()` 0 calls). Peak memory 511,404 → 515,812 KB (one run each). The walks' "AST nodes walked" column moved
+(471,380 → 474,510) with equal walks and bodies: `Gsx::size()` memoises by `spl_object_id()`, which the freed and
+reused nodes make depend on allocation (a measurement artefact).
+
+**Validated against the consumers** (scratch, nothing committed): `ReadPoint::writesOf()` and `changedBetween()` over
+phpstan-nette's fixtures (1,397 files, 3,411 bodies; 3,876 write sets; 65,189 questions between top-level statements up
+to three apart), and spaghetti's `OutputWriters::writes()` attribution (what a top-level statement leaves, before a
+throw expression) over its fixtures (380 files, 865 statements, 18 throws, 777 decisions; 57 differences), each against
+a selection over the facts. The differences, the input for the consumer rewrites and step 3b:
+
+| Consumer | Example | Old | New | Class | Count |
+|---|---|---|---|---|---|
+| `writesOf()` | `$form->foo = 1;` | a write of `$form` (A3) | a write through it | old wrong | 118 |
+| `changedBetween()` | `$x->m($form)`, `f($form)`, `C::s($form)`, `new C($form)` between | not changed | possibly (A5) | tier: the scope tier resolves by-reference parameters | 1,271 |
+| `changedBetween()` | `foreach ($others as $form)`, `[$form] = …`, `catch (E $form)`, `$i++`, `include`, `extract()`, `$f = &$form` between | not changed | changed (A4) | old wrong | 613 |
+| `changedBetween()` | `set_error_handler(function () use (&$warned) {…})` before, no write between | not changed | possibly (a call may run the closure) | old wrong (unsound) | 715 |
+| `changedBetween()` | `unset($other)` between | every variable changed | only `$other` | old conservative | 467 |
+| `changedBetween()` | `unset($items['k'])` between | every variable changed | `$items` written through (with `$throughs`) | old conservative | 32 |
+| `changedBetween()` | `$form->onSuccess[] = function () { $values = …; };` between | `$values` changed (A2) | not | old wrong | 65 |
+| `changedBetween()` | `$form->removeComponent($c)` between | every variable changed | not a variable effect | domain event (identity, step 6) | 28 |
+| attribution | `unset($gone);` | the earlier write | the unset: undefined | old wrong | 12 |
+| attribution | `$seen[] = $x;` on a defined `$seen` | the append replaces | a modification, the earlier write still reaches | definition (question 1) | 4 |
+| attribution | `$title ??= 'none';` | replaces | possibly | old wrong (F9) | 2 |
+| attribution | `global $g;`, `static $s;`, `$b = &$t` (of `$t`) | nothing | binds | old wrong | 7 |
+| attribution | `include 'x.php';` | nothing (leave markers) | may write every variable | handled by spaghetti's include markers | 19 |
+| attribution | `dumpType($form['email'])`, `preg_match($p, $s, $_GET['m'])` | nothing | possibly written through | tier (by-reference) | 11 |
+| attribution | `$matched = match (true) { ($m = f()) === false => …, … };` | `$m` possibly | certainly: the first arm's condition always runs | old imprecise | 1 |
+| attribution | `$object->property = 'x';` on an undefined `$object` | nothing | defined (or Error) | old wrong | 1 |
+
+Throw expressions: 0 differences (spaghetti's throw-writes code models the order inside a statement the same way).
+
+**Where the study and the brief were wrong.** "Left-to-right operands": a local used directly as an operand is read
+when the operation runs, a fetch chain's local after its offsets, a switch or match subject at each comparison.
+"`call_user_func('extract', $a)` throws on PHP 8": only a dynamic call does; a literal name compiles to a direct call on
+every version. The sketch's queries take points, but points exist only where effects happen: the queries take any node
+the body evaluates (or a point). The sketch's arms with dead branches need the scope tier (step 4/5), not this one.
+Implicit exceptions are not "a call that may throw": any position between effects and calls of a try reaches its
+catches.
+
+**Questions for the owner.**
+
+1. A write through an offset (`$seen[] = $x`) is a modification of the value an earlier write gave, not a reaching write.
+   spaghetti's attribution takes the append as the write that gives `$seen` its type. Proposal: the core keeps
+   "modification"; attribution selects writes through too (`changedBetween(…, true)` and a reaching-writes flag).
+2. Any by-reference binding of a variable in the body (`use (&$x)` of a closure handed anywhere, `global`, `static`)
+   makes every answer about it possible. Proposal: keep it until identity (step 6) knows where the closure is held and
+   when it may run.
+3. One finally block serves every way out, so a path that returned may continue after the try. Proposal: keep (sound)
+   unless a consumer's answer needs it; duplicating the finally per continuation is the fix.
+4. Literal conditions (`while (true)`, `if (false)`) are not decided at the syntax tier. Proposal: leave them to the scope
+   tier (steps 4–5) rather than a second constant evaluator.
+5. An annotation is at its statement; `/** @var T $x */ $x = make();` types the write, on another statement it types the
+   variable before it. Proposal: the core states the position, the consumer (PHPStan's rule) the meaning.
+6. An implicit exception is a position of its own only at a call or an include; `$a / $b` with no effect around shares a
+   position with its neighbours. Proposal: accept for the syntax tier.
+7. `assert($code)` with a variable is not code at the syntax tier (the scope tier knows a string type). Proposal: accept.
 
 ## 6. Decisions for the owner
 

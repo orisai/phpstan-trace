@@ -30,6 +30,15 @@ Point, Reason, Tier}` (`VariableEffects::of($body)`: the effects per point, on a
 closures' effects). phpstan-spaghetti's write and read sets (step 2) and phpstan-nette's `ReadPoint` (step 3) are to
 read them instead of walking the syntax. A dependent's `TracingApiTest` lists them when it starts to.
 
+Added for the dependents' consumer rewrites (phpstan-spaghetti's leftover cases, phpstan-nette's `ReadPoint`, step 3 of
+the migration, [general-semantics.md](general-semantics.md#step-2s-requests-and-step-3-landed-2026-11-30), 2026-11-30),
+not consumed by a dependent yet: `Facts\{Place, PlaceStep}` (what an effect acts on, `VariableEffect::getPlace()`),
+`Facts\Declaration` (the function-likes a body declares, `VariableEffects::declarations()`, computed on demand), and the
+control flow `Facts\{ControlFlow, ReachingWrites, ReachingWrite, StoppingPoint}` (`VariableEffects::flow()`:
+`reachingWrites()`, `reachingWritesBefore()`, `reaches()`, `ranBefore()`, `changedBetween()`, `stoppingPoints()`).
+`VariableEffects::of()` takes the analysed PHP version (`PHP_VERSION_ID` format) as an optional second argument;
+`annotations()` and `globals()` list the doc tags naming a variable and the effects on global variables.
+
 Internal (`@internal`): `Facts\{VariableEffectsBuilder, Selection}`, `Ir\{Arm, Branch, Jump, Loop, MagicCall, Node, PropertyAccess, TryNode}`,
 `Summary\{SummaryBuilder, ScopeAccess}`, `Compose\{CallableComposition, ArrayLocals}`,
 `Debug\{TraceDump, TraceDumpRule, TraceHistory, TraceRecording, ShortNamePrinter}`,

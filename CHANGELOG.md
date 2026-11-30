@@ -20,4 +20,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Options under `orisai.trace`: `packageType`, `testPaths`, `traceModelledBodies`, `buildWorkers`
 - The effects of a body on its local variables (`Facts\VariableEffects`): per point in evaluation order, each read,
   guarded read, write, update, unset, reference bind, write through an offset or property, may-write and exposure with a
-  tier and a reason, computed once per body node from the syntax
+  tier and a reason, computed once per body node from the syntax; the place each acts on, the effects on global
+  variables, stores into places no local holds, the doc tags naming a variable, the function-likes the body declares
+  (computed on demand) and scope access by name per analysed PHP version
+- The control flow of a body (`Facts\ControlFlow`): reaching writes, whether one point reaches another or ran before
+  it, whether a variable changed between two points, and how the body ends

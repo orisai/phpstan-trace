@@ -59,3 +59,19 @@ its decisions stand as recommended; they bind this package:
 - **Cloning covers every way an object is copied** (added to the identity work, steps 6 and 7): explicit `clone`,
   PHP 8.5's clone-with, the immutable withers of PSR-7 messages, `Nette\Http\UrlImmutable`, `DateTimeImmutable` and
   readonly classes, the mutable twins, and copies made by the engine or a library.
+
+## The variable effects' open questions of step 1, 2026-11-30
+
+Coordinator's recommendation, owner said: agree with the proposal (general-semantics.md, "Step 1 landed" and "Step 2's
+requests and step 3 landed"):
+
+- **PHP 8.5's `clone($o, [...])` is the language construct**, though PHP-Parser parses it as a function call named
+  `clone`: a read of `$o` (no may-write), producing a new object, reason `cloneWith`.
+- **A variable passed directly as an argument stays a possible read at the syntax tier** (a by-reference parameter does
+  not read); the scope tier makes it certain.
+- **`compact()` of literal names (nested literal arrays included) reads exactly those variables**; an argument that is
+  not a literal reads every variable.
+- **A tier means "given that the point runs"**: a certain effect of a branch's statement is certain where it is; whether
+  the branch runs is the control flow's question.
+- **Effects that exist only so the old checks reproduce** (never-tier look-alikes of a scope access or a write) are
+  marked for removal in step 3b and are not removed before.
