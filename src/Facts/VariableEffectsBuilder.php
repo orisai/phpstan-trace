@@ -57,12 +57,14 @@ use PhpParser\Node\Stmt\Break_;
 use PhpParser\Node\Stmt\Case_;
 use PhpParser\Node\Stmt\Catch_;
 use PhpParser\Node\Stmt\Class_;
+use PhpParser\Node\Stmt\ClassConst;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Continue_;
 use PhpParser\Node\Stmt\Do_;
 use PhpParser\Node\Stmt\Else_;
 use PhpParser\Node\Stmt\ElseIf_;
+use PhpParser\Node\Stmt\EnumCase;
 use PhpParser\Node\Stmt\Finally_;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Foreach_;
@@ -284,6 +286,7 @@ final class VariableEffectsBuilder
 	{
 		$builder = new self($node, $phpVersionId);
 		$builder->point($node);
+		$builder->parameterClosures();
 		foreach ($node->params as $param) {
 			$builder->entries[spl_object_id($param)] = $builder->at();
 			$builder->note($param);
@@ -615,6 +618,7 @@ final class VariableEffectsBuilder
 	private function statement(Stmt $stmt): void
 	{
 		if ($stmt instanceof Function_) {
+			$this->constantClosures($stmt->attrGroups, null, Declaration::IN_ATTRIBUTE);
 			$this->declarations[] = new Declaration(Declaration::FUNCTION, $stmt, null, false, $this->phpVersionId);
 
 			return;
@@ -1200,6 +1204,7 @@ final class VariableEffectsBuilder
 		}
 
 		if ($expr instanceof Closure) {
+			$this->constantClosures($expr->attrGroups, null, Declaration::IN_ATTRIBUTE);
 			$this->closures[] = [$expr, $this->place > 0];
 			$this->declarations[] = new Declaration(
 				Declaration::CLOSURE,
@@ -1225,6 +1230,7 @@ final class VariableEffectsBuilder
 		}
 
 		if ($expr instanceof ArrowFunction) {
+			$this->constantClosures($expr->attrGroups, null, Declaration::IN_ATTRIBUTE);
 			$this->closures[] = [$expr, $this->place > 0];
 			$this->declarations[] = new Declaration(
 				Declaration::ARROW_FUNCTION,
@@ -2312,8 +2318,10 @@ final class VariableEffectsBuilder
 
 	private function declareMethods(ClassLike $class): void
 	{
+		$this->constantClosures($class->attrGroups, $class, Declaration::IN_ATTRIBUTE);
 		foreach ($class->stmts as $member) {
 			if ($member instanceof ClassMethod) {
+				$this->constantClosures($member->attrGroups, $class, Declaration::IN_ATTRIBUTE);
 				$this->declarations[] = new Declaration(
 					Declaration::METHOD,
 					$member,
@@ -2325,7 +2333,70 @@ final class VariableEffectsBuilder
 					$this->declareHooks($param->hooks, $class);
 				}
 			} elseif ($member instanceof Property) {
+				$this->constantClosures($member->attrGroups, $class, Declaration::IN_ATTRIBUTE);
+				$this->constantClosures($member->props, $class, Declaration::IN_PROPERTY);
 				$this->declareHooks($member->hooks, $class);
+			} elseif ($member instanceof ClassConst) {
+				$this->constantClosures($member->attrGroups, $class, Declaration::IN_ATTRIBUTE);
+				$this->constantClosures($member->consts, $class, Declaration::IN_CLASS_CONSTANT);
+			} elseif ($member instanceof EnumCase) {
+				$this->constantClosures($member->attrGroups, $class, Declaration::IN_ATTRIBUTE);
+				if ($member->expr !== null) {
+					$this->constantClosures([$member->expr], $class, Declaration::IN_ENUM_CASE);
+				}
+			}
+		}
+	}
+
+	// The closures and arrow functions of constant expressions (PHP 8.5): declarations of the body listing them, never
+	// walked as its code; a nested one is the outer one's.
+
+	/**
+	 * @param array<Node> $nodes
+	 */
+	private function constantClosures(array $nodes, ?ClassLike $class, string $where): void
+	{
+		foreach ($nodes as $node) {
+			self::$visits++;
+			if ($node instanceof Closure || $node instanceof ArrowFunction) {
+				$this->declarations[] = new Declaration(
+					$node instanceof Closure ? Declaration::CLOSURE : Declaration::ARROW_FUNCTION,
+					$node,
+					$class,
+					false,
+					$this->phpVersionId,
+					$where,
+				);
+
+				continue;
+			}
+
+			foreach ($node->getSubNodeNames() as $name) {
+				// @phpstan-ignore property.dynamicName
+				$sub = $node->$name;
+				if ($sub instanceof Node) {
+					$this->constantClosures([$sub], $class, $where);
+				} elseif (is_array($sub)) {
+					$inner = [];
+					foreach ($sub as $item) {
+						if ($item instanceof Node) {
+							$inner[] = $item;
+						}
+					}
+
+					$this->constantClosures($inner, $class, $where);
+				}
+			}
+		}
+	}
+
+	// The closures of a function-like's own parameters (defaults and attributes): created when it is called.
+	private function parameterClosures(): void
+	{
+		foreach ($this->body instanceof PropertyHook ? $this->body->params : $this->body->getParams() as $param) {
+			$this->constantClosures($param->attrGroups, null, Declaration::IN_ATTRIBUTE);
+			if ($param->default !== null) {
+				$this->constantClosures([$param->default], null, Declaration::IN_PARAMETER);
 			}
 		}
 	}

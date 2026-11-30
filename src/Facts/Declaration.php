@@ -24,6 +24,19 @@ final class Declaration
 
 	public const PROPERTY_HOOK = 'propertyHook';
 
+	// Where a closure or an arrow function in a constant expression is (PHP 8.5): a parameter's default or attribute
+	// (a declaration of the function-like taking the parameter), an attribute's argument, a property's default, a class
+	// constant's or an enum case's value (declarations of the body declaring the class or function-like).
+	public const IN_PARAMETER = 'parameter';
+
+	public const IN_ATTRIBUTE = 'attribute';
+
+	public const IN_PROPERTY = 'property';
+
+	public const IN_CLASS_CONSTANT = 'classConstant';
+
+	public const IN_ENUM_CASE = 'enumCase';
+
 	private string $kind;
 
 	/** @var ClassMethod|Function_|Closure|ArrowFunction|PropertyHook */
@@ -35,11 +48,21 @@ final class Declaration
 
 	private ?int $phpVersionId;
 
+	private ?string $constantExpression;
+
 	/**
 	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $node
 	 */
-	public function __construct(string $kind, $node, ?ClassLike $class, bool $inWrittenPlace, ?int $phpVersionId)
+	public function __construct(
+		string $kind,
+		$node,
+		?ClassLike $class,
+		bool $inWrittenPlace,
+		?int $phpVersionId,
+		?string $constantExpression = null
+	)
 	{
+		$this->constantExpression = $constantExpression;
 		$this->kind = $kind;
 		$this->node = $node;
 		$this->class = $class;
@@ -70,6 +93,12 @@ final class Declaration
 	public function isInWrittenPlace(): bool
 	{
 		return $this->inWrittenPlace;
+	}
+
+	// Where a closure or an arrow function of a constant expression is (IN_*), null for any other declaration.
+	public function getConstantExpression(): ?string
+	{
+		return $this->constantExpression;
 	}
 
 	public function effects(): VariableEffects
