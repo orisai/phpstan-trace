@@ -4,6 +4,7 @@ namespace OriPhpstan\Trace\Facts;
 
 use LogicException;
 use PhpParser\Node;
+use function get_class;
 use function ksort;
 use function md5;
 use function spl_object_id;
@@ -19,6 +20,12 @@ final class Assumptions
 
 	/** @var array<int, array{Node, array<string, int>}> */
 	private array $operations = [];
+
+	/** @var array<int, array{Node, CallEffect}> */
+	private array $calls = [];
+
+	/** @var array<string, string> */
+	private array $fingerprints = [];
 
 	private ?string $digest = null;
 
@@ -48,6 +55,53 @@ final class Assumptions
 		return $copy;
 	}
 
+	// The same assumptions and what a call (a call, `new` or a clone of the body) does to objects, for the identity
+	// facts (VariableEffects::objects()); it replaces the core's defaults for the call.
+	public function withCall(Node $call, CallEffect $effect): self
+	{
+		$copy = clone $this;
+		$copy->digest = null;
+		$copy->calls[spl_object_id($call)] = [$call, $effect];
+
+		return $copy;
+	}
+
+	// The same assumptions and what the domain's call effects say of each call of the body (asked once per call).
+	public function withCallEffects(VariableEffects $body, CallEffects $source): self
+	{
+		$copy = clone $this;
+		$copy->digest = null;
+		$copy->fingerprints[get_class($source)] = $source->fingerprint();
+		foreach ($body->calls() as $call) {
+			$effect = $source->effectOf($call, $body);
+			if ($effect !== null) {
+				$copy->calls[spl_object_id($call->getNode())] = [$call->getNode(), $effect];
+			}
+		}
+
+		return $copy;
+	}
+
+	public function callEffectAt(Node $call): ?CallEffect
+	{
+		$known = $this->calls[spl_object_id($call)] ?? null;
+
+		return $known !== null && $known[0] === $call ? $known[1] : null;
+	}
+
+	/**
+	 * @return list<Node>
+	 */
+	public function calls(): array
+	{
+		$nodes = [];
+		foreach ($this->calls as [$node]) {
+			$nodes[] = $node;
+		}
+
+		return $nodes;
+	}
+
 	// How surely the operation writes the variable by assumption, null when nothing is assumed.
 	public function tierAt(Node $operation, string $name): ?int
 	{
@@ -58,7 +112,7 @@ final class Assumptions
 
 	public function isEmpty(): bool
 	{
-		return $this->operations === [];
+		return $this->operations === [] && $this->calls === [];
 	}
 
 	/**
@@ -95,6 +149,15 @@ final class Assumptions
 				);
 				$parts[$key] = $tier;
 			}
+		}
+
+		foreach ($this->calls as [$node, $effect]) {
+			$parts[sprintf('call %s:%d:%d', $node->getType(), $node->getStartFilePos(), $node->getEndFilePos())]
+				= $effect->key();
+		}
+
+		foreach ($this->fingerprints as $class => $fingerprint) {
+			$parts['effects ' . $class] = $fingerprint;
 		}
 
 		ksort($parts);
