@@ -2,32 +2,25 @@
 
 namespace OriPhpstan\Trace\Compose;
 
+use OriPhpstan\Trace\Facts\Selection;
+use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Ir\CallableCreation;
 use OriPhpstan\Trace\Ir\CallSite;
 use OriPhpstan\Trace\Ir\Leaf;
-use OriPhpstan\Trace\Summary\BodyNodes;
-use PhpParser\Node;
 use PhpParser\Node\Arg;
-use PhpParser\Node\ArrayItem;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\ArrowFunction;
-use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
-use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\Closure;
-use PhpParser\Node\Expr\Eval_;
 use PhpParser\Node\Expr\FuncCall;
-use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\List_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
-use PhpParser\Node\Expr\PostInc;
-use PhpParser\Node\Expr\PreInc;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
@@ -36,12 +29,7 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
-use PhpParser\Node\Stmt\Catch_;
-use PhpParser\Node\Stmt\Foreach_;
-use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\Return_;
-use PhpParser\Node\Stmt\Static_;
-use PhpParser\Node\Stmt\Unset_;
 use PhpParser\NodeFinder;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedParameterReflection;
@@ -289,132 +277,11 @@ trait CallableComposition
 	{
 		$node = $frame->getNode();
 		$key = spl_object_id($node) . "\0" . $name;
-		if (isset($this->assignedOnce[$key])) {
-			return $this->assignedOnce[$key];
-		}
 
-		// A parameter or a variable a closure captures by value holds what the trace bound it to while the body writes it
-		// no way.
-		$bound = false;
-		foreach ($node->getParams() as $param) {
-			if ($param->var instanceof Variable && $param->var->name === $name) {
-				if ($param->byRef || $param->variadic) {
-					return $this->assignedOnce[$key] = false;
-				}
-
-				$bound = true;
-			}
-		}
-
-		if ($node instanceof Closure) {
-			foreach ($node->uses as $use) {
-				if ($use->var->name === $name) {
-					if ($use->byRef) {
-						return $this->assignedOnce[$key] = false;
-					}
-
-					$bound = true;
-				}
-			}
-		}
-
-		$writes = 0;
-		$plain = true;
-		foreach (BodyNodes::find(
-			$node instanceof ArrowFunction ? [$node->expr] : ($node->stmts ?? []),
-			static fn (Node $candidate): bool => true,
-		) as $candidate) {
-			if (
-				$candidate instanceof Assign
-				&& $candidate->var instanceof Variable
-				&& $candidate->var->name === $name
-			) {
-				$writes++;
-				$plain = $plain && CallableCreation::creates($candidate->expr);
-
-				continue;
-			}
-
-			if (
-				($candidate instanceof Variable && !is_string($candidate->name))
-				|| $candidate instanceof Include_
-				|| $candidate instanceof Eval_
-				|| ($candidate instanceof FuncCall && $candidate->name instanceof Name && in_array(
-					strtolower($candidate->name->toString()),
-					['extract', 'parse_str', 'get_defined_vars', 'compact'],
-					true,
-				))
-				|| self::writesOtherwise($candidate, $name)
-			) {
-				$plain = false;
-			}
-		}
-
-		return $this->assignedOnce[$key] = $plain && $writes === ($bound ? 0 : 1);
-	}
-
-	private static function writesOtherwise(Node $node, string $name): bool
-	{
-		$named = static fn (?Node $target): bool => $target instanceof Variable && $target->name === $name;
-		if ($node instanceof AssignRef) {
-			return $named($node->var) || $named($node->expr);
-		}
-
-		if ($node instanceof AssignOp || $node instanceof PreInc || $node instanceof PostInc) {
-			return $named($node->var);
-		}
-
-		if ($node instanceof Arg || $node instanceof ArrayItem) {
-			return $named($node->value) && ($node instanceof Arg || $node->byRef);
-		}
-
-		if ($node instanceof List_) {
-			foreach ($node->items as $item) {
-				if ($item !== null && $named($item->value)) {
-					return true;
-				}
-			}
-
-			return false;
-		}
-
-		if ($node instanceof Foreach_) {
-			return $named($node->keyVar) || $named($node->valueVar);
-		}
-
-		if ($node instanceof Catch_) {
-			return $named($node->var);
-		}
-
-		if ($node instanceof Global_ || $node instanceof Unset_) {
-			foreach ($node->vars as $var) {
-				if ($named($var)) {
-					return true;
-				}
-			}
-
-			return false;
-		}
-
-		if ($node instanceof Static_) {
-			foreach ($node->vars as $var) {
-				if ($named($var->var)) {
-					return true;
-				}
-			}
-
-			return false;
-		}
-
-		if ($node instanceof Closure) {
-			foreach ($node->uses as $use) {
-				if ($use->byRef && $named($use->var)) {
-					return true;
-				}
-			}
-		}
-
-		return false;
+		return $this->assignedOnce[$key] ??= Selection::assignedOnceAsCallableComposition(
+			VariableEffects::of($node),
+			$name,
+		);
 	}
 
 	// A closure handed where its `$this` may be bound to another object (`Closure::bind()` to anything but `$this`, a
