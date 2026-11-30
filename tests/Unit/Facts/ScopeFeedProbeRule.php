@@ -71,11 +71,13 @@ final class ScopeFeedProbeRule implements Rule
 			$arguments = [];
 			foreach ($fed->getArguments() as $position => $argument) {
 				$arguments[] = sprintf(
-					'%d read %s write %s%s',
+					'%d %s read %s write %s%s%s',
 					$position,
+					$argument->getPassing() ?? '?',
 					self::tier($argument->getRead()),
 					self::tier($argument->getWrite()),
-					$argument->hasOutType() ? ' out' : '',
+					$argument->hasOutType() ? ' out ' . $argument->getOutTypeSource() : '',
+					$argument->isWrittenBack() ? ' back' : '',
 				);
 			}
 

@@ -24,26 +24,34 @@ final class ScopeFeedTest extends RuleTestCase
 			['call Exception: resolved, returns ()', 26],
 			['stops syntax end@50:certain, scope end@50:certain; scoped yes', 50],
 			[
-				'call preg_match: resolved, returns (0 read certain write never; 1 read certain write never;'
-				. ' 2 read never write certain out)',
+				'call preg_match: resolved, returns (0 byValue read certain write never; 1 byValue read certain write never;'
+				. ' 2 createsVariable read never write certain out extension back)',
 				52,
 			],
 			['$m syntax undefined mayWrite@52 possible, scope write@52 certain', 53],
 			['stops syntax end@56:certain, scope end@56:certain; scoped yes', 56],
-			['call getimagesize: resolved, returns (0 read certain write never; 1 read never write possible)', 58],
+			[
+				'call getimagesize: resolved, returns (0 byValue read certain write never;'
+				. ' 1 createsVariable read never write possible back)',
+				58,
+			],
 			['$info syntax undefined mayWrite@58 possible, scope undefined mayWrite@58 possible', 59],
 			['stops syntax end@62:certain, scope end@62:certain; scoped yes', 62],
-			['call promised: resolved, returns (0 read never write certain out)', 64],
-			['call unpromised: resolved, returns (0 read never write possible)', 65],
-			['call byValue: resolved, returns (0 read certain write never)', 67],
+			['call promised: resolved, returns (0 createsVariable read never write certain out paramOut back)', 64],
+			['call unpromised: resolved, returns (0 createsVariable read never write possible back)', 65],
+			['call byValue: resolved, returns (0 byValue read certain write never)', 67],
 			['$p syntax undefined mayWrite@64 possible, scope write@64 certain', 68],
 			['$q syntax undefined mayWrite@65 possible, scope undefined mayWrite@65 possible', 68],
 			['$r syntax write@66 mayWrite@67 possible, scope write@66 certain', 68],
 			['stops syntax end@71:certain, scope end@71:certain; scoped yes', 71],
-			['call method: resolved, returns (0 read never write possible)', 73],
-			['call staticMethod: resolved, returns (0 read never write possible)', 74],
-			['call Tests\\OriPhpstan\\Trace\\Unit\\Facts\\Fixtures\\ScopeFeed\\Holder: resolved, returns (0 read never write possible)', 75],
-			['call byValue: resolved, returns (0 read certain write never)', 77],
+			['call method: resolved, returns (0 createsVariable read never write possible back)', 73],
+			['call staticMethod: resolved, returns (0 createsVariable read never write possible back)', 74],
+			[
+				'call Tests\\OriPhpstan\\Trace\\Unit\\Facts\\Fixtures\\ScopeFeed\\Holder: resolved,'
+				. ' returns (0 createsVariable read never write possible back)',
+				75,
+			],
+			['call byValue: resolved, returns (0 byValue read certain write never)', 77],
 			['$a syntax undefined mayWrite@73 possible, scope undefined mayWrite@73 possible', 78],
 			['$b syntax undefined mayWrite@74 possible, scope undefined mayWrite@74 possible', 78],
 			['$c syntax write@71 mayWrite@75 possible, scope write@71 mayWrite@75 possible', 78],
@@ -56,8 +64,26 @@ final class ScopeFeedTest extends RuleTestCase
 			['$v syntax undefined mayWrite@94 possible, scope undefined mayWrite@94 possible', 95],
 			['stops syntax end@98:certain, scope end@98:certain; scoped no', 98],
 			['stops syntax end@102:certain, scope end@102:certain; scoped yes', 102],
-			['call noParameters: resolved, returns (0 read certain write never)', 105],
+			['call noParameters: resolved, returns (0 byValue read certain write never)', 105],
 			['$e syntax write@104 mayWrite@105 possible, scope write@104 certain', 106],
+			['stops syntax end@112:certain, scope end@112:certain; scoped yes', 112],
+			['call sort: resolved, returns (0 readsArgument read certain write possible back)', 114],
+			['call end: resolved, returns (0 readsArgument read certain write possible)', 115],
+			[
+				'call array_push: resolved, returns (0 readsArgument read certain write possible back;'
+				. ' 1 byValue read certain write never)',
+				116,
+			],
+			[
+				'call settype: resolved, returns (0 readsArgument read certain write possible;'
+				. ' 1 byValue read certain write never)',
+				117,
+			],
+			[
+				'$s syntax write@112 mayWrite@114 mayWrite@115 mayWrite@116 possible,'
+				. ' scope write@112 mayWrite@114 mayWrite@115 mayWrite@116 possible',
+				118,
+			],
 		]);
 	}
 

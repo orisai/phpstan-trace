@@ -111,6 +111,59 @@ final class ScopeFactsTest extends TestCase
 		);
 	}
 
+	public function testAWriteBackIsKeptWhicheverIsFedFirst(): void
+	{
+		$byReference = new CallScope(true, Tier::CERTAIN, [
+			0 => new ArgumentScope(
+				Tier::CERTAIN,
+				Tier::POSSIBLE,
+				false,
+				ArgumentScope::READS_ARGUMENT,
+			),
+		]);
+		$digests = [];
+		foreach ([true, false] as $callFirst) {
+			$effects = VariableEffects::of(self::bodyOf(self::CODE));
+			[$f] = $effects->calls();
+			$value = $f->getArguments()[0]->value;
+			self::assertInstanceOf(Variable::class, $value);
+			$scope = $effects->scope();
+			if ($callFirst) {
+				$scope->feedCall($f, $byReference);
+			}
+
+			$scope->feedWriteBack($value);
+			$scope->feedWriteBack(new Variable('m'));
+			self::assertTrue($scope->isScoped());
+			if (!$callFirst) {
+				$scope->feedCall($f, $byReference);
+			}
+
+			$argument = $scope->callAt($f->getNode()) !== null ? $scope->callAt($f->getNode())->getArgument(0) : null;
+			self::assertNotNull($argument);
+			self::assertSame(
+				[true, true, ArgumentScope::READS_ARGUMENT, null],
+				[
+					$argument->isWrittenBack(),
+					$argument->isByReference(),
+					$argument->getPassing(),
+					$argument->getOutTypeSource(),
+				],
+			);
+			$digests[] = $scope->digest();
+		}
+
+		self::assertSame($digests[0], $digests[1]);
+		$joined = (new ArgumentScope(Tier::CERTAIN, Tier::NEVER, false, ArgumentScope::BY_VALUE))
+			->join(
+				new ArgumentScope(Tier::NEVER, Tier::CERTAIN, true, ArgumentScope::CREATES_VARIABLE, 'paramOut', true),
+			);
+		self::assertSame(
+			[null, null, true, false],
+			[$joined->getPassing(), $joined->getOutTypeSource(), $joined->isWrittenBack(), $joined->hasOutType()],
+		);
+	}
+
 	public function testFeedingRefinesOnlyWhatTheSyntaxTierLeftPossible(): void
 	{
 		$effects = VariableEffects::of(self::bodyOf('<?php $o = clone($x, $p); compact("a");'));

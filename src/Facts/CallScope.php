@@ -62,6 +62,22 @@ final class CallScope
 		return $this->arguments[$position] ?? null;
 	}
 
+	/**
+	 * @internal
+	 */
+	public function withWrittenBack(int $position): self
+	{
+		$argument = $this->arguments[$position] ?? null;
+		if ($argument === null || $argument->isWrittenBack()) {
+			return $this;
+		}
+
+		$copy = clone $this;
+		$copy->arguments[$position] = $argument->withWrittenBack();
+
+		return $copy;
+	}
+
 	// Why the answer is less than one feed said: two feeds disagreed.
 	public function getReason(): ?Reason
 	{

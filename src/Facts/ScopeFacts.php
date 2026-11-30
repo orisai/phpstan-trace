@@ -6,6 +6,9 @@ use LogicException;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\Variable;
+use function array_keys;
+use function implode;
 use function ksort;
 use function md5;
 use function spl_object_id;
@@ -28,8 +31,17 @@ final class ScopeFacts
 	/** @var array<int, array{Expr, int}> */
 	private array $conditions = [];
 
+	/** @var array<int, array<int, true>> call node => the positions of the arguments a walk wrote back */
+	private array $writeBacks = [];
+
+	/** @var array<int, CallLike> call node => the call, of the write-backs fed before their call */
+	private array $writeBackNodes = [];
+
 	/** @var array<int, Call>|null */
 	private ?array $callsByNode = null;
+
+	/** @var array<int, array{Call, int}>|null argument value node => its call and position */
+	private ?array $argumentsByValue = null;
 
 	private ?string $digest = null;
 
@@ -68,9 +80,46 @@ final class ScopeFacts
 		$id = spl_object_id($call->getNode());
 		$known = $this->calls[$id][1] ?? null;
 		$joined = $known !== null ? $known->join($scope) : $scope;
+		foreach ($this->writeBacks[$id] ?? [] as $position => $_) {
+			$joined = $joined->withWrittenBack($position);
+		}
+
 		if ($joined !== $known) {
 			$this->calls[$id] = [$call->getNode(), $joined];
 			$this->digest = null;
+		}
+	}
+
+	// PHPStan's walk wrote the variable passed as an argument back after its call (WriteBackAdapter); a variable that is
+	// no argument of the body's calls (an assignment's, a foreach's) is not one and is ignored.
+	public function feedWriteBack(Variable $value): void
+	{
+		if ($this->argumentsByValue === null) {
+			$this->argumentsByValue = [];
+			foreach ($this->facts->calls() as $call) {
+				foreach ($call->getArguments() as $position => $arg) {
+					$this->argumentsByValue[spl_object_id($arg->value)] = [$call, $position];
+				}
+			}
+		}
+
+		$argument = $this->argumentsByValue[spl_object_id($value)] ?? null;
+		if ($argument === null || $argument[0]->getArguments()[$argument[1]]->value !== $value) {
+			return;
+		}
+
+		[$call, $position] = $argument;
+		$id = spl_object_id($call->getNode());
+		if (isset($this->writeBacks[$id][$position])) {
+			return;
+		}
+
+		$this->writeBacks[$id][$position] = true;
+		$this->digest = null;
+		if (isset($this->calls[$id])) {
+			$this->calls[$id][1] = $this->calls[$id][1]->withWrittenBack($position);
+		} else {
+			$this->writeBackNodes[$id] = $call->getNode();
 		}
 	}
 
@@ -114,7 +163,7 @@ final class ScopeFacts
 
 	public function isScoped(): bool
 	{
-		return $this->calls !== [] || $this->conditions !== [];
+		return $this->calls !== [] || $this->conditions !== [] || $this->writeBacks !== [];
 	}
 
 	// What was fed, by the nodes' positions in their file: part of every key of what is stored from these answers.
@@ -127,6 +176,12 @@ final class ScopeFacts
 		$parts = [];
 		foreach ($this->calls as [$node, $scope]) {
 			$parts[self::position($node)] = 'call ' . $scope->key();
+		}
+
+		foreach ($this->writeBackNodes as $id => $node) {
+			if (!isset($this->calls[$id])) {
+				$parts[self::position($node)] = 'writeBack ' . implode(',', array_keys($this->writeBacks[$id]));
+			}
 		}
 
 		foreach ($this->conditions as [$node, $tier]) {

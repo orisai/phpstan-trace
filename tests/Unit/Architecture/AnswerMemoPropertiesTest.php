@@ -113,7 +113,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			'Facts/Assumptions.php' => ['operations' => 'an immutable value a consumer builds, no memo'],
 			'Facts/ControlFlow.php' => array_fill_keys(['reaching', 'assumed', 'ends'], self::PER_BODY),
 			'Facts/ScopeFacts.php' => array_fill_keys(
-				['calls', 'conditions'],
+				['calls', 'conditions', 'writeBacks', 'writeBackNodes'],
 				'per body: what a PHPStan walk fed for the body, joined order-independently, released with its syntax tree',
 			),
 			'Facts/ScopeFeed.php' => ['extensions' => self::INPUT_ONLY],

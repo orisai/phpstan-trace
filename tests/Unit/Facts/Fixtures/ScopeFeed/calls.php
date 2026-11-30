@@ -105,3 +105,15 @@ function extraArgument(): void
 	noParameters($e);
 	echo $e;
 }
+
+/**
+ * @param list<int> $s
+ */
+function modelled(array $s, string $t): void
+{
+	sort($s);
+	end($s);
+	array_push($s, 1);
+	settype($t, 'int');
+	echo $s;
+}

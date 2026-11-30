@@ -63,6 +63,13 @@ final class ScopeFeed
 	public function feed(Node $node, Scope $scope, VariableEffects $facts): void
 	{
 		$facts = $facts->scope();
+		$written = WriteBackAdapter::variableOf($node);
+		if ($written !== null) {
+			$facts->feedWriteBack($written);
+
+			return;
+		}
+
 		if (
 			$node instanceof FunctionCallableNode // @phpstan-ignore phpstanApi.instanceofAssumption (a first-class callable)
 			|| $node instanceof MethodCallableNode // @phpstan-ignore phpstanApi.instanceofAssumption
@@ -126,7 +133,12 @@ final class ScopeFeed
 			if ($parameter === null) {
 				if (!$arg->unpack && $arg->name === null) {
 					// An argument no parameter takes is passed by value.
-					$arguments[$position] = new ArgumentScope(Tier::CERTAIN, Tier::NEVER, false);
+					$arguments[$position] = new ArgumentScope(
+						Tier::CERTAIN,
+						Tier::NEVER,
+						false,
+						ArgumentScope::BY_VALUE,
+					);
 				}
 
 				continue;
@@ -134,16 +146,18 @@ final class ScopeFeed
 
 			$reference = $parameter->passedByReference();
 			if ($reference->no()) {
-				$arguments[$position] = new ArgumentScope(Tier::CERTAIN, Tier::NEVER, false);
+				$arguments[$position] = new ArgumentScope(Tier::CERTAIN, Tier::NEVER, false, ArgumentScope::BY_VALUE);
 
 				continue;
 			}
 
-			$promised = $this->promised($node, $callee, $parameter);
+			$source = $this->outTypeSource($node, $callee, $parameter);
 			$arguments[$position] = new ArgumentScope(
 				$reference->createsNewVariable() ? Tier::NEVER : Tier::CERTAIN,
-				$promised ? Tier::CERTAIN : Tier::POSSIBLE,
-				$promised,
+				$source !== null ? Tier::CERTAIN : Tier::POSSIBLE,
+				$source !== null,
+				$reference->createsNewVariable() ? ArgumentScope::CREATES_VARIABLE : ArgumentScope::READS_ARGUMENT,
+				$source,
 			);
 		}
 
@@ -228,18 +242,34 @@ final class ScopeFeed
 		return $last !== false && $last->isVariadic() ? $last : null;
 	}
 
-	// Whether the callee promises the by-reference write: an out type (`@param-out`, a stub's, the signature map's) or
-	// a parameter-out extension claiming the parameter.
+	// Where the callee's promise of the by-reference write comes from, in PHPStan's order: a parameter-out extension
+	// claiming the parameter, then an out type (`@param-out`, a stub's, the signature map's); null without one.
 
 	/**
 	 * @param FunctionReflection|ExtendedMethodReflection|null $callee
 	 */
-	private function promised(Expr\CallLike $node, $callee, ParameterReflection $parameter): bool
+	private function outTypeSource(Expr\CallLike $node, $callee, ParameterReflection $parameter): ?string
 	{
-		if ($parameter instanceof ExtendedParameterReflection && $parameter->getOutType() !== null) {
-			return true;
+		if ($this->extended($node, $callee, $parameter)) {
+			return ArgumentScope::OUT_EXTENSION;
 		}
 
+		if (!$parameter instanceof ExtendedParameterReflection || $parameter->getOutType() === null) {
+			return null;
+		}
+
+		$builtin = $callee instanceof FunctionReflection
+			? $callee->isBuiltin()
+			: $callee !== null && $callee->getDeclaringClass()->isBuiltin();
+
+		return $builtin ? ArgumentScope::OUT_BUILTIN : ArgumentScope::OUT_PARAM_OUT;
+	}
+
+	/**
+	 * @param FunctionReflection|ExtendedMethodReflection|null $callee
+	 */
+	private function extended(Expr\CallLike $node, $callee, ParameterReflection $parameter): bool
+	{
 		if ($node instanceof FuncCall && $callee instanceof FunctionReflection) {
 			foreach ($this->extensions('phpstan.functionParameterOutTypeExtension') as $extension) {
 				if (
