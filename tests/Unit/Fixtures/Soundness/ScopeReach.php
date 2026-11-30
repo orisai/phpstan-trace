@@ -45,6 +45,15 @@ final class ScopeReach
 		mark('cloneHolds', $clone->held);
 	}
 
+	public function clonedIsItsOwnObject(): void
+	{
+		$holder = new Holder(new Traced());
+		$clone = clone $holder;
+		$clone->held = $this;
+		mark('originalHolds', $holder->held);
+		mark('cloneHolds', $clone->held);
+	}
+
 	public function destructuredLiteral(): void
 	{
 		foreach ([[new Traced(), 1]] as [$traced, $other]) {

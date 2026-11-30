@@ -50,6 +50,11 @@ final class SoundnessPhp85Test extends PHPStanTestCase
 	{
 		self::assertSame(['next' => 'cloneHolds:T'], $this->trace(CloneWith::class, 'intoAKeptObject'));
 		self::assertSame(['next' => 'escaped:T'], $this->trace(CloneWith::class, 'intoAnObjectNotKept'));
+		self::assertSame(
+			['next' => 'cloneHolds:@this, originalHolds:T'],
+			$this->trace(CloneWith::class, 'theOriginalKeepsItsOwn'),
+			'the properties given replace the copy\'s, the original keeps its own',
+		);
 	}
 
 }

@@ -1557,8 +1557,9 @@ final class Composer
 		return $out;
 	}
 
-	// `clone($object, [...])` (PHP 8.5) is a clone of the object, the properties given stored into it: into the fields
-	// of an object the trace keeps, out of sight otherwise.
+	// `clone($object, [...])` (PHP 8.5) is a clone of the object, an object of its own whose fields are copied from the
+	// original's, the properties given replacing the copy's: into the fields of an object the trace keeps, out of sight
+	// otherwise; the original keeps its own.
 
 	/**
 	 * @param list<PathState> $states
@@ -1568,12 +1569,30 @@ final class Composer
 		$args = $call->getArgs();
 		$out = new Flow();
 		foreach ($states as $state) {
-			$cloned = isset($args[0])
+			$sources = isset($args[0])
 				? Values::allocations(
 					Values::of($args[0]->value, $frame, $state, $this->hooks),
 				)
 				: [];
+			$cloned = [];
+			foreach ($sources as $source => $_) {
+				$cloned[Values::cloneOf($source, $call, $frame)] = true;
+			}
+
 			$with = $args[1]->value ?? null;
+			$replaced = [];
+			if ($with instanceof Expr\Array_) {
+				foreach ($with->items as $item) {
+					if ($item->key instanceof AstNode\Scalar\String_) {
+						$replaced[$item->key->value] = true;
+					}
+				}
+			}
+
+			if (isset($args[0])) {
+				$state = Values::copied($call, $args[0]->value, $frame, $state, $this->hooks, $replaced);
+			}
+
 			$stored = [];
 			if ($with instanceof Expr\Array_ && $cloned !== []) {
 				foreach ($with->items as $item) {

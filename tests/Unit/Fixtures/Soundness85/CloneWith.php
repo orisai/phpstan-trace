@@ -15,6 +15,14 @@ final class CloneWith
 		mark('cloneHolds', $clone->held);
 	}
 
+	public function theOriginalKeepsItsOwn(): void
+	{
+		$holder = new Holder(new Traced());
+		$clone = clone($holder, ['held' => $this]);
+		mark('originalHolds', $holder->held);
+		mark('cloneHolds', $clone->held);
+	}
+
 	public function intoAnObjectNotKept(): void
 	{
 		$traced = new Traced();

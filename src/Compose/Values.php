@@ -106,8 +106,12 @@ final class Values
 		}
 
 		if ($expr instanceof Expr\Clone_) {
-			return self::allocations(self::of($expr->expr, $frame, $state, $hooks))
-				+ $hooks->value($expr, $frame, $state, $assignedTo);
+			$clones = [];
+			foreach (self::allocations(self::of($expr->expr, $frame, $state, $hooks)) as $source => $_) {
+				$clones[self::cloneOf($source, $expr, $frame)] = true;
+			}
+
+			return $clones + $hooks->value($expr, $frame, $state, $assignedTo);
 		}
 
 		if (CallableCreation::creates($expr)) {
@@ -160,8 +164,47 @@ final class Values
 		return $hooks->value($expr, $frame, $state, $assignedTo);
 	}
 
-	// A clone of an object whose fields the trace keeps holds what they hold (a clone is shallow), so it is followed as
-	// that object.
+	// A clone is an object of its own, created at the clone (one per source object's class): an allocation whose fields
+	// are copied from the source's where the clone is assigned or returned (a clone is shallow: the copy's fields hold
+	// the same objects).
+	public static function cloneOf(string $source, Expr $clone, Frame $frame): string
+	{
+		return ValueId::allocation(
+			ValueId::allocatedClass($source),
+			$frame->getFile(),
+			$clone->getStartFilePos(),
+			false,
+			$frame,
+		);
+	}
+
+	// The fields of the objects a clone copies, copied into the clones (but the fields named in $replaced).
+
+	/**
+	 * @param array<string, true> $replaced
+	 */
+	public static function copied(
+		Expr $clone,
+		Expr $source,
+		Frame $frame,
+		PathState $state,
+		TraceHooks $hooks,
+		array $replaced = []
+	): PathState
+	{
+		foreach (self::allocations(self::of($source, $frame, $state, $hooks)) as $object => $_) {
+			$copy = self::cloneOf($object, $clone, $frame);
+			foreach ($state->fields($object) as $name => $held) {
+				if (!isset($replaced[$name])) {
+					$state = $state->withField($copy, $name, $held);
+				}
+			}
+		}
+
+		return $state;
+	}
+
+	// The allocations among ids.
 
 	/**
 	 * @param array<string, true> $ids
@@ -301,6 +344,10 @@ final class Values
 			}
 
 			if ($stmt instanceof Return_) {
+				if ($stmt->expr instanceof Expr\Clone_) {
+					$state = self::copied($stmt->expr, $stmt->expr->expr, $frame, $state, $hooks);
+				}
+
 				$items = $stmt->expr === null ? null : self::items($stmt->expr, $frame, $state, $hooks);
 				if ($items !== null) {
 					$state = self::withItems(ValueId::RETURNED, $items, $activation, $state);
@@ -343,6 +390,10 @@ final class Values
 	 */
 	private static function assignment(Expr $node, Frame $frame, PathState $state, TraceHooks $hooks): PathState
 	{
+		if ($node instanceof Assign && $node->expr instanceof Expr\Clone_) {
+			$state = self::copied($node->expr, $node->expr->expr, $frame, $state, $hooks);
+		}
+
 		$target = $node->var;
 		if ($target instanceof List_ || $target instanceof Expr\Array_) {
 			$targets = $node instanceof Assign ? ArrayLocals::targets($target) : null;

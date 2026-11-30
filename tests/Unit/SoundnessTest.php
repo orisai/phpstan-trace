@@ -162,6 +162,11 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['next' => 'exposed:T'], $this->trace($class, 'compacted'));
 		self::assertSame(['next' => 'exposed:T'], $this->trace($class, 'variableVariable'));
 		self::assertSame(['next' => 'cloneHolds:T'], $this->trace($class, 'clonedHolder'));
+		self::assertSame(
+			['next' => 'cloneHolds:@this,T, originalHolds:T'],
+			$this->trace($class, 'clonedIsItsOwnObject'),
+			'a clone is its own object: a store into it leaves the original',
+		);
 		self::assertSame(['next' => 'destructured:T (maybe)'], $this->trace($class, 'destructuredLiteral'));
 		self::assertSame(['next' => 'opaque:unbound:?:T'], $this->trace($class, 'extraArgument'));
 	}
