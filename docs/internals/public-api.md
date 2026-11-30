@@ -63,7 +63,18 @@ Added for step 5 and the first consumer's requests ([general-semantics.md](gener
 `decidesLoop()`, `CallScope::withWrittenBack()`, `ArgumentScope::withWrittenBack()`, `StoppingPoint::getPositions()`;
 internal class `Facts\WriteBackAdapter` (the one reader of PHPStan's `VariableAssignNode`).
 
-Internal (`@internal`): `Facts\{VariableEffectsBuilder, Selection}`, `Ir\{Arm, Branch, Jump, Loop, MagicCall, Node, PropertyAccess, TryNode}`,
+Added for step 6, object identity, and the consumers' requests ([general-semantics.md](general-semantics.md#step-6-the-core-side-object-identity-2026-11-30),
+2026-11-30): `Facts\{Structure, StatementPosition}` (`VariableEffects::structure()`: the statement lists holding a node,
+earlier siblings, the loop, try and closure around), `Declaration::IN_*` and `getConstantExpression()` (closures of
+constant expressions), the identity facts `Facts\{ObjectFacts, LocalObject, ObjectEvent, HeldObjects, ObjectChange}`
+(`VariableEffects::objects()`, `ScopeFacts::objects()`), what a domain says a call does `Facts\{CallEffect,
+CallEffects, CallPayload}` (`Assumptions::withCall()`, `withCallEffects()`, `callEffectAt()`, `calls()`), the scope
+tier's defaults `CallScope::getEffect()`, `ScopeFacts::feedClone()`, `cloneAt()`, and the scope pass
+`Facts\{ScopePass, ScopeWalk}` (service `orisai.trace.scopePass`, autowired). Internal: `Facts\ObjectFlow`;
+internal methods of public classes: `ControlFlow::passes()`, `graph()`, `positionsBefore()`, `aliasesOf()`,
+`positionsOfEffect()`, `ObjectEvent::getPositions()`, `ObjectFacts::__construct()`.
+
+Internal (`@internal`): `Facts\{VariableEffectsBuilder, Selection, ObjectFlow}`, `Ir\{Arm, Branch, Jump, Loop, MagicCall, Node, PropertyAccess, TryNode}`,
 `Summary\{SummaryBuilder, ScopeAccess}`, `Compose\{CallableComposition, ArrayLocals}`,
 `Debug\{TraceDump, TraceDumpRule, TraceHistory, TraceRecording, ShortNamePrinter}`,
 `Includes\{IncludeResolvers, IncludeResolversMetaExtension}`, `Model\BodyModelsMetaExtension`,

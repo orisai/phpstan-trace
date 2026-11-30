@@ -783,12 +783,15 @@ one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` 
    iteration, nested `throw`/`exit` as jumps, assignments in any expression (`Leaf::getAssignments()` beyond
    expression statements), the catch variable bound: **answer change** (more precise only, never less: a NEVER arm
    removes paths), needs a ruling ("at least as precise", as for tree answers projected from forms).
-6. **Identity in the facts**: `LocalObject`, `aliasesAt()`, `eventsOf()`, `CallEffects`. Consumers: `AttachmentTraceState`'s
+6. **Core side done 2026-11-30** ([below](#step-6-the-core-side-object-identity-2026-11-30)): `objects()` with
+   `CallEffect`(s), the structure of statements, the scope pass; consumers not moved yet.
+   **Identity in the facts**: `LocalObject`, `aliasesAt()`, `eventsOf()`, `CallEffects`. Consumers: `AttachmentTraceState`'s
    must-alias (`exactOf()`), `ReadPoint::holders()`/`aliasOf()`, `VisibleAdds`' printed keys, `ComponentAddExtractor::
    computeVariableOrigins()`, `TemplateEffects::init()`'s name-keyed identities (B4), `RegistrationRecognizer::
    localAliases()`. Receiver typing from held allocations in `CallResolver` (then `DeclaredClasses`, then the scope),
    replacing `AssignedValueTyper` as `receiverClass()`.
-7. **Clone as its own object** (deferred item; core change in `Values::of()` and `Composer::cloneWith()`): a new
+7. **Composer side done 2026-11-30** (the two unsound behaviours, step 6's section); the consumers' clone models remain.
+   **Clone as its own object** (deferred item; core change in `Values::of()` and `Composer::cloneWith()`): a new
    allocation at the clone site with the original's fields copied; drops `ComponentTreeTraceHooks::cloned()`. **Answer
    change** (B1) — ruled by the owner already.
 8. **Strong updates and `$this`'s fields** (B2, B3, B6): **answer change**, decision 6.6.
@@ -1354,6 +1357,221 @@ the catch variable bound; it needs the decision 6.4 "which bodies get a scope pa
 no first-iteration decision (no public scope after the initialisation). `??=`, nullsafe short-circuits and `assert()`
 are not decided. Identity (step 6) owns the 111 `ReadPoint` changes without a variable effect (`removeComponent()`,
 `unset($form['a'])`).
+
+### Step 6, the core side: object identity (2026-11-30)
+
+**The consumers' requests first** (each general API with per-construct tests; `SelectionDifferentialTest` and
+`ControlFlowDifferentialTest` unchanged at 0 differences, the existing answers unchanged):
+
+| Request | Answer |
+|---|---|
+| A1. the statements holding a node | `VariableEffects::structure()` (`Facts\Structure`, recorded by the effects pass itself: no walk of its own): `chainOf($node)` the `StatementPosition`s from the body to the node, outermost first (owner: the body, a statement, or the part holding the list: `ElseIf_`, `Else_`, `Case_`, `Catch_`, `Finally_`; the owner's sub-node; the index), `isEarlierSibling($statement, $node)` (in a list on the node's way, before the statement there holding it; one nested in an earlier statement is not: `ReadPoint::ranBefore()`'s structural rule), `loopAround()`, `tryAround()` (the next position on the chain says try, catch or finally), `closureAround($node)` (the closure or arrow function the body declares whose span holds a node of another body, one level), `knows()`. `foreach ($xs as $x) { if ($c) { $form['a']; } }` → `Function_.stmts[0] Foreach_.stmts[0] If_.stmts[0]` (`StructureTest`). |
+| A2. closures of constant expressions | `declarations()` lists them, never walked as code: a class's attributes, its members' attributes, property defaults, class constants and enum cases are declarations of the body declaring the class (with the class); a function-like's parameters' defaults and attributes are the function-like's own (they run when it is called); the attributes of a function, closure or arrow function the body declares are the body's. `Declaration::getConstantExpression()` says where (`IN_PARAMETER`, `IN_ATTRIBUTE`, `IN_PROPERTY`, `IN_CLASS_CONSTANT`, `IN_ENUM_CASE`), null for any other declaration. A global `const X = static fn () => 1;` was already walked (a closure of the top level). PHP-Parser 5 parses them on every profile, so the fixture needs no gate (`ConstantExpressionClosureTest`, also on PHP 7.4). |
+| A3. a per-body scope pass | Below, "The scope pass". |
+
+**The identity facts.** `VariableEffects::objects(?Assumptions)` (syntax tier) and `ScopeFacts::objects(?Assumptions,
+bool $phpDocTypesAsCertain)` (scope tier: over the scoped flow, with what was fed of each call and clone as the
+defaults) give `Facts\ObjectFacts`: one forward pass over the body's control flow (`Facts\ObjectFlow`, internal) to a
+fixpoint, then a last pass recording the state before every position and the events; every query is a lookup
+(`ObjectFactsTest::testOneBuildAnswersEveryQueryWithoutVisitingSyntax`: one build, more than 100 queries,
+`ObjectFlow::visits()` and the effects builder's visits unchanged). The state per path: the objects each variable may
+hold (a set; `-` no object or undefined), the elements of the array a variable holds when known (literal keys, `*` the
+others), the fields of objects (unlisted: unknown), the escaped objects with a tier, reference groups, variables bound
+outside, closures' by-reference captures. Memoised per assumptions object (and per digest at the scope tier).
+
+| Construct | Identity |
+|---|---|
+| `new C` | a new object `NEW` of the site; when the site runs again (a loop) the earlier one becomes the site's summary (`*`, never one object): `foreach (…) { $o = new O(); if ($x) { $keep = $o; } }` → `$o` the site, `$keep` the site or its summary |
+| `$this`, a parameter, a closure's captured variable | objects from outside (`THIS`, `PARAMETER`, `CAPTURED`), escaped from the start; they stand for the value whatever it is (it may be no object) |
+| `$b = $a` | the same set: must-alias while neither is rewritten; branches join to the union, CERTAIN only for the one object held on every path |
+| a call's result | of unknown identity (`RESULT`, escaped) unless its `CallEffect` says: the receiver, argument N, a new object (`FRESH_RESULT`), a copy of the receiver (`COPY`), a copy or the receiver, a child the receiver holds (`CHILD`, with the domain's `CallPayload`), no object |
+| `$a = &$b`, `foreach (… as &$v)`, `$a = &$o->p` | one group: a write of either is a write of both (strong when the group is certain); bound to a field, a write of the variable writes the field; bound elsewhere, the variable is bound outside |
+| `global $g`, `static $s`, a by-reference parameter, `use (&$x)` inside the closure | bound outside: an object read from outside (`OPAQUE`), rebound (a new `OPAQUE`) by every call that may run unknown code |
+| `use ($x)` / an arrow function's capture | the closure (`CLOSURE`, a new object) holds the captured objects as fields (`use:x`) and `$this` unless static: the same objects; it escapes them when it escapes |
+| `use (&$x)` in the creating body | only a call that runs the closure (`$f()`, a callable argument the `CallEffect` runs now, by default any) rebinds `$x`; once the closure escapes (stored outside, handed to a call keeping it) every later unknown call may (`testClosureCapturesByValueAndByReference`). The control flow's step-3 default ("bound by reference: POSSIBLE everywhere") is unchanged in `flow()`, refined here only |
+| `$o->p = $v` | a WRITE event of every object `$o` may hold (CERTAIN when it holds one object on every path); the field strongly updated when `$o` certainly holds one non-summary object, else united; a dynamic name or a deeper place leaves the field unknown and escapes the value; the value escapes with the holder |
+| `$arr['k'] = $v`, `$arr[] = $v` | on an array: its element (strong for a literal key; `*` otherwise); on an object: its `offsetSet()`, a POSSIBLE modification, the object and the value escape, unknown code runs |
+| `$x = $o->p` / `$arr['k']` | what the field or element holds; an unknown one is an object from outside (`OPAQUE`), the same on the next read (materialised) until something may change it |
+| arrays | `$b = $arr` copies the elements: the same objects; `[...$arr]` the elements under `*`; `[$a, $b] = [$x, $y]` by position or key; a nested array or an array stored into a field escapes its objects (a read back from a structure the facts do not follow is an object of unknown identity, which may be any escaped one) |
+| a method call | a CALL event of the receiver's objects with the `CallEffect`'s receiver tier (default POSSIBLE, NEVER for a pure method), its fields unknown after a possible modification; the receiver escapes when the call may run unknown code (it has `$this`); `parent::m()`, `self::m()`, `static::m()` call on `$this`; `$f()` of a closure runs it, of an object is its `__invoke()` |
+| an argument | an ARGUMENT event with the parameter's tier (default POSSIBLE), escaped unless the call is pure; a closure argument runs now (default) or later (escaped) per the `CallEffect` |
+| a call running unknown code (default) | every escaped object an UNKNOWN_CODE event (POSSIBLE modification, its fields unknown), every variable bound outside rebound |
+| `return $o`, `throw $e`, `yield $o` | RETURN event, escaped |
+| `catch (E $e)`, `foreach ($unknown as $v)`, an iterator | an object from outside (`CAUGHT`, `ITERATED`; iterating an object is a POSSIBLE CALL of it and runs unknown code) |
+| `include`, `eval`, `extract()` | unknown code; the variables they may write hold an object from outside |
+| `goto` | the facts are open: every place may hold anything, every alias is possible |
+
+Queries (`Node|Point` for a position, a variable's name or a `Place` on a named variable for a place):
+`identitiesAt($place, $at)` (`HeldObjects`: each object with its tier, `mayHoldOther()`, `single()`),
+`mustAlias()`, `mayAlias()` (two objects may be one when both have escaped and one is from outside; a fresh object not
+escaped is no other), `eventsOf($object)` (of the object and its site's summary), `modificationsOf($object, $from,
+$to)`, `modifiedBetween($place, $from, $to)` (`ObjectChange`: the objects at both points, `getSame()` — CERTAIN only
+when the place holds the one object at both and its site does not run again between, NEVER when it certainly holds
+another —, `getModified()` — CERTAIN when every path between modifies it, NEVER when none can —, the events),
+`escapes($object, $before)`, `discardedCopies()` (a call returning a copy of a receiver it does not modify, as a
+statement: `$url->withHost('x');`; the reason's detail `copy` or `copyOrReceiver`; a fact, not reported by the core),
+`objects()`, `isOpen()`.
+
+**`CallEffect` and `CallEffects`.** `Facts\CallEffect` (immutable): the receiver's modification tier, each argument's
+(and the others'), the result (`RETURNS_*`), a child the receiver holds (`creatingChild(CallPayload)`: the domain's
+payload, keyed into the digest), each callable argument run now, later or never, whether unknown code may run, whether
+the call terminates (it ends the path in the identity facts only: the flow is unchanged), for a clone the fields its
+`__clone()` replaces (`cloned([])` shallow, `cloned(['c'])`, `cloned(null)` unknown); `unknown()` the default, `pure()`,
+`join()` for two feeds. It travels in the existing `Assumptions`: `withCall($node, $effect)` per call, `new` or clone,
+`withCallEffects($body, CallEffects $source)` asks a domain's `Facts\CallEffects` (`effectOf(Call, VariableEffects)`,
+`fingerprint()`) once per call of the body; `callEffectAt()`, `calls()`; the memoisation by object and `digest()` (now
+including the call effects and the sources' fingerprints) are the assumptions' own. The write assumptions keep their
+meaning and now also decide a by-reference argument's rebinding in the identity facts (NEVER: the call passes the
+variable by value). The scope tier's defaults (`CallScope::getEffect()`, fed by `ScopeFeed`): a callee without side
+effects (`hasSideEffects()->no()`: `@phpstan-pure`, PHPStan's pure functions; `@phpstan-impure` is not) is
+`pure()`; a method of an immutable class (`ClassReflection::isImmutable()`: `@immutable`, `@readonly`,
+`@psalm-immutable`; `isReadOnly()`: a readonly class) never modifies its receiver; a declared `$this` return (the
+declaration's, `ThisType`: the call's own return type has it resolved) returns the receiver; a pure or immutable
+method declared to return `static` or its own class returns a copy or the receiver; `unserialize()` returns new
+objects. A clone of objects whose classes have no `__clone()` (every class of the type, `hasNativeMethod()`) is
+`cloned([])` (`ScopeFacts::feedClone()`/`cloneAt()`).
+
+**Cloning, each way** (`ObjectFactsTest`, `ScopeFeedTest::testPhpstanKnowsWithersFluentSettersAndClonesWithoutCloneMethods`):
+
+| Variant | Decided where | Facts |
+|---|---|---|
+| `clone $o` | the core | a new object `CLONE` of the site, `getSources()` the originals; its fields copied: the same children; a CLONED event of the original (no modification); later writes of either do not reach the other |
+| `__clone()` | syntax tier: unknown, so every copied field may be replaced (the same child POSSIBLE) and unknown code runs; scope tier: no `__clone()` → exact share; a first-party `__clone()` body or a vendor one: a `CallEffect::cloned([...])` given with the assumptions (the core reads no other body: the composer or a dependent reads that body's own facts and states the fields it replaces) | `cloned(['c'])`: the copy's `c` a new object |
+| PHP 8.5 `clone($o, ['p' => $v])` | the core (a `FuncCall` named `clone`; PHP-Parser 5 on every profile) | a new `CLONE` with the fields copied and `p` replaced on the copy by `$v`; the original keeps its own; a non-literal key or a non-array leaves the copy's fields unknown |
+| a wither (`$b = $a->withX(1)`) | a `CallEffect` (`RETURNS_COPY`, receiver NEVER); scope tier: immutable or pure and declared `static`/its class → copy or receiver (POSSIBLE both) | `$b` a `COPY` with the receiver's fields, each possibly changed; the receiver's CALL event NEVER |
+| a discarded wither (`$a->withX(1);`) | as above | `discardedCopies()` |
+| the mutable twin (a setter returning `$this`) | `CallEffect` (receiver CERTAIN, `RETURNS_RECEIVER`); scope tier: a declared `$this` return | must-alias with the receiver, a CALL event (CERTAIN with the effect, POSSIBLE by default) |
+| engine copies | the core | `$b = $arr` and `[...$arr]` share the objects; a by-value capture shares the object; `unserialize(serialize($o))` new objects at the scope tier (`unserialize`'s default), an object of unknown identity otherwise; `iterator_to_array()` and other calls: an array of unknown elements (objects from outside) |
+
+**Differential check** (`ObjectDifferentialTest`): bodies generated from a seed (`new O(site)`, `$x = $y`, `clone`,
+`$x->p = $y`, `$x = $y->p ?? $z`, `if ($in[k])`, `foreach ($in[k] ? [1, 2] : [] …)`, markers `at0(N, $a, $b, $c,
+$d)`), each run for every input of 6 bits; at each marker the objects each variable and its two properties hold
+(`spl_object_id`, the creating site, whether the latest of it; clones mark their own) are checked against
+`identitiesAt()` (a certain object must be the one held, a held object of a site must be in the set unless it may hold
+another), `mustAlias()`/`mayAlias()` per pair, and between consecutive markers of a run `modifiedBetween()` (CERTAIN
+same / NEVER same against the object identity, NEVER modified against the object's properties). Two configurations
+per body: the markers and constructors pure with clones known shallow (the domain's assumptions), and every call of
+unknown effect. Seed 20261130: 120 bodies, 7,680 runs, 2,178,048 checks, 180,816 certain answers, **0 differences**;
+seeds 1, 2, 3 with 150 bodies each: 0 differences (2.70–2.77 M checks each). It bites: a clone taken for the original
+6,288 differences, no summaries for a site that runs again 2,376, every field update strong 440, a property write not
+a modification 6,352. While being written it found three unsound answers, fixed before landing: a field missing on one
+path joined as known (`$b->p = $b` in one arm), a site that ran again between two points taken as the same object, and
+the markers' by-reference may-writes (the write assumptions now reach the identity facts).
+
+**The scope pass** (A3). `Facts\ScopePass` (service `orisai.trace.scopePass`, autowired) gives the owner-approved
+two-phase guarantee as a service: `run(VariableEffects $facts, ScopeWalk $walk)` feeds every node a whole walk of the
+body hands (through the one `ScopeFeed`), the closures and arrow functions the body declares from the same walk (each
+node to the facts of the innermost function-like holding it), and completes them all; a body already complete is
+skipped, a walk that fails completes nothing. `Facts\ScopeWalk::walk(callable $visit): bool` is the caller's: its own
+analysis replayed, or a NodeScopeResolver pass. `ScopeFacts::isComplete()` is true exactly when a whole-body pass fed
+it (the pass, or `ScopeFeed` at PHPStan's return statements node of the body). Feeding is a join, so the answers after
+a pass are independent of what was fed before it and in what order (`ScopePassTest`: PHPStan's walk recorded and
+replayed in its order and reversed over fresh facts gives one digest and one answer; the closure is completed too).
+The pass that obtains a walk itself was not moved here this round, because it cannot be done without changing
+phpstan-nette's behaviour:
+
+- PHPStan has no public way to get the scope at every node of a body it is not analysing: phpstan-nette's
+  `Latte\Bridge\Tracing\ScopeValueTyper::compute()` calls the internal `NodeScopeResolver::processStmtNodesInternal()`
+  (and `processFileNodes()` for a script) with `ScopeFactory::create(ScopeContext::create($file))`, `enterNamespace()`,
+  `enterClass()`/`enterTrait()`, the internal `MutatingScope::toWalkScope()`, `pushExpressionResultStorage()` with an
+  `ExpressionResultStorage`, `NodeScopeResolver::suspendNodeGatherers()`/`restoreNodeGatherers()` and
+  `StatementContext::createTopLevel()`; a trait method is renamed as the using class adapts it (`asUsed()`); the
+  dependencies come back through `DependencyResolver::resolveFileDependencies()` (phpstan-nette's
+  `docs/internals/phpstan-workarounds.md`, "Template values typed by a per-body scope").
+- The move: one internal adapter here, `Facts\NodeScopeWalk implements ScopeWalk` (the only user of those internals,
+  `phpstanApi.*` ignored there with the reason, as `WriteBackAdapter` is for `VariableAssignNode`), constructed with
+  `NodeScopeResolver`, `ScopeFactory`, `ReflectionProvider` and the body (file, class or trait and using class), whose
+  `walk()` is `compute()`'s scope part; a service `orisai.trace.scopePasses` keeping one pass per body node, keyed by
+  the node (an attribute, released with the AST, as the facts) and by the class context (a trait method per using
+  class), invalidated with the AST; a pass whose walk was cut by an open question (a cycle through the body being
+  typed) is provisional: its facts are not marked complete and not kept beyond the generation, by the rules of
+  phpstan-nette's `OpenQuestions` (`computing('scope pass')`, provisional answers within a generation, taint); its
+  answers enter a store only with `ScopeFacts::digest()` and `isComplete()` in the key.
+- Checklist for moving `ScopeValueTyper` onto it: (1) `compute()`'s walk becomes `NodeScopeWalk::walk()`, its
+  callback collecting the expression types besides the `ScopePass` feeding (one walk serves both); (2) the value
+  dependency collector (`ValueDependencyCollector::startFile()`/`finishFile()`, Latte's) stays in phpstan-nette, wrapped
+  around the walk by the caller; (3) the disk cache (`LatteAnalysisCache`, `codeVersion()`, `PhpstanConfigSalt`) stays,
+  adding the core's facts version; (4) the 108 passes of the profiling application become the core's, counted by
+  `ScopePass::passes()`; (5) the profiling application's first, cold and warm output md5 unchanged, the forms and Latte
+  suites unchanged; (6) phpstan-spaghetti's walk becomes a `ScopeWalk` over its own `processFileNodes()` per context
+  (the context is the caller's), feeding the top level and completing it.
+
+**The composer's two unsound behaviours, fixed** (step 7's core change for the composer's own model, not rewritten):
+a clone is an allocation of its own at the clone site (one per original's class, `Values::cloneOf()`), its fields
+copied from the original's where the clone is assigned or returned (`Values::copied()`); PHP 8.5 `clone($o, [...])`
+copies the fields but the named ones and stores the given values into the copy, the original keeping its own
+(`Composer::cloneWith()`). Fixtures failing before: `ScopeReach::clonedIsItsOwnObject()` (was `originalHolds:@this,T`,
+now `T`) and `CloneWith::theOriginalKeepsItsOwn()` (the copy was `@this,T` and the original `@this,T`, now `@this` and
+`T`). A clone in another position (an argument, `$x = f(clone $o)`) is the new allocation without copied fields (the
+domains' `value()` answers its fields). Field stores and reference groups still never replace (step 8).
+
+**Dependents** (scratch copies, the installed core equal to `9a0c8a6`'s `src`, the new `src` and `extension.neon`
+overlaid). phpstan-nette `df6d1752`: `tests/Unit/Component` 184 and `tests/Integration/Forms` 109 tests pass;
+`tests/Unit/Forms` 643 tests, **one fixture moves** (`Forms/Component/Fixtures/DumpType/MLocalAliasesShareTheObject.php`,
+`cloned()`): line 75 `dumpType($form)` `{kept: string, copy?: string}` → `{kept: string}` (**corrected**: the add on the
+clone no longer reaches the original); line 76 `dumpType($clone)` `{kept?, copy?, …+unknown}` → `{…+unknown}` (**less
+precise**: the clone is a new allocation the forms domain keeps no tree for, so it is open; still sound); line 78 after
+`$form->addText('after')` `{kept?, copy?, after?, …+unknown}` → `{…+unknown}` (**corrected** for `after`, the add on the
+original no longer reaches the clone; less precise for `kept` and `copy`). The fixture's comment ("an add through the
+clone is possible on the original only") states the old model. The profiling application (`generate.php … 30 50 15 30
+300`, one process, `buildWorkers: 1`, `maximumNumberOfProcesses: 1`) with the old and the new core: first and cold run
+(`--debug`) `e162a2d03c451168d36a952176df7cf7` both, prime and warm `3acf5cc75f86430725c5a04f704d9bb6` both (paths
+normalised): it has no clone. phpstan-spaghetti `645fb82`: `tests/Unit` 2,011 tests, 55,285 assertions, unchanged.
+
+**Changed public signatures and behaviour** (no dependent needs a change but the fixture above):
+
+- Added: `Facts\{Structure, StatementPosition, ObjectFacts, LocalObject, ObjectEvent, HeldObjects, ObjectChange,
+  CallEffect, CallEffects, CallPayload, ScopePass, ScopeWalk}`, `VariableEffects::structure()`, `objects()`,
+  `Declaration::IN_*`, `getConstantExpression()`, `Assumptions::withCall()`, `withCallEffects()`, `callEffectAt()`,
+  `calls()`, `CallScope::getEffect()`, `ScopeFacts::feedClone()`, `cloneAt()`, `objects()`; service
+  `orisai.trace.scopePass`.
+- Signatures, compatible: `VariableEffects::__construct(…, array $flow, array $structure = [])`,
+  `Declaration::__construct(…, ?int $phpVersionId, ?string $constantExpression = null)`,
+  `CallScope::__construct(…, bool $disagreement = false, ?CallEffect $effect = null)`.
+- Behaviour: `declarations()` lists the closures of constant expressions (none existed before PHP 8.5's code);
+  `Assumptions::isEmpty()` is false with call effects only (the flow ignores those); `CallScope::key()` and so
+  `ScopeFacts::digest()` include the call effect and the clones fed (a digest stored by a dependent changes once: the
+  stores' keys of scope-tier answers, none persisted by the dependents today); the composer's clone (above).
+- Internal: `Facts\ObjectFlow`, `ControlFlow::passes()`, `graph()`, `positionsBefore()`, `aliasesOf()`,
+  `positionsOfEffect()`, `ObjectEvent::getPositions()`, `ObjectFacts::__construct()`, `Values::cloneOf()`, `copied()`.
+
+**Where the study and the sketch were wrong.** "Fresh only where known: `new`, `clone`": a clone with an unknown
+`__clone()` runs code the body cannot see, so at the syntax tier it is a call of unknown effect besides a new object.
+"An unknown method is a possible modification": so is an offset write on an object (`offsetSet()`), and iterating one;
+offset and property reads (`offsetGet()`, `__get()`) are taken as reads (a default). The sketch's `LocalObject` per
+site is not enough in loops: a site's earlier objects are a summary of their own (recency), or `$keep = $o` before the
+next `new` must-aliases. "A clone becomes exactly its own object" needs the copied fields as POSSIBLE at the syntax
+tier (`__clone()` unknown). "Fields of `$this` kept per path" holds within a body: every unknown call may rebind them,
+since `$this` is escaped from the start; a method call on `$this` of unknown effect does. The sketch's
+`aliasesAt($point)` groups are `mustAlias()`/`mayAlias()` per pair (groups are not transitive under may-alias).
+
+**What remains for steps 7–9.** The composer's model still keeps fields only of allocations and holders, unites field
+stores and reference groups (B2, B3) and keeps no field of `$this` (B6): step 8 moves it onto these facts (strong
+updates where `identitiesAt()` is single, `$this`'s fields per path). The component tree's `cloned()` copy ids and
+the forms fixture above are the consumer side of step 7 (a clone holding copies of the children: `__clone()` of
+Nette's `Container` deep-clones its components, which a model states as `cloned(null)` or its own payload). Step 9
+(locals carrying shapes) needs `CallEffect::creatingChild()` models for the adds and `modifiedBetween()` in place of
+`ReadPoint::holders()`/`aliasOf()`. Consumers not moved: `AttachmentTraceState`'s `exactOf()`, `ReadPoint`,
+`VisibleAdds`, `ComponentAddExtractor::computeVariableOrigins()`, `TemplateEffects::init()`,
+`RegistrationRecognizer::localAliases()`, receiver typing in `CallResolver`.
+
+**Questions for the owner.**
+
+1. Should a constructor be able to escape the object it builds? `$o = new A($x); $o->p = $y;` — the core takes a new
+   object as unreachable from outside until it escapes; a constructor of unknown effect storing `$this` in a registry
+   would make a later unknown call able to change `$o`. Proposal: keep (a constructor registering `$this` is rare; a
+   domain model states it), or treat every unknown constructor like a method call on `$this` (escape), which makes
+   most locals escaped in practice.
+2. `$form['a']` on an object is `offsetGet()`, a method: under ruling 1 it is a possible modification. The core treats
+   offset and property reads as reads (`offsetGet()`, `__get()`, hooks). Proposal: keep, a model saying otherwise
+   where it matters.
+3. A pure method declared to return `static` on a mutable class (`getSelf(): static`): copy or receiver, POSSIBLE both.
+   Proposal: keep; the body (first-party) or a model decides.
+4. The forms fixture's `cloned()`: the clone is now open (`{…+unknown}`) where it listed `kept?`/`copy?`. Proposal: the
+   forms domain's clone model (a `CallEffect` for the clone node or its own `cloned()` hook) states the copied
+   children, as Nette's `Container::__clone()` does (each component cloned).
+5. Default `flow()` and `objects()` by PHPStan's `treatPhpDocTypesAsCertain`? Still explicit (`flow(true)`,
+   `objects(null, true)`); no decision yet.
 
 ## 6. Decisions for the owner
 

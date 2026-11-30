@@ -118,3 +118,32 @@ Coordinator's defaults, reported to the owner 2026-11-30 (owner's answer pending
   `ArgumentScope`'s separate facts (how it is passed, its out type's source, whether PHPStan wrote it back), not from
   the tiers.
 
+## The identity facts' defaults of step 6, 2026-11-30
+
+Coordinator's defaults where the owner has not ruled, reported to the owner 2026-11-30
+([general-semantics.md](general-semantics.md#step-6-the-core-side-object-identity-2026-11-30), "Questions for the
+owner"); the owner's rulings of 2026-11-30 (a method call on a held object is a modification event, an unknown method
+a possible one, a pure one none; tiers on every fact; a clone its own object) are applied as ruled.
+
+- **A new object is unreachable from outside until it escapes**: an unknown constructor does not escape the object it
+  builds (it does escape its arguments and runs unknown code).
+- **Offset and property reads are reads**: `offsetGet()`, `__get()` and hooks are not modification events; an offset
+  write on an object is `offsetSet()`, a POSSIBLE modification running unknown code, and so is iterating an object.
+- **An object from outside stands for the value whatever it is** (it may be no object); an unlisted field is unknown
+  (an object from outside, the same on the next read until something may change it).
+- **At the syntax tier a clone's `__clone()` is unknown**: the copy's fields may be replaced (the same children
+  POSSIBLE) and unknown code runs; the scope tier knows a class without `__clone()`; a body's `__clone()` is read by
+  whoever states the clone's `CallEffect` (the core reads no other body).
+- **A pure or immutable method declared to return `static` or its own class returns a copy or its receiver**, POSSIBLE
+  both, unless a `CallEffect` decides.
+- **`use (&$x)`, `global`, `static` and by-reference parameters are refined in the identity facts only**: `flow()`'s
+  answers keep the step-3 default (bound by reference: POSSIBLE everywhere), so no existing answer changes.
+- **`CallEffect::terminates()` ends the path in the identity facts only**; the flow's stopping points come from the
+  scope tier's `never` types.
+- **Open, kept explicit**: whether `flow()` and `objects()` follow the project's `treatPhpDocTypesAsCertain` by default
+  (`flow(true)`, `objects(null, true)` on request); the one internal write-back adapter (`Facts\WriteBackAdapter`)
+  unchanged; a `for` with an initialisation still decides no first iteration.
+- **The scope pass needs a walk its caller provides** (`Facts\ScopeWalk`); the adapter over PHPStan's internal
+  `NodeScopeResolver::processStmtNodesInternal()` and the store of one pass per body are designed, not built: moving
+  `ScopeValueTyper` changes phpstan-nette, so it is the next step with its checklist.
+

@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 
 - The tracing core extracted from orisai/phpstan-nette with its history: a path-sensitive, interprocedural walk over
-  method bodies, functions and file-level scripts (`Compose\Composer`) with the hooks through which an extension says
+  method bodies, functions and file-level scripts (`Compose\Composer`; a clone is an object of its own with its
+  fields copied) with the hooks through which an extension says
   what matters for its domain (`Compose\TraceHooks`), summaries per body (`Summary\MethodSummaries`), one rich parse
   per file shared by the extensions (`Parse\SharedRichParser`), body models replacing the trace of a body
   (`Model\BodyModels`, `OriPhpstan\Trace\Model\{maybe, anyName, unread}`), include resolvers
@@ -33,4 +34,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (how each is passed, where its out type comes from, whether PHPStan wrote it back; a variable passed by reference is
   defined after the call), calls that never return as stopping points, the arms of conditions PHPStan decides (by
   native types, or by PHPDoc types too on request) and loops it knows run at least once or never, and whether the walk
-  of the body is complete
+  of the body is complete; a scope pass (`Facts\ScopePass`, service `orisai.trace.scopePass`) feeding a body's whole
+  scope tier, its closures included, from a walk its caller provides and completing it
+- The statements holding a node of a body (`Facts\Structure`: the statement lists and indexes from the body to it,
+  earlier siblings, the loop, try and closure around it) and the closures of constant expressions as declarations
+- The objects a body names (`Facts\ObjectFacts`): which objects each variable, property and array element may hold at a
+  point with tiers, must- and may-aliases, the modifications through any alias, method calls, arguments, escapes and
+  returns, whether a place holds the same unmodified object between two points, every way of cloning (a clone is an
+  object of its own, PHP 8.5's clone-with, withers, discarded copies); what a domain says a call does enters as a
+  `Facts\CallEffect` through `Facts\Assumptions` (`Facts\CallEffects`), with PHPStan's purity, immutability and `$this`
+  returns as the scope tier's defaults

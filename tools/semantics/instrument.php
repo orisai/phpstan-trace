@@ -128,6 +128,16 @@ if (is_file("$trace/Facts/ScopeFeed.php")) {
 	$entries["$trace/Facts/VariableEffects.php"] = ['scopedFlow'];
 }
 
+// The identity facts (step 6): one build per body and assumptions, the expressions it evaluates counted as calls (no
+// query evaluates syntax); the constant-expression closures listed and the statement lists recorded by the effects pass;
+// the scope passes run.
+if (is_file("$trace/Facts/ObjectFlow.php")) {
+	$entries["$trace/Facts/ObjectFlow.php"] = ['build', 'evaluate', 'unknownCode'];
+	$entries["$trace/Facts/ObjectFacts.php"] = ['identitiesAt', 'mayAlias', 'mustAlias', 'modifiedBetween', 'modificationsOf', 'escapes'];
+	$entries["$trace/Facts/VariableEffectsBuilder.php"] = ['constantClosures', 'enterStatement'];
+	$entries["$trace/Facts/ScopePass.php"] = ['run'];
+}
+
 foreach ($entries as $file => $functions) {
 	foreach ($functions as $function) {
 		atStart($file, $function, '\Gsx::call(__METHOD__);');
