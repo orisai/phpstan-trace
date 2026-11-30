@@ -1,0 +1,195 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Trace\Unit\Architecture;
+
+use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+use function array_fill_keys;
+use function dirname;
+use function file_get_contents;
+use function ksort;
+use function preg_match_all;
+use function str_replace;
+use function strlen;
+use function substr;
+
+// Every in-process memo of a value derived from an answer goes through Support\QuestionMemo. Which array property is such
+// a memo is no static fact, so every empty-initialised private array property of the core is listed here with why it is
+// none or how it keeps the questions' rules: a new one, or one removed, fails until it is decided.
+final class AnswerMemoPropertiesTest extends TestCase
+{
+
+	private const PER_TRACE = 'per trace: the object lives for one trace, fire or file walk and is dropped with it';
+
+	private const PER_BODY = 'per body: built in the one pass over a body and released with its syntax tree';
+
+	private const BOOKKEEPING = "the open questions' own bookkeeping";
+
+	private const INPUT_ONLY = 'input-only: parse, reflection or file facts, no answer of a question (audit of 2026-11-29)';
+
+	public function testEveryArrayPropertyOfTheCoreIsDecided(): void
+	{
+		$root = dirname(__DIR__, 3) . '/src';
+		$found = [];
+		$files = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS),
+		);
+		foreach ($files as $file) {
+			if (!$file instanceof SplFileInfo || $file->getExtension() !== 'php') {
+				continue;
+			}
+
+			$path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
+			preg_match_all(
+				'~^\s*private (?:static )?array \$(\w+) = \[\];~m',
+				(string) file_get_contents($file->getPathname()),
+				$matches,
+			);
+			foreach ($matches[1] as $property) {
+				$found[$path][] = $property;
+			}
+		}
+
+		$listed = [];
+		foreach (self::decided() as $path => $properties) {
+			foreach ($properties as $property => $reason) {
+				self::assertNotSame('', $reason);
+				$listed[$path][] = $property;
+			}
+		}
+
+		ksort($found);
+		ksort($listed);
+		self::assertSame($listed, $found);
+	}
+
+	/**
+	 * @return array<string, array<string, string>>
+	 */
+	private static function decided(): array
+	{
+		return [
+			'Compose/CallableComposition.php' => array_fill_keys(
+				['callables', 'createdByCall', 'synthesized', 'assignedOnce', 'storeSites'],
+				self::PER_TRACE,
+			),
+			'Compose/Composer.php' => array_fill_keys(
+				[
+					'stack',
+					'vendorStack',
+					'entered',
+					'called',
+					'readFiles',
+					'never',
+					'live',
+					'callbacks',
+					'callbackCalls',
+					'neverReturning',
+					'environments',
+					'tries',
+					'hookCalls',
+					'iterated',
+					'scopeAccess',
+					'includeReaches',
+					'magicAccesses',
+					'hookMethods',
+				],
+				self::PER_TRACE,
+			),
+			'Compose/Flow.php' => array_fill_keys(['buckets', 'partitions'], self::PER_TRACE),
+			'Compose/Frame.php' => ['boundLocals' => self::PER_TRACE],
+			'Compose/PathState.php' => ['localsKeys' => self::PER_TRACE],
+			'Debug/TraceRecording.php' => array_fill_keys(
+				['events', 'origins', 'resolutions', 'targetMethods', 'entered', 'isTarget', 'dumps'],
+				self::PER_TRACE,
+			),
+			'Dispatch/DeclarationMemo.php' => ['entries' => self::INPUT_ONLY],
+			'Dispatch/DeclaredClasses.php' => array_fill_keys(
+				['readFiles', 'assigned', 'recordings'],
+				self::PER_TRACE,
+			),
+			'Facts/Assumptions.php' => ['operations' => 'an immutable value a consumer builds, no memo'],
+			'Facts/ControlFlow.php' => array_fill_keys(['reaching', 'assumed', 'ends'], self::PER_BODY),
+			'Facts/ScopeFacts.php' => array_fill_keys(
+				['calls', 'conditions'],
+				'per body: what a PHPStan walk fed for the body, joined order-independently, released with its syntax tree',
+			),
+			'Facts/ScopeFeed.php' => ['extensions' => self::INPUT_ONLY],
+			'Facts/VariableEffectsBuilder.php' => array_fill_keys(
+				[
+					'effects',
+					'points',
+					'pointsByNode',
+					'ranges',
+					'closures',
+					'annotations',
+					'docs',
+					'globals',
+					'declarations',
+					'calls',
+					'throws',
+					'entries',
+					'exits',
+					'happens',
+					'definite',
+					'operations',
+					'operationOrder',
+					'arguments',
+					'held',
+					'tries',
+					'loops',
+					'stops',
+					'chains',
+				],
+				self::PER_BODY,
+			),
+			'Includes/IncludeResolvers.php' => ['answers' => self::INPUT_ONLY],
+			'Parse/SharedRichParser.php' => array_fill_keys(
+				['retained', 'recent', 'sourceBytes', 'owners'],
+				self::INPUT_ONLY,
+			),
+			'Summary/MethodSummaries.php' => array_fill_keys(
+				[
+					'analysedPaths',
+					'parsed',
+					'methodNodesByFile',
+					'methodNodesByLineAndName',
+					'functionNodesByFile',
+					'scriptNodes',
+					'summaries',
+					'collected',
+					'modelOf',
+				],
+				self::INPUT_ONLY,
+			),
+			'Support/FileHashes.php' => ['hashes' => self::INPUT_ONLY],
+			'Support/ForkedRunner.php' => ['workerFailures' => 'the failures of the parallel workers of one build'],
+			'Support/OpenQuestions.php' => array_fill_keys(
+				[
+					'keys',
+					'questions',
+					'guards',
+					'guardOpen',
+					'tainted',
+					'lastTaint',
+					'consulted',
+					'open',
+					'cycleOf',
+					'cycles',
+					'cutBeneath',
+					'lastCut',
+					'lastRaised',
+				],
+				self::BOOKKEEPING,
+			) + ['computations' => 'how many values each store computed, a debug count'],
+			'Support/ProjectInstalledVersions.php' => ['instances' => self::INPUT_ONLY],
+			'Support/QuestionMemo.php' => ['entries' => self::BOOKKEEPING],
+			'Support/TestCode.php' => array_fill_keys(['paths', 'tests'], self::INPUT_ONLY),
+			'Support/TokenFactsStore.php' => array_fill_keys(['computed', 'memo'], self::INPUT_ONLY),
+			'VendorBoundary.php' => array_fill_keys(['firstParty', 'readable'], self::INPUT_ONLY),
+		];
+	}
+
+}
