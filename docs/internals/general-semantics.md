@@ -1081,6 +1081,60 @@ catches.
    position with its neighbours. Proposal: accept for the syntax tier.
 7. `assert($code)` with a variable is not code at the syntax tier (the scope tier knows a string type). Proposal: accept.
 
+### The first consumer's requests landed (2026-11-30)
+
+phpstan-spaghetti (`802e8c0`) reads only the core's effects for its per-file read and write sets and pinned what they do
+not locate (`SelectionEdgeCaseTest::testTheSelectionsCannotYetAnswerWhatTheEffectsDoNotLocate`, 11 cases) and what its
+output writers need from the reaching writes (its `variable-effects-inventory.md`, "Step 3"). Each answer is general
+API with per-construct tests; the existing selections are unchanged (`SelectionDifferentialTest` 0 differences).
+
+| Request | Answer |
+|---|---|
+| doc tags on nodes the pass does not walk | `annotations()` lists a tag on any node the body evaluates: a statement, an expression, an argument (`f(/** @var int $a */ $x)`), a named argument's value, an array or list item, a match arm, an `elseif`/`else`/`case`/`catch`/`finally`, a catch, `global` or `static` variable, an `unset()`, `isset()`, `foreach` or reference target, a parameter or closure use (in the function-like's own body, at its entry). The point's node is the node carrying the comment (PHP-Parser hands it to exactly one node), points are numbered in evaluation order, and `ControlFlow::before()`/`after()` answer for the carrier. `AnnotationCoverageTest` checks every tag of the corpus (fixtures, `src`, vendor) is annotated once, at its node. |
+| property hooks | `VariableEffects::of()` takes a `PropertyHook` (PHP 8.4): its parameters, the implicit `$value` of a `set` without one (write, reason `parameter`, detail `implicit`, no variable node), a block body, a short `get => e` (a return of e), a short `set => e` (e's effects; the store into the backing property names no local and is no effect), an abstract hook (no body). `declarations()` lists hooks as `Declaration::PROPERTY_HOOK` with their class, in source order: a property's hooks where the property is, a promoted property's after its constructor. Parsing needs PHP-Parser 5 (every profile has 5.9), not PHP 8.4. |
+| calls that only look like scope access | No effect where PHP does nothing (no never-tier look-alike): `Foo\extract()` is a user function, `call_user_func('compact')` and `call_user_func_array('compact', [])` read nothing, `call_user_func('assert', 1)` evaluates no code. `VariableEffects::calls()` lists every call site (`Facts\Call`): kind (`function`, `method`, `nullsafeMethod`, `static`, `new`), the node, the callee (a function's `Name` or name expression, a method's receiver, a class), the name, the function candidates in PHP's order (`N\f`, then `f` for an unqualified name in a namespace), the class of a static call or `new` (resolved; `self`/`static`/`parent` as written), the arguments with their call-time syntax (`&`, `...`, a name), first-class callables; in the order the calls run (after the receiver and the arguments). Names come from PHP-Parser's `NameResolver` (PHPStan's parse); a name it did not resolve is taken in the namespace the walk of a top level is in, and so is the compile-time check of `call_user_func()`. |
+| reaching writes with what a consumer knows | `Facts\Assumptions`: immutable, `Assumptions::none()->with($operation, $name, Tier::CERTAIN \| POSSIBLE \| NEVER)` for a call, `new`, include or eval of the body; `reachingWrites($at, $name, $assumptions)`, `reachingWritesBefore()` and `changedBetween(…, $throughs, $assumptions)` take it. An assumption replaces the operation's own effects on that variable (an include's may-write of every variable, a by-reference argument's may-write): CERTAIN replaces what reached, POSSIBLE adds, NEVER removes. A `ReachingWrite` of an assumption has no effect and names the operation (`getAssumedAt()`). Answers are memoised per object (`ControlFlow::reachingComputed()`: one object, 20 queries, one computation per variable); `digest()` keys stores (operations by type and file position, the names, the tiers). A node that is no operation of the body is refused. The same object will carry step 6's domain call effects. |
+| modifications | `reachingWrites($at, $name, null, true)`: a write through an offset or property of a defined value is listed after the write it modifies, which still reaches (`$seen = []; $seen[] = $x;` gives both, the append `isThrough()`); without `$throughs` the core's fact is unchanged. With throughs every write is POSSIBLE unless it is the only one. |
+| bindings | `$b = &$t` (of `$t`: a bind, reason `referenced`), `static $s` and `global $g` (exposed, reasons `static`/`global`) are reaching writes with their own point, so a consumer names the binding line; the answer is partial (reason `reference`). |
+
+**Scope access by name, per analysed PHP version** (the compile-time rules of `Zend/zend_compile.c` and the 7.1 RFC
+"Forbid dynamic calls to scope introspection functions", applied to every function reaching the caller's scope:
+`extract`, `parse_str`/`mb_parse_str` of one argument, `compact`, `get_defined_vars`, `func_get_args`, `func_get_arg`,
+`assert` of code; checked on 7.1, 7.4, 8.4, 8.5):
+
+| Call | no version | 7.1–7.4 | 8.0 and later |
+|---|---|---|---|
+| `extract($a)`, `\extract($a)`, unqualified in a namespace (runtime fallback, not dynamic) | may write every variable | the same | the same |
+| `Foo\extract()` (qualified: a user function) | nothing | nothing | nothing |
+| `compact('a', ['b'])` | reads `a`, `b` | the same | the same |
+| `parse_str($s)`, `mb_parse_str($s)` | may write every variable (possible) | the same | nothing (`ArgumentCountError`) |
+| `assert('$x = 1')` (code as a string literal, interpolation or concatenation) | reads, may write every variable (possible) | the same | nothing (a string is a value) |
+| `call_user_func('extract', $a)` compiled (fully qualified or outside a namespace, name not starting with `\`) | as `extract($a)` | the same | the same |
+| `call_user_func('extract', $a)` dynamic (unqualified in a namespace, `'\extract'`) | may write every variable (possible) | nothing (warning) | nothing (`Error`) |
+| `call_user_func('compact')`, `call_user_func_array('compact', [])`, `call_user_func('assert', 1)` | nothing | nothing | nothing |
+| `call_user_func_array('compact', $args)` compiled, arguments not literal | reads every variable | the same | the same |
+| `$f = 'extract'; $f($a)`, `array_map('extract', …)` | not modelled (a call through a value) | nothing (forbidden) | nothing (`Error`) |
+
+An unqualified scope function in a namespace is taken as the global one (a namespaced function of the same name
+shadowing it is not considered at the syntax tier).
+
+**Changed public signatures** (no release; the dependents are updated by the coordinator):
+
+- `VariableEffects::of($node, ?int $phpVersionId = null)`: `$node` also a `PropertyHook`; `getNode()`,
+  `Declaration::__construct()`'s `$node` and `Declaration::getNode()` return or take a `PropertyHook` too.
+- `VariableEffects::__construct()`: a new `array $calls` parameter before `$flow`; `$flow` holds `operations` and
+  `operationOrder` (built by the core only).
+- `ControlFlow::reachingWrites($at, $name, ?Assumptions $assumptions = null, bool $throughs = false)`,
+  `reachingWritesBefore($effect, ?string $name = null, ?Assumptions $assumptions = null, bool $throughs = false)`,
+  `changedBetween($from, $to, $name, bool $throughs = false, ?Assumptions $assumptions = null)`; the constructor's
+  `$flow` as above.
+- `ReachingWrite::__construct($effect, $tier, ?Node $assumedAt = null)`; `isUndefined()` is false for an assumed write.
+- Added: `Facts\Call`, `Facts\Assumptions`, `VariableEffects::calls()`, `Declaration::PROPERTY_HOOK`,
+  `ReachingWrite::getAssumedAt()`/`isThrough()`, `ControlFlow::OPERATION`.
+- Behaviour: annotations of a body now include tags on nodes it does not walk (spaghetti's R-names gain the 4 pinned
+  cases); point ids after such a tag shift by one (points are body-internal); a `call_user_func()` in the namespace of a
+  top level parsed without `NameResolver` is dynamic (was compiled).
+
 ## 6. Decisions for the owner
 
 1. **Is a modification of a held object through a method call a core fact, with a domain model per method and an

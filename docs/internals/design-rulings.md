@@ -75,3 +75,27 @@ requests and step 3 landed"):
   the branch runs is the control flow's question.
 - **Effects that exist only so the old checks reproduce** (never-tier look-alikes of a scope access or a write) are
   marked for removal in step 3b and are not removed before.
+
+## The consumers' requests after step 3, 2026-11-30
+
+Coordinator's defaults (the owner said "Next steps as you please"), reported to the owner 2026-11-30
+([general-semantics.md](general-semantics.md#the-first-consumers-requests-landed-2026-11-30)):
+
+- **One `finally` block serves every way out** (sound, imprecise: a path that returned may continue after the try);
+  duplicating the block per continuation is the fix once an answer needs it.
+- **Literal conditions are the scope tier's** (`while (true)`, `if (false)`): no second constant evaluator in the syntax
+  tier; PHPStan decides them through `ScopeSink` (step 5's increment).
+- **An annotation sits at the node carrying it**, wherever PHP-Parser puts the comment; what it means (types the write
+  after it, the variable before it) is the consumer's.
+- **Implicit throws only at calls, includes and evals** at the syntax tier; `$a / $b` with no effect around shares a
+  position with its neighbours.
+- **`use (&$x)`, `global`, `static` anywhere make every answer about that variable possible** until identity (step 6)
+  knows where the closure is held and when it may run.
+- **A write through an offset or property of a defined value is a modification, not a reaching write**; the earlier
+  write still reaches. A consumer blaming the line of the modification asks with `$throughs`.
+- **What PHP does is the effect, never a look-alike**: a qualified `Foo\extract()` is a user function and has no
+  effect, `call_user_func('compact')` reads nothing; a consumer locates such calls through `VariableEffects::calls()`,
+  not through an effect.
+- **A consumer's knowledge of a call or include enters the answers as `Assumptions`** (certain / possible / no write per
+  operation and variable), replacing the operation's own effects on that variable; the same object carries the domain
+  call effects of step 6.

@@ -39,6 +39,11 @@ control flow `Facts\{ControlFlow, ReachingWrites, ReachingWrite, StoppingPoint}`
 `VariableEffects::of()` takes the analysed PHP version (`PHP_VERSION_ID` format) as an optional second argument;
 `annotations()` and `globals()` list the doc tags naming a variable and the effects on global variables.
 
+Added for the first consumer's requests ([general-semantics.md](general-semantics.md#the-first-consumers-requests-landed-2026-11-30),
+2026-11-30): `Facts\Call` (`VariableEffects::calls()`: the call sites of a body with their names, function candidates
+and arguments) and `Facts\Assumptions` (what a consumer knows a call or include writes, given to `reachingWrites()`,
+`reachingWritesBefore()` and `changedBetween()`); `VariableEffects::of()` takes a property hook.
+
 Internal (`@internal`): `Facts\{VariableEffectsBuilder, Selection}`, `Ir\{Arm, Branch, Jump, Loop, MagicCall, Node, PropertyAccess, TryNode}`,
 `Summary\{SummaryBuilder, ScopeAccess}`, `Compose\{CallableComposition, ArrayLocals}`,
 `Debug\{TraceDump, TraceDumpRule, TraceHistory, TraceRecording, ShortNamePrinter}`,

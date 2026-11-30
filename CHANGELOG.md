@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   guarded read, write, update, unset, reference bind, write through an offset or property, may-write and exposure with a
   tier and a reason, computed once per body node from the syntax; the place each acts on, the effects on global
   variables, stores into places no local holds, the doc tags naming a variable, the function-likes the body declares
-  (computed on demand) and scope access by name per analysed PHP version
-- The control flow of a body (`Facts\ControlFlow`): reaching writes, whether one point reaches another or ran before
-  it, whether a variable changed between two points, and how the body ends
+  (computed on demand, property hooks included), the call sites with their names and arguments, doc tags wherever the
+  body carries them, and scope access by name per analysed PHP version
+- The control flow of a body (`Facts\ControlFlow`): reaching writes (with the modifications through offsets on
+  request), whether one point reaches another or ran before it, whether a variable changed between two points, and how
+  the body ends; what a consumer knows a call or include writes enters as `Facts\Assumptions`
