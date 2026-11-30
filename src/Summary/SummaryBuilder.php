@@ -2,6 +2,8 @@
 
 namespace OriPhpstan\Trace\Summary;
 
+use OriPhpstan\Trace\Facts\Selection;
+use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Ir\Arm;
 use OriPhpstan\Trace\Ir\Branch;
 use OriPhpstan\Trace\Ir\CallSite;
@@ -20,7 +22,6 @@ use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignOp\Coalesce as AssignCoalesce;
-use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\BinaryOp\BooleanAnd;
 use PhpParser\Node\Expr\BinaryOp\BooleanOr;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
@@ -39,10 +40,6 @@ use PhpParser\Node\Expr\Match_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
-use PhpParser\Node\Expr\PostDec;
-use PhpParser\Node\Expr\PostInc;
-use PhpParser\Node\Expr\PreDec;
-use PhpParser\Node\Expr\PreInc;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Ternary;
@@ -67,7 +64,6 @@ use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Foreach_;
 use PhpParser\Node\Stmt\Function_;
-use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\Goto_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\InlineHTML;
@@ -109,7 +105,7 @@ final class SummaryBuilder
 			: ($node->stmts ?? []);
 
 		$closures = [];
-		$program = self::statements($stmts, $closures);
+		$program = self::statements($stmts, $closures, $node);
 
 		/** @var list<MethodCall|StaticCall> $calls */
 		$calls = (new NodeFinder())->find(
@@ -131,13 +127,14 @@ final class SummaryBuilder
 	/**
 	 * @param array<Stmt> $stmts
 	 * @param list<Closure|ArrowFunction> $closures
+	 * @param ClassMethod|Function_|Closure|ArrowFunction $owner
 	 * @return list<Node>
 	 */
-	private static function statements(array $stmts, array &$closures): array
+	private static function statements(array $stmts, array &$closures, $owner): array
 	{
 		$program = [];
 		foreach ($stmts as $stmt) {
-			foreach (self::statement($stmt, $closures) as $node) {
+			foreach (self::statement($stmt, $closures, $owner) as $node) {
 				$program[] = $node;
 			}
 		}
@@ -147,19 +144,23 @@ final class SummaryBuilder
 
 	/**
 	 * @param list<Closure|ArrowFunction> $closures
+	 * @param ClassMethod|Function_|Closure|ArrowFunction $owner
 	 * @return list<Node>
 	 */
-	private static function statement(Stmt $stmt, array &$closures): array
+	private static function statement(Stmt $stmt, array &$closures, $owner): array
 	{
 		if ($stmt instanceof If_) {
 			$program = self::evaluated($stmt->cond, $closures);
-			$arms = [new Arm($stmt->cond, self::statements($stmt->stmts, $closures))];
+			$arms = [new Arm($stmt->cond, self::statements($stmt->stmts, $closures, $owner))];
 			foreach ($stmt->elseifs as $elseif) {
 				$test = self::evaluated($elseif->cond, $closures);
-				$arms[] = new Arm($elseif->cond, self::statements($elseif->stmts, $closures), false, $test);
+				$arms[] = new Arm($elseif->cond, self::statements($elseif->stmts, $closures, $owner), false, $test);
 			}
 
-			$arms[] = new Arm(null, $stmt->else === null ? [] : self::statements($stmt->else->stmts, $closures));
+			$arms[] = new Arm(
+				null,
+				$stmt->else === null ? [] : self::statements($stmt->else->stmts, $closures, $owner),
+			);
 			$program[] = new Branch(Branch::KIND_IF, $arms);
 
 			return $program;
@@ -171,7 +172,7 @@ final class SummaryBuilder
 			$default = null;
 			$caseCount = count($stmt->cases);
 			foreach ($stmt->cases as $index => $case) {
-				$body = self::statements($case->stmts, $closures);
+				$body = self::statements($case->stmts, $closures, $owner);
 				$fallsThrough = $index < $caseCount - 1 && !self::endsArm($case->stmts);
 				if ($case->cond === null) {
 					$default = new Arm(null, $body, $fallsThrough);
@@ -199,7 +200,7 @@ final class SummaryBuilder
 				$program = array_merge($program, self::evaluated($expr, $closures));
 			}
 
-			$body = self::statements($stmt->stmts, $closures);
+			$body = self::statements($stmt->stmts, $closures, $owner);
 			foreach ($stmt->loop as $expr) {
 				$body = array_merge($body, self::calls($expr, $closures));
 			}
@@ -225,7 +226,7 @@ final class SummaryBuilder
 
 			$program[] = new Leaf(new Expression($stmt->expr, $stmt->expr->getAttributes()));
 			$program[] = new Loop(
-				self::statements($stmt->stmts, $closures),
+				self::statements($stmt->stmts, $closures, $owner),
 				false,
 				self::variableNames([$stmt->keyVar, $stmt->valueVar]),
 				$stmt->valueVar instanceof Variable
@@ -235,7 +236,7 @@ final class SummaryBuilder
 					? [$stmt->valueVar->name, $stmt->expr]
 					: null,
 				$stmt->expr instanceof Array_ ? $stmt->expr : null,
-				self::unrolled($stmt),
+				self::unrolled($stmt, $owner),
 			);
 
 			return $program;
@@ -243,13 +244,16 @@ final class SummaryBuilder
 
 		if ($stmt instanceof While_) {
 			$program = self::evaluated($stmt->cond, $closures);
-			$program[] = new Loop(self::statements($stmt->stmts, $closures), false);
+			$program[] = new Loop(self::statements($stmt->stmts, $closures, $owner), false);
 
 			return $program;
 		}
 
 		if ($stmt instanceof Do_) {
-			$body = array_merge(self::statements($stmt->stmts, $closures), self::evaluated($stmt->cond, $closures));
+			$body = array_merge(
+				self::statements($stmt->stmts, $closures, $owner),
+				self::evaluated($stmt->cond, $closures),
+			);
 
 			return [new Loop($body, true)];
 		}
@@ -258,7 +262,7 @@ final class SummaryBuilder
 			$catches = [];
 			$types = [];
 			foreach ($stmt->catches as $catch) {
-				$catches[] = self::statements($catch->stmts, $closures);
+				$catches[] = self::statements($catch->stmts, $closures, $owner);
 				$names = [];
 				foreach ($catch->types as $type) {
 					$names[] = $type->toString();
@@ -269,20 +273,20 @@ final class SummaryBuilder
 
 			return [
 				new TryNode(
-					self::statements($stmt->stmts, $closures),
+					self::statements($stmt->stmts, $closures, $owner),
 					$catches,
-					$stmt->finally === null ? null : self::statements($stmt->finally->stmts, $closures),
+					$stmt->finally === null ? null : self::statements($stmt->finally->stmts, $closures, $owner),
 					$types,
 				),
 			];
 		}
 
 		if ($stmt instanceof Block) {
-			return self::statements($stmt->stmts, $closures);
+			return self::statements($stmt->stmts, $closures, $owner);
 		}
 
 		if ($stmt instanceof Declare_) {
-			return self::statements($stmt->stmts ?? [], $closures);
+			return self::statements($stmt->stmts ?? [], $closures, $owner);
 		}
 
 		if ($stmt instanceof Break_ || $stmt instanceof Continue_) {
@@ -804,9 +808,10 @@ final class SummaryBuilder
 	// of its own) and writes neither loop variable; null otherwise.
 
 	/**
+	 * @param ClassMethod|Function_|Closure|ArrowFunction $owner
 	 * @return array{string, string|null, list<array{Expr, Expr}>}|null
 	 */
-	private static function unrolled(Foreach_ $stmt): ?array
+	private static function unrolled(Foreach_ $stmt, $owner): ?array
 	{
 		$literal = $stmt->expr;
 		$value = $stmt->valueVar;
@@ -855,69 +860,17 @@ final class SummaryBuilder
 				|| $inner instanceof Throw_
 				|| $inner instanceof Goto_
 				|| $inner instanceof Yield_
-				|| $inner instanceof YieldFrom
-				|| self::writesAny($inner, $names),
+				|| $inner instanceof YieldFrom,
 			true,
 		);
 
-		return $leaves === [] ? [$value->name, $keyName, $items] : null;
-	}
-
-	/**
-	 * @param list<string> $names
-	 */
-	private static function writesAny(AstNode $inner, array $names): bool
-	{
-		$target = null;
-		if ($inner instanceof Assign || $inner instanceof AssignOp || $inner instanceof AssignRef) {
-			$target = $inner->var;
-		} elseif (
-			$inner instanceof PreInc
-			|| $inner instanceof PreDec
-			|| $inner instanceof PostInc
-			|| $inner instanceof PostDec
-		) {
-			$target = $inner->var;
-		} elseif ($inner instanceof Foreach_) {
-			return self::namesAny($inner->valueVar, $names) || ($inner->keyVar !== null && self::namesAny(
-				$inner->keyVar,
-				$names,
-			));
-		} elseif ($inner instanceof Unset_ || $inner instanceof Global_ || $inner instanceof Static_) {
-			return true;
-		} elseif ($inner instanceof Arg) {
-			return $inner->byRef;
-		} elseif ($inner instanceof FuncCall) {
-			// A function may take the variable by reference.
-			foreach ($inner->getRawArgs() as $arg) {
-				if ($arg instanceof Arg && $arg->value instanceof Variable && self::namesAny($arg->value, $names)) {
-					return true;
-				}
-			}
-		}
-
-		return $target !== null && self::namesAny($target, $names);
-	}
-
-	/**
-	 * @param list<string> $names
-	 */
-	private static function namesAny(Expr $target, array $names): bool
-	{
-		foreach (BodyNodes::find(
-			[$target],
-			static fn (AstNode $inner): bool => $inner instanceof Variable,
-		) as $variable) {
-			if (
-				!$variable instanceof Variable
-				|| !is_string($variable->name)
-				|| in_array($variable->name, $names, true)
-			) {
-				return true;
-			}
-		}
-
-		return false;
+		return $leaves === [] && !Selection::writesAnyAsForeachUnrolling(
+			VariableEffects::of($owner),
+			$stmt->stmts,
+			$names,
+		)
+			? [$value->name, $keyName, $items]
+			: null;
 	}
 
 }
