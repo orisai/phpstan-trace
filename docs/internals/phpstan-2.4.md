@@ -26,7 +26,7 @@ No supported-versions note in this repository names the old floor. The profiles 
 | **Bleeding-edge hang** in `OverlappingArrayUnionRule::areToldApart()`: unbounded recursion on `__recursive<list<list<__recursion>>>` reassigned in a `while` loop. Found while writing the smoke fixture; plain PHPStan with `bleedingEdge.neon`, an 11-line reproducer, memory exhausted | Our tests and `make phpstan` include bleeding edge; the fixture avoids that loop shape | `make phpstan` includes bleeding edge | Same | Report upstream (owner) |
 | **Core hang** in `VarTagTypeRuleHelper::isValidSuperType()` (uncapped): `@phpstan-type R list<list<R>>` with `/** @var R $y */ $y = $r;`, from level 2 with `reportWrongPhpDocTypeInVarTag: true` and the default `reportAnyTypeWideningInVarTag: false`. Found by the phpstan-nette review | — | Its port caps it at 8 | — | Report upstream (owner) |
 | Bleeding edge `recursiveLoopTypes`: loops may infer a `RecursiveType` | — | Consumers on bleeding edge feed recursive types into `ScopeValueTyper`, form defaults and `ComponentAdds` | A top-level `while` building a linked list round-trips | Fixtures in the dependents |
-| `@api` `SideEffects`, `FunctionReflection::getSideEffects()`, `ExtendedMethodReflection::getSideEffects()` (#7120): named effects, `writes-this`, written and called parameters at declaration level. `@api` `Dynamic{Function,Method,StaticMethod}SideEffectsExtension`; their registry is internal | Could refine the `CallEffect` defaults of `ScopeFeed::effect()` (follow-up) | Could feed the `INVOKING_FUNCTIONS`/`READING_FUNCTIONS` lists, partly | — | Follow-up, not adopted: it changes answers |
+| `@api` `SideEffects`, `FunctionReflection::getSideEffects()`, `ExtendedMethodReflection::getSideEffects()` (#7120): named effects, `writes-this`, written and called parameters at declaration level. `@api` `Dynamic{Function,Method,StaticMethod}SideEffectsExtension`; their registry is internal | Refines the `CallEffect` defaults of `ScopeFeed::effect()` for callees the call binds (2026-12-04, [general-semantics.md](general-semantics.md#phpstans-listed-side-effects-as-call-defaults-2026-12-04)) | Could feed the `INVOKING_FUNCTIONS`/`READING_FUNCTIONS` lists, partly | — | Adopted in the core: [side-effects-differential.md](side-effects-differential.md) |
 | 352 built-ins and `clamp()` now pure (#7118, #7116) | `hasSideEffects()->no()` gives `CallEffect::pure()` for more built-ins | — | — | No test of ours moved |
 | No public way to know PHPStan wrote an argument back at a call. `VariableAssignNode` is byte-identical and still internal; `SideEffects::writesParameter()` says what a declaration may write, not what the walk wrote back | `Facts\WriteBackAdapter` stays (owner-confirmed 2026-12-04) | — | Its doc's "now marked for the Turbo extension" is wrong (the attribute was already in 2.3.7) | — |
 | `Node\YieldStatement` (`@api`) and `getYieldStatementsWithScope()` on the return-statements nodes; `MethodReturnStatementsNode::$classMethod` is now a public property | `ScopeFeed` reads only `getClassMethod()` | — | — | Nothing |
@@ -90,11 +90,9 @@ The `@api` classes the core uses changed only by additions: `getSideEffects()`, 
   `mergeNewAutoloadFunctions()` and the skip in `BootstrapFilesLoaderTest` guard an internal method against removal;
   they are not a version check, and they stay.
 - **Kept:** `WriteBackAdapter`. There is still no public write-back fact (owner-confirmed ruling, 2026-12-04).
-- **Follow-up, not adopted:** `getSideEffects()` in `ScopeFeed::effect()` would refine the default `CallEffect`s:
-  - receiver NEVER when `has(SideEffects::WRITES_THIS)` is no;
-  - an argument NEVER when `writesParameter($name)` is no;
-  - no unknown code when `hasOnly([...])` excludes calls.
-  This changes answers (more precise), so it needs its own step with fixtures.
+- **Adopted 2026-12-04:** `getSideEffects()` refines the default `CallEffect`s of `ScopeFeed::effect()` for callees
+  the call binds; the rules and what it changed are in [general-semantics.md](general-semantics.md) and
+  [side-effects-differential.md](side-effects-differential.md).
 
 ## phpstan-nette
 

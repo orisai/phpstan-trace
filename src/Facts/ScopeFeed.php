@@ -45,6 +45,7 @@ use PHPStan\Reflection\ParameterReflection;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Reflection\SideEffects;
 use PHPStan\Type\FunctionParameterOutTypeExtension;
 use PHPStan\Type\MethodParameterOutTypeExtension;
 use PHPStan\Type\NeverType;
@@ -52,6 +53,7 @@ use PHPStan\Type\StaticMethodParameterOutTypeExtension;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\ThisType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use function count;
 use function end;
 
@@ -63,6 +65,24 @@ use function end;
 // selection, the parameter-out extensions by their tags.
 final class ScopeFeed
 {
+
+	// The listed side effects touching no object a body holds: output and other I/O, reads of global state, time and
+	// randomness, sleeping, warnings, and the named parts of global state that hold no objects. PHPStan's own reading
+	// (a warning may reach an error handler, I/O a stream wrapper, output an output buffer's callback, as for its pure
+	// functions).
+	private const OBJECTLESS_EFFECTS = [
+		SideEffects::IO,
+		SideEffects::NONDETERMINISTIC,
+		SideEffects::READS_GLOBAL,
+		SideEffects::SLEEP,
+		SideEffects::WARNS,
+		SideEffects::WRITES_GLOBAL_ERROR,
+		SideEffects::WRITES_GLOBAL_STAT_CACHE,
+		SideEffects::WRITES_GLOBAL_MBSTRING,
+		SideEffects::WRITES_GLOBAL_RANDOM,
+	];
+
+	private const LISTED = 'sideEffects';
 
 	private ReflectionProvider $reflectionProvider;
 
@@ -344,26 +364,41 @@ final class ScopeFeed
 			);
 		}
 
-		return new CallScope(true, $returns, $arguments, false, self::effect($node, $callee, $acceptor));
+		return new CallScope(
+			true,
+			$returns,
+			$arguments,
+			false,
+			self::effect($node, $callee, $acceptor, $args, $scope),
+		);
 	}
 
 	// What PHPStan knows a call does to objects: a callee without side effects (pure, `@phpstan-pure`) modifies nothing;
-	// a method of an immutable class (`@immutable`, `@readonly`, a readonly class) never modifies its receiver; a
-	// method returning `$this` returns its receiver; a pure or immutable one returning `static` or its own class may
-	// return a copy or the receiver (decided only by its body or a model). unserialize() returns new objects. Null when
-	// nothing is known (the core's default: anything).
+	// a callee the call binds (listedEffect()) does only what its listed side effects say; a method of an immutable
+	// class (`@immutable`, `@readonly`, a readonly class) never modifies its receiver; a method returning `$this`
+	// returns its receiver; one never modifying its receiver and returning `static` or its own class may return a copy
+	// or the receiver (decided only by its body or a model). unserialize() returns new objects. Null when nothing is
+	// known (the core's default: anything).
 
 	/**
 	 * @param FunctionReflection|ExtendedMethodReflection|null $callee
+	 * @param list<Arg> $args
 	 */
-	private static function effect(Expr\CallLike $node, $callee, ParametersAcceptor $acceptor): ?CallEffect
+	private static function effect(
+		Expr\CallLike $node,
+		$callee,
+		ParametersAcceptor $acceptor,
+		array $args,
+		Scope $scope
+	): ?CallEffect
 	{
 		if ($callee === null) {
 			return null;
 		}
 
-		$pure = $callee->hasSideEffects()->no();
-		$effect = $pure ? CallEffect::pure()->because('pure') : null;
+		$effect = $callee->hasSideEffects()->no()
+			? CallEffect::pure()->because('pure')
+			: self::listedEffect($node, $callee, $acceptor, $args, $scope);
 		if ($callee instanceof FunctionReflection) {
 			return $callee->getName() === 'unserialize'
 				? CallEffect::unknown()->returning(CallEffect::RETURNS_FRESH)->because('unserialize')
@@ -375,8 +410,7 @@ final class ScopeFeed
 		}
 
 		$class = $callee->getDeclaringClass();
-		$immutable = $class->isImmutable() || $class->isReadOnly();
-		if ($immutable) {
+		if ($class->isImmutable() || $class->isReadOnly()) {
 			$effect = ($effect ?? CallEffect::unknown())->withReceiver(Tier::NEVER)->because('immutable');
 		}
 
@@ -389,15 +423,104 @@ final class ScopeFeed
 			return ($effect ?? CallEffect::unknown())->returning(CallEffect::RETURNS_RECEIVER);
 		}
 
-		$own = $returned->getObjectClassNames() === [$class->getName()];
 		if (
-			($pure || $immutable)
-			&& ($returned instanceof StaticType || $own)
+			$effect !== null
+			&& $effect->getReceiver() === Tier::NEVER
+			&& ($returned instanceof StaticType || $returned->getObjectClassNames() === [$class->getName()])
 		) {
 			return $effect->returning(CallEffect::RETURNS_COPY_OR_RECEIVER);
 		}
 
 		return $effect;
+	}
+
+	// The side effects PHPStan lists of a callee the call binds, no subclass replacing it: a function, the constructor of
+	// a named class, a static call of a named class, a private or final method, a method of final classes. The effects
+	// of a callable the callee is handed are not its own (a called parameter, a parameter declared callable): null. Only
+	// effects touching no object the body holds (OBJECTLESS_EFFECTS): nothing modified, no unknown code run. Otherwise
+	// the receiver is never modified without `writes-this`, an argument never without a write of its parameter; unknown
+	// code still runs. Null when PHPStan's answer leaves every effect open.
+
+	/**
+	 * @param FunctionReflection|ExtendedMethodReflection $callee
+	 * @param list<Arg> $args
+	 */
+	private static function listedEffect(
+		Expr\CallLike $node,
+		$callee,
+		ParametersAcceptor $acceptor,
+		array $args,
+		Scope $scope
+	): ?CallEffect
+	{
+		if (!self::boundByCall($node, $callee, $scope)) {
+			return null;
+		}
+
+		$sideEffects = $callee->getSideEffects();
+		if ($sideEffects->getCalledParameters() !== []) {
+			return null;
+		}
+
+		foreach ($acceptor->getParameters() as $parameter) {
+			if (TypeCombinator::removeNull($parameter->getType())->isCallable()->yes()) {
+				return null;
+			}
+		}
+
+		if ($sideEffects->hasOnly(self::OBJECTLESS_EFFECTS)->yes()) {
+			return CallEffect::pure()->because(self::LISTED);
+		}
+
+		$effect = null;
+		if (!$callee instanceof FunctionReflection && $sideEffects->has(SideEffects::WRITES_THIS)->no()) {
+			$effect = CallEffect::unknown()->withReceiver(Tier::NEVER);
+		}
+
+		foreach ($args as $position => $arg) {
+			$parameter = self::parameter($acceptor, $arg, $position);
+			if ($parameter !== null && $sideEffects->writesParameter($parameter->getName())->no()) {
+				$effect = ($effect ?? CallEffect::unknown())->withArgument($position, Tier::NEVER);
+			}
+		}
+
+		return $effect !== null ? $effect->because(self::LISTED) : null;
+	}
+
+	/**
+	 * @param FunctionReflection|ExtendedMethodReflection $callee
+	 */
+	private static function boundByCall(Expr\CallLike $node, $callee, Scope $scope): bool
+	{
+		if ($callee instanceof FunctionReflection) {
+			return true;
+		}
+
+		if ($node instanceof New_) {
+			return !$node->class instanceof Name || $node->class->toLowerString() !== 'static';
+		}
+
+		if ($node instanceof StaticCall && $node->class instanceof Name) {
+			return $node->class->toLowerString() !== 'static';
+		}
+
+		if ($callee->isPrivate() || $callee->isFinalByKeyword()->yes()) {
+			return true;
+		}
+
+		if (!$node instanceof MethodCall && !$node instanceof NullsafeMethodCall && !$node instanceof StaticCall) {
+			return false;
+		}
+
+		$receiver = $node instanceof StaticCall ? $node->class : $node->var;
+		$classes = $scope->getType($receiver)->getObjectClassReflections();
+		foreach ($classes as $class) {
+			if (!$class->isFinalByKeyword() && !$class->isEnum() && !$class->isAnonymous()) {
+				return false;
+			}
+		}
+
+		return $classes !== [];
 	}
 
 	// A clone of objects whose classes have no `__clone()` copies their fields as they are.

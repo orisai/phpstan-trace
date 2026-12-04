@@ -24,6 +24,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use function implode;
 use function is_string;
+use function rtrim;
 use function sort;
 use function sprintf;
 
@@ -117,6 +118,44 @@ final class ScopeFeedProbeRule implements Rule
 					$scopeTier,
 					$phpDoc !== $scopeTier ? ', phpDoc ' . $phpDoc : '',
 				))->identifier('probe.reaching')->line($expr->getStartLine())->build();
+			}
+		}
+
+		foreach ($node->getFunction()->stmts as $stmt) {
+			if (
+				!$stmt instanceof Expression
+				|| !$stmt->expr instanceof FuncCall
+				|| !$stmt->expr->name instanceof Name
+				|| $stmt->expr->name->toString() !== 'dumpModifications'
+			) {
+				continue;
+			}
+
+			foreach ($stmt->expr->getArgs() as $arg) {
+				if (!$arg->value instanceof Variable || !is_string($arg->value->name)) {
+					continue;
+				}
+
+				$events = [];
+				foreach ($scoped->objects()->identitiesAt($arg->value->name, $stmt->expr)->objects() as $object) {
+					foreach ($scoped->objects()->eventsOf($object) as $event) {
+						if ($event->getNode()->getStartLine() < $stmt->getStartLine()) {
+							$events[] = rtrim(sprintf(
+								'%s@%d:%s %s',
+								$event->getKind(),
+								$event->getNode()->getStartLine(),
+								self::tier($event->getModification()),
+								$event->getReason()->getDetail(),
+							));
+						}
+					}
+				}
+
+				$errors[] = RuleErrorBuilder::message(sprintf(
+					'events $%s: %s',
+					$arg->value->name,
+					implode(', ', $events),
+				))->identifier('probe.objects')->line($stmt->getStartLine())->build();
 			}
 		}
 

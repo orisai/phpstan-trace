@@ -182,6 +182,64 @@ final class ScopeFeedTest extends RuleTestCase
 		]);
 	}
 
+	public function testListedSideEffectsOfACalleeTheCallBindsDropTheModifications(): void
+	{
+		require_once __DIR__ . '/Fixtures/ScopeFeed/sideEffects.php';
+		$this->analyse([__DIR__ . '/Fixtures/ScopeFeed/sideEffects.php'], [
+			['stops syntax end@27:certain, scope end@27:certain; scoped yes', 27],
+			['call var_dump: resolved, returns (0 byValue read certain write never)', 38],
+			['call log: resolved, returns (0 byValue read certain write never)', 39],
+			[
+				'call usort: resolved, returns (0 readsArgument read certain write possible back;'
+				. ' 1 byValue read certain write never)',
+				40,
+			],
+			[
+				'call setStaticPropertyValue: resolved, returns (0 byValue read certain write never;'
+				. ' 1 byValue read certain write never)',
+				41,
+			],
+			['call getStaticProperties: resolved, returns ()', 42],
+			['call print_r: resolved, returns (0 byValue read certain write never)', 43],
+			['call dumpModifications: unresolved, returns ()', 44],
+			[
+				'events $dumped: unknownCode@39:possible, unknownCode@40:possible, unknownCode@41:possible,'
+				. ' argument@43:possible unknown, unknownCode@43:possible',
+				44,
+			],
+			[
+				'events $logged: argument@39:possible unknown, unknownCode@39:possible, unknownCode@40:possible,'
+				. ' unknownCode@41:possible, unknownCode@43:possible',
+				44,
+			],
+			[
+				'events $logger: call@39:possible unknown, unknownCode@39:possible, unknownCode@40:possible,'
+				. ' unknownCode@41:possible, unknownCode@43:possible',
+				44,
+			],
+			[
+				'events $mirror: unknownCode@39:possible, unknownCode@40:possible, call@41:never sideEffects,'
+				. ' unknownCode@41:possible, unknownCode@43:possible',
+				44,
+			],
+			[
+				'events $printed: argument@38:never sideEffects, unknownCode@39:possible, unknownCode@40:possible,'
+				. ' unknownCode@41:possible, unknownCode@43:possible',
+				44,
+			],
+			[
+				'events $reader: unknownCode@39:possible, unknownCode@40:possible, unknownCode@41:possible,'
+				. ' call@42:never sideEffects, unknownCode@43:possible',
+				44,
+			],
+			[
+				'events $stored: unknownCode@39:possible, unknownCode@40:possible, argument@41:never sideEffects,'
+				. ' unknownCode@41:possible, unknownCode@43:possible',
+				44,
+			],
+		]);
+	}
+
 	public function testRecursiveTypesPassThroughEveryTypeReadingPoint(): void
 	{
 		require_once __DIR__ . '/Fixtures/ScopeFeed/recursive.php';

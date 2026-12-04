@@ -1429,7 +1429,41 @@ effects (`hasSideEffects()->no()`: `@phpstan-pure`, PHPStan's pure functions; `@
 declaration's, `ThisType`: the call's own return type has it resolved) returns the receiver; a pure or immutable
 method declared to return `static` or its own class returns a copy or the receiver; `unserialize()` returns new
 objects. A clone of objects whose classes have no `__clone()` (every class of the type, `hasNativeMethod()`) is
-`cloned([])` (`ScopeFacts::feedClone()`/`cloneAt()`).
+`cloned([])` (`ScopeFacts::feedClone()`/`cloneAt()`). Since 2026-12-04 also the side effects PHPStan lists of a callee
+(`getSideEffects()`, see below), reason `sideEffects`.
+
+### PHPStan's listed side effects as call defaults (2026-12-04)
+
+PHPStan 2.4.0's `@api` `SideEffects` (`FunctionReflection`/`ExtendedMethodReflection::getSideEffects()`) refines the
+scope tier's default `CallEffect` (`ScopeFeed::listedEffect()`), read from PHPStan's sources:
+- **Where a list exists.** `SideEffectsFactory::createFromReflection()` builds it from `resources/functionMetadata.php`
+  (built-in functions and methods, read for methods by `PhpClassReflectionExtension`). Anything else (user code, a
+  union or intersection receiver's method, an annotation or dummy method) gets no named effects and `others` =
+  `hasSideEffects()`: `@phpstan-pure` (No: already `pure()`), `@phpstan-impure` or a `void` return (Yes), else Maybe;
+  only the pure-unless flags add called and written parameters. So a user method answers nothing new:
+  `$logger->log($x)` stays a possible modification of `$logger` and `$x`, whatever its body. `@param-out` and
+  by-reference parameters are written only where a list exists; a method without a body (abstract, interface) is
+  overridable (below).
+- **A callee the call binds.** A subclass may override a method with more effects, so only a callee no other code can
+  replace is read: a function; the constructor of a named class (`new static` is not); a static call of a named class
+  (`static::` is not); a private or `final` method; a method whose receiver's classes are all final by keyword, enums
+  or anonymous. `projectType` does not widen it: in an `open` project the overriding subclass may be a caller's, and
+  in a `closed` one it is analysed code the feed does not look up (a hierarchy check is a possible follow-up).
+- **Callables are not the callee's.** PHPStan's list leaves out what a callable it is handed does ("a call only knows
+  its own effects"), and a callback such as `usort()`'s is not even a called parameter. A callee with a called
+  parameter or a parameter declared `callable` (null removed) is not refined.
+- **No object touched.** A list of only output and other I/O, reads of global state, time and randomness, sleeping,
+  warnings, and the named parts of global state that hold no objects (errors, stat cache, mbstring, the random
+  generator) (`hasOnly()` yes) is `pure()` with reason `sideEffects`: no argument or receiver modified, no unknown code
+  run. `exit` and `writes-global.session` (a session handler runs) are not among them.
+- **Otherwise** the receiver is NEVER modified without `writes-this`, an argument NEVER without a write of its
+  parameter (`writesParameter()` no); unknown code still runs, so the objects it may reach stay possibly modified
+  through it.
+- A dynamic side-effects extension may answer a call more widely than the declaration; their registry is internal and
+  not asked.
+- A consumer's `Assumptions`/`CallEffects` still win (`ObjectFlow::effectOf()`).
+
+What it changes: [side-effects-differential.md](side-effects-differential.md).
 
 **Cloning, each way** (`ObjectFactsTest`, `ScopeFeedTest::testPhpstanKnowsWithersFluentSettersAndClonesWithoutCloneMethods`):
 
