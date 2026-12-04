@@ -20,8 +20,6 @@ final class ProjectInstalledVersions
 
 	private ?string $rootPackage;
 
-	private ?string $rootType;
-
 	private ?string $rootInstallPath;
 
 	/** @var array<string, string>|null */
@@ -36,13 +34,11 @@ final class ProjectInstalledVersions
 	private function __construct(
 		array $versions,
 		?string $rootPackage,
-		?string $rootType = null,
 		?string $rootInstallPath = null
 	)
 	{
 		$this->versions = $versions;
 		$this->rootPackage = $rootPackage;
-		$this->rootType = $rootType;
 		$this->rootInstallPath = $rootInstallPath;
 	}
 
@@ -60,26 +56,18 @@ final class ProjectInstalledVersions
 		foreach ($rawData as $install) {
 			if (isset($install['versions'][$package])) {
 				$rootPackage = $install['root']['name'] ?? null;
-				$rootType = $install['root']['type'] ?? null;
 				$rootPath = $install['root']['install_path'] ?? null;
 				$rootReal = is_string($rootPath) ? realpath($rootPath) : false;
 
 				return new self(
 					$install['versions'],
 					is_string($rootPackage) ? $rootPackage : null,
-					is_string($rootType) ? $rootType : null,
 					$rootReal === false ? null : $rootReal,
 				);
 			}
 		}
 
 		return new self([], null);
-	}
-
-	// The `type` of the root composer.json, null when it declares none.
-	public function getRootType(): ?string
-	{
-		return $this->rootType;
 	}
 
 	// The directory of the root composer.json, null when the install does not name it.

@@ -173,3 +173,14 @@ questions") confirmed the defaults the sections above report; they are rulings n
   everywhere in `flow()`, what PHP does as the effect, `Assumptions`, the by-reference definition, the only base write
   certain, PHPStan-modelled parameters possible, a new object unreachable until it escapes, an object from outside
   standing for any value, `__clone()` unknown at the syntax tier, `CallEffect::terminates()`) are confirmed as well.
+
+## A project or a library is PHPStan's `projectType`, 2026-12-04
+
+- **`orisai.trace.packageType` and the root `composer.json` `type` are replaced by `%projectType%`** (owner,
+  2026-12-04: "Use phpstan's seting"): PHPStan 2.4.0's `parameters.projectType`, `closed` a project and `open` (its
+  default) a library, is the one setting; `Support\PackageType` keeps its `PROJECT`/`LIBRARY` answer, built from it.
+  The option is removed without an alias; `TraceConfiguration` rejects it with a message naming `projectType`. The
+  value is part of every store's salt as a PHPStan parameter (`PhpstanConfigSalt`; PHPStan does not list it in
+  `parametersNotInvalidatingCache`). The accepted consequence: an application keeping the default `open` is a library,
+  so its tests count as usage (in orisai/phpstan-nette a `new Probed()` in a test makes an inject not configured
+  possible); the READMEs tell an application to set `projectType: closed`.

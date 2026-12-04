@@ -30,7 +30,8 @@ Its configuration, `extension.neon`, names no framework and no `orisai.nette` ke
 ## Configuration
 
 `extension.neon` defines every service under `orisai.trace.*` and the options under `parameters.orisai.trace`
-(`packageType`, `testPaths`, `traceModelledBodies`, `buildWorkers`), validated by `TraceConfiguration`. Every service
+(`testPaths`, `traceModelledBodies`, `buildWorkers`), validated by `TraceConfiguration`; a project or a library is
+PHPStan's `%projectType%` (`Support\PackageType`). Every service
 is named, so an analysis including the file twice (each dependent includes it) merges the definitions instead of
 registering a service twice. The first-party code is the configured `paths` (`orisai.trace.projectPaths`). An extension
 contributes through tags: `orisai.trace.bodyModels`, `orisai.trace.includeResolver`, `orisai.trace.traceLabeller`.

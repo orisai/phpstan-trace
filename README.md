@@ -46,13 +46,21 @@ The extensions built on the core include its `extension.neon`. Its options, with
 parameters:
 	orisai:
 		trace:
-			packageType: null # project or library; null reads the type of the root composer.json
 			testPaths: null # your test code; null reads the root composer.json's autoload-dev paths
 			traceModelledBodies: false # trace the bodies a model replaces instead of running the models
 			buildWorkers: null # processes of the build before the analysis; null as many as PHPStan's own
 ```
 
 Your code (first-party, traced) is the `paths` of your configuration.
+
+Whether your code is a project or a library is PHPStan's own `projectType`: `open` (PHPStan's default) a library, whose
+tests exercise its API and count as its usage, `closed` a project, whose tests are probes and do not count. An
+application sets it once, for PHPStan and for every extension built on the core:
+
+```neon
+parameters:
+	projectType: closed
+```
 
 ## Development
 

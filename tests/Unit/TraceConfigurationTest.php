@@ -10,7 +10,6 @@ final class TraceConfigurationTest extends BaseTestCase
 {
 
 	private const DEFAULTS = [
-		'packageType' => null,
 		'testPaths' => null,
 		'traceModelledBodies' => false,
 		'buildWorkers' => null,
@@ -19,18 +18,15 @@ final class TraceConfigurationTest extends BaseTestCase
 	public function testTheDefaultsAndValuesAreRead(): void
 	{
 		$defaults = new TraceConfiguration(self::DEFAULTS);
-		self::assertNull($defaults->packageType());
 		self::assertNull($defaults->testPaths());
 		self::assertFalse($defaults->traceModelledBodies());
 		self::assertNull($defaults->buildWorkers());
 
 		$set = new TraceConfiguration([
-			'packageType' => 'library',
 			'testPaths' => ['tests'],
 			'traceModelledBodies' => true,
 			'buildWorkers' => 3,
 		]);
-		self::assertSame('library', $set->packageType());
 		self::assertSame(['tests'], $set->testPaths());
 		self::assertTrue($set->traceModelledBodies());
 		self::assertSame(3, $set->buildWorkers());
@@ -47,7 +43,7 @@ final class TraceConfigurationTest extends BaseTestCase
 		];
 
 		yield 'a missing key' => [
-			['traceModelledBodies' => false, 'buildWorkers' => null, 'packageType' => null],
+			['traceModelledBodies' => false, 'buildWorkers' => null],
 			"The mandatory item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}testPaths' is missing.",
 		];
 
@@ -56,9 +52,10 @@ final class TraceConfigurationTest extends BaseTestCase
 			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}buildWorkers' expects to be int in range 1.. or null, 0 given.",
 		];
 
-		yield 'an unknown package type' => [
-			['packageType' => 'app'] + self::DEFAULTS,
-			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}packageType' expects to be 'project'|'library'|null, 'app' given.",
+		yield 'the removed package type' => [
+			['packageType' => 'project'] + self::DEFAULTS,
+			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}packageType' is removed, set PHPStan's "
+				. "'parameters\u{a0}›\u{a0}projectType' instead: closed for a project, open for a library.",
 		];
 
 		yield 'a test path of a wrong type' => [

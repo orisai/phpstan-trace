@@ -2,8 +2,7 @@
 
 namespace OriPhpstan\Trace\Support;
 
-// Whether the analysed code is a project or a library: the root composer.json's `type` (`project`, anything else or
-// none a library), unless orisai.trace.packageType names it.
+// Whether the analysed code is a project or a library: PHPStan's projectType, `closed` a project, `open` a library.
 final class PackageType
 {
 
@@ -15,11 +14,11 @@ final class PackageType
 	private string $type;
 
 	/**
-	 * @param self::PROJECT|self::LIBRARY|null $configured
+	 * @param 'open'|'closed' $projectType
 	 */
-	public function __construct(?string $configured, ProjectInstalledVersions $installed)
+	public function __construct(string $projectType)
 	{
-		$this->type = $configured ?? ($installed->getRootType() === self::PROJECT ? self::PROJECT : self::LIBRARY);
+		$this->type = $projectType === 'closed' ? self::PROJECT : self::LIBRARY;
 	}
 
 	/**

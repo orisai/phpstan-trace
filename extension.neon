@@ -1,7 +1,6 @@
 parameters:
 	orisai:
 		trace:
-			packageType: null
 			testPaths: null
 			traceModelledBodies: false
 			buildWorkers: null
@@ -152,8 +151,7 @@ services:
 	orisai.trace.packageType:
 		class: OriPhpstan\Trace\Support\PackageType
 		arguments:
-			configured: @orisai.trace.configuration::packageType()
-			installed: @orisai.trace.installedVersions
+			projectType: %projectType%
 		autowired: false
 
 	# dumpTrace(): the trace of the body holding the call, recorded again for the dump only (docs/internals/tracing.md).

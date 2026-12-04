@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Trace\Unit;
 
 use OriPhpstan\Trace\Facts\ScopeFeed;
 use OriPhpstan\Trace\Facts\ScopePass;
+use OriPhpstan\Trace\Support\PackageType;
 use OriPhpstan\Trace\Support\ProjectInstalledVersions;
 use PHPStan\Testing\PHPStanTestCase;
 
@@ -15,7 +16,6 @@ final class ExtensionTest extends PHPStanTestCase
 		self::assertSame(
 			[
 				'trace' => [
-					'packageType' => null,
 					'testPaths' => null,
 					'traceModelledBodies' => false,
 					'buildWorkers' => null,
@@ -71,6 +71,14 @@ final class ExtensionTest extends PHPStanTestCase
 		$installed = self::getContainer()->getService('orisai.trace.installedVersions');
 		self::assertInstanceOf(ProjectInstalledVersions::class, $installed);
 		self::assertNotNull($installed->getInstallPath('orisai/phpstan-trace'));
+	}
+
+	public function testThePackageTypeFollowsPhpstansDefaultProjectType(): void
+	{
+		self::assertSame('open', self::getContainer()->getParameter('projectType'));
+		$type = self::getContainer()->getService('orisai.trace.packageType');
+		self::assertInstanceOf(PackageType::class, $type);
+		self::assertSame(PackageType::LIBRARY, $type->get());
 	}
 
 	public static function getAdditionalConfigFiles(): array

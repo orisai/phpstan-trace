@@ -29,6 +29,14 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 		self::assertNotSame($base, $this->salt(['custom' => ['editor' => 'a', 'level' => 2], 'top' => 'x']));
 	}
 
+	public function testTheProjectTypeIsPartOfTheSalt(): void
+	{
+		$notInvalidating = self::getContainer()->getParameter('parametersNotInvalidatingCache');
+		self::assertIsArray($notInvalidating);
+		self::assertNotContains(['parameters', 'projectType'], $notInvalidating);
+		self::assertNotSame($this->salt(['projectType' => 'open']), $this->salt(['projectType' => 'closed']));
+	}
+
 	public function testARespelledSetOfPathsIsTheSameConfiguration(): void
 	{
 		$base = $this->salt([

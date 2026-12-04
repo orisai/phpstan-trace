@@ -26,14 +26,11 @@ final class TraceConfiguration
 
 	private const PATH = ['parameters', 'orisai', 'trace'];
 
-	private const KEYS = ['traceModelledBodies', 'buildWorkers', 'packageType', 'testPaths'];
+	private const KEYS = ['traceModelledBodies', 'buildWorkers', 'testPaths'];
 
 	private bool $traceModelledBodies;
 
 	private ?int $buildWorkers;
-
-	/** @var 'project'|'library'|null */
-	private ?string $packageType;
 
 	/** @var list<string>|null */
 	private ?array $testPaths;
@@ -44,6 +41,13 @@ final class TraceConfiguration
 	public function __construct(array $config)
 	{
 		foreach (array_keys($config) as $key) {
+			if ($key === 'packageType') {
+				throw new InvalidArgumentException(sprintf(
+					"The item '%s' is removed, set PHPStan's 'parameters\u{a0}›\u{a0}projectType' instead: closed for a project, open for a library.",
+					self::path($key),
+				));
+			}
+
 			if (!in_array($key, self::KEYS, true)) {
 				throw new InvalidArgumentException(sprintf("Unexpected item '%s'.", self::path((string) $key)));
 			}
@@ -65,11 +69,6 @@ final class TraceConfiguration
 			throw self::expected('buildWorkers', 'int in range 1.. or null', $buildWorkers);
 		}
 
-		$packageType = $config['packageType'];
-		if ($packageType !== null && $packageType !== 'project' && $packageType !== 'library') {
-			throw self::expected('packageType', "'project'|'library'|null", $packageType);
-		}
-
 		$testPaths = null;
 		if ($config['testPaths'] !== null) {
 			if (!is_array($config['testPaths']) || array_values($config['testPaths']) !== $config['testPaths']) {
@@ -88,7 +87,6 @@ final class TraceConfiguration
 
 		$this->traceModelledBodies = $traceModelledBodies;
 		$this->buildWorkers = $buildWorkers;
-		$this->packageType = $packageType;
 		$this->testPaths = $testPaths;
 	}
 
@@ -100,14 +98,6 @@ final class TraceConfiguration
 	public function buildWorkers(): ?int
 	{
 		return $this->buildWorkers;
-	}
-
-	/**
-	 * @return 'project'|'library'|null
-	 */
-	public function packageType(): ?string
-	{
-		return $this->packageType;
 	}
 
 	/**
