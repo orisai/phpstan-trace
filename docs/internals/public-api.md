@@ -119,3 +119,6 @@ nothing was completed), added `ScopePass::fed()`, `VariableEffects::sameBody()`,
 internal `ScopeFacts::dependOn()`. Behaviour: `VariableEffects::of()` of a shallow clone of a method sharing its
 statements returns the facts built first (a trait method in each using class); `ScopeFeed` ends a trait method at the
 clone's return statements node and completes the using class's context.
+
+Added 2026-12-04: `ScopeFeed::completeFile(array $stmts, VariableEffects $facts): bool` (a file's top level completed by
+its consumer, [general-semantics.md](general-semantics.md#a-files-top-level-completed-by-its-consumer-2026-12-04)).

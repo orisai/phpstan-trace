@@ -1720,3 +1720,21 @@ include, an eval).
 - **Dependents.** Nothing changes until they state such an effect: phpstan-nette's forms domain states the
   `Container` clone through `TerminatingOperations` (its forms `TraceHooks`) and, where it reads the facts, through
   `Assumptions::withCall()`.
+
+### A file's top level completed by its consumer (2026-12-04)
+
+`ScopeFeed` marks a function-like complete at PHPStan's return statements node of it; a file's top level had no such
+signal: phpstan-spaghetti inferred the end from its own end marker or from an `UnreachableStatementNode` holding it.
+PHPStan 2.4.0 (checked in its sources) has no public signal after a file's top-level walk: `FileNode` is delivered
+before the walk; `ExecutionEndNode` and the return statements nodes are emitted for function-likes only
+(`StatementsHandler::doProcessStmtNodes()`, `$shouldCheckLastStatement`); `NodeScopeResolver::processFileNodes()`
+returns the file's dependencies after the last statement with no node; the collected data are handed to rules once, at
+the end of the whole analysis (`CollectedDataNode`), not per file. So the API is explicit:
+`ScopeFeed::completeFile(array $stmts, VariableEffects $facts): bool` completes the facts of the top level built over
+exactly these statements (a `{main}` function holding them) and the closures and arrow functions it declares; the
+functions and classes it declares are bodies of their own (completed at their return statements nodes); false when the
+facts are not of these statements. The consumer calls it when its walk of the statements returned (its own
+`processFileNodes()` pass, a `ScopeWalk` through `ScopePass`, which completes on its own, or PHPStan's analysis of the
+file). Upstream request (for phpstan-spaghetti's `phpstan-upstream.md`): a node after a file's top-level walk (an
+`ExecutionEndNode` for the file, or a `FileEndNode` with the final scope) would let a rule know the top level ended
+without a marker of its own.

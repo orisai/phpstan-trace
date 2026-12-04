@@ -3,6 +3,10 @@
 namespace Tests\OriPhpstan\Trace\Unit\Facts;
 
 use OriPhpstan\Trace\Facts\ScopeFeed;
+use OriPhpstan\Trace\Facts\VariableEffects;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Stmt\Function_;
+use PhpParser\ParserFactory;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
@@ -218,6 +222,23 @@ final class ScopeFeedTest extends RuleTestCase
 			['call is_string: resolved, returns (0 byValue read certain write never)', 11],
 			['$x syntax write@10 write@12 possible, scope write@12 certain', 14],
 		]);
+	}
+
+	public function testAFilesTopLevelIsCompletedByItsConsumer(): void
+	{
+		$stmts = (new ParserFactory())->createForHostVersion()->parse('<?php
+			$x = 1;
+			$f = function () { return 1; };
+			function g() {}
+		') ?? [];
+		$facts = VariableEffects::of(new Function_(new Identifier('{main}'), ['stmts' => $stmts]));
+		$feed = new ScopeFeed($this->createReflectionProvider(), self::getContainer()->getByType(Container::class));
+
+		self::assertFalse($feed->completeFile([], $facts));
+		self::assertFalse($facts->scope()->isComplete());
+		self::assertTrue($feed->completeFile($stmts, $facts));
+		self::assertTrue($facts->scope()->isComplete());
+		self::assertTrue($facts->closures()[0]->scope()->isComplete());
 	}
 
 	protected function getRule(): Rule

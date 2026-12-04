@@ -174,6 +174,32 @@ final class ScopeFeed
 		}
 	}
 
+	// The walk of a file's top level ended: PHPStan hands no node after it (FileNode comes before the walk;
+	// ExecutionEndNode and the return statements nodes end function-likes only), so the consumer says it, once the walk
+	// of the statements returned (its own processFileNodes() pass, or PHPStan's analysis of the file: a rule on the
+	// collected data). What counts: the facts of the top level built over exactly these statements (a `{main}`
+	// function holding them); the closures and arrow functions it declares, walked with it, complete with it; the
+	// functions, methods and classes it declares are bodies of their own. False when the facts are not of these
+	// statements.
+
+	/**
+	 * @param array<Node\Stmt> $stmts
+	 */
+	public function completeFile(array $stmts, VariableEffects $facts): bool
+	{
+		$body = $facts->getNode();
+		if (!$body instanceof Function_ || $body->stmts !== $stmts) {
+			return false;
+		}
+
+		$facts->scope()->complete();
+		foreach ($facts->closures() as $closure) {
+			$closure->scope()->complete();
+		}
+
+		return true;
+	}
+
 	// The condition's value in the scope it is evaluated in, as PHPStan's constant-condition rules read it: by the
 	// PHPDoc-aware type and by the native type; a value only the PHPDoc types decide is fed as not native.
 
