@@ -18,11 +18,11 @@
 	],
 	"require": {
 		"php": "7.4 - 8.6",
-		"phpstan/phpstan": "^2.3.6"
+		"phpstan/phpstan": "^2.4.0"
 	},
 	"require-dev": {
 		"brianium/paratest": "^6.3.0",
-		"nikic/php-parser": "^5.9.0",
+		"nikic/php-parser": "^5.10.0",
 		"orisai/coding-standard": "^3.0.0",
 		"phpstan/extension-installer": "^1.4.0",
 		"phpstan/phpstan-deprecation-rules": "^2.0.5",

@@ -176,6 +176,29 @@ final class ScopeFeedTest extends RuleTestCase
 		]);
 	}
 
+	public function testRecursiveTypesPassThroughEveryTypeReadingPoint(): void
+	{
+		require_once __DIR__ . '/Fixtures/ScopeFeed/recursive.php';
+		$this->analyse([__DIR__ . '/Fixtures/ScopeFeed/recursive.php'], [
+			['stops syntax end@35:certain, scope end@35:certain; scoped yes', 35],
+			['call ?: resolved, returns (0 byValue read certain write never)', 51],
+			[
+				'call walk: resolved, returns (0 byValue read certain write never;'
+				. ' 1 createsVariable read never write certain out paramOut back)',
+				52,
+			],
+			[
+				'call filter_var: resolved, returns (0 byValue read certain write never;'
+				. ' 1 byValue read certain write never; 2 byValue read certain write never)',
+				54,
+			],
+			['$x syntax write@37 write@39 write@43 possible, scope write@37 write@39 write@43 possible', 55],
+			['$out syntax undefined mayWrite@52 possible, scope write@52 certain', 56],
+			['call dumpObjects: unresolved, returns ()', 57],
+			['objects $copy syntax clone, scope clone', 57],
+		]);
+	}
+
 	protected function getRule(): Rule
 	{
 		$container = self::getContainer();

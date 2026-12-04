@@ -1680,7 +1680,7 @@ final class VariableEffectsBuilder
 				}
 
 				$this->edge($block, $try['finally']);
-				$this->tries[$index]['continuations'][] = [$how, $class, $loop];
+				$this->addContinuation($index, [$how, $class, $loop]);
 
 				return;
 			}
@@ -1779,10 +1779,8 @@ final class VariableEffectsBuilder
 
 		if ($finally !== null) {
 			$this->edge($handler, $finally);
-			$this->tries[$index]['continuations'][] = ['implicit', null, null];
-			if ($catchHandler !== null) {
-				$this->edge($catchHandler, $finally);
-			}
+			$this->addContinuation($index, ['implicit', null, null]);
+			$this->edge($catchHandler, $finally);
 		} else {
 			$this->leaveFrom($handler, 'implicit', $index - 1, null, null);
 		}
@@ -1793,7 +1791,7 @@ final class VariableEffectsBuilder
 		}
 
 		$this->leaveTry($index, $after);
-		$this->tries[$index]['phase'] = 'catch';
+		$this->enterPhase($index, 'catch');
 		foreach ($stmt->catches as $position => $catch) {
 			$this->current = $this->enter($catches[$position][0]);
 			$id = spl_object_id($catch);
@@ -1828,7 +1826,7 @@ final class VariableEffectsBuilder
 		}
 
 		if ($stmt->finally !== null) {
-			$this->tries[$index]['phase'] = 'finally';
+			$this->enterPhase($index, 'finally');
 			$this->current = $this->enter($finally);
 			$this->part($stmt->finally, $stmt->finally->stmts);
 			$end = $this->current;
@@ -1855,6 +1853,23 @@ final class VariableEffectsBuilder
 		$this->current = $this->enter($after);
 	}
 
+	/**
+	 * @param array{string, string|null, array{int, int, int}|null} $continuation
+	 */
+	private function addContinuation(int $index, array $continuation): void
+	{
+		$try = $this->tries[$index];
+		$try['continuations'][] = $continuation;
+		$this->tries[$index] = $try;
+	}
+
+	private function enterPhase(int $index, string $phase): void
+	{
+		$try = $this->tries[$index];
+		$try['phase'] = $phase;
+		$this->tries[$index] = $try;
+	}
+
 	// A block of a try's structure, entered: what it holds may throw to the handler around it now.
 	private function enter(int $block): int
 	{
@@ -1870,7 +1885,7 @@ final class VariableEffectsBuilder
 	{
 		if ($this->tries[$index]['finally'] !== null) {
 			$this->edge($this->current, $this->tries[$index]['finally']);
-			$this->tries[$index]['continuations'][] = ['normal', null, null];
+			$this->addContinuation($index, ['normal', null, null]);
 		} else {
 			$this->edge($this->current, $after);
 		}

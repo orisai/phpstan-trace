@@ -359,7 +359,7 @@ final class ScopeFeed
 			($pure || $immutable)
 			&& ($returned instanceof StaticType || $own)
 		) {
-			return ($effect ?? CallEffect::unknown())->returning(CallEffect::RETURNS_COPY_OR_RECEIVER);
+			return $effect->returning(CallEffect::RETURNS_COPY_OR_RECEIVER);
 		}
 
 		return $effect;

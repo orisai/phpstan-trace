@@ -3203,6 +3203,7 @@ final class Composer
 		$reason = self::reasonFor($frame);
 		$catches = $node->getCatches();
 		$collecting = $catches !== [] && $states !== [] && $states[0]->getDomain() instanceof ConvergingState;
+		$index = count($this->tries);
 		if ($collecting) {
 			$this->tries[] = [$frame->activation(), []];
 		}
@@ -3210,8 +3211,8 @@ final class Composer
 		$body = $this->program($node->getBody(), $frame, $states);
 		$within = [];
 		if ($collecting) {
-			$try = array_pop($this->tries);
-			$within = $try[1];
+			$within = $this->tries[$index][1];
+			array_pop($this->tries);
 			$this->collected($frame, $within);
 		}
 
