@@ -54,6 +54,8 @@ final class ScopeFacts
 
 	private bool $complete = false;
 
+	private bool $phpDocTypesAsCertain = false;
+
 	/** @var array{string, list<VariableEffect>}|null */
 	private ?array $effects = null;
 
@@ -204,8 +206,9 @@ final class ScopeFacts
 
 	// The identity facts at the scope tier: over this tier's flow, with what was fed of each call (purity, fluent and
 	// copying results) and clone as the defaults, the assumptions' call effects first.
-	public function objects(?Assumptions $assumptions = null, bool $phpDocTypesAsCertain = false): ObjectFacts
+	public function objects(?Assumptions $assumptions = null, ?bool $phpDocTypesAsCertain = null): ObjectFacts
 	{
+		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
 		$digest = $this->digest();
 		$key = ($assumptions !== null ? spl_object_id($assumptions) : 0) . ':' . (int) $phpDocTypesAsCertain;
 		$known = $this->objects[$key] ?? null;
@@ -233,17 +236,20 @@ final class ScopeFacts
 	}
 
 	// CERTAIN: always true, NEVER: always false, POSSIBLE: either (or the feeds disagreed), null: nothing fed; by native
-	// types, or with $phpDocTypesAsCertain by PHPDoc types too (PHPStan's treatPhpDocTypesAsCertain).
-	public function conditionAt(Expr $condition, bool $phpDocTypesAsCertain = false): ?int
+	// types, or with $phpDocTypesAsCertain by PHPDoc types too (PHPStan's treatPhpDocTypesAsCertain; null: the
+	// project's, as the feed was configured).
+	public function conditionAt(Expr $condition, ?bool $phpDocTypesAsCertain = null): ?int
 	{
+		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
 		$known = $this->conditions[spl_object_id($condition)] ?? null;
 
 		return $known !== null && $known[0] === $condition ? $known[$phpDocTypesAsCertain ? 2 : 1] : null;
 	}
 
 	// CERTAIN: the loop's first iteration runs, NEVER: the loop never runs, POSSIBLE: either, null: nothing fed.
-	public function loopAt(Node $loop, bool $phpDocTypesAsCertain = false): ?int
+	public function loopAt(Node $loop, ?bool $phpDocTypesAsCertain = null): ?int
 	{
+		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
 		$known = $this->loops[spl_object_id($loop)] ?? null;
 
 		return $known !== null && $known[0] === $loop ? $known[$phpDocTypesAsCertain ? 2 : 1] : null;
@@ -260,6 +266,22 @@ final class ScopeFacts
 	public function isComplete(): bool
 	{
 		return $this->complete;
+	}
+
+	// The project's treatPhpDocTypesAsCertain, what flow(), objects(), conditionAt() and loopAt() follow without the
+	// flag: set by the feed (false until a feed configured with it feeds the body).
+
+	/**
+	 * @internal
+	 */
+	public function followPhpDocTypes(bool $certain): void
+	{
+		$this->phpDocTypesAsCertain = $certain;
+	}
+
+	public function treatsPhpDocTypesAsCertain(): bool
+	{
+		return $this->phpDocTypesAsCertain;
 	}
 
 	public function isScoped(): bool
@@ -357,8 +379,9 @@ final class ScopeFacts
 	// no zero-iteration path, one that never runs no way into its body. By native types; with $phpDocTypesAsCertain by
 	// PHPDoc types too, as PHPStan's own flow with treatPhpDocTypesAsCertain (a decision only PHPDoc types make is not
 	// certain: without the flag its arm may run).
-	public function flow(bool $phpDocTypesAsCertain = false): ControlFlow
+	public function flow(?bool $phpDocTypesAsCertain = null): ControlFlow
 	{
+		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
 		$digest = $this->digest();
 		$known = $this->flows[(int) $phpDocTypesAsCertain] ?? null;
 		if ($known !== null && $known[0] === $digest) {

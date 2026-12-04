@@ -97,3 +97,8 @@ A public API that exposes `PathState`'s string ids is a real commitment, because
 alternative, a facade over ids, is a rewrite of every domain file. **I recommend committing to the ids as they are and
 documenting the `@` prefix as the core's namespace.** Section 3 then adds a domain prefix.
 
+
+Changed 2026-12-04 (the owner-confirmed defaults): `ScopeFacts::flow(?bool)`, `objects(?Assumptions, ?bool)`,
+`conditionAt(Expr, ?bool)`, `loopAt(Node, ?bool)` take null (the default) for the project's `treatPhpDocTypesAsCertain`
+as the feed was configured; `ScopeFeed::__construct(ReflectionProvider, Container, bool $treatPhpDocTypesAsCertain =
+false)`; added `ScopeFacts::treatsPhpDocTypesAsCertain()`; internal `ScopeFacts::followPhpDocTypes()`.

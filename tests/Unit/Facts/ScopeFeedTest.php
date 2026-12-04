@@ -13,6 +13,8 @@ use PHPStan\Testing\RuleTestCase;
 final class ScopeFeedTest extends RuleTestCase
 {
 
+	private bool $phpDocTypesAsCertain = false;
+
 	public function testTheScopeTierAnswersWhatTheSyntaxLeftOpen(): void
 	{
 		require_once __DIR__ . '/Fixtures/ScopeFeed/calls.php';
@@ -199,12 +201,35 @@ final class ScopeFeedTest extends RuleTestCase
 		]);
 	}
 
+	public function testTheDefaultFollowsAProjectNotTreatingPhpDocTypesAsCertain(): void
+	{
+		$this->analyse([__DIR__ . '/Fixtures/ScopeFeed/phpDocDefault.php'], [
+			['stops syntax end@8:certain, scope end@8:certain; scoped yes', 8],
+			['call is_string: resolved, returns (0 byValue read certain write never)', 11],
+			['$x syntax write@10 write@12 possible, scope write@10 write@12 possible, phpDoc write@12 certain', 14],
+		]);
+	}
+
+	public function testTheDefaultFollowsAProjectTreatingPhpDocTypesAsCertain(): void
+	{
+		$this->phpDocTypesAsCertain = true;
+		$this->analyse([__DIR__ . '/Fixtures/ScopeFeed/phpDocDefault.php'], [
+			['stops syntax end@8:certain, scope end@8:certain; scoped yes', 8],
+			['call is_string: resolved, returns (0 byValue read certain write never)', 11],
+			['$x syntax write@10 write@12 possible, scope write@12 certain', 14],
+		]);
+	}
+
 	protected function getRule(): Rule
 	{
 		$container = self::getContainer();
 
 		return new ScopeFeedProbeRule(
-			new ScopeFeed($this->createReflectionProvider(), $container->getByType(Container::class)),
+			new ScopeFeed(
+				$this->createReflectionProvider(),
+				$container->getByType(Container::class),
+				$this->phpDocTypesAsCertain,
+			),
 		);
 	}
 

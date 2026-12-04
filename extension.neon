@@ -44,6 +44,8 @@ services:
 	# dependent injects it by name (@orisai.trace.scopeFeed) or by type, so every consumer shares one feed.
 	orisai.trace.scopeFeed:
 		class: OriPhpstan\Trace\Facts\ScopeFeed
+		arguments:
+			treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
 
 	# Feeds a body's whole scope tier from a walk its caller provides (Facts\ScopeWalk) and completes it.
 	orisai.trace.scopePass:

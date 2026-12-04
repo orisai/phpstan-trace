@@ -1570,8 +1570,10 @@ Nette's `Container` deep-clones its components, which a model states as `cloned(
 4. The forms fixture's `cloned()`: the clone is now open (`{…+unknown}`) where it listed `kept?`/`copy?`. Proposal: the
    forms domain's clone model (a `CallEffect` for the clone node or its own `cloned()` hook) states the copied
    children, as Nette's `Container::__clone()` does (each component cloned).
-5. Default `flow()` and `objects()` by PHPStan's `treatPhpDocTypesAsCertain`? Still explicit (`flow(true)`,
-   `objects(null, true)`); no decision yet.
+5. Default `flow()` and `objects()` by PHPStan's `treatPhpDocTypesAsCertain`? Decided 2026-12-04 (owner-confirmed): yes,
+   built — the feed's `treatPhpDocTypesAsCertain` argument ([design-rulings.md](design-rulings.md#the-coordinators-defaults-since-2026-11-30-owner-confirmed-2026-12-04)).
+
+The owner confirmed every question of this section with the recommended answers on 2026-12-04.
 
 ## 6. Decisions for the owner
 

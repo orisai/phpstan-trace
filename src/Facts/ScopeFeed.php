@@ -71,15 +71,23 @@ final class ScopeFeed
 	/** @var array<string, array<mixed>> */
 	private array $extensions = [];
 
-	public function __construct(ReflectionProvider $reflectionProvider, Container $container)
+	private bool $treatPhpDocTypesAsCertain;
+
+	public function __construct(
+		ReflectionProvider $reflectionProvider,
+		Container $container,
+		bool $treatPhpDocTypesAsCertain = false
+	)
 	{
 		$this->reflectionProvider = $reflectionProvider;
 		$this->container = $container;
+		$this->treatPhpDocTypesAsCertain = $treatPhpDocTypesAsCertain;
 	}
 
 	public function feed(Node $node, Scope $scope, VariableEffects $facts): void
 	{
 		$scoped = $facts->scope();
+		$scoped->followPhpDocTypes($this->treatPhpDocTypesAsCertain);
 		if ($this->ends($node, $facts->getNode())) {
 			$scoped->complete();
 

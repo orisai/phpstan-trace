@@ -102,7 +102,7 @@ Coordinator's defaults (the owner said "Next steps as you please"), reported to 
 
 ## The scope tier's open questions of step 4, 2026-11-30
 
-Coordinator's defaults, reported to the owner 2026-11-30 (owner's answer pending;
+Coordinator's defaults, reported to the owner 2026-11-30 (owner-confirmed 2026-12-04, below;
 [general-semantics.md](general-semantics.md#step-4-the-core-side-the-scope-tier-2026-11-30), "Open, with examples"):
 
 - **A by-reference argument without an out type defines the variable** (PHP creates it as `null`): at the scope tier
@@ -140,10 +140,35 @@ a possible one, a pure one none; tiers on every fact; a clone its own object) ar
   answers keep the step-3 default (bound by reference: POSSIBLE everywhere), so no existing answer changes.
 - **`CallEffect::terminates()` ends the path in the identity facts only**; the flow's stopping points come from the
   scope tier's `never` types.
-- **Open, kept explicit**: whether `flow()` and `objects()` follow the project's `treatPhpDocTypesAsCertain` by default
-  (`flow(true)`, `objects(null, true)` on request); the one internal write-back adapter (`Facts\WriteBackAdapter`)
-  unchanged; a `for` with an initialisation still decides no first iteration.
+- **Open, kept explicit** (decided 2026-12-04, below): whether `flow()` and `objects()` follow the project's
+  `treatPhpDocTypesAsCertain` by default; the one internal write-back adapter (`Facts\WriteBackAdapter`) unchanged; a
+  `for` with an initialisation still decides no first iteration.
 - **The scope pass needs a walk its caller provides** (`Facts\ScopeWalk`); the adapter over PHPStan's internal
   `NodeScopeResolver::processStmtNodesInternal()` and the store of one pass per body are designed, not built: moving
   `ScopeValueTyper` changes phpstan-nette, so it is the next step with its checklist.
 
+
+## The coordinator's defaults since 2026-11-30, owner-confirmed 2026-12-04
+
+The owner (2026-12-04: "I generally agree with everything including your recommendations on how to resolve
+questions") confirmed the defaults the sections above report; they are rulings now:
+
+- **The scope tier follows the project's `treatPhpDocTypesAsCertain` by default.** Built: the core takes the setting once,
+  as an argument of `orisai.trace.scopeFeed` (`%treatPhpDocTypesAsCertain%`); the feed hands it to every body it feeds
+  (`ScopeFacts::followPhpDocTypes()`, internal; `treatsPhpDocTypesAsCertain()` says it), and `ScopeFacts::flow()`,
+  `objects()`, `conditionAt()` and `loopAt()` follow it when their flag is null. The explicit flag stays (tests, a
+  consumer wanting one tier on purpose); facts no configured feed has fed answer as before (native types only).
+- **The internal write-back adapter is acceptable** (`Facts\WriteBackAdapter`, PHPStan's `VariableAssignNode`). PHPStan
+  2.4.0 offers no public way to know it wrote an argument back at a call: `SideEffects::writesParameter()` says what a
+  callee's declaration may write, not what the walk wrote back ([phpstan-2.4.md](phpstan-2.4.md)).
+- **A `for` with an initialisation stays undecided on its first iteration.**
+- **An unknown constructor does not escape the object it builds** (it escapes its arguments and runs unknown code).
+- **`offsetGet()` and `__get()` are reads**, not modification events.
+- **A pure `getSelf(): static` on a mutable class returns a copy or its receiver**, POSSIBLE both, unless its body or a
+  model decides.
+- **Consumers drop findings at stopping points the facts prove unreachable** (`StoppingPoint::getRuns()` NEVER).
+- The other defaults of the sections above (one `finally` for every way out, literal conditions the scope tier's,
+  annotations at their node, implicit throws only at calls, includes and evals, by-reference bindings possible
+  everywhere in `flow()`, what PHP does as the effect, `Assumptions`, the by-reference definition, the only base write
+  certain, PHPStan-modelled parameters possible, a new object unreachable until it escapes, an object from outside
+  standing for any value, `__clone()` unknown at the syntax tier, `CallEffect::terminates()`) are confirmed as well.
