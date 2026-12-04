@@ -139,7 +139,8 @@ a possible one, a pure one none; tiers on every fact; a clone its own object) ar
 - **`use (&$x)`, `global`, `static` and by-reference parameters are refined in the identity facts only**: `flow()`'s
   answers keep the step-3 default (bound by reference: POSSIBLE everywhere), so no existing answer changes.
 - **`CallEffect::terminates()` ends the path in the identity facts only**; the flow's stopping points come from the
-  scope tier's `never` types.
+  scope tier's `never` types. Superseded 2026-12-04: given with the assumptions, it ends the path in the flow as well
+  (`VariableEffects::flow(Assumptions)`), and the composer ends it through `Compose\TerminatingOperations`.
 - **Open, kept explicit** (decided 2026-12-04, below): whether `flow()` and `objects()` follow the project's
   `treatPhpDocTypesAsCertain` by default; the one internal write-back adapter (`Facts\WriteBackAdapter`) unchanged; a
   `for` with an initialisation still decides no first iteration.

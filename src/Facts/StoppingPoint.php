@@ -4,9 +4,9 @@ namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node;
 
-// A way a body ends: its end, a return (an arrow function's expression), a throw or exit, and at the scope tier a call
-// that never returns. A throw names how surely a catch of the body takes it (by the thrown class's name only at the
-// syntax tier).
+// A way a body ends: its end, a return (an arrow function's expression), a throw or exit, at the scope tier a call
+// that never returns, and an operation a consumer states as terminating (a throw with its class, or a never call). A
+// throw names how surely a catch of the body takes it (by the thrown class's name only at the syntax tier).
 final class StoppingPoint
 {
 
@@ -31,16 +31,26 @@ final class StoppingPoint
 	/** @var list<int> */
 	private array $positions;
 
+	private ?string $thrown;
+
 	/**
 	 * @param list<int> $positions where the flow it is of stops there
 	 */
-	public function __construct(string $kind, Node $node, int $caught, int $runs, array $positions = [])
+	public function __construct(
+		string $kind,
+		Node $node,
+		int $caught,
+		int $runs,
+		array $positions = [],
+		?string $thrown = null
+	)
 	{
 		$this->kind = $kind;
 		$this->node = $node;
 		$this->caught = $caught;
 		$this->runs = $runs;
 		$this->positions = $positions;
+		$this->thrown = $thrown;
 	}
 
 	public function getKind(): string
@@ -56,6 +66,13 @@ final class StoppingPoint
 	public function getCaught(): int
 	{
 		return $this->caught;
+	}
+
+	// The class an operation a consumer states as terminating throws (Assumptions::withCall() with
+	// CallEffect::terminating()); null for any other stopping point.
+	public function getThrown(): ?string
+	{
+		return $this->thrown;
 	}
 
 	// NEVER when no path from the body's entry reaches it.

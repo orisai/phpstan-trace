@@ -59,7 +59,7 @@ final class ScopeFacts
 	/** @var array{string, list<VariableEffect>}|null */
 	private ?array $effects = null;
 
-	/** @var array<int, array{string, ControlFlow}> by whether PHPDoc types are taken as certain */
+	/** @var array<int|string, array{string, ControlFlow}> by whether PHPDoc types are taken as certain (and the assumptions stating terminations) */
 	private array $flows = [];
 
 	/** @var array<int, array{Expr, CallEffect}> clone node => it, what its __clone() does */
@@ -218,7 +218,7 @@ final class ScopeFacts
 
 		$objects = ObjectFlow::build(
 			$this->facts,
-			$this->flow($phpDocTypesAsCertain),
+			$this->flow($phpDocTypesAsCertain, $assumptions),
 			$this->effects(),
 			$assumptions,
 			$this,
@@ -378,12 +378,15 @@ final class ScopeFacts
 	// in it reach nothing, the writes it would have replaced still reach); a loop whose first iteration surely runs has
 	// no zero-iteration path, one that never runs no way into its body. By native types; with $phpDocTypesAsCertain by
 	// PHPDoc types too, as PHPStan's own flow with treatPhpDocTypesAsCertain (a decision only PHPDoc types make is not
-	// certain: without the flag its arm may run).
-	public function flow(?bool $phpDocTypesAsCertain = null): ControlFlow
+	// certain: without the flag its arm may run). With assumptions, an operation they state as terminating ends its path
+	// (VariableEffects::flow()).
+	public function flow(?bool $phpDocTypesAsCertain = null, ?Assumptions $assumptions = null): ControlFlow
 	{
 		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
-		$digest = $this->digest();
-		$known = $this->flows[(int) $phpDocTypesAsCertain] ?? null;
+		$terminations = $assumptions !== null ? $this->facts->terminations($assumptions) : [];
+		$digest = $this->digest() . ($terminations !== [] ? ':' . $assumptions->digest() : '');
+		$key = (int) $phpDocTypesAsCertain . ($terminations !== [] ? ':' . spl_object_id($assumptions) : '');
+		$known = $this->flows[$key] ?? null;
 		if ($known !== null && $known[0] === $digest) {
 			return $known[1];
 		}
@@ -423,8 +426,9 @@ final class ScopeFacts
 			$effects,
 			$never,
 			['defining' => $defining, 'conditions' => $conditions, 'loops' => $loops],
+			$terminations,
 		);
-		$this->flows[(int) $phpDocTypesAsCertain] = [$digest, $flow];
+		$this->flows[$key] = [$digest, $flow];
 
 		return $flow;
 	}

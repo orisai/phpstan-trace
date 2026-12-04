@@ -21,6 +21,7 @@ use PhpParser\Node\Expr\BinaryOp\LogicalAnd;
 use PhpParser\Node\Expr\BinaryOp\LogicalOr;
 use PhpParser\Node\Expr\BinaryOp\Pipe;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\Empty_;
 use PhpParser\Node\Expr\Eval_;
@@ -1300,6 +1301,14 @@ final class VariableEffectsBuilder
 			return;
 		}
 
+		if ($expr instanceof Clone_) {
+			// A position of its own, where a consumer may state that the clone terminates; no implicit throw.
+			$this->walk($expr->expr);
+			$this->operation($expr, false);
+
+			return;
+		}
+
 		if ($expr instanceof Eval_) {
 			$this->walk($expr->expr);
 			$this->operation($expr);
@@ -1585,14 +1594,15 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// An operation that may throw without an effect of its own (a call, an include, an eval): a position of its own
-	// inside a try, and where an effect a consumer assumes for it happens (ControlFlow::OPERATION - its index).
-	private function operation(Node $node): void
+	// An operation without an effect of its own (a call, an include, an eval, which may throw: a position of its own
+	// inside a try; a clone, which does not), where an effect a consumer assumes for it happens (ControlFlow::OPERATION -
+	// its index).
+	private function operation(Node $node, bool $throws = true): void
 	{
 		$this->operations[] = $node;
 		$this->operationOrder[] = count($this->effects);
 		$this->blocks[$this->current][] = ControlFlow::OPERATION - count($this->operations) + 1;
-		if (isset($this->throws[$this->current])) {
+		if ($throws && isset($this->throws[$this->current])) {
 			$this->follow();
 		}
 	}

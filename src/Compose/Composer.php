@@ -58,6 +58,7 @@ use function array_slice;
 use function assert;
 use function count;
 use function in_array;
+use function is_array;
 use function is_string;
 use function ltrim;
 use function max;
@@ -187,6 +188,9 @@ final class Composer
 
 	/** @var array<int, int> */
 	private array $scopeAccess = [];
+
+	/** @var array<int, list<Expr>> */
+	private array $terminable = [];
 
 	/** @var array<int, IncludeReach> */
 	private array $includeReaches = [];
@@ -543,7 +547,17 @@ final class Composer
 				$stmt = $node->getStmt();
 				$created = $node->getCreated();
 				$access = $this->scopeAccess[spl_object_id($stmt)] ??= ScopeAccess::of($stmt);
+				$terminable = $this->hooks instanceof TerminatingOperations
+					? $this->terminable[spl_object_id($stmt)] ??= self::terminable($stmt)
+					: [];
 				foreach ($states as $state) {
+					$thrown = $terminable !== [] ? $this->thrownAt($terminable, $frame, $state) : null;
+					if ($thrown !== null) {
+						$out->add(Flow::THROW, $state->withVar(self::THROWN, $thrown), $reason);
+
+						continue;
+					}
+
 					if ($created !== []) {
 						$state = $this->created($created, $frame, $state);
 					}
@@ -1692,6 +1706,67 @@ final class Composer
 		}
 
 		return $ids;
+	}
+
+	// The clones and includes of a statement, outside the function-likes it declares.
+
+	/**
+	 * @return list<Expr>
+	 */
+	private static function terminable(Stmt $stmt): array
+	{
+		$found = [];
+		$visit = static function (AstNode $node) use (&$visit, &$found): void {
+			if (
+				$node instanceof Expr\Closure
+				|| $node instanceof Expr\ArrowFunction
+				|| $node instanceof Function_
+				|| $node instanceof Stmt\ClassLike
+			) {
+				return;
+			}
+
+			if (
+				$node instanceof Expr\Clone_
+				|| $node instanceof Expr\Include_
+				|| ($node instanceof FuncCall && $node->name instanceof Name && $node->name->toLowerString() === 'clone')
+			) {
+				$found[] = $node;
+			}
+
+			foreach ($node->getSubNodeNames() as $name) {
+				// @phpstan-ignore property.dynamicName
+				$sub = $node->$name;
+				foreach (is_array($sub) ? $sub : [$sub] as $item) {
+					if ($item instanceof AstNode) {
+						$visit($item);
+					}
+				}
+			}
+		};
+		$visit($stmt);
+
+		return $found;
+	}
+
+	/**
+	 * @param list<Expr> $operations
+	 */
+	private function thrownAt(array $operations, Frame $frame, PathState $state): ?string
+	{
+		$hooks = $this->hooks;
+		if (!$hooks instanceof TerminatingOperations) {
+			return null;
+		}
+
+		foreach ($operations as $operation) {
+			$thrown = $hooks->throwsAt($operation, $frame, $state);
+			if ($thrown !== null) {
+				return $thrown;
+			}
+		}
+
+		return null;
 	}
 
 	// The paths running on from a call that never returns leave by a throw.

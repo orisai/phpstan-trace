@@ -1665,3 +1665,29 @@ The identity facts therefore cover, each with fixtures and the vendor source rea
 
 A discarded wither result is a provable mistake and a candidate for a finding of its own; whether a package reports it
 is that package's decision.
+
+### A terminating operation ends the path (2026-12-04)
+
+The consumer's case: `clone $form` of `Nette\Forms\Container` always throws `NotImplementedException`, so nothing after
+it runs; before, a terminating `CallEffect` reached only the identity facts and the composer ran a clone as a copy.
+The mechanism is general: any operation a consumer can name (a call, `new`, a clone, PHP 8.5's `clone($o, [...])`, an
+include, an eval).
+
+- **The facts.** `CallEffect::terminating(?string $throws = null)` (with a class: the operation always throws it;
+  without: it never returns), `getThrows()`; given per operation with `Assumptions::withCall($node, $effect)` (or a
+  domain's `CallEffects` for calls). `VariableEffects::flow(?Assumptions)`, `ScopeFacts::flow(?bool, ?Assumptions)`
+  and so `objects()` end the path at such an operation: a `StoppingPoint` of kind `throw` with `getThrown()` the class
+  (`neverCall` without one), caught by a catch around it by the class's name as a syntax-tier throw is
+  (`getCaught()`), the catches reachable from it, nothing after it in its statement list running on that path.
+  A clone is now a position of the flow (an operation without an effect, no implicit throw: the ruling "implicit
+  throws only at calls, includes and evals" holds; `ControlFlowDifferentialTest`, `SelectionDifferentialTest` and
+  `ObjectDifferentialTest` unchanged at 0 differences). An operation in an arrow function's expression (no statement)
+  is not cut. Without such assumptions `flow()` is the same object as before (`TerminatingOperationTest`).
+- **The composer.** `Compose\TerminatingOperations` (implemented by a domain's `TraceHooks`):
+  `throwsAt(Expr $operation, Frame, PathState): ?string` for the clones and includes of a statement (outside the
+  function-likes it declares); a path where it answers a class leaves the statement by a throw of that class before
+  the statement runs, a matching catch continuing (`SoundnessTest`, `ScopeReach::clonedThrows()`: `caught:T` and no
+  `afterClone`; a catch of another class may take it or not). A call keeps `TraceHooks::terminates()`.
+- **Dependents.** Nothing changes until they state such an effect: phpstan-nette's forms domain states the
+  `Container` clone through `TerminatingOperations` (its forms `TraceHooks`) and, where it reads the facts, through
+  `Assumptions::withCall()`.

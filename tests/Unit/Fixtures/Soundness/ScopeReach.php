@@ -54,6 +54,32 @@ final class ScopeReach
 		mark('cloneHolds', $clone->held);
 	}
 
+	public function clonedThrows(): void
+	{
+		$holder = new Holder(new Traced());
+		try {
+			$unclonable = $holder;
+			$clone = clone $unclonable;
+			mark('afterClone', $clone->held);
+		} catch (\LogicException $e) {
+			mark('caught', $holder->held);
+		}
+	}
+
+	public function clonedThrowsPastTheCatch(): void
+	{
+		$holder = new Holder(new Traced());
+		try {
+			$unclonable = $holder;
+			$clone = clone $unclonable;
+			mark('afterClone', $clone->held);
+		} catch (\RuntimeException $e) {
+			mark('caught', $holder->held);
+		}
+
+		mark('after', $holder->held);
+	}
+
 	public function destructuredLiteral(): void
 	{
 		foreach ([[new Traced(), 1]] as [$traced, $other]) {

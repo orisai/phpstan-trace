@@ -96,6 +96,9 @@ final class ControlFlow
 	/** @var list<Node> */
 	private array $neverCalls;
 
+	/** @var list<array{Node, int, string|null}> */
+	private array $terminations;
+
 	/** @var array<int, true> may-writes of by-reference arguments, which define the variable */
 	private array $defining = [];
 
@@ -132,11 +135,20 @@ final class ControlFlow
 	 *     open: bool
 	 * } $flow
 	 * @param list<Node> $neverCalls the calls, of the operations, the scope says never return
+	 * @param list<array{Node, int, string|null}> $terminations the operations a consumer states as terminating: how
+	 *     surely a catch of the body takes what each throws and its class (null: it never returns)
 	 * @param array{defining?: array<int, true>, conditions?: array<int, int>, loops?: array<int, int>} $scope what
 	 *     the scope tier decided besides the effects: by-reference may-writes, conditions (by node: CERTAIN always
 	 *     true, NEVER always false) and loops (by their deciding node: CERTAIN the first iteration runs, NEVER none)
 	 */
-	public function __construct(Node $node, array $effects, array $flow, array $neverCalls = [], array $scope = [])
+	public function __construct(
+		Node $node,
+		array $effects,
+		array $flow,
+		array $neverCalls = [],
+		array $scope = [],
+		array $terminations = []
+	)
 	{
 		$this->defining = $scope['defining'] ?? [];
 		$this->node = $node;
@@ -153,8 +165,14 @@ final class ControlFlow
 		$this->operations = $flow['operations'];
 		$this->operationOrder = $flow['operationOrder'];
 		$this->neverCalls = $neverCalls;
+		$this->terminations = $terminations;
 		$this->decide($flow['conditions'], $flow['loops'], $scope['conditions'] ?? [], $scope['loops'] ?? []);
-		foreach ($neverCalls as $call) {
+		$ending = $neverCalls;
+		foreach ($terminations as [$operation]) {
+			$ending[] = $operation;
+		}
+
+		foreach ($ending as $call) {
 			foreach ($this->operationPositions($call) as $position) {
 				$block = intdiv($position, self::BLOCK);
 				$offset = $position % self::BLOCK;
@@ -632,8 +650,16 @@ final class ControlFlow
 			}
 		}
 
+		$thrown = [];
+		foreach ($this->terminations as [$operation, $caught, $class]) {
+			foreach ($this->operationPositions($operation) as $position) {
+				$thrown[count($stops)] = $class;
+				$stops[] = [$class !== null ? StoppingPoint::THROW : StoppingPoint::NEVER_CALL, $operation, $caught, $position];
+			}
+		}
+
 		$points = [];
-		foreach ($stops as [$kind, $node, $caught, $position]) {
+		foreach ($stops as $stop => [$kind, $node, $caught, $position]) {
 			$positions = $this->positionsOf($position);
 			if (!$this->reachAny([0], $positions)) {
 				$runs = Tier::NEVER;
@@ -643,7 +669,7 @@ final class ControlFlow
 				$runs = Tier::CERTAIN;
 			}
 
-			$points[] = new StoppingPoint($kind, $node, $caught, $runs, [$position]);
+			$points[] = new StoppingPoint($kind, $node, $caught, $runs, [$position], $thrown[$stop] ?? null);
 		}
 
 		return $points;

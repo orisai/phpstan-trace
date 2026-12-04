@@ -102,3 +102,11 @@ Changed 2026-12-04 (the owner-confirmed defaults): `ScopeFacts::flow(?bool)`, `o
 `conditionAt(Expr, ?bool)`, `loopAt(Node, ?bool)` take null (the default) for the project's `treatPhpDocTypesAsCertain`
 as the feed was configured; `ScopeFeed::__construct(ReflectionProvider, Container, bool $treatPhpDocTypesAsCertain =
 false)`; added `ScopeFacts::treatsPhpDocTypesAsCertain()`; internal `ScopeFacts::followPhpDocTypes()`.
+
+Added 2026-12-04 (a terminating operation ends the path, [general-semantics.md](general-semantics.md#a-terminating-operation-ends-the-path-2026-12-04)):
+`Compose\TerminatingOperations`, `CallEffect::getThrows()`, `StoppingPoint::getThrown()`; signatures, compatible:
+`CallEffect::terminating(?string $throws = null)`, `VariableEffects::flow(?Assumptions $assumptions = null)`,
+`ScopeFacts::flow(?bool, ?Assumptions $assumptions = null)`, `StoppingPoint::__construct(…, array $positions = [],
+?string $thrown = null)`, `ControlFlow::__construct(…, array $scope = [], array $terminations = [])` (internal);
+internal `VariableEffects::terminations()`, `scopedFlow(…, array $terminations = [])`. Behaviour: a clone is a position
+of the flow (`ControlFlow::graph()`'s operations list it).

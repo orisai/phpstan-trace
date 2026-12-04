@@ -92,6 +92,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'hookCalls',
 					'iterated',
 					'scopeAccess',
+					'terminable',
 					'includeReaches',
 					'magicAccesses',
 					'hookMethods',
@@ -134,6 +135,8 @@ final class AnswerMemoPropertiesTest extends TestCase
 			'Facts/Structure.php' => ['chains' => self::PER_BODY],
 			'Facts/VariableEffects.php' => [
 				'objects' => 'per body: the identity facts per assumptions object, keyed by identity and released with the syntax tree',
+				'terminatedFlows' => 'per body: the flow per assumptions object stating terminating operations, keyed by'
+					. ' identity and released with the syntax tree',
 			],
 			'Facts/VariableEffectsBuilder.php' => array_fill_keys(
 				[

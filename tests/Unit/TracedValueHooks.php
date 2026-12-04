@@ -2,9 +2,11 @@
 
 namespace Tests\OriPhpstan\Trace\Unit;
 
+use LogicException;
 use OriPhpstan\Trace\Compose\Frame;
 use OriPhpstan\Trace\Compose\OpaqueCall;
 use OriPhpstan\Trace\Compose\PathState;
+use OriPhpstan\Trace\Compose\TerminatingOperations;
 use OriPhpstan\Trace\Compose\TraceHooks;
 use OriPhpstan\Trace\Compose\ValueId;
 use OriPhpstan\Trace\Compose\Values;
@@ -12,11 +14,13 @@ use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
@@ -37,7 +41,7 @@ use function substr;
 // A domain tracing `new Traced()` objects: `mark('name', $value)` records the mark with the objects the value may be,
 // a call handed a traced value (as its receiver or an argument) is followed, and what an unread call is handed or what
 // leaves the trace's sight is recorded as a mark too.
-final class TracedValueHooks implements TraceHooks
+final class TracedValueHooks implements TraceHooks, TerminatingOperations
 {
 
 	public function leaf(Stmt $stmt, Frame $frame, PathState $state): PathState
@@ -175,6 +179,13 @@ final class TracedValueHooks implements TraceHooks
 	public function terminates(ReflectionMethod $target, ClassReflection $receiver, Frame $frame): bool
 	{
 		return false;
+	}
+
+	public function throwsAt(Expr $operation, Frame $frame, PathState $state): ?string
+	{
+		return $operation instanceof Clone_ && $operation->expr instanceof Variable && $operation->expr->name === 'unclonable'
+			? LogicException::class
+			: null;
 	}
 
 	public function condition(Expr $condition, Frame $frame, PathState $state): ?bool

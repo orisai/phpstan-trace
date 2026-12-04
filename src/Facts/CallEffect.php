@@ -5,6 +5,7 @@ namespace OriPhpstan\Trace\Facts;
 use LogicException;
 use function implode;
 use function ksort;
+use function ltrim;
 use function sprintf;
 
 // What a call (or a clone) does to the objects it is handed and what it returns, for the identity facts: how surely it
@@ -59,6 +60,8 @@ final class CallEffect
 	private bool $runsUnknownCode = true;
 
 	private bool $terminates = false;
+
+	private ?string $throws = null;
 
 	/** @var list<string>|null */
 	private ?array $deepClonedFields = null;
@@ -183,10 +186,13 @@ final class CallEffect
 		return $copy;
 	}
 
-	public function terminating(): self
+	// The operation never completes: with a class, it always throws an exception of that class, which a catch of the
+	// body may take; without one, it ends the path as a call that never returns.
+	public function terminating(?string $throws = null): self
 	{
 		$copy = clone $this;
 		$copy->terminates = true;
+		$copy->throws = $throws !== null ? ltrim($throws, '\\') : null;
 
 		return $copy;
 	}
@@ -240,6 +246,11 @@ final class CallEffect
 		return $this->terminates;
 	}
 
+	public function getThrows(): ?string
+	{
+		return $this->throws;
+	}
+
 	/**
 	 * @return list<string>|null
 	 */
@@ -290,6 +301,7 @@ final class CallEffect
 			: self::RUNS_NOW;
 		$joined->runsUnknownCode = $this->runsUnknownCode || $other->runsUnknownCode;
 		$joined->terminates = $this->terminates && $other->terminates;
+		$joined->throws = $joined->terminates && $this->throws === $other->throws ? $this->throws : null;
 		$joined->deepClonedFields = $this->deepClonedFields === $other->deepClonedFields
 			? $this->deepClonedFields
 			: null;
@@ -321,7 +333,7 @@ final class CallEffect
 			implode(',', $callables),
 			$this->otherCallables,
 			$this->runsUnknownCode ? 'u' : '-',
-			$this->terminates ? 't' : '-',
+			$this->terminates ? 't' . ($this->throws !== null ? '(' . $this->throws . ')' : '') : '-',
 			$this->deepClonedFields === null ? '?' : '(' . implode(',', $this->deepClonedFields) . ')',
 			$this->reason,
 		);

@@ -6,15 +6,19 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\Name;
 use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
+use PhpParser\Node\Stmt\TryCatch;
 use function array_key_first;
 use function array_key_last;
 use function array_slice;
 use function is_array;
+use function ltrim;
 use function spl_object_id;
+use function strtolower;
 
 // The effects of a body on its local variables in evaluation order (the syntax tier: no scope), computed once per body
 // node and analysed PHP version and kept on the node, so they live as long as the parsed file. The entry (point 0)
@@ -88,6 +92,9 @@ final class VariableEffects
 
 	/** @var array<int, array{Assumptions|null, ObjectFacts}> */
 	private array $objects = [];
+
+	/** @var array<int, array{Assumptions, ControlFlow}> */
+	private array $terminatedFlows = [];
 
 	/** @var list<list<VariableEffect>>|null */
 	private ?array $byPoint = null;
@@ -273,9 +280,74 @@ final class VariableEffects
 	}
 
 	// The order the body runs its effects in: reaching writes, what reaches what, what changes between, how it ends.
-	public function flow(): ControlFlow
+	// With assumptions, an operation they state as terminating (CallEffect::terminating(): a call, `new`, a clone, an
+	// include, an eval) ends its path there: a stopping point that throws the stated class to the catches around it.
+	public function flow(?Assumptions $assumptions = null): ControlFlow
 	{
-		return $this->flow ??= new ControlFlow($this->node, $this->effects, $this->flowData);
+		$terminations = $assumptions !== null ? $this->terminations($assumptions) : [];
+		if ($terminations === []) {
+			return $this->flow ??= new ControlFlow($this->node, $this->effects, $this->flowData);
+		}
+
+		$key = spl_object_id($assumptions);
+		$known = $this->terminatedFlows[$key] ?? null;
+		if ($known !== null && $known[0] === $assumptions) {
+			return $known[1];
+		}
+
+		$flow = new ControlFlow($this->node, $this->effects, $this->flowData, [], [], $terminations);
+		$this->terminatedFlows[$key] = [$assumptions, $flow];
+
+		return $flow;
+	}
+
+	/**
+	 * @return list<array{Node, int, string|null}>
+	 *
+	 * @internal
+	 */
+	public function terminations(Assumptions $assumptions): array
+	{
+		$terminations = [];
+		foreach ($assumptions->calls() as $operation) {
+			$effect = $assumptions->callEffectAt($operation);
+			if ($effect === null || !$effect->terminates() || !$this->structure()->knows($operation)) {
+				continue;
+			}
+
+			$terminations[] = [$operation, $this->caught($operation, $effect->getThrows()), $effect->getThrows()];
+		}
+
+		return $terminations;
+	}
+
+	// How surely a catch of the body takes what the node throws: by the class's name, as a throw at the syntax tier.
+	private function caught(Node $node, ?string $class): int
+	{
+		$class = $class !== null ? strtolower($class) : null;
+		$caught = Tier::NEVER;
+		foreach ($this->structure()->chainOf($node) as $position) {
+			$try = $position->getOwner();
+			if (!$try instanceof TryCatch || $position->getList() !== 'stmts') {
+				continue;
+			}
+
+			foreach ($try->catches as $catch) {
+				foreach ($catch->types as $type) {
+					$resolved = $type->getAttribute('resolvedName');
+					$name = strtolower(
+						ltrim($resolved instanceof Name ? $resolved->toString() : $type->toString(), '\\'),
+					);
+					if ($name === 'throwable' || $name === $class) {
+						$caught = Tier::CERTAIN;
+					}
+				}
+
+				$caught = $caught === Tier::NEVER ? Tier::POSSIBLE : $caught;
+			}
+		}
+
+		return $caught;
 	}
 
 	// The statements holding each node the body evaluates: the lists and indexes from the body to it, the loops and
@@ -301,7 +373,7 @@ final class VariableEffects
 			return $known[1];
 		}
 
-		$objects = ObjectFlow::build($this, $this->flow(), $this->effects, $assumptions, null);
+		$objects = ObjectFlow::build($this, $this->flow($assumptions), $this->effects, $assumptions, null);
 		$this->objects[$key] = [$assumptions, $objects];
 
 		return $objects;
@@ -350,12 +422,18 @@ final class VariableEffects
 	 * @param list<VariableEffect> $effects
 	 * @param list<Node> $neverCalls
 	 * @param array{defining?: array<int, true>, conditions?: array<int, int>, loops?: array<int, int>} $scope
+	 * @param list<array{Node, int, string|null}> $terminations
 	 *
 	 * @internal
 	 */
-	public function scopedFlow(array $effects, array $neverCalls, array $scope = []): ControlFlow
+	public function scopedFlow(
+		array $effects,
+		array $neverCalls,
+		array $scope = [],
+		array $terminations = []
+	): ControlFlow
 	{
-		return new ControlFlow($this->node, $effects, $this->flowData, $neverCalls, $scope);
+		return new ControlFlow($this->node, $effects, $this->flowData, $neverCalls, $scope, $terminations);
 	}
 
 	// The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates
