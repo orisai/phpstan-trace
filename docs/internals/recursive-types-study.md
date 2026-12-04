@@ -1,5 +1,14 @@
 # Recursive types (phpstan/phpstan-src#7257): impact on phpstan-trace, phpstan-nette, phpstan-spaghetti
 
+**Update 2026-12-04:** the PR shipped in PHPStan 2.4.0. Checked against the release ([phpstan-2.4.md](phpstan-2.4.md)):
+`class_exists('PHPStan\Type\RecursiveType')` holds; `__recursive<…>` parses outside stubs (no stub check), and
+`__recursion<N>` refers to an outer binder. Two of the claims below no longer hold:
+- an anonymous type describes as `__recursive<…>` at precise and cache level, and as `*RECURSION*` only at typeOnly and
+  value, so it reads back;
+- nested and mutual binders round-trip through `toPhpDocNode()`.
+
+The skip-gated smoke fixtures now run unconditionally. Every other claim below holds as written.
+
 Everything here comes from reading code. Nothing was run, and no repository was modified.
 
 ## Part 1: what the PR is
