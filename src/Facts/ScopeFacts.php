@@ -54,6 +54,12 @@ final class ScopeFacts
 
 	private bool $complete = false;
 
+	/** @var array<string, true> the contexts a whole walk completed the body in: '' a body's own, a class using a trait */
+	private array $completed = [];
+
+	/** @var array<string, true> */
+	private array $dependencies = [];
+
 	private bool $phpDocTypesAsCertain = false;
 
 	/** @var array{string, list<VariableEffect>}|null */
@@ -258,14 +264,48 @@ final class ScopeFacts
 	// The consumer's walk of the body ended: every call and condition it reaches was fed. ScopeFeed marks it at PHPStan's
 	// return statements node of a function, method, closure or property hook; a walk of a file's top level (or of an
 	// arrow function) says it here. It changes no answer, it says the answers are the walk's last.
-	public function complete(): void
+	// A trait method is walked once per class using it (PHPStan's context): each walk completes its context, and the
+	// facts hold the join of every context fed so far, whatever the order.
+	public function complete(?string $context = null): void
 	{
 		$this->complete = true;
+		$this->completed[$context ?? ''] = true;
 	}
 
-	public function isComplete(): bool
+	// Without a context: completed in any; with one: in that one ('' the body's own).
+	public function isComplete(?string $context = null): bool
 	{
-		return $this->complete;
+		return $context === null ? $this->complete : isset($this->completed[$context]);
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public function completedContexts(): array
+	{
+		return array_keys($this->completed);
+	}
+
+	// The files the walks that completed the body depended on (ScopeWalk::walk()), besides the body's own.
+
+	/**
+	 * @return list<string>
+	 */
+	public function dependencies(): array
+	{
+		return array_keys($this->dependencies);
+	}
+
+	/**
+	 * @param list<string> $files
+	 *
+	 * @internal
+	 */
+	public function dependOn(array $files): void
+	{
+		foreach ($files as $file) {
+			$this->dependencies[$file] = true;
+		}
 	}
 
 	// The project's treatPhpDocTypesAsCertain, what flow(), objects(), conditionAt() and loopAt() follow without the

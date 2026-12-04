@@ -110,3 +110,12 @@ Added 2026-12-04 (a terminating operation ends the path, [general-semantics.md](
 ?string $thrown = null)`, `ControlFlow::__construct(…, array $scope = [], array $terminations = [])` (internal);
 internal `VariableEffects::terminations()`, `scopedFlow(…, array $terminations = [])`. Behaviour: a clone is a position
 of the flow (`ControlFlow::graph()`'s operations list it).
+
+Changed 2026-12-04 (the scope pass checklist, [general-semantics.md](general-semantics.md#step-6-the-core-side-object-identity-2026-11-30)):
+`ScopeWalk::walk(callable): ?array` (was `bool`: the files the walk depended on, null when incomplete),
+`ScopePass::run(VariableEffects, ScopeWalk, ?string $context = null): ?array` (was `bool`: the dependencies, null when
+nothing was completed), added `ScopePass::fed()`, `VariableEffects::sameBody()`, `ScopeFacts::completedContexts()`,
+`dependencies()`; compatible: `ScopeFacts::complete(?string $context = null)`, `isComplete(?string $context = null)`;
+internal `ScopeFacts::dependOn()`. Behaviour: `VariableEffects::of()` of a shallow clone of a method sharing its
+statements returns the facts built first (a trait method in each using class); `ScopeFeed` ends a trait method at the
+clone's return statements node and completes the using class's context.

@@ -17,7 +17,11 @@ final class ScopePassTest extends RuleTestCase
 	public function testAWholeWalkFeedsAndCompletesTheBodyAndItsClosuresInAnyOrder(): void
 	{
 		$this->analyse([__DIR__ . '/Fixtures/ScopeFeed/pass.php'], [
-			['complete yes, closure complete, $x 1 writes, digest body; orders agree', 5],
+			[
+				'complete yes, closure complete, $x 1 writes, digest body; dependencies, 40 nodes fed of 40 walked;'
+				. ' orders agree',
+				5,
+			],
 		]);
 	}
 

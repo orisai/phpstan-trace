@@ -89,7 +89,8 @@ final class ScopeFeed
 		$scoped = $facts->scope();
 		$scoped->followPhpDocTypes($this->treatPhpDocTypesAsCertain);
 		if ($this->ends($node, $facts->getNode())) {
-			$scoped->complete();
+			$class = $scope->isInTrait() ? $scope->getClassReflection() : null;
+			$scoped->complete($class !== null ? $class->getName() : '');
 
 			return;
 		}
@@ -254,7 +255,7 @@ final class ScopeFeed
 		}
 
 		if ($node instanceof MethodReturnStatementsNode) { // @phpstan-ignore phpstanApi.instanceofAssumption
-			return $node->getClassMethod() === $body;
+			return VariableEffects::sameBody($node->getClassMethod(), $body);
 		}
 
 		if ($node instanceof ClosureReturnStatementsNode) { // @phpstan-ignore phpstanApi.instanceofAssumption

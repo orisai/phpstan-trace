@@ -1462,7 +1462,7 @@ the markers' by-reference may-writes (the write assumptions now reach the identi
 two-phase guarantee as a service: `run(VariableEffects $facts, ScopeWalk $walk)` feeds every node a whole walk of the
 body hands (through the one `ScopeFeed`), the closures and arrow functions the body declares from the same walk (each
 node to the facts of the innermost function-like holding it), and completes them all; a body already complete is
-skipped, a walk that fails completes nothing. `Facts\ScopeWalk::walk(callable $visit): bool` is the caller's: its own
+skipped, a walk that fails completes nothing. `Facts\ScopeWalk::walk(callable $visit)` is the caller's: its own
 analysis replayed, or a NodeScopeResolver pass. `ScopeFacts::isComplete()` is true exactly when a whole-body pass fed
 it (the pass, or `ScopeFeed` at PHPStan's return statements node of the body). Feeding is a join, so the answers after
 a pass are independent of what was fed before it and in what order (`ScopePassTest`: PHPStan's walk recorded and
@@ -1485,16 +1485,45 @@ phpstan-nette's behaviour:
   the node (an attribute, released with the AST, as the facts) and by the class context (a trait method per using
   class), invalidated with the AST; a pass whose walk was cut by an open question (a cycle through the body being
   typed) is provisional: its facts are not marked complete and not kept beyond the generation, by the rules of
-  phpstan-nette's `OpenQuestions` (`computing('scope pass')`, provisional answers within a generation, taint); its
+  the core's `Support\OpenQuestions` (`computing('scope pass')`, provisional answers within a generation, taint); its
   answers enter a store only with `ScopeFacts::digest()` and `isComplete()` in the key.
-- Checklist for moving `ScopeValueTyper` onto it: (1) `compute()`'s walk becomes `NodeScopeWalk::walk()`, its
-  callback collecting the expression types besides the `ScopePass` feeding (one walk serves both); (2) the value
-  dependency collector (`ValueDependencyCollector::startFile()`/`finishFile()`, Latte's) stays in phpstan-nette, wrapped
-  around the walk by the caller; (3) the disk cache (`LatteAnalysisCache`, `codeVersion()`, `PhpstanConfigSalt`) stays,
-  adding the core's facts version; (4) the 108 passes of the profiling application become the core's, counted by
-  `ScopePass::passes()`; (5) the profiling application's first, cold and warm output md5 unchanged, the forms and Latte
-  suites unchanged; (6) phpstan-spaghetti's walk becomes a `ScopeWalk` over its own `processFileNodes()` per context
-  (the context is the caller's), feeding the top level and completing it.
+- Checklist for moving `ScopeValueTyper` onto it (corrected 2026-12-04 from the consumer's review):
+  1. `compute()`'s walk becomes `NodeScopeWalk::walk()`, its callback collecting the expression types besides the
+     `ScopePass` feeding (one walk serves both).
+  2. **The walk's dependencies come back.** `ScopeWalk::walk(callable $visit): ?array` returns the files the walk
+     depended on besides the body's own (what `processFileNodes()`/`processStmtNodes()` return, resolved to paths by
+     the walk: `DependencyResolver::resolveFileDependencies()` stays inside the adapter), null when it did not walk the
+     whole body; `ScopePass::run($facts, $walk, ?string $context = null): ?array` returns them (accumulated per body
+     over the contexts, `ScopeFacts::dependencies()`; a skipped pass returns the stored ones), so the consumer keeps
+     using them as the file's dependencies for the result cache.
+  3. **Trait methods.** PHPStan analyses a trait method as a shallow `clone` of its `ClassMethod` per using class; the
+     statements are shared objects. `VariableEffects::of()` maps a clone to the facts of the node they were built for
+     (by the shared statements: `VariableEffects::sameBody()`, an attribute on the first statement), and `ScopeFeed`
+     ends the body at the clone's `MethodReturnStatementsNode`. The facts of one trait method are fed from every
+     using class: two contexts joined order-independently (feeding is a join), each completed on its own
+     (`ScopeFacts::complete(?string $context)`, `isComplete(?string $context)`, `completedContexts()`: the using
+     class's name, `''` for a body's own; `ScopeFeed` completes with `Scope::isInTrait()`'s class). A pass runs once
+     per context (`run(…, $context)`). `TraitContextsTest`: a trait used by two classes whose `make($x)` passes by value
+     in one and by reference with `@param-out` in the other: in either order one set of facts, `$x` CERTAIN from the
+     first context alone, the join (both writes POSSIBLE) after the second, one digest.
+  4. **Whose is what (doc fix).** The value dependency collector (`ValueDependencyCollector::startFile()`/
+     `finishFile()`) is PHPStan's, wrapped around the walk by the caller in phpstan-nette; `OpenQuestions` lives in
+     this core (`Support\OpenQuestions`, `computing('scope pass')`).
+  5. **Cost.** A whole-body pass feeds every node of the walk: one `ScopeFeed::feed()` per node PHPStan visits, counted
+     by `ScopePass::fed()` (test-only static counter beside `passes()`): the 11-line fixture `pass.php` (a condition, a
+     closure, an echo) is 40 nodes. A body's pass costs about as much as PHPStan's own walk of it plus a constant per
+     node; the 108 passes of the profiling application are counted by `passes()`/`fed()` when moved.
+  6. **"Released with the AST"** holds only for ASTs whose nodes stay alive as long as their use: the facts and the
+     scope tier are attributes of the body node (and of its first statement), so an AST the consumer parses itself
+     (a compiled template, a per-include-context clone) must keep the node objects the facts were built on for as long
+     as it asks (asking with a re-parsed or deep-cloned node builds new facts and feeds nothing into the old), must not
+     share one parsed node between two different sources (an attribute would carry one file's facts to another), and
+     must feed and ask with the same node objects it walks (a deep clone per include context is a body of its own; a
+     shallow clone sharing the statements is the same body, as a trait method).
+  7. The disk cache (`LatteAnalysisCache`, `codeVersion()`, `PhpstanConfigSalt`) stays, adding the core's facts
+     version; the profiling application's first, cold and warm output md5 unchanged, the forms and Latte suites
+     unchanged; phpstan-spaghetti's walk becomes a `ScopeWalk` over its own `processFileNodes()` per context (the
+     context is the caller's), feeding the top level and completing it (`ScopeFeed::completeFile()`).
 
 **The composer's two unsound behaviours, fixed** (step 7's core change for the composer's own model, not rewritten):
 a clone is an allocation of its own at the clone site (one per original's class, `Values::cloneOf()`), its fields

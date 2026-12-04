@@ -73,17 +73,24 @@ final class ScopePassProbeRule implements Rule
 					$this->order = $order;
 				}
 
-				public function walk(callable $visit): bool
+				public function walk(callable $visit): array
 				{
 					foreach ($this->order as [$node, $scope]) {
 						$visit($node, $scope);
 					}
 
-					return true;
+					return ['dependency.php'];
 				}
 
 			};
-			$this->pass->run($facts, $walk);
+			$fed = ScopePass::fed();
+			$dependencies = $this->pass->run($facts, $walk);
+			$answers[] = sprintf(
+				'%s, %d nodes fed of %d walked',
+				$dependencies === ['dependency.php'] ? 'dependencies' : 'no dependencies',
+				ScopePass::fed() - $fed,
+				count($order),
+			);
 			$closure = (new NodeFinder())->findFirstInstanceOf($function->stmts, Closure::class);
 			$closureFacts = null;
 			foreach ($facts->declarations() as $declaration) {
@@ -105,9 +112,10 @@ final class ScopePassProbeRule implements Rule
 
 		return [
 			RuleErrorBuilder::message(sprintf(
-				'%s; orders %s',
+				'%s; %s; orders %s',
+				$answers[1],
 				$answers[0],
-				$answers[1] === $answers[3] && $answers[0] === $answers[2] ? 'agree' : 'differ',
+				$answers[2] === $answers[5] && $answers[1] === $answers[4] ? 'agree' : 'differ',
 			))->identifier('probe.pass')->line($function->getStartLine())->build(),
 		];
 	}

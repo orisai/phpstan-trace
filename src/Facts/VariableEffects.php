@@ -30,6 +30,8 @@ final class VariableEffects
 
 	private const ATTRIBUTE = 'orisaiTraceVariableEffects';
 
+	private const BODY_ATTRIBUTE = 'orisaiTraceBodyEffects';
+
 	private static int $computed = 0;
 
 	/** @var ClassMethod|Function_|Closure|ArrowFunction|PropertyHook */
@@ -163,6 +165,8 @@ final class VariableEffects
 	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $node
 	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format), null when unknown
 	 */
+	// One body has one set of facts: a shallow clone of a method (PHPStan analyses a trait method as one, per using
+	// class) shares its statements and gets the facts of the node they were built for.
 	public static function of($node, ?int $phpVersionId = null): self
 	{
 		$key = $phpVersionId ?? 0;
@@ -170,16 +174,43 @@ final class VariableEffects
 		if (
 			is_array($known)
 			&& ($known[$key] ?? null) instanceof self
-			&& $known[$key]->node === $node
+			&& self::sameBody($known[$key]->node, $node)
 		) {
 			return $known[$key];
+		}
+
+		$first = $node instanceof ClassMethod ? $node->stmts[0] ?? null : null;
+		$shared = $first !== null ? $first->getAttribute(self::BODY_ATTRIBUTE) : null;
+		if (
+			is_array($shared)
+			&& ($shared[$key] ?? null) instanceof self
+			&& self::sameBody($shared[$key]->node, $node)
+		) {
+			return $shared[$key];
 		}
 
 		self::$computed++;
 		$effects = VariableEffectsBuilder::build($node, $phpVersionId);
 		$node->setAttribute(self::ATTRIBUTE, [$key => $effects] + (is_array($known) ? $known : []));
+		if ($first !== null) {
+			$first->setAttribute(self::BODY_ATTRIBUTE, [$key => $effects] + (is_array($shared) ? $shared : []));
+		}
 
 		return $effects;
+	}
+
+	// Whether two function-like nodes are one body: the same node, or a shallow clone of a method sharing its statements.
+	public static function sameBody(Node $one, Node $other): bool
+	{
+		return $one === $other
+			|| (
+				$one instanceof ClassMethod
+				&& $other instanceof ClassMethod
+				&& $one->stmts !== null
+				&& $one->stmts !== []
+				&& $one->stmts === $other->stmts
+				&& $one->getStartFilePos() === $other->getStartFilePos()
+			);
 	}
 
 	public static function computed(): int

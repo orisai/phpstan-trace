@@ -375,8 +375,8 @@ final class VariableEffectsTest extends TestCase
 		self::assertSame($before + 2, VariableEffects::computed());
 
 		$copy = clone $method;
-		self::assertNotSame($effects, VariableEffects::of($copy));
-		self::assertSame($before + 3, VariableEffects::computed());
+		self::assertSame($effects, VariableEffects::of($copy), 'a shallow clone shares the statements: one body');
+		self::assertSame($before + 2, VariableEffects::computed());
 	}
 
 	public function testPointsEffectsAtAPointAndOfStatements(): void
