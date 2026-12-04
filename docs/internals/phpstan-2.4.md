@@ -24,7 +24,7 @@ No supported-versions note in this repository names the old floor. The profiles 
 | Anonymous recursive types describe as `__recursive<…>` at precise and cache level, and as `*RECURSION*` only at typeOnly and value. A named alias describes as its body with the alias name at the reference at every level except cache (`Name#id`). `toPhpDocNode()` always gives `__recursive<…>` with `__recursion`/`__recursion<N>` | — | Anonymous types now survive `ScopeValueTyper`'s round trip; a named alias still degrades to `mixed` | Settles on the anonymous form through the `toPhpDocNode()` candidate | nette may adopt the `toPhpDocNode()` fallback |
 | `RecursiveType` keeps per-process static assumption stacks (comparisons) | None of ours | — | — | Nothing to do: PHPStan's own state |
 | **Bleeding-edge hang** in `OverlappingArrayUnionRule::areToldApart()`: unbounded recursion on `__recursive<list<list<__recursion>>>` reassigned in a `while` loop. Found while writing the smoke fixture; plain PHPStan with `bleedingEdge.neon`, an 11-line reproducer, memory exhausted | Our tests and `make phpstan` include bleeding edge; the fixture avoids that loop shape | `make phpstan` includes bleeding edge | Same | Report upstream (owner) |
-| **Core hang** in `VarTagTypeRuleHelper::isValidSuperType()` (uncapped): `@phpstan-type R list<list<R>>` with `/** @var R $y */ $y = $r;`, level 9 with `reportWrongPhpDocTypeInVarTag` and `reportAnyTypeWideningInVarTag: false`. Found by the phpstan-nette review | — | Its port caps it at 8 | — | Report upstream (owner) |
+| **Core hang** in `VarTagTypeRuleHelper::isValidSuperType()` (uncapped): `@phpstan-type R list<list<R>>` with `/** @var R $y */ $y = $r;`, from level 2 with `reportWrongPhpDocTypeInVarTag: true` and the default `reportAnyTypeWideningInVarTag: false`. Found by the phpstan-nette review | — | Its port caps it at 8 | — | Report upstream (owner) |
 | Bleeding edge `recursiveLoopTypes`: loops may infer a `RecursiveType` | — | Consumers on bleeding edge feed recursive types into `ScopeValueTyper`, form defaults and `ComponentAdds` | A top-level `while` building a linked list round-trips | Fixtures in the dependents |
 | `@api` `SideEffects`, `FunctionReflection::getSideEffects()`, `ExtendedMethodReflection::getSideEffects()` (#7120): named effects, `writes-this`, written and called parameters at declaration level. `@api` `Dynamic{Function,Method,StaticMethod}SideEffectsExtension`; their registry is internal | Could refine the `CallEffect` defaults of `ScopeFeed::effect()` (follow-up) | Could feed the `INVOKING_FUNCTIONS`/`READING_FUNCTIONS` lists, partly | — | Follow-up, not adopted: it changes answers |
 | 352 built-ins and `clamp()` now pure (#7118, #7116) | `hasSideEffects()->no()` gives `CallEffect::pure()` for more built-ins | — | — | No test of ours moved |
@@ -178,14 +178,20 @@ From the review of its committed HEAD; it already requires `^2.4.0` (7c86ee6) an
 
 ## Upstream requests (for the owner to file)
 
-1. Unbounded recursion in `OverlappingArrayUnionRule::areToldApart()` on a recursive type under bleeding edge:
+The issue texts, each reproduced on the released 2.4.0 phar in an empty project, are in
+[upstream-reports/](upstream-reports/):
+
+1. Unbounded recursion in `OverlappingArrayUnionRule::areToldApart()` on a recursive type under bleeding edge, level 0:
+   [overlapping-array-union-rule-recursion.md](upstream-reports/overlapping-array-union-rule-recursion.md).
    ```php
    /** @param __recursive<list<list<__recursion>>> $deep */
    function f(array $deep): void { while ($deep !== []) { $deep = $deep[0][0] ?? []; } }
    ```
-2. Unbounded recursion in `VarTagTypeRuleHelper::isValidSuperType()` with `R = list<list<R>>` and
-   `reportAnyTypeWideningInVarTag: false` (phpstan-nette's reproducer).
+2. Unbounded recursion in `VarTagTypeRuleHelper::isValidSuperType()` with `@phpstan-type R list<list<R>>`, level 2,
+   `reportWrongPhpDocTypeInVarTag: true` and the default `reportAnyTypeWideningInVarTag: false`, no bleeding edge:
+   [var-tag-type-rule-helper-recursion.md](upstream-reports/var-tag-type-rule-helper-recursion.md).
 3. A node after a file's top-level walk (an `ExecutionEndNode` for the file, or a node carrying the final scope).
-   Function-likes have one; files do not.
+   Function-likes have one; files do not:
+   [file-end-node-request.md](upstream-reports/file-end-node-request.md).
 4. Still open from before: a public write-back fact (which by-reference arguments the walk wrote back), and the nine
    limitations in phpstan-spaghetti's `phpstan-upstream.md`.

@@ -1737,4 +1737,5 @@ facts are not of these statements. The consumer calls it when its walk of the st
 `processFileNodes()` pass, a `ScopeWalk` through `ScopePass`, which completes on its own, or PHPStan's analysis of the
 file). Upstream request (for phpstan-spaghetti's `phpstan-upstream.md`): a node after a file's top-level walk (an
 `ExecutionEndNode` for the file, or a `FileEndNode` with the final scope) would let a rule know the top level ended
-without a marker of its own.
+without a marker of its own; the issue text is ready in
+[upstream-reports/file-end-node-request.md](upstream-reports/file-end-node-request.md).
