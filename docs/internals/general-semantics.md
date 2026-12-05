@@ -1512,7 +1512,7 @@ phpstan-nette's behaviour:
   `StatementContext::createTopLevel()`; a trait method is renamed as the using class adapts it (`asUsed()`); the
   dependencies come back through `DependencyResolver::resolveFileDependencies()` (phpstan-nette's
   `docs/internals/phpstan-workarounds.md`, "Template values typed by a per-body scope").
-- The move: one internal adapter here, `Facts\NodeScopeWalk implements ScopeWalk` (the only user of those internals,
+- The move (**done 2026-12-05**, [below](#the-scope-pass-moved-for-the-template-value-typer-2026-12-05)): one internal adapter here, `Facts\NodeScopeWalk implements ScopeWalk` (the only user of those internals,
   `phpstanApi.*` ignored there with the reason, as `WriteBackAdapter` is for `VariableAssignNode`), constructed with
   `NodeScopeResolver`, `ScopeFactory`, `ReflectionProvider` and the body (file, class or trait and using class), whose
   `walk()` is `compute()`'s scope part; a service `orisai.trace.scopePasses` keeping one pass per body node, keyed by
@@ -1522,15 +1522,15 @@ phpstan-nette's behaviour:
   the core's `Support\OpenQuestions` (`computing('scope pass')`, provisional answers within a generation, taint); its
   answers enter a store only with `ScopeFacts::digest()` and `isComplete()` in the key.
 - Checklist for moving `ScopeValueTyper` onto it (corrected 2026-12-04 from the consumer's review):
-  1. `compute()`'s walk becomes `NodeScopeWalk::walk()`, its callback collecting the expression types besides the
+  1. **Done 2026-12-05.** `compute()`'s walk becomes `NodeScopeWalk::walk()`, its callback collecting the expression types besides the
      `ScopePass` feeding (one walk serves both).
-  2. **The walk's dependencies come back.** `ScopeWalk::walk(callable $visit): ?array` returns the files the walk
+  2. **Done 2026-12-05.** **The walk's dependencies come back.** `ScopeWalk::walk(callable $visit): ?array` returns the files the walk
      depended on besides the body's own (what `processFileNodes()`/`processStmtNodes()` return, resolved to paths by
      the walk: `DependencyResolver::resolveFileDependencies()` stays inside the adapter), null when it did not walk the
      whole body; `ScopePass::run($facts, $walk, ?string $context = null): ?array` returns them (accumulated per body
      over the contexts, `ScopeFacts::dependencies()`; a skipped pass returns the stored ones), so the consumer keeps
      using them as the file's dependencies for the result cache.
-  3. **Trait methods.** PHPStan analyses a trait method as a shallow `clone` of its `ClassMethod` per using class; the
+  3. **Done 2026-12-04 (the facts), 2026-12-05 (the walk renames as the using class adapts).** **Trait methods.** PHPStan analyses a trait method as a shallow `clone` of its `ClassMethod` per using class; the
      statements are shared objects. `VariableEffects::of()` maps a clone to the facts of the node they were built for
      (by the shared statements: `VariableEffects::sameBody()`, an attribute on the first statement), and `ScopeFeed`
      ends the body at the clone's `MethodReturnStatementsNode`. The facts of one trait method are fed from every
@@ -1540,21 +1540,21 @@ phpstan-nette's behaviour:
      per context (`run(…, $context)`). `TraitContextsTest`: a trait used by two classes whose `make($x)` passes by value
      in one and by reference with `@param-out` in the other: in either order one set of facts, `$x` CERTAIN from the
      first context alone, the join (both writes POSSIBLE) after the second, one digest.
-  4. **Whose is what (doc fix).** The value dependency collector (`ValueDependencyCollector::startFile()`/
+  4. **Done.** **Whose is what (doc fix).** The value dependency collector (`ValueDependencyCollector::startFile()`/
      `finishFile()`) is PHPStan's, wrapped around the walk by the caller in phpstan-nette; `OpenQuestions` lives in
      this core (`Support\OpenQuestions`, `computing('scope pass')`).
-  5. **Cost.** A whole-body pass feeds every node of the walk: one `ScopeFeed::feed()` per node PHPStan visits, counted
+  5. **Counted 2026-12-05.** **Cost.** A whole-body pass feeds every node of the walk: one `ScopeFeed::feed()` per node PHPStan visits, counted
      by `ScopePass::fed()` (test-only static counter beside `passes()`): the 11-line fixture `pass.php` (a condition, a
      closure, an echo) is 40 nodes. A body's pass costs about as much as PHPStan's own walk of it plus a constant per
      node; the 108 passes of the profiling application are counted by `passes()`/`fed()` when moved.
-  6. **"Released with the AST"** holds only for ASTs whose nodes stay alive as long as their use: the facts and the
+  6. **Held 2026-12-05** (the typer and the read point walk the nodes of `orisai.trace.sharedRichParser`, the analysed files' own AST, and ask with them). **"Released with the AST"** holds only for ASTs whose nodes stay alive as long as their use: the facts and the
      scope tier are attributes of the body node (and of its first statement), so an AST the consumer parses itself
      (a compiled template, a per-include-context clone) must keep the node objects the facts were built on for as long
      as it asks (asking with a re-parsed or deep-cloned node builds new facts and feeds nothing into the old), must not
      share one parsed node between two different sources (an attribute would carry one file's facts to another), and
      must feed and ask with the same node objects it walks (a deep clone per include context is a body of its own; a
      shallow clone sharing the statements is the same body, as a trait method).
-  7. The disk cache (`LatteAnalysisCache`, `codeVersion()`, `PhpstanConfigSalt`) stays, adding the core's facts
+  7. **Done 2026-12-05 for phpstan-nette** (no format change: the typer's answers are byte-identical); phpstan-spaghetti not moved. The disk cache (`LatteAnalysisCache`, `codeVersion()`, `PhpstanConfigSalt`) stays, adding the core's facts
      version; the profiling application's first, cold and warm output md5 unchanged, the forms and Latte suites
      unchanged; phpstan-spaghetti's walk becomes a `ScopeWalk` over its own `processFileNodes()` per context (the
      context is the caller's), feeding the top level and completing it (`ScopeFeed::completeFile()`).
@@ -1773,3 +1773,49 @@ file). Upstream request (for phpstan-spaghetti's `phpstan-upstream.md`): a node 
 `ExecutionEndNode` for the file, or a `FileEndNode` with the final scope) would let a rule know the top level ended
 without a marker of its own; the issue text is ready in
 [upstream-reports/file-end-node-request.md](upstream-reports/file-end-node-request.md).
+
+### The scope pass moved for the template value typer (2026-12-05)
+
+phpstan-nette's `Latte\Bridge\Tracing\ScopeValueTyper` walked its bodies itself through PHPStan's internals; that walk
+is the core's now, and one walk serves both the typer's types and the body's scope tier.
+
+**The core's gaps closed** (`86364d8`):
+
+- `Facts\ScopeWalks` (service `orisai.trace.scopeWalks`, autowired) makes a `Facts\NodeScopeWalk` for a method of a
+  class-like (`ofBody($file, $method, $classLike, ?$usingClass)`: a trait's method entered for the using class and
+  renamed and re-scoped by the using class's last alias, as `TraitUseHandler` does), a function (`ofBody($file,
+  $function)`) or a file's top level (`ofFile($file, $stmts)`, `processFileNodes()`). `NodeScopeWalk` is the only class
+  of the core reaching PHPStan's walk internals (listed in item 5 of the checklist above; `phpstanApi.*` ignored for
+  its path). `walk()` returns the files the walk depended on, file and used-trait dependencies resolved by
+  `DependencyResolver::resolveFileDependencies()` with no analysed files, sorted, the body's own file left out; null
+  when PHPStan threw (nothing walked whole). `dependedOnClasses()` hands the resolved classes to a caller recording the
+  values extensions declare (phpstan-nette's `ValueDependencyCollector` frame).
+- `ScopePass::stage($facts, $walk, $context, $observe)`: the walk runs once; `$observe` sees every node first (the
+  typer's type collection); what the walk feeds goes into a scope tier of its own per body (`ScopeFeed::feed(…,
+  $into)`), and enters the facts only on `ScopeStage::keep()` (`ScopeFacts::adopt()`, a join as feeding is, then
+  `complete($context)` and the dependencies). A caller whose walk an open question cut (a provisional pass) does not
+  keep it, so no provisional answer reaches a body's facts and the scope tier stays a function of the walks kept. A body
+  complete in the context is walked for `$observe` only, feeding nothing (`passes()` and `fed()` unchanged); without
+  `$observe` not at all. `run()` is `stage()` then `keep()`, answers unchanged.
+- Tests: `NodeScopeWalkTest` (`Fixtures/ScopeWalk`): a method's walk observed and staged (the dependencies `Helper.php`,
+  as many nodes fed as observed, nothing in the facts before `keep()`; after it `if (false)` NEVER, a by-value
+  argument's write NEVER, a `@param-out` by-reference one CERTAIN, the closure complete; a second stage or run walks
+  only for the observer, digest unchanged), a staged walk not kept feeds nothing, a trait's method walked for its
+  user under the alias (`built`, in the trait's context), a function and a file's top level, a class PHPStan cannot
+  find (null, nothing completed). `ScopePassTest`, `TraitContextsTest`, `ScopeFactsTest`, `SelectionDifferentialTest`,
+  `ControlFlowDifferentialTest`, `ObjectDifferentialTest` unchanged at 0 differences.
+
+**phpstan-nette's side** (its `variable-effects-inventory.md`, "The template value typer on the core's scope pass"):
+the typer's walk, its trait renaming (`asUsed()`) and its dependency resolution are deleted; it keeps which body holds
+an expression and which expressions it keeps (syntax selections the facts do not answer yet: a file-level "function-like
+holding a position" and array items/method receivers are gaps), the class context, the value-dependency frame around
+the walk, the descriptions and its stores (format 5 unchanged). A method's or function's walk goes through
+`stage()` with the typer as observer and is kept when the pass is storable; a script's is walked directly, observed
+only (its top level's facts are not fed: phpstan-nette's read point keeps its own `{main}` facts, a second `{main}`
+would not share them). Its forms read point completes the body holding a read the same way
+(`Effects\ScopedBodies`) to resolve by-reference arguments between an add and the read.
+
+**Open.** The scope tier of a trait method joins the using classes walked so far, so a consumer asking mid-run sees an
+order-dependent join (phpstan-nette's read point takes the syntax tier for a trait's method); a per-context view
+(`ScopeFacts` per completed context) would make it order-independent. A file's top level has no shared `{main}` facts
+(`VariableEffects::ofStatements()` would let the typer and the read point share them).
