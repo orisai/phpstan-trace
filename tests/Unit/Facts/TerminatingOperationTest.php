@@ -7,6 +7,7 @@ use OriPhpstan\Trace\Facts\CallEffect;
 use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\ReachingWrite;
 use OriPhpstan\Trace\Facts\StoppingPoint;
+use OriPhpstan\Trace\Facts\ThrownClass;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
@@ -202,8 +203,26 @@ final class TerminatingOperationTest extends TestCase
 			self::stops($facts->flow($byClass)),
 		);
 		self::assertSame(
-			['write@2|write@4 possible', 'write@2 certain', 'write@2|write@4 possible', 'write@2|write@4 possible'],
+			['write@2|write@4 possible', 'write@2 certain', 'write@2 certain', 'write@2|write@4 possible'],
 			self::reaching($body, $facts->flow($byClass)),
+			'a RuntimeException exactly is no UnexpectedValueException',
+		);
+		self::assertSame(
+			['write@2|write@4 possible', 'write@2 certain', 'write@2|write@4 possible', 'write@2|write@4 possible'],
+			self::reaching(
+				$body,
+				$facts->flow(
+					Assumptions::none()
+						->withCall(
+							$call,
+							CallEffect::unknown()->throwing(
+								['LogicException', ThrownClass::orSubclass('RuntimeException')],
+							),
+						)
+						->withCatches(new ClassHierarchyCatches()),
+				),
+			),
+			'a subclass of RuntimeException may be one',
 		);
 		self::assertSame(
 			[
@@ -218,7 +237,7 @@ final class TerminatingOperationTest extends TestCase
 		$effect = $throwing->callEffectAt($call);
 		self::assertNotNull($effect);
 		self::assertNull($effect->getThrows());
-		self::assertSame(['LogicException', 'RuntimeException'], $effect->getThrownClasses());
+		self::assertSame(['LogicException', 'RuntimeException'], self::thrownKeys($effect));
 	}
 
 	public function testACatchEveryClassIsSurelyTakenByEndsTheWay(): void
@@ -333,9 +352,9 @@ final class TerminatingOperationTest extends TestCase
 		$runtime = CallEffect::unknown()->throwing(['RuntimeException', 'LogicException']);
 		$exits = CallEffect::unknown()->exiting();
 
-		self::assertSame(['LogicException', 'RuntimeException'], $logic->join($runtime)->getThrownClasses());
+		self::assertSame(['LogicException', 'RuntimeException'], self::thrownKeys($logic->join($runtime)));
 		self::assertFalse($logic->join($runtime)->mayExit());
-		self::assertSame(['LogicException'], $logic->join($exits)->getThrownClasses());
+		self::assertSame(['LogicException'], self::thrownKeys($logic->join($exits)));
 		self::assertTrue($logic->join($exits)->mayExit());
 		self::assertNull($logic->join($exits)->getThrows());
 		self::assertTrue($exits->join($exits)->exits());
@@ -394,6 +413,16 @@ final class TerminatingOperationTest extends TestCase
 		self::assertInstanceOf($class, $found);
 
 		return $found;
+	}
+
+	/**
+	 * @return list<string>|null
+	 */
+	private static function thrownKeys(CallEffect $effect): ?array
+	{
+		$classes = $effect->getThrownClasses();
+
+		return $classes === null ? null : array_map(static fn (ThrownClass $class): string => $class->key(), $classes);
 	}
 
 	/**

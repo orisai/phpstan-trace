@@ -2,10 +2,13 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Facts;
 
+use DomainException;
+use LogicException;
 use OriPhpstan\Trace\Facts\Assumptions;
 use OriPhpstan\Trace\Facts\CallEffect;
 use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\ScopeFeed;
+use OriPhpstan\Trace\Facts\ThrownClass;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
@@ -30,8 +33,10 @@ use function sprintf;
 final class TerminatingProbeRule implements Rule
 {
 
-	// Declared by the fixture, which the analysis of the tests excludes.
+	// Declared by the fixtures, which the analysis of the tests excludes.
 	private const THROWN = 'Tests\\OriPhpstan\\Trace\\Unit\\Facts\\Fixtures\\ScopeFeed\\NotImplementedException';
+
+	private const FIXTURE = 'Tests\\OriPhpstan\\Trace\\Unit\\Facts\\Fixtures\\ScopeFeed\\Thrown\\';
 
 	private ScopeFeed $feed;
 
@@ -72,7 +77,7 @@ final class TerminatingProbeRule implements Rule
 		}
 
 		$assumptions = Assumptions::none()
-			->withCall($clone, CallEffect::unknown()->throwing([self::THROWN]));
+			->withCall($clone, CallEffect::unknown()->throwing(self::thrown($function->name->toString())));
 
 		return [
 			RuleErrorBuilder::message(sprintf(
@@ -81,6 +86,31 @@ final class TerminatingProbeRule implements Rule
 				self::describe($function, $facts->flow($assumptions)),
 			))->identifier('tests.terminating')->build(),
 		];
+	}
+
+	/**
+	 * @return non-empty-list<string|ThrownClass>
+	 */
+	private static function thrown(string $function): array
+	{
+		switch ($function) {
+			case 'narrowerCatch':
+				return [LogicException::class];
+			case 'narrowerCatchOrSubclass':
+				return [ThrownClass::orSubclass(LogicException::class)];
+			case 'widerCatch':
+				return [DomainException::class];
+			case 'widerCatchOrSubclass':
+				return [ThrownClass::orSubclass(DomainException::class)];
+			case 'interfacePastAFinalClass':
+			case 'interfaceUnderAClass':
+				return [ThrownClass::orSubclass(self::FIXTURE . 'Marker')];
+			case 'unionAllCaught':
+			case 'unionPartlyCaught':
+				return [self::FIXTURE . 'Sealed', ThrownClass::orSubclass(self::FIXTURE . 'Base')];
+			default:
+				return [self::THROWN];
+		}
 	}
 
 	private static function describe(Node $function, ControlFlow $flow): string

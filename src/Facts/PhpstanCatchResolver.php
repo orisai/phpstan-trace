@@ -7,9 +7,10 @@ use PHPStan\Type\ObjectType;
 use function ltrim;
 use function strtolower;
 
-// The catches decided by PHPStan's classes, as PHPStan decides a catch: the caught class a supertype of the thrown one
-// (CERTAIN), unrelated classes or a final class not implementing a caught interface (NEVER); a class PHPStan does not
-// know compares by name.
+// The catches decided by PHPStan's classes: CERTAIN when the caught class is a supertype of the thrown one; for a class
+// thrown exactly NEVER otherwise, for one that may be a subclass NEVER only when no subclass can be of the caught class
+// (unrelated classes, a final class not implementing a caught interface), as PHPStan's ObjectType::isSuperTypeOf()
+// decides. An interface or an abstract class is never thrown exactly; a class PHPStan does not know compares by name.
 final class PhpstanCatchResolver implements CatchResolver
 {
 
@@ -20,22 +21,27 @@ final class PhpstanCatchResolver implements CatchResolver
 		$this->reflectionProvider = $reflectionProvider;
 	}
 
-	public function catches(string $thrown, string $caught): int
+	public function catches(ThrownClass $thrown, string $caught): int
 	{
-		$thrown = ltrim($thrown, '\\');
+		$name = $thrown->getName();
 		$caught = ltrim($caught, '\\');
-		if (strtolower($caught) === 'throwable' || strtolower($caught) === strtolower($thrown)) {
+		if (strtolower($caught) === 'throwable' || strtolower($caught) === strtolower($name)) {
 			return Tier::CERTAIN;
 		}
 
-		if (!$this->reflectionProvider->hasClass($thrown) || !$this->reflectionProvider->hasClass($caught)) {
+		if (!$this->reflectionProvider->hasClass($name) || !$this->reflectionProvider->hasClass($caught)) {
 			return Tier::POSSIBLE;
 		}
 
+		$class = $this->reflectionProvider->getClass($name);
 		$answer = (new ObjectType($this->reflectionProvider->getClass($caught)->getName()))
-			->isSuperTypeOf(new ObjectType($this->reflectionProvider->getClass($thrown)->getName()));
+			->isSuperTypeOf(new ObjectType($class->getName()));
 		if ($answer->yes()) {
 			return Tier::CERTAIN;
+		}
+
+		if ($thrown->isExact() && !$class->isInterface() && !$class->isAbstract()) {
+			return Tier::NEVER;
 		}
 
 		return $answer->no() ? Tier::NEVER : Tier::POSSIBLE;

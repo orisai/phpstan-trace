@@ -3,6 +3,9 @@
 namespace OriPhpstan\Trace\Compose;
 
 use OriPhpstan\Trace\Dispatch\CallResolver;
+use OriPhpstan\Trace\Facts\PhpstanCatchResolver;
+use OriPhpstan\Trace\Facts\ThrownClass;
+use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Includes\IncludeAnswer;
 use OriPhpstan\Trace\Includes\IncludeReach;
 use OriPhpstan\Trace\Ir\Branch;
@@ -57,7 +60,6 @@ use function array_pop;
 use function array_slice;
 use function assert;
 use function count;
-use function explode;
 use function in_array;
 use function is_array;
 use function is_string;
@@ -122,10 +124,12 @@ final class Composer
 
 	private const BOUND = Values::HELD . 'bound';
 
-	// The class a path leaving by a throw throws, when it is known.
+	// The class a path leaving by a throw throws, when it is known (ThrownClass::key()).
 	private const THROWN = "\0thrown";
 
 	private ReflectionProvider $reflectionProvider;
+
+	private PhpstanCatchResolver $catchResolver;
 
 	private MethodSummaries $summaries;
 
@@ -218,6 +222,7 @@ final class Composer
 	)
 	{
 		$this->reflectionProvider = $reflectionProvider;
+		$this->catchResolver = new PhpstanCatchResolver($reflectionProvider);
 		$this->summaries = $summaries;
 		$this->calls = $calls;
 		$this->boundary = $boundary;
@@ -554,8 +559,12 @@ final class Composer
 				foreach ($states as $state) {
 					$thrown = $terminable !== [] ? $this->thrownAt($terminable, $frame, $state) : null;
 					if ($thrown !== null) {
-						foreach (explode('|', $thrown) as $class) {
-							$out->add(Flow::THROW, $state->withVar(self::THROWN, ltrim($class, '\\')), $reason);
+						foreach ($thrown as $class) {
+							$out->add(
+								Flow::THROW,
+								$state->withVar(self::THROWN, ThrownClass::of($class)->key()),
+								$reason,
+							);
 						}
 
 						continue;
@@ -1754,8 +1763,9 @@ final class Composer
 
 	/**
 	 * @param list<Expr> $operations
+	 * @return non-empty-list<string|ThrownClass>|null
 	 */
-	private function thrownAt(array $operations, Frame $frame, PathState $state): ?string
+	private function thrownAt(array $operations, Frame $frame, PathState $state): ?array
 	{
 		$hooks = $this->hooks;
 		if (!$hooks instanceof TerminatingOperations) {
@@ -3357,34 +3367,30 @@ final class Composer
 	}
 
 	// Whether a catch of the classes catches what a path throws: true when it provably does, false when it provably
-	// does not, null when the thrown class or a caught one is not known.
+	// does not (by PhpstanCatchResolver: a class thrown exactly, or with its subclasses), null otherwise.
 
 	/**
 	 * @param list<string> $types
 	 */
 	private function catches(array $types, ?string $thrown): ?bool
 	{
+		$class = null;
+		if ($thrown !== null) {
+			$class = substr($thrown, -1) === '+'
+				? ThrownClass::orSubclass(substr($thrown, 0, -1))
+				: ThrownClass::exactly($thrown);
+		}
+
 		$maybe = false;
 		foreach ($types as $type) {
-			if (strtolower(ltrim($type, '\\')) === 'throwable') {
+			$tier = $class !== null
+				? $this->catchResolver->catches($class, $type)
+				: (strtolower(ltrim($type, '\\')) === 'throwable' ? Tier::CERTAIN : Tier::POSSIBLE);
+			if ($tier === Tier::CERTAIN) {
 				return true;
 			}
 
-			if (
-				$thrown === null
-				|| !$this->reflectionProvider->hasClass($thrown)
-				|| !$this->reflectionProvider->hasClass($type)
-			) {
-				$maybe = true;
-
-				continue;
-			}
-
-			$caught = $this->reflectionProvider->getClass($type);
-			$class = $this->reflectionProvider->getClass($thrown);
-			if ($class->getName() === $caught->getName() || $class->isSubclassOfClass($caught)) {
-				return true;
-			}
+			$maybe = $maybe || $tier === Tier::POSSIBLE;
 		}
 
 		return $maybe ? null : false;

@@ -106,6 +106,34 @@ final class ScopeReach
 		}
 	}
 
+	public function clonedThrowsExactlyPastANarrowerCatch(): void
+	{
+		$holder = new Holder(new Traced());
+		try {
+			$unclonable = $holder;
+			$thrown = new Traced();
+			$clone = clone $unclonable;
+		} catch (\DomainException $e) {
+			mark('caughtDomain', $thrown);
+		} catch (\LogicException $e) {
+			mark('caughtLogic', $thrown);
+		}
+	}
+
+	public function clonedThrowsASubclassIntoANarrowerCatch(): void
+	{
+		$holder = new Holder(new Traced());
+		try {
+			$logicOrSubclass = $holder;
+			$thrown = new Traced();
+			$clone = clone $logicOrSubclass;
+		} catch (\DomainException $e) {
+			mark('caughtDomain', $thrown);
+		} catch (\LogicException $e) {
+			mark('caughtLogic', $thrown);
+		}
+	}
+
 	public function destructuredLiteral(): void
 	{
 		foreach ([[new Traced(), 1]] as [$traced, $other]) {

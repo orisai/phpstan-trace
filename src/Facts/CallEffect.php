@@ -7,7 +7,6 @@ use function array_values;
 use function count;
 use function implode;
 use function ksort;
-use function ltrim;
 use function sprintf;
 use function strtolower;
 
@@ -68,7 +67,7 @@ final class CallEffect
 
 	private bool $mayThrow = false;
 
-	/** @var list<string>|null null: any class */
+	/** @var list<ThrownClass>|null null: any class */
 	private ?array $thrown = null;
 
 	private bool $decidesCatches = false;
@@ -196,8 +195,8 @@ final class CallEffect
 		return $copy;
 	}
 
-	// The operation never completes: with a class, it always throws an exception of that class, which a catch of the
-	// body may take; without one, it never returns: it exits or throws an exception of any class, which a catch of the
+	// The operation never completes: with a class, it always throws an exception of exactly that class, which a catch
+	// of the body may take; without one, it never returns: it exits or throws an exception of any class, which a catch of the
 	// body, even of Throwable, may take or not. Either way the exception may reach every catch around it, whatever its
 	// class (the precise statements: throwing(), exiting()).
 	public function terminating(?string $throws = null): self
@@ -206,20 +205,21 @@ final class CallEffect
 		$copy->terminates = true;
 		$copy->mayExit = $throws === null;
 		$copy->mayThrow = true;
-		$copy->thrown = $throws !== null ? [ltrim($throws, '\\')] : null;
+		$copy->thrown = $throws !== null ? [ThrownClass::exactly($throws)] : null;
 		$copy->decidesCatches = false;
 
 		return $copy;
 	}
 
 	// The operation always throws an exception of one of the classes (null: of any class), or, with $orExit, ends the
-	// script instead. The catches around it are reached as the classes decide (Assumptions::withCatches(), at the scope
-	// tier by PHPStan's classes): a catch none of them may be of is not reached, nothing after a catch every class
-	// surely is of; a finally block on the way runs, and the path goes on from its end. An exit reaches no catch and runs
-	// no finally block.
+	// script instead. A class given by its name is the exception's class exactly (the code throws `new X`); one it may
+	// be a subclass of is given as ThrownClass::orSubclass(). The catches around it are reached as the classes decide
+	// (Assumptions::withCatches(), at the scope tier by PHPStan's classes): a catch none of them may be of is not
+	// reached, nothing after a catch every class surely is of; a finally block on the way runs, and the path goes on
+	// from its end. An exit reaches no catch and runs no finally block.
 
 	/**
-	 * @param list<string>|null $classes
+	 * @param list<string|ThrownClass>|null $classes
 	 */
 	public function throwing(?array $classes = null, bool $orExit = false): self
 	{
@@ -304,12 +304,13 @@ final class CallEffect
 	public function getThrows(): ?string
 	{
 		return $this->mayThrow && !$this->mayExit && $this->thrown !== null && count($this->thrown) === 1
-			? $this->thrown[0]
+			? $this->thrown[0]->getName()
 			: null;
 	}
 
 	/**
-	 * @return list<string>|null the classes the operation may throw (an empty list: it throws nothing), null when any
+	 * @return list<ThrownClass>|null the classes the operation may throw (an empty list: it throws nothing), null when
+	 *     any
 	 */
 	public function getThrownClasses(): ?array
 	{
@@ -396,7 +397,7 @@ final class CallEffect
 			$throws = $this->getThrows() === $other->getThrows() ? $this->getThrows() : null;
 			$joined->mayExit = $throws === null;
 			$joined->mayThrow = true;
-			$joined->thrown = $throws !== null ? [$throws] : null;
+			$joined->thrown = $throws !== null ? [ThrownClass::exactly($throws)] : null;
 		}
 
 		$joined->deepClonedFields = $this->deepClonedFields === $other->deepClonedFields
@@ -448,20 +449,31 @@ final class CallEffect
 
 		$thrown = $this->getThrownClasses();
 
+		$keys = [];
+		foreach ($thrown ?? [] as $class) {
+			$keys[] = $class->key();
+		}
+
 		return 't' . ($this->mayExit ? 'x' : '')
-			. ($this->mayThrow ? '[' . ($thrown !== null ? implode('|', $thrown) : '*') . ']' : '');
+			. ($this->mayThrow ? '[' . ($thrown !== null ? implode('|', $keys) : '*') . ']' : '');
 	}
 
 	/**
-	 * @param list<string> $classes
-	 * @return list<string> without a leading backslash, once each (case-insensitively), sorted
+	 * @param list<string|ThrownClass> $classes
+	 * @return list<ThrownClass> once each (case-insensitively; with its subclasses when either is), sorted
 	 */
 	private static function classes(array $classes): array
 	{
 		$unique = [];
 		foreach ($classes as $class) {
-			$class = ltrim($class, '\\');
-			$unique[strtolower($class)] ??= $class;
+			$class = ThrownClass::of($class);
+			$key = strtolower($class->getName());
+			$known = $unique[$key] ?? null;
+			if ($known === null) {
+				$unique[$key] = $class;
+			} elseif (!$class->isExact()) {
+				$unique[$key] = $known->withoutExactness();
+			}
 		}
 
 		ksort($unique);

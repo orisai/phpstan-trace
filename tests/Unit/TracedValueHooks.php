@@ -10,6 +10,7 @@ use OriPhpstan\Trace\Compose\TerminatingOperations;
 use OriPhpstan\Trace\Compose\TraceHooks;
 use OriPhpstan\Trace\Compose\ValueId;
 use OriPhpstan\Trace\Compose\Values;
+use OriPhpstan\Trace\Facts\ThrownClass;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
@@ -182,17 +183,24 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations
 		return false;
 	}
 
-	public function throwsAt(Expr $operation, Frame $frame, PathState $state): ?string
+	/**
+	 * @return non-empty-list<string|ThrownClass>|null
+	 */
+	public function throwsAt(Expr $operation, Frame $frame, PathState $state): ?array
 	{
 		if (!$operation instanceof Clone_ || !$operation->expr instanceof Variable) {
 			return null;
 		}
 
 		if ($operation->expr->name === 'twoWays') {
-			return LogicException::class . '|' . RuntimeException::class;
+			return [LogicException::class, RuntimeException::class];
 		}
 
-		return $operation->expr->name === 'unclonable' ? LogicException::class : null;
+		if ($operation->expr->name === 'logicOrSubclass') {
+			return [ThrownClass::orSubclass(LogicException::class)];
+		}
+
+		return $operation->expr->name === 'unclonable' ? [LogicException::class] : null;
 	}
 
 	public function condition(Expr $condition, Frame $frame, PathState $state): ?bool

@@ -394,7 +394,7 @@ final class VariableEffects
 	// outwards; the body's exit when a class may leave the body or the operation may exit (which runs no finally).
 
 	/**
-	 * @param list<string>|null $classes
+	 * @param list<ThrownClass>|null $classes
 	 * @return array{int, list<int>, list<array{int, int}>} how surely a catch of the body takes it, the blocks it
 	 *     goes to, the edges from the ends of the finally blocks it runs
 	 */
@@ -413,7 +413,7 @@ final class VariableEffects
 		if ($classes !== null) {
 			$remaining = [];
 			foreach ($classes as $class) {
-				$remaining[strtolower($class)] = $class;
+				$remaining[strtolower($class->getName())] = $class;
 			}
 		}
 
@@ -511,13 +511,13 @@ final class VariableEffects
 	/**
 	 * @param list<string> $types
 	 */
-	private static function catchTier(string $class, array $types, ?CatchResolver $catches): int
+	private static function catchTier(ThrownClass $class, array $types, ?CatchResolver $catches): int
 	{
 		$tier = Tier::NEVER;
 		foreach ($types as $type) {
 			$taken = $catches !== null
 				? $catches->catches($class, $type)
-				: ($type === 'throwable' || $type === strtolower($class) ? Tier::CERTAIN : Tier::POSSIBLE);
+				: ($type === 'throwable' || $type === strtolower($class->getName()) ? Tier::CERTAIN : Tier::POSSIBLE);
 			if ($taken === Tier::CERTAIN) {
 				return Tier::CERTAIN;
 			}

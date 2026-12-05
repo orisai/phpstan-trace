@@ -49,5 +49,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `Facts\CallEffect` through `Facts\Assumptions` (`Facts\CallEffects`), with PHPStan's purity, immutability, `$this`
   returns and the side effects it lists of a callee the call binds as the scope tier's defaults
 - Operations a consumer states as never completing end the path in the flow (`Facts\CallEffect::terminating()`,
-  `exiting()`, `throwing()` of several classes): an exit reaches no catch and no `finally`, a throw the catches its
-  classes may be taken by, decided by a consumer's `Facts\CatchResolver` or at the scope tier by PHPStan's classes
+  `exiting()`, `throwing()` of several classes, each thrown exactly or with its subclasses, `Facts\ThrownClass`): an
+  exit reaches no catch and no `finally`, a throw the catches its classes may be taken by, decided by a consumer's
+  `Facts\CatchResolver` or at the scope tier by PHPStan's classes; the composer's catches decided the same way
+  (`Compose\TerminatingOperations`)

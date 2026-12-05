@@ -182,6 +182,16 @@ final class SoundnessTest extends PHPStanTestCase
 			['next' => 'caughtLogic:T (maybe), caughtRuntime:T (maybe)'],
 			$this->trace($class, 'clonedThrowsEitherClassBothCaught'),
 		);
+		self::assertSame(
+			['next' => 'caughtDomain: (maybe), caughtLogic:T (maybe)'],
+			$this->trace($class, 'clonedThrowsExactlyPastANarrowerCatch'),
+			'a LogicException exactly is no DomainException',
+		);
+		self::assertSame(
+			['next' => 'caughtDomain:T (maybe), caughtLogic:T (maybe)'],
+			$this->trace($class, 'clonedThrowsASubclassIntoANarrowerCatch'),
+			'a subclass of LogicException may be a DomainException',
+		);
 		self::assertSame(['next' => 'destructured:T (maybe)'], $this->trace($class, 'destructuredLiteral'));
 		self::assertSame(['next' => 'opaque:unbound:?:T'], $this->trace($class, 'extraArgument'));
 	}
