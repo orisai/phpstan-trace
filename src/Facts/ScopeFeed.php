@@ -104,9 +104,10 @@ final class ScopeFeed
 		$this->treatPhpDocTypesAsCertain = $treatPhpDocTypesAsCertain;
 	}
 
-	public function feed(Node $node, Scope $scope, VariableEffects $facts): void
+	// $into: the scope tier fed instead of the facts' own (a ScopePass staging a walk it may not keep).
+	public function feed(Node $node, Scope $scope, VariableEffects $facts, ?ScopeFacts $into = null): void
 	{
-		$scoped = $facts->scope();
+		$scoped = $into ?? $facts->scope();
 		$scoped->followPhpDocTypes($this->treatPhpDocTypesAsCertain);
 		if ($this->ends($node, $facts->getNode())) {
 			$class = $scope->isInTrait() ? $scope->getClassReflection() : null;
