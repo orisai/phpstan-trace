@@ -1805,6 +1805,12 @@ is the core's now, and one walk serves both the typer's types and the body's sco
   find (null, nothing completed). `ScopePassTest`, `TraitContextsTest`, `ScopeFactsTest`, `SelectionDifferentialTest`,
   `ControlFlowDifferentialTest`, `ObjectDifferentialTest` unchanged at 0 differences.
 
+**Cost, counted** (phpstan-nette's `tools/profiling/generate.php` app, 30 presenters, 50 form controls, 15 grids, 30
+scripts, 300 models, one process, `ScopePass::passes()`/`fed()` at shutdown): before the move 0 passes (the typer
+walked 60 bodies itself, uncounted), after it 60 passes feeding 5024 nodes, the same walks; the findings are
+byte-identical (8632 lines), the wall time the same (43.8 s and 44.0 s, one run each, load 6). A warm run (result
+cache kept) walks nothing before and after (0 passes); `WarmRunCostSpawnTest` pins its `computing()` counts unchanged.
+
 **phpstan-nette's side** (its `variable-effects-inventory.md`, "The template value typer on the core's scope pass"):
 the typer's walk, its trait renaming (`asUsed()`) and its dependency resolution are deleted; it keeps which body holds
 an expression and which expressions it keeps (syntax selections the facts do not answer yet: a file-level "function-like
