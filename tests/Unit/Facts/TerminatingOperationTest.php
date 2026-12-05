@@ -56,11 +56,11 @@ final class TerminatingOperationTest extends TestCase
 			self::stops($facts->flow($assumptions)),
 		);
 		self::assertSame(
-			['write@2|write@4 possible', 'write@2|write@4 possible'],
+			['write@4 certain', 'write@4 certain'],
 			self::reaching($body, $facts->flow($assumptions)),
 		);
 		self::assertSame(
-			['write@2|write@4|write@6 possible', 'write@2|write@4|write@6 possible'],
+			['write@4 certain', 'write@4|write@6 possible'],
 			self::reaching($body, $facts->flow()),
 		);
 		self::assertSame(Tier::POSSIBLE, $facts->flow($assumptions)->runs(self::first($body, MethodCall::class)));
@@ -126,26 +126,23 @@ final class TerminatingOperationTest extends TestCase
 		$neverReturns = Assumptions::none()->withCall($call, CallEffect::unknown()->terminating());
 
 		self::assertSame(
-			['end@1 caught never runs possible', 'exit@5 caught never runs possible'],
+			['end@1 caught never runs never', 'exit@5 caught never runs certain'],
 			self::stops($facts->flow($exits)),
 		);
-		self::assertSame(
-			['write@2 certain', 'write@2 certain', 'write@2 certain'],
-			self::reaching($body, $facts->flow($exits)),
-		);
+		self::assertSame(['', '', ''], self::reaching($body, $facts->flow($exits)), 'no catch, no finally, no end');
 		self::assertSame(
 			['write@4 certain'],
 			self::reachingAt($facts->flow($exits), 'x', $facts->flow($exits)->stoppingPoints()[1]),
 		);
-		self::assertSame(['write@2|write@4 possible'], self::reachingAtExit($facts->flow($exits), 'x'));
+		self::assertSame(['write@4 certain'], self::reachingAtExit($facts->flow($exits), 'x'));
 		self::assertSame(Tier::NEVER, $facts->flow($exits)->runs(self::nth($body, Assign::class, 2)));
 
 		self::assertSame(
-			['end@1 caught never runs possible', 'neverCall@5 caught possible runs possible'],
+			['end@1 caught never runs possible', 'neverCall@5 caught possible runs certain'],
 			self::stops($facts->flow($neverReturns)),
 		);
 		self::assertSame(
-			['write@2|write@4 possible', 'write@2|write@4 possible', 'write@2|write@4 possible'],
+			['write@4 certain', 'write@4 certain', 'write@4 certain'],
 			self::reaching($body, $facts->flow($neverReturns)),
 		);
 	}
@@ -171,7 +168,7 @@ final class TerminatingOperationTest extends TestCase
 			self::stops($facts->flow($assumptions)),
 		);
 		self::assertSame(
-			['write@2|write@4 possible', 'write@2|write@4 possible'],
+			['write@4 certain', 'write@4 certain'],
 			self::reaching($body, $facts->flow($assumptions)),
 		);
 	}
@@ -199,16 +196,16 @@ final class TerminatingOperationTest extends TestCase
 		$byClass = $throwing->withCatches(new ClassHierarchyCatches());
 
 		self::assertSame(
-			['end@1 caught never runs possible', 'throw@5 caught possible runs possible'],
+			['end@1 caught never runs possible', 'throw@5 caught possible runs certain'],
 			self::stops($facts->flow($byClass)),
 		);
 		self::assertSame(
-			['write@2|write@4 possible', 'write@2 certain', 'write@2 certain', 'write@2|write@4 possible'],
+			['write@4 certain', '', '', 'write@4 certain'],
 			self::reaching($body, $facts->flow($byClass)),
 			'a RuntimeException exactly is no UnexpectedValueException',
 		);
 		self::assertSame(
-			['write@2|write@4 possible', 'write@2 certain', 'write@2|write@4 possible', 'write@2|write@4 possible'],
+			['write@4 certain', '', 'write@4 certain', 'write@4 certain'],
 			self::reaching(
 				$body,
 				$facts->flow(
@@ -225,12 +222,7 @@ final class TerminatingOperationTest extends TestCase
 			'a subclass of RuntimeException may be one',
 		);
 		self::assertSame(
-			[
-				'write@2|write@4 possible',
-				'write@2|write@4 possible',
-				'write@2|write@4 possible',
-				'write@2|write@4 possible',
-			],
+			['write@4 certain', 'write@4 certain', 'write@4 certain', 'write@4 certain'],
 			self::reaching($body, $facts->flow($throwing)),
 			'by name a catch of another class may take it',
 		);
@@ -261,14 +253,14 @@ final class TerminatingOperationTest extends TestCase
 			->withCatches(new ClassHierarchyCatches());
 
 		self::assertSame(
-			['end@1 caught never runs certain', 'throw@5 caught certain runs possible DomainException'],
+			['end@1 caught never runs certain', 'throw@5 caught certain runs certain DomainException'],
 			self::stops($facts->flow($assumptions)),
 		);
 		self::assertSame(
-			['write@2|write@4 possible', 'write@2 certain', 'write@2|write@4 possible'],
+			['write@4 certain', '', 'write@4 certain'],
 			self::reaching($body, $facts->flow($assumptions)),
 		);
-		self::assertSame(['write@2|write@4 possible'], self::reachingAtExit($facts->flow($assumptions), 'x'));
+		self::assertSame(['write@4 certain'], self::reachingAtExit($facts->flow($assumptions), 'x'));
 	}
 
 	public function testAFinallyOnTheWayRunsAndItsEndGoesOnOutwards(): void
@@ -300,19 +292,19 @@ final class TerminatingOperationTest extends TestCase
 			->withCatches(new ClassHierarchyCatches());
 
 		self::assertSame(
-			['end@1 caught never runs possible', 'throw@6 caught never runs possible RuntimeException'],
+			['end@1 caught never runs possible', 'throw@6 caught never runs certain RuntimeException'],
 			self::stops($facts->flow($runtime)),
 			'the finally runs, then the exception leaves the body',
 		);
 		self::assertSame(Tier::POSSIBLE, $facts->flow($runtime)->runs(self::nth($body, Echo_::class, 1)));
 		self::assertSame(
-			['end@1 caught never runs certain', 'throw@6 caught certain runs possible LogicException'],
+			['end@1 caught never runs certain', 'throw@6 caught certain runs certain LogicException'],
 			self::stops($facts->flow($logic)),
 			'the finally runs, then the outer catch takes it',
 		);
 		self::assertSame(Tier::CERTAIN, $facts->flow($logic)->runs(self::nth($body, Echo_::class, 1)));
 		self::assertSame(
-			['end@1 caught never runs possible', 'neverCall@6 caught possible runs possible'],
+			['end@1 caught never runs possible', 'neverCall@6 caught possible runs certain'],
 			self::stops($facts->flow($orExit)),
 			'an exit leaves the body without the finally',
 		);
@@ -339,10 +331,10 @@ final class TerminatingOperationTest extends TestCase
 		$flow = $facts->scope()->flow(false, $assumptions);
 
 		self::assertSame(
-			['end@1 caught never runs certain', 'throw@6 caught certain runs possible LogicException'],
+			['end@1 caught never runs certain', 'throw@6 caught certain runs certain LogicException'],
 			self::stops($flow),
 		);
-		self::assertSame(['write@2|write@5 possible', 'write@2|write@5 possible'], self::reaching($body, $flow));
+		self::assertSame(['write@5 certain', 'write@5 certain'], self::reaching($body, $flow));
 		self::assertSame(Tier::CERTAIN, $flow->runs(self::first($body, Echo_::class)));
 	}
 

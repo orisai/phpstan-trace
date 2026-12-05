@@ -164,7 +164,7 @@ final class ControlFlowTest extends TestCase
 	public function testAFinallyRunsOnEveryWayOut(): void
 	{
 		self::assertSame(
-			['write@1|write@3|write@3 possible', 'write@1|write@3|write@3 possible'],
+			['write@3|write@3 possible', 'write@1|write@3|write@3 possible'],
 			self::reaching('$x = 0;
 				foreach ($a as $i) {
 					try { $x = 2; if ($c) { continue; } $x = 3; return; }

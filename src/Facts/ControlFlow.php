@@ -15,8 +15,8 @@ use function spl_object_id;
 
 // The order a body runs its effects in, at the syntax tier: blocks of effects run in order with the blocks that may
 // follow each. Conditions are not evaluated (each branch may run), a loop's condition runs before every iteration and
-// its body may run again, a try's every position may continue in its catches (and its finally), a never-returning call
-// is not known. A position is before or after a node: a variable read directly as an operand is read when the
+// its body may run again, a try's every position that may throw (all but those of a statement no operand makes throw)
+// may continue in its catches (and its finally), a never-returning call is not known. A position is before or after a node: a variable read directly as an operand is read when the
 // operation runs (`$a + ($a = 1)` reads the written `$a`). Answered from the structure built with the effects, without
 // walking the syntax again; each variable's reaching writes are computed once.
 final class ControlFlow
@@ -214,7 +214,7 @@ final class ControlFlow
 		}
 
 		// A termination stating where its path goes is the only way out of its block: the positions before it in the
-		// block throw nothing (implicit throws only at calls, includes and evals, each ending its block in a try).
+		// block throw nothing (in a try a position that may throw is a block of its own).
 		foreach ($this->endTargets as $block => $_) {
 			if (isset($this->throws[$block])) {
 				$this->droppedThrows[$block] = $this->throws[$block];
@@ -962,7 +962,7 @@ final class ControlFlow
 			}
 
 			if (isset($this->throws[$block])) {
-				// An exception may leave the block before or after any of its effects.
+				// An exception may leave the block before or after its one position.
 				$targets[] = [$this->throws[$block], isset($this->throwsAtStart[$block]) ? $start : $start + $state];
 			}
 

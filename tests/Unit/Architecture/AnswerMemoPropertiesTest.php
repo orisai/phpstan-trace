@@ -176,6 +176,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'declarations',
 					'calls',
 					'throws',
+					'handlers',
 					'entries',
 					'exits',
 					'happens',

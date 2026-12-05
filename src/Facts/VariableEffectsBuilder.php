@@ -21,8 +21,10 @@ use PhpParser\Node\Expr\BinaryOp\LogicalAnd;
 use PhpParser\Node\Expr\BinaryOp\LogicalOr;
 use PhpParser\Node\Expr\BinaryOp\Pipe;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\Empty_;
 use PhpParser\Node\Expr\Eval_;
 use PhpParser\Node\Expr\Exit_;
@@ -44,12 +46,15 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\StaticPropertyFetch;
 use PhpParser\Node\Expr\Ternary;
 use PhpParser\Node\Expr\Throw_;
+use PhpParser\Node\Expr\UnaryMinus;
+use PhpParser\Node\Expr\UnaryPlus;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Name\Relative;
 use PhpParser\Node\PropertyHook;
+use PhpParser\Node\Scalar\Float_;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\String_;
@@ -66,6 +71,7 @@ use PhpParser\Node\Stmt\Do_;
 use PhpParser\Node\Stmt\Else_;
 use PhpParser\Node\Stmt\ElseIf_;
 use PhpParser\Node\Stmt\EnumCase;
+use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Finally_;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Foreach_;
@@ -75,6 +81,7 @@ use PhpParser\Node\Stmt\Goto_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Label;
 use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\Node\Stmt\Nop;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\Static_;
@@ -186,8 +193,13 @@ final class VariableEffectsBuilder
 	/** @var list<list<int>> */
 	private array $successors = [[], [], []];
 
-	/** @var array<int, int> block => the handler an exception thrown at any of its positions goes to */
+	/** @var array<int, int> block => the handler an exception thrown at its position goes to, of a block holding one */
 	private array $throws = [];
+
+	/** @var array<int, int> block => the handler an exception thrown at one of its positions would go to, in a try */
+	private array $handlers = [];
+
+	private int $quiet = 0;
 
 	private int $current = ControlFlow::ENTRY;
 
@@ -518,7 +530,10 @@ final class VariableEffectsBuilder
 			$from = count($this->effects);
 			$closures = count($this->closures);
 			$this->enterStatement($node);
+			$quiet = self::cannotThrow($node);
+			$this->quiet += (int) $quiet;
 			$this->statement($node);
+			$this->quiet -= (int) $quiet;
 			array_pop($this->statementStack);
 			$this->ranges[$id] = [$from, count($this->effects), $closures, count($this->closures)];
 		} elseif ($node instanceof Expr) {
@@ -1531,8 +1546,8 @@ final class VariableEffectsBuilder
 	// The flow: blocks of effects run in order, successors between them; a position is a block and how many of its
 	// effects ran.
 
-	// A new block; inside a try, what it holds may throw to the try's handler (a call, a conversion, an undefined offset
-	// with an error handler may throw anywhere), unless it is the try's own structure.
+	// A new block; inside a try, a position of it that may throw throws to the try's handler, unless it is the try's own
+	// structure.
 	private function block(bool $plain = false): int
 	{
 		$this->blocks[] = [];
@@ -1540,7 +1555,7 @@ final class VariableEffectsBuilder
 		$block = count($this->blocks) - 1;
 		$handler = $plain ? null : $this->handler();
 		if ($handler !== null) {
-			$this->throws[$block] = $handler;
+			$this->handlers[$block] = $handler;
 		}
 
 		return $block;
@@ -1588,6 +1603,7 @@ final class VariableEffectsBuilder
 
 	private function step(int $index): void
 	{
+		$throws = $this->throwsNext();
 		$position = $this->at();
 		$this->happens[$index][] = $position;
 		$this->blocks[$this->current][] = $index;
@@ -1601,9 +1617,31 @@ final class VariableEffectsBuilder
 			$this->exits[spl_object_id($node)] = $position + 1;
 		}
 
-		if (isset($this->throws[$this->current])) {
+		if ($throws) {
+			$this->placedThrowing();
+		}
+	}
+
+	// Whether the next position may throw to a handler (a position of a statement cannotThrow() does not take, in a
+	// try): it starts a block of its own, unless the current one holds nothing yet.
+	private function throwsNext(): bool
+	{
+		if ($this->quiet > 0 || !isset($this->handlers[$this->current])) {
+			return false;
+		}
+
+		if ($this->blocks[$this->current] !== []) {
 			$this->follow();
 		}
+
+		return true;
+	}
+
+	// The position just placed may throw: its block throws to the handler, and the next position starts a block.
+	private function placedThrowing(): void
+	{
+		$this->throws[$this->current] = $this->handlers[$this->current];
+		$this->follow();
 	}
 
 	// An operation without an effect of its own (a call, an include, an eval, which may throw: a position of its own
@@ -1616,11 +1654,12 @@ final class VariableEffectsBuilder
 			$this->operationTries[count($this->operations)] = $try;
 		}
 
+		$throws = $throws && $this->throwsNext();
 		$this->operations[] = $node;
 		$this->operationOrder[] = count($this->effects);
 		$this->blocks[$this->current][] = ControlFlow::OPERATION - count($this->operations) + 1;
-		if ($throws && isset($this->throws[$this->current])) {
-			$this->follow();
+		if ($throws) {
+			$this->placedThrowing();
 		}
 	}
 
@@ -1644,8 +1683,8 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// Where an exception thrown by the current position goes when a try of the body is around it: a statement may throw
-	// anywhere (a call, a conversion, an undefined offset with a handler), so every position of a try reaches its catches.
+	// Where an exception thrown by the current position goes when a try of the body is around it: any position of a
+	// statement may throw (a call, a conversion, an undefined offset with a handler), but one no operand makes throw.
 	private function handler(): ?int
 	{
 		for ($index = count($this->tries) - 1; $index >= 0; $index--) {
@@ -1746,6 +1785,106 @@ final class VariableEffectsBuilder
 		}
 
 		return Tier::POSSIBLE;
+	}
+
+	// A statement no operand makes throw (no call, conversion, offset, property, constant or class lookup): a plain
+	// variable assigned, bound by reference or `??=` a literal, `true`/`false`/`null`, `X::class`, a copy of another
+	// plain variable or an array of these; unset() and `global` of plain variables, `static` ones with such defaults; an
+	// empty statement. What PHPStan gives no throw point either.
+	private static function cannotThrow(Stmt $stmt): bool
+	{
+		if ($stmt instanceof Nop) {
+			return true;
+		}
+
+		if ($stmt instanceof Unset_ || $stmt instanceof Global_) {
+			foreach ($stmt->vars as $var) {
+				if (!self::isPlainVariable($var)) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		if ($stmt instanceof Static_) {
+			foreach ($stmt->vars as $var) {
+				if (
+					!self::isPlainVariable($var->var)
+					|| (
+						$var->default !== null
+						&& !self::isPlainValue($var->default)
+					)
+				) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		if (!$stmt instanceof Expression) {
+			return false;
+		}
+
+		$expr = $stmt->expr;
+		if ($expr instanceof AssignRef) {
+			return self::isPlainVariable($expr->var) && self::isPlainVariable($expr->expr);
+		}
+
+		return ($expr instanceof Assign || $expr instanceof AssignOp\Coalesce)
+			&& self::isPlainVariable($expr->var)
+			&& self::isPlainValue($expr->expr);
+	}
+
+	private static function isPlainVariable(Expr $expr): bool
+	{
+		return $expr instanceof Variable && is_string($expr->name) && $expr->name !== 'this';
+	}
+
+	private static function isPlainValue(Expr $expr): bool
+	{
+		if ($expr instanceof UnaryMinus || $expr instanceof UnaryPlus) {
+			$expr = $expr->expr;
+
+			return $expr instanceof Int_ || $expr instanceof Float_;
+		}
+
+		if (
+			$expr instanceof Int_
+			|| $expr instanceof Float_
+			|| $expr instanceof String_
+			|| self::isPlainVariable($expr)
+		) {
+			return true;
+		}
+
+		if ($expr instanceof ConstFetch) {
+			return in_array($expr->name->toLowerString(), ['true', 'false', 'null'], true);
+		}
+
+		if ($expr instanceof ClassConstFetch) {
+			return $expr->class instanceof Name
+				&& !$expr->class->isSpecialClassName()
+				&& $expr->name instanceof Identifier
+				&& $expr->name->toLowerString() === 'class';
+		}
+
+		if (!$expr instanceof Array_) {
+			return false;
+		}
+
+		foreach ($expr->items as $item) {
+			if (
+				$item->unpack
+				|| ($item->key !== null && !$item->key instanceof Int_ && !$item->key instanceof String_)
+				|| !self::isPlainValue($item->value)
+			) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	private static function className(Name $name): string
@@ -1911,12 +2050,12 @@ final class VariableEffectsBuilder
 		$this->tries[$index] = $try;
 	}
 
-	// A block of a try's structure, entered: what it holds may throw to the handler around it now.
+	// A block of a try's structure, entered: a position of it that may throw throws to the handler around it now.
 	private function enter(int $block): int
 	{
 		$handler = $this->handler();
 		if ($handler !== null) {
-			$this->throws[$block] = $handler;
+			$this->handlers[$block] = $handler;
 		}
 
 		return $block;
