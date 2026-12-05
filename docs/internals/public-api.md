@@ -122,3 +122,12 @@ clone's return statements node and completes the using class's context.
 
 Added 2026-12-04: `ScopeFeed::completeFile(array $stmts, VariableEffects $facts): bool` (a file's top level completed by
 its consumer, [general-semantics.md](general-semantics.md#a-files-top-level-completed-by-its-consumer-2026-12-04)).
+
+Added 2026-12-05 (the scope pass for a body PHPStan is not analysing, [general-semantics.md](general-semantics.md#the-scope-pass-moved-for-the-template-value-typer-2026-12-05)):
+`Facts\ScopeWalks` (service `orisai.trace.scopeWalks`, autowired: `ofBody(string $file, ClassMethod|Function_ $body,
+?ClassLike $classLike = null, ?string $usingClass = null)`, `ofFile(string $file, array $stmts)`), `Facts\NodeScopeWalk`
+(a `ScopeWalk`; `dependedOnClasses()`; its constructor internal), `ScopePass::stage(VariableEffects, ScopeWalk, ?string
+$context = null, ?callable $observe = null): ?ScopeStage`, `Facts\ScopeStage` (`dependencies()`, `keep()`; its
+constructor internal). Signatures, compatible: `ScopeFeed::feed(Node, Scope, VariableEffects, ?ScopeFacts $into =
+null)` (`$into` internal). Internal: `ScopeFacts::adopt()`. Behaviour: `ScopePass::run()` is `stage()` then `keep()`
+(answers unchanged).

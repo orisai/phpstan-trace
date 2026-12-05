@@ -36,7 +36,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   defined after the call), calls that never return as stopping points, the arms of conditions PHPStan decides (by
   native types, or by PHPDoc types too on request) and loops it knows run at least once or never, and whether the walk
   of the body is complete; a scope pass (`Facts\ScopePass`, service `orisai.trace.scopePass`) feeding a body's whole
-  scope tier, its closures included, from a walk its caller provides and completing it
+  scope tier, its closures included, from a walk its caller provides and completing it, or staging what the walk fed
+  until the caller keeps it while the caller observes the same walk; the walk of a method, function or file top level
+  PHPStan is not analysing, a trait's method for a class using it (`Facts\ScopeWalks`, service
+  `orisai.trace.scopeWalks`), handing back the files and classes it depended on
 - The statements holding a node of a body (`Facts\Structure`: the statement lists and indexes from the body to it,
   earlier siblings, the loop, try and closure around it) and the closures of constant expressions as declarations
 - The objects a body names (`Facts\ObjectFacts`): which objects each variable, property and array element may hold at a
