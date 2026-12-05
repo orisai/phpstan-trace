@@ -11,8 +11,8 @@ use function str_repeat;
 use const PHP_VERSION_ID;
 
 // Small function bodies of every construct the control flow models, generated from a seed. Conditions, subjects and
-// iterations come from inputs (`Probe`), each write's value is a token Probe logs before the write, each marker logs
-// itself and the value of a variable.
+// iterations come from inputs (`Probe`), each write's value is a token Probe logs before the write (a call, or a literal
+// written by a statement that cannot throw), each marker logs itself and the value of a variable.
 final class GeneratedBodies
 {
 
@@ -85,8 +85,12 @@ final class GeneratedBodies
 		$php8 = PHP_VERSION_ID >= 80_000;
 		switch ($choice) {
 			case 0:
-			case 1:
 				return sprintf('%s = %s;', $variable, $this->token($variable));
+			case 1:
+				$token = 'w' . ++$this->id;
+				$this->tokens[$token] = $variable;
+
+				return sprintf('Probe::$log[] = \'%s\'; %s = \'%s\';', $token, $variable, $token);
 			case 2:
 			case 3:
 				return sprintf('Probe::$log[] = [\'%s\', %s ?? \'U\'];', $this->marker(), $variable);

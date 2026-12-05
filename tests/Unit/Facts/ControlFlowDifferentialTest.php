@@ -515,6 +515,10 @@ final class ControlFlowDifferentialTest extends TestCase
 		}
 
 		$value = $effect->getValue();
+		if ($value instanceof String_) {
+			return $value->value;
+		}
+
 		if (
 			$value instanceof StaticCall
 			&& isset($value->args[0])
