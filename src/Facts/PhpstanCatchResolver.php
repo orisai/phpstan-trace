@@ -32,7 +32,8 @@ final class PhpstanCatchResolver implements CatchResolver
 			return Tier::POSSIBLE;
 		}
 
-		$answer = (new ObjectType($caught))->isSuperTypeOf(new ObjectType($thrown));
+		$answer = (new ObjectType($this->reflectionProvider->getClass($caught)->getName()))
+			->isSuperTypeOf(new ObjectType($this->reflectionProvider->getClass($thrown)->getName()));
 		if ($answer->yes()) {
 			return Tier::CERTAIN;
 		}
