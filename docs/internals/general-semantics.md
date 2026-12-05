@@ -1465,6 +1465,32 @@ scope tier's default `CallEffect` (`ScopeFeed::listedEffect()`), read from PHPSt
 
 What it changes: [side-effects-differential.md](side-effects-differential.md).
 
+**Overridable methods in a `closed` project: not built, the source is missing** (2026-12-05). In a `closed` project
+(`Support\PackageType::PROJECT`) every override of a project class is analysed code, so a call on a non-final class
+could be refined by PHPStan's `getSideEffects()` when every implementation agrees. Sound only with every override
+known; none of what the core or the consumers hold enumerates them cheaply:
+- PHPStan's `ReflectionProvider` answers a class by name, never the classes extending it.
+- The core's stores are per file or per body: `Support\TokenFactsStore` keeps the class-likes a file declares (names,
+  whether a class) and the names it mentions, not what each extends, implements or uses (`ClassLikeDeclarations`
+  skips anonymous classes); `PhpstanConfigSalt` walks the configured paths only to find mentions of configured
+  symbols; `ProjectPaths` is the list of paths; the summaries (`Summary\MethodSummaries`) are per method asked; the
+  scope walk and the facts are per body. The composer's `TraceHooks::mayOverride()` is a domain's yes/no by finality.
+- The consumers: phpstan-nette's Latte discovery (`PreAnalysisIndexBuilder::universe()`) lists the class names of the
+  configured paths minus `excludePaths` per run, without their parents, and is not handed to the core;
+  phpstan-spaghetti has no class index.
+
+What a sound refinement needs, each a new whole-project piece: (1) a pre-analysis index of every class-like of the
+configured paths with its parent, interfaces and used traits (token-based from the cached tokens, or reflected per class
+on a cold run as phpstan-nette's discovery does) and the methods each declares; (2) its completeness rules: anonymous
+classes (`new class extends A`), `class_alias()`, `eval`, conditional declarations and `__call()` keep a method open;
+test code inside the paths counts (a closed project's test doubles override too); a vendor receiver is never refined
+(vendor subclasses are not analysed); (3) the dependency: an answer refined by "no override disagrees" depends on every
+file of the project (a new subclass anywhere changes it), which PHPStan's per-file dependencies cannot express, so the
+index's digest must salt the scope tier's stores and invalidate PHPStan's result cache for the callers (a result-cache
+meta extension, as phpstan-nette's discovery index does), i.e. any added or changed class re-analyses every refined
+caller. Per the task's limit it is not built; moving phpstan-nette's discovery universe into the core with the parents
+recorded is the cheapest start.
+
 **Cloning, each way** (`ObjectFactsTest`, `ScopeFeedTest::testPhpstanKnowsWithersFluentSettersAndClonesWithoutCloneMethods`):
 
 | Variant | Decided where | Facts |
