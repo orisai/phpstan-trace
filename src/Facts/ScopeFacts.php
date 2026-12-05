@@ -134,7 +134,53 @@ final class ScopeFacts
 		}
 
 		[$call, $position] = $argument;
-		$id = spl_object_id($call->getNode());
+		$this->writtenBack($call->getNode(), $position);
+	}
+
+	// Joins what was fed into another scope tier of these facts (a walk ScopePass staged and keeps) into this one, as if
+	// it had been fed here.
+
+	/**
+	 * @internal
+	 */
+	public function adopt(self $staged): void
+	{
+		if ($staged->facts !== $this->facts) {
+			throw new LogicException('The scope tier is not of these facts.');
+		}
+
+		if ($staged->phpDocTypesAsCertain) {
+			$this->phpDocTypesAsCertain = true;
+		}
+
+		foreach ($staged->writeBacks as $id => $positions) {
+			$node = $staged->calls[$id][0] ?? $staged->writeBackNodes[$id];
+			foreach ($positions as $position => $_) {
+				$this->writtenBack($node, $position);
+			}
+		}
+
+		foreach ($staged->calls as [$node, $scope]) {
+			$call = $this->callOf($node);
+			if ($call !== null) {
+				$this->feedCall($call, $scope);
+			}
+		}
+
+		$this->conditions = self::joined($this->conditions, $staged->conditions, $changed);
+		$this->loops = self::joined($this->loops, $staged->loops, $loopsChanged);
+		if ($changed || $loopsChanged) {
+			$this->digest = null;
+		}
+
+		foreach ($staged->clones as [$node, $effect]) {
+			$this->feedClone($node, $effect);
+		}
+	}
+
+	private function writtenBack(CallLike $node, int $position): void
+	{
+		$id = spl_object_id($node);
 		if (isset($this->writeBacks[$id][$position])) {
 			return;
 		}
@@ -144,7 +190,7 @@ final class ScopeFacts
 		if (isset($this->calls[$id])) {
 			$this->calls[$id][1] = $this->calls[$id][1]->withWrittenBack($position);
 		} else {
-			$this->writeBackNodes[$id] = $call->getNode();
+			$this->writeBackNodes[$id] = $node;
 		}
 	}
 
@@ -502,6 +548,30 @@ final class ScopeFacts
 			: [$node, $nativeTier, $tier];
 		$changed = $joined !== $before;
 		$known[$id] = $joined;
+
+		return $known;
+	}
+
+	/**
+	 * @template T of Node
+	 * @param array<int, array{T, int, int}> $known
+	 * @param array<int, array{T, int, int}> $fed
+	 * @param-out bool $changed
+	 * @return array<int, array{T, int, int}>
+	 */
+	private static function joined(array $known, array $fed, ?bool &$changed): array
+	{
+		$changed = false;
+		foreach ($fed as $id => [$node, $native, $phpDoc]) {
+			$before = $known[$id] ?? null;
+			$joined = $before !== null
+				? [$node, Tier::join($before[1], $native), Tier::join($before[2], $phpDoc)]
+				: [$node, $native, $phpDoc];
+			if ($joined !== $before) {
+				$known[$id] = $joined;
+				$changed = true;
+			}
+		}
 
 		return $known;
 	}

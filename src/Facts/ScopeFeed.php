@@ -107,9 +107,10 @@ final class ScopeFeed
 		$this->catches = new PhpstanCatchResolver($reflectionProvider);
 	}
 
-	public function feed(Node $node, Scope $scope, VariableEffects $facts): void
+	// $into: the scope tier fed instead of the facts' own (a ScopePass staging a walk it may not keep).
+	public function feed(Node $node, Scope $scope, VariableEffects $facts, ?ScopeFacts $into = null): void
 	{
-		$scoped = $facts->scope();
+		$scoped = $into ?? $facts->scope();
 		$scoped->followPhpDocTypes($this->treatPhpDocTypesAsCertain);
 		$scoped->resolveCatchesWith($this->catches);
 		if ($this->ends($node, $facts->getNode())) {

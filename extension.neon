@@ -50,6 +50,12 @@ services:
 	orisai.trace.scopePass:
 		class: OriPhpstan\Trace\Facts\ScopePass
 
+	# The walks a ScopePass runs over a body PHPStan is not analysing when it is asked about (Facts\NodeScopeWalk).
+	orisai.trace.scopeWalks:
+		class: OriPhpstan\Trace\Facts\ScopeWalks
+		arguments:
+			parser: @orisai.trace.sharedRichParser
+
 	orisai.trace.installedVersions:
 		factory: OriPhpstan\Trace\Support\ProjectInstalledVersions::get('orisai/phpstan-trace')
 		autowired: false

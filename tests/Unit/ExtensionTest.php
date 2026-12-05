@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Trace\Unit;
 
 use OriPhpstan\Trace\Facts\ScopeFeed;
 use OriPhpstan\Trace\Facts\ScopePass;
+use OriPhpstan\Trace\Facts\ScopeWalks;
 use OriPhpstan\Trace\Support\PackageType;
 use OriPhpstan\Trace\Support\ProjectInstalledVersions;
 use PHPStan\Testing\PHPStanTestCase;
@@ -45,6 +46,7 @@ final class ExtensionTest extends PHPStanTestCase
 			'orisai.trace.rerunValues',
 			'orisai.trace.scopeFeed',
 			'orisai.trace.scopePass',
+			'orisai.trace.scopeWalks',
 			'orisai.trace.sharedRichParser',
 			'orisai.trace.tokenFacts',
 			'orisai.trace.traceDump',
@@ -63,6 +65,10 @@ final class ExtensionTest extends PHPStanTestCase
 		self::assertSame(
 			self::getContainer()->getService('orisai.trace.scopePass'),
 			self::getContainer()->getByType(ScopePass::class),
+		);
+		self::assertSame(
+			self::getContainer()->getService('orisai.trace.scopeWalks'),
+			self::getContainer()->getByType(ScopeWalks::class),
 		);
 	}
 

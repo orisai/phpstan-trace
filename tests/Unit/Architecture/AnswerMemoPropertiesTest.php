@@ -134,6 +134,9 @@ final class AnswerMemoPropertiesTest extends TestCase
 				],
 				self::PER_BODY,
 			),
+			'Facts/NodeScopeWalk.php' => [
+				'classes' => 'per walk: the classes the last walk of the one body depended on, read by its caller right after it',
+			],
 			'Facts/ObjectFlow.php' => array_fill_keys(
 				['calls', 'sites', 'meta', 'stops', 'before', 'events', 'sources', 'discarded', 'made', 'created'],
 				'per build: one pass over one body\'s flow, kept by the ObjectFacts it returns (released with the syntax tree)',
