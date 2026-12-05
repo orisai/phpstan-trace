@@ -136,3 +136,12 @@ behaviour: `Assumptions::isEmpty()` is false with a resolver only, `getThrows()`
 exit, `TerminatingOperations::throwsAt()` may answer `A|B`; internal: `ScopeFacts::resolveCatchesWith()`,
 `VariableEffects::terminations(Assumptions, ?CatchResolver $catches = null)` with a sixth entry (the edges from a
 finally's end), the flow data's `tryRegions` and `operationTries`.
+
+Added 2026-12-05 (the scope pass for a body PHPStan is not analysing, [general-semantics.md](general-semantics.md#the-scope-pass-moved-for-the-template-value-typer-2026-12-05)):
+`Facts\ScopeWalks` (service `orisai.trace.scopeWalks`, autowired: `ofBody(string $file, ClassMethod|Function_ $body,
+?ClassLike $classLike = null, ?string $usingClass = null)`, `ofFile(string $file, array $stmts)`), `Facts\NodeScopeWalk`
+(a `ScopeWalk`; `dependedOnClasses()`; its constructor internal), `ScopePass::stage(VariableEffects, ScopeWalk, ?string
+$context = null, ?callable $observe = null): ?ScopeStage`, `Facts\ScopeStage` (`dependencies()`, `keep()`; its
+constructor internal). Signatures, compatible: `ScopeFeed::feed(Node, Scope, VariableEffects, ?ScopeFacts $into =
+null)` (`$into` internal). Internal: `ScopeFacts::adopt()`. Behaviour: `ScopePass::run()` is `stage()` then `keep()`
+(answers unchanged).
