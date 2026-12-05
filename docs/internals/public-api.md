@@ -145,3 +145,12 @@ $context = null, ?callable $observe = null): ?ScopeStage`, `Facts\ScopeStage` (`
 constructor internal). Signatures, compatible: `ScopeFeed::feed(Node, Scope, VariableEffects, ?ScopeFacts $into =
 null)` (`$into` internal). Internal: `ScopeFacts::adopt()`. Behaviour: `ScopePass::run()` is `stage()` then `keep()`
 (answers unchanged).
+
+Changed 2026-12-06 (a thrown class is exact unless stated with its subclasses, [general-semantics.md](general-semantics.md#a-thrown-class-is-exact-unless-stated-with-its-subclasses-2026-12-06)):
+added `Facts\ThrownClass` (`exactly()`, `orSubclass()`, `of()`, `getName()`, `isExact()`, `withoutExactness()`,
+`key()`); `CallEffect::throwing(?array $classes = null, bool $orExit = false)` takes names (exact) and `ThrownClass`es,
+`getThrownClasses()` returns `list<ThrownClass>|null`; `CatchResolver::catches(ThrownClass $thrown, string $caught)`
+(was `string $thrown`); `Compose\TerminatingOperations::throwsAt(): ?array` (a non-empty list of names and
+`ThrownClass`es; was `?string`, `A|B`). Behaviour: `PhpstanCatchResolver` answers NEVER for an exact class that is not
+the caught class or below it (was POSSIBLE when the caught class is below it); the composer decides its catches with
+`PhpstanCatchResolver`.

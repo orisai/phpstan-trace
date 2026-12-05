@@ -1930,3 +1930,81 @@ would not share them). Its forms read point completes the body holding a read th
 order-dependent join (phpstan-nette's read point takes the syntax tier for a trait's method); a per-context view
 (`ScopeFacts` per completed context) would make it order-independent. A file's top level has no shared `{main}` facts
 (`VariableEffects::ofStatements()` would let the typer and the read point share them).
+
+### A thrown class is exact unless stated with its subclasses (2026-12-06)
+
+The owner's ruling on the open question of the catches by class: a class a consumer states is exact (the code throws
+`new X`), unless the consumer states "X or a subclass". Before, the two layers disagreed: the facts'
+`PhpstanCatchResolver` decided by `ObjectType::isSuperTypeOf()` (a stated `LogicException` under `catch
+(DomainException)` POSSIBLE: a subclass may be one), the composer's `catches()` by `isSubclassOfClass()` (provably not
+caught). Asked first: "Check how phpstan works with throws annotations - like overriding exact thrown exception by an
+interface, so we don't expect throw more narrow than is possible."
+
+**How PHPStan 2.4.0 treats thrown types** (read in the phar's sources, paths under `src/`):
+
+- `@throws` is a PHPDoc type of any kind: a class, an interface, a union, `void` (`PhpDoc/ResolvedPhpDocBlock::
+  getThrowsTag()`); `getThrowType()` of a function or method returns it, or null without a tag
+  (`Reflection/Php/PhpMethodReflection::getThrowType()`). A method without its own tag inherits the parent's, its own
+  replaces it (`ResolvedPhpDocBlock::mergeThrowsTags()`). That an override's type is covariant is checked only with
+  `exceptions.check.throwTypeCovariance`, off by default (`conf/config.neon`, `Rules/Exceptions/
+  MethodThrowTypeCovarianceRule`): an override may declare a wider or an unrelated type, and a call is priced by the
+  method of the receiver's declared type, not by the override that runs.
+- A call's throw point (`Analyser/ExprHandler/Helper/MethodThrowPointHelper::getThrowPoint()`,
+  `Analyser/ExprHandler/FuncCallHandler::getFunctionThrowPoint()`): a dynamic throw type extension's type first
+  (explicit, `canContainAnyThrowable` false; null or `void`: none); then the `@throws` type (conditional types
+  resolved): explicit with `canContainAnyThrowable` TRUE, `void` none; without a tag a `never` return gives an explicit
+  `Throwable`; otherwise an implicit point with `exceptions.implicitThrows` (default true; a built-in called without
+  arguments and requiring none excepted). Implicit points are also made by `new`, includes, `eval`, `yield`, a
+  property fetch that may run a hook, an `ArrayAccess` offset read (`offsetGet()`'s throw type), a `__toString()`
+  conversion (its throw type), `foreach` over a `Traversable` (`getIterator()`'s type), and explicit ones by `/` and `%`
+  with a possibly zero divisor (`DivisionByZeroError`), an assignment to a native-typed property of an incompatible
+  value (`TypeError`), a `match` without a default (`UnhandledMatchError`), `throw` (the thrown expression's type,
+  `canContainAnyThrowable` false, `ThrowHandler`); a clone none of its own (`CloneHandler`); a statement's own
+  `@throws` replaces the points of the statement (`StatementsHandler::getOverridingThrowPoints()`).
+- Every such type is an `ObjectType` or a union of them: the class or any subtype. PHPStan has no exact class type (a
+  final class aside): `throw new X` is typed `X`, so PHPStan takes even it as "X or a subclass".
+- A catch (`Analyser/StmtHandler/TryCatchHandler`) takes a throw point unless `isSuperTypeOf()` is `no`: explicit
+  points first, the implicit ones when no explicit one matched, only `throw`s matched, or the catch is of `Exception`,
+  `Error` or wider; a `Throwable` catch takes everything, and the points of a `canContainAnyThrowable` call whose
+  declared types were all caught before keep an implicit `Throwable` fallback for the tries around
+  (`subtractCatchType()`, then `createImplicit()`). A catch no point matched is `catch.neverThrown`
+  (`Rules/Exceptions/CatchWithUnthrownExceptionRule`, unchecked classes too with the default
+  `reportUncheckedExceptionDeadCatch: true`). So PHPStan's dead catch trusts a `@throws` as the complete list for any
+  catch narrower than `Throwable`: a documentation convention, not what the runtime guarantees (an `Error` from any
+  call, an override's own exception, a subclass PHPStan's type stands for).
+- `ObjectType::isSuperTypeOf()`, `yes` when the thrown class is the caught one or below it; `maybe` when the caught class
+  is below the thrown one, and between an interface and a class, which another hierarchy may implement; `no` for two
+  unrelated classes and for a final class not implementing the interface on the other side
+  (`PhpstanCatchResolverTest`).
+
+**The rule.** A class that comes from PHPStan (a declared `@throws`, a `never` return, the type of a thrown expression,
+a dynamic throw type extension) is "that type or any subtype", `ThrownClass::orSubclass()`, never exact; an interface or
+an abstract class is never exact even when stated so. Only a class a consumer knows was constructed (`new X`, a
+vendor's `throw new X` it read) is exact. A catch is CERTAIN only when every class thrown is the caught class or below
+it; NEVER only when PHPStan proves them disjoint (for an exact class: not below the caught one); POSSIBLE otherwise. A
+union is the list of its classes, each decided on its own (CERTAIN only when every one is surely taken, a catch reached
+when any may be); an intersection given as the list of its members is decided soundly but less precisely (CERTAIN
+needs every member taken, NEVER every member disjoint). A `@throws` with `canContainAnyThrowable` does not bound what a
+call throws at all, so the core does not narrow a catch by it: no core code reads `getThrowType()`, the scope tier
+states a call that never returns as throwing any class or exiting (below), and `CallScope::getEffect()`'s defaults
+never state a termination.
+
+**The API.** `Facts\ThrownClass` (`exactly()`, `orSubclass()`, `of()` of a name or a `ThrownClass`, `getName()`,
+`isExact()`, `key()`: `X` or `X+`). `CallEffect::throwing()` takes names (exact) and `ThrownClass`es;
+`getThrownClasses()` returns `ThrownClass`es; a class stated both ways joins to "or a subclass";
+`terminating($class)` is exact (it decides no catch: by name, a catch of the class or of `Throwable` CERTAIN, any
+other POSSIBLE, right either way). `CatchResolver::catches(ThrownClass $thrown, string $caught)`; `PhpstanCatchResolver`
+NEVER for an exact class not below the caught one. `Compose\TerminatingOperations::throwsAt()` returns a list of names
+and `ThrownClass`es (was `?string`, `A|B`); the composer decides its catches with `PhpstanCatchResolver` too (a path
+carries the class's `key()`).
+
+**Tests.** `PhpstanCatchResolverTest` (16 pairs, exact and or-subclass: narrower and wider catches, a user subclass,
+interfaces implemented or not by final classes, an interface thrown under a class, an abstract class, unknown classes),
+`TerminatingScopeTest::testAClassThrownExactlyOrWithItsSubclassesReachesTheCatchesPhpstansClassesDecide`
+(`Fixtures/ScopeFeed/thrownClasses.php`: exact `LogicException` under `catch (DomainException)` caught NEVER, or a
+subclass POSSIBLE; under `catch (LogicException)` CERTAIN both; an interface or a subclass under a final class not
+implementing it NEVER, under `RuntimeException` POSSIBLE; a union of an exact final class and a class or a subclass
+CERTAIN under both catches, POSSIBLE under one), `TerminatingOperationTest` (the exact `RuntimeException` no longer
+reaches `catch (UnexpectedValueException)`, a `RuntimeException` or a subclass does), `SoundnessTest`
+(`ScopeReach::clonedThrowsExactlyPastANarrowerCatch()`, `clonedThrowsASubclassIntoANarrowerCatch()`). What changed, counted:
+[flow-rulings-differential.md](flow-rulings-differential.md#1-a-thrown-class-is-exact-unless-stated-with-its-subclasses).
