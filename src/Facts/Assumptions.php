@@ -27,6 +27,8 @@ final class Assumptions
 	/** @var array<string, string> */
 	private array $fingerprints = [];
 
+	private ?CatchResolver $catches = null;
+
 	private ?string $digest = null;
 
 	private function __construct()
@@ -82,6 +84,22 @@ final class Assumptions
 		return $copy;
 	}
 
+	// The same assumptions and how surely a catch takes the classes an operation stated with CallEffect::throwing()
+	// throws (by default the core compares names; at the scope tier PHPStan's classes decide).
+	public function withCatches(CatchResolver $resolver): self
+	{
+		$copy = clone $this;
+		$copy->digest = null;
+		$copy->catches = $resolver;
+
+		return $copy;
+	}
+
+	public function catchResolver(): ?CatchResolver
+	{
+		return $this->catches;
+	}
+
 	public function callEffectAt(Node $call): ?CallEffect
 	{
 		$known = $this->calls[spl_object_id($call)] ?? null;
@@ -112,7 +130,7 @@ final class Assumptions
 
 	public function isEmpty(): bool
 	{
-		return $this->operations === [] && $this->calls === [];
+		return $this->operations === [] && $this->calls === [] && $this->catches === null;
 	}
 
 	/**
@@ -158,6 +176,10 @@ final class Assumptions
 
 		foreach ($this->fingerprints as $class => $fingerprint) {
 			$parts['effects ' . $class] = $fingerprint;
+		}
+
+		if ($this->catches !== null) {
+			$parts['catches ' . get_class($this->catches)] = $this->catches->fingerprint();
 		}
 
 		ksort($parts);

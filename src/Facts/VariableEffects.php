@@ -15,6 +15,7 @@ use PhpParser\Node\Stmt\TryCatch;
 use function array_key_first;
 use function array_key_last;
 use function array_slice;
+use function in_array;
 use function is_array;
 use function ltrim;
 use function spl_object_id;
@@ -78,6 +79,8 @@ final class VariableEffects
 	 *     arguments: array<int, array{CallLike, int}>,
 	 *     conditions: array<int, array{Node, string, list<array{int, int, bool}>, Node|null}>,
 	 *     loops: array<int, array{Node, int, int, int, int, int, int}>,
+	 *     tryRegions: list<array{list<array{int, list<string>}>, int|null, int|null, array{int, string}|null}>,
+	 *     operationTries: array<int, array{int, string}>,
 	 *     open: bool
 	 * }
 	 */
@@ -125,6 +128,8 @@ final class VariableEffects
 	 *     arguments: array<int, array{CallLike, int}>,
 	 *     conditions: array<int, array{Node, string, list<array{int, int, bool}>, Node|null}>,
 	 *     loops: array<int, array{Node, int, int, int, int, int, int}>,
+	 *     tryRegions: list<array{list<array{int, list<string>}>, int|null, int|null, array{int, string}|null}>,
+	 *     operationTries: array<int, array{int, string}>,
 	 *     open: bool
 	 * } $flow
 	 * @param array{statements?: list<array{Stmt, int|null, Node, string, int}>, statementOf?: array<int, int>} $structure
@@ -333,13 +338,14 @@ final class VariableEffects
 	}
 
 	/**
-	 * @return list<array{Node, string, int, string|null, list<int>|null}> the operation, the kind of its stopping point,
-	 *     how surely a catch of the body takes it, the class it throws, the blocks its path continues in (null: the
-	 *     body's exit, and every catch around through the throw edge of its block)
+	 * @return list<array{Node, string, int, string|null, list<int>|null, list<array{int, int}>}> the operation, the
+	 *     kind of its stopping point, how surely a catch of the body takes it, the one class it throws, the blocks its
+	 *     path continues in (null: the body's exit, and every catch around through the throw edge of its block), the
+	 *     edges it adds (from the end of a finally block it runs on to where it goes on)
 	 *
 	 * @internal
 	 */
-	public function terminations(Assumptions $assumptions): array
+	public function terminations(Assumptions $assumptions, ?CatchResolver $catches = null): array
 	{
 		$terminations = [];
 		foreach ($assumptions->calls() as $operation) {
@@ -348,23 +354,178 @@ final class VariableEffects
 				continue;
 			}
 
-			if ($effect->exits()) {
-				$terminations[] = [$operation, StoppingPoint::EXIT, Tier::NEVER, null, [ControlFlow::EXIT]];
+			$thrown = $effect->getThrows();
+			if ($effect->decidesCatches()) {
+				$classes = $effect->getThrownClasses();
+				[$caught, $targets, $edges] = $this->route(
+					$operation,
+					$classes,
+					$effect->mayExit(),
+					$assumptions->catchResolver() ?? $catches,
+				);
+				if ($classes === []) {
+					$kind = StoppingPoint::EXIT;
+				} elseif ($effect->mayExit()) {
+					$kind = StoppingPoint::NEVER_CALL;
+				} else {
+					$kind = StoppingPoint::THROW;
+				}
+
+				$terminations[] = [$operation, $kind, $caught, $thrown, $targets, $edges];
 
 				continue;
 			}
 
-			$thrown = $effect->getThrows();
 			$terminations[] = [
 				$operation,
 				$thrown !== null ? StoppingPoint::THROW : StoppingPoint::NEVER_CALL,
 				$this->caught($operation, $thrown),
 				$thrown,
 				null,
+				[],
 			];
 		}
 
 		return $terminations;
+	}
+
+	// Where an operation throwing the classes (null: any; empty: none, it exits) goes: the catches of the tries around it
+	// each class may be taken by, until every class is surely taken; a finally block on the way, whose end goes on
+	// outwards; the body's exit when a class may leave the body or the operation may exit (which runs no finally).
+
+	/**
+	 * @param list<string>|null $classes
+	 * @return array{int, list<int>, list<array{int, int}>} how surely a catch of the body takes it, the blocks it
+	 *     goes to, the edges from the ends of the finally blocks it runs
+	 */
+	private function route(Node $operation, ?array $classes, bool $mayExit, ?CatchResolver $catches): array
+	{
+		$index = null;
+		foreach ($this->flowData['operations'] as $known => $node) {
+			if ($node === $operation) {
+				$index = $known;
+
+				break;
+			}
+		}
+
+		$remaining = null;
+		if ($classes !== null) {
+			$remaining = [];
+			foreach ($classes as $class) {
+				$remaining[strtolower($class)] = $class;
+			}
+		}
+
+		$targets = $mayExit ? [ControlFlow::EXIT] : [];
+		$edges = [];
+		$from = null;
+		$reached = false;
+		$at = $index !== null ? $this->flowData['operationTries'][$index] ?? null : null;
+		while ($at !== null && $remaining !== []) {
+			[$region, $phase] = $at;
+			[$tryCatches, $finally, $finallyEnd, $outer] = $this->flowData['tryRegions'][$region];
+			if ($phase === 'try') {
+				foreach ($tryCatches as [$entry, $types]) {
+					$tier = Tier::NEVER;
+					if ($remaining === null) {
+						$tier = self::anyCaught($types);
+					} else {
+						foreach ($remaining as $key => $class) {
+							$taken = self::catchTier($class, $types, $catches);
+							$tier = $taken > $tier ? $taken : $tier;
+							if ($taken === Tier::CERTAIN) {
+								unset($remaining[$key]);
+							}
+						}
+					}
+
+					if ($tier === Tier::NEVER) {
+						continue;
+					}
+
+					$reached = true;
+					self::go($from, $entry, $targets, $edges);
+					if ($tier === Tier::CERTAIN && $remaining === null) {
+						$remaining = [];
+					}
+
+					if ($remaining === []) {
+						break;
+					}
+				}
+			}
+
+			if ($remaining !== [] && $phase !== 'finally' && $finally !== null) {
+				self::go($from, $finally, $targets, $edges);
+				if ($finallyEnd === null) {
+					$remaining = [];
+
+					break;
+				}
+
+				$from = $finallyEnd;
+			}
+
+			$at = $outer;
+		}
+
+		if ($remaining !== []) {
+			self::go($from, ControlFlow::EXIT, $targets, $edges);
+		}
+
+		if (!$reached || ($classes === [])) {
+			$caught = Tier::NEVER;
+		} elseif ($remaining === [] && !$mayExit) {
+			$caught = Tier::CERTAIN;
+		} else {
+			$caught = Tier::POSSIBLE;
+		}
+
+		return [$caught, $targets, $edges];
+	}
+
+	/**
+	 * @param list<int> $targets
+	 * @param list<array{int, int}> $edges
+	 */
+	private static function go(?int $from, int $to, array &$targets, array &$edges): void
+	{
+		if ($from === null) {
+			if (!in_array($to, $targets, true)) {
+				$targets[] = $to;
+			}
+		} elseif (!in_array([$from, $to], $edges, true)) {
+			$edges[] = [$from, $to];
+		}
+	}
+
+	/**
+	 * @param list<string> $types
+	 */
+	private static function anyCaught(array $types): int
+	{
+		return in_array('throwable', $types, true) ? Tier::CERTAIN : Tier::POSSIBLE;
+	}
+
+	/**
+	 * @param list<string> $types
+	 */
+	private static function catchTier(string $class, array $types, ?CatchResolver $catches): int
+	{
+		$tier = Tier::NEVER;
+		foreach ($types as $type) {
+			$taken = $catches !== null
+				? $catches->catches($class, $type)
+				: ($type === 'throwable' || $type === strtolower($class) ? Tier::CERTAIN : Tier::POSSIBLE);
+			if ($taken === Tier::CERTAIN) {
+				return Tier::CERTAIN;
+			}
+
+			$tier = $taken > $tier ? $taken : $tier;
+		}
+
+		return $tier;
 	}
 
 	// How surely a catch of the body takes what the node throws: by the class's name, as a throw at the syntax tier;
@@ -469,7 +630,7 @@ final class VariableEffects
 	 * @param list<VariableEffect> $effects
 	 * @param list<Node> $neverCalls
 	 * @param array{defining?: array<int, true>, conditions?: array<int, int>, loops?: array<int, int>} $scope
-	 * @param list<array{Node, string, int, string|null, list<int>|null}> $terminations
+	 * @param list<array{Node, string, int, string|null, list<int>|null, list<array{int, int}>}> $terminations
 	 *
 	 * @internal
 	 */

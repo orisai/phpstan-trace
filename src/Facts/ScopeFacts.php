@@ -62,6 +62,8 @@ final class ScopeFacts
 
 	private bool $phpDocTypesAsCertain = false;
 
+	private ?CatchResolver $catches = null;
+
 	/** @var array{string, list<VariableEffect>}|null */
 	private ?array $effects = null;
 
@@ -319,6 +321,14 @@ final class ScopeFacts
 		$this->phpDocTypesAsCertain = $certain;
 	}
 
+	/**
+	 * @internal
+	 */
+	public function resolveCatchesWith(CatchResolver $catches): void
+	{
+		$this->catches = $catches;
+	}
+
 	public function treatsPhpDocTypesAsCertain(): bool
 	{
 		return $this->phpDocTypesAsCertain;
@@ -419,11 +429,12 @@ final class ScopeFacts
 	// no zero-iteration path, one that never runs no way into its body. By native types; with $phpDocTypesAsCertain by
 	// PHPDoc types too, as PHPStan's own flow with treatPhpDocTypesAsCertain (a decision only PHPDoc types make is not
 	// certain: without the flag its arm may run). With assumptions, an operation they state as terminating ends its path
-	// (VariableEffects::flow()).
+	// (VariableEffects::flow()); the catches an operation stated with CallEffect::throwing() reaches are decided by
+	// PHPStan's classes when a feed fed the facts, unless the assumptions give their own (Assumptions::withCatches()).
 	public function flow(?bool $phpDocTypesAsCertain = null, ?Assumptions $assumptions = null): ControlFlow
 	{
 		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
-		$terminations = $assumptions !== null ? $this->facts->terminations($assumptions) : [];
+		$terminations = $assumptions !== null ? $this->facts->terminations($assumptions, $this->catches) : [];
 		$digest = $this->digest() . ($terminations !== [] ? ':' . $assumptions->digest() : '');
 		$key = (int) $phpDocTypesAsCertain . ($terminations !== [] ? ':' . spl_object_id($assumptions) : '');
 		$known = $this->flows[$key] ?? null;

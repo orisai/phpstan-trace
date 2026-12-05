@@ -128,3 +128,11 @@ added `CallEffect::exiting()`, `exits()`; behaviour: `terminating()` without a c
 `getCaught()` POSSIBLE under `catch (Throwable)` (was CERTAIN), `CallEffect::key()` of an exiting effect is `tx`;
 internal: `VariableEffects::terminations()` and the `ControlFlow` constructor's `$terminations` entries are
 `[operation, kind, caught, class, continuations]`, `ControlFlow::graph()` lists `endTargets` and `throwsAtStart`.
+
+Added 2026-12-05 (the catches a termination reaches, [general-semantics.md](general-semantics.md#the-catches-a-termination-reaches-by-class-2026-12-05)):
+`Facts\CatchResolver`, `Facts\PhpstanCatchResolver`, `CallEffect::throwing(?array $classes = null, bool $orExit =
+false)`, `getThrownClasses()`, `mayExit()`, `decidesCatches()`, `Assumptions::withCatches()`, `catchResolver()`;
+behaviour: `Assumptions::isEmpty()` is false with a resolver only, `getThrows()` is null for several classes or an
+exit, `TerminatingOperations::throwsAt()` may answer `A|B`; internal: `ScopeFacts::resolveCatchesWith()`,
+`VariableEffects::terminations(Assumptions, ?CatchResolver $catches = null)` with a sixth entry (the edges from a
+finally's end), the flow data's `tryRegions` and `operationTries`.

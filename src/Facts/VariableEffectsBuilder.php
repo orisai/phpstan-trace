@@ -233,6 +233,7 @@ final class VariableEffectsBuilder
 	/**
 	 * @var list<array{
 	 *     phase: string,
+	 *     region: int,
 	 *     catches: list<array{int, list<string>}>,
 	 *     finally: int|null,
 	 *     handler: int,
@@ -241,6 +242,15 @@ final class VariableEffectsBuilder
 	 * }>
 	 */
 	private array $tries = [];
+
+	/**
+	 * @var list<array{list<array{int, list<string>}>, int|null, int|null, array{int, string}|null}> each try statement:
+	 *     its catches (entry block, the classes), its finally's entry and end blocks, the try and phase it is in
+	 */
+	private array $tryRegions = [];
+
+	/** @var array<int, array{int, string}> operation => the innermost try statement around it and its phase */
+	private array $operationTries = [];
 
 	/** @var list<array{int, int, int}> break target, continue target, the tries around the loop */
 	private array $loops = [];
@@ -380,6 +390,8 @@ final class VariableEffectsBuilder
 				'arguments' => $builder->arguments,
 				'conditions' => $builder->conditions,
 				'loops' => $builder->loopRegions,
+				'tryRegions' => $builder->tryRegions,
+				'operationTries' => $builder->operationTries,
 				'open' => $builder->open,
 			],
 			['statements' => $builder->statements, 'statementOf' => $builder->statementOf],
@@ -1599,12 +1611,27 @@ final class VariableEffectsBuilder
 	// its index).
 	private function operation(Node $node, bool $throws = true): void
 	{
+		$try = $this->innermostTry();
+		if ($try !== null) {
+			$this->operationTries[count($this->operations)] = $try;
+		}
+
 		$this->operations[] = $node;
 		$this->operationOrder[] = count($this->effects);
 		$this->blocks[$this->current][] = ControlFlow::OPERATION - count($this->operations) + 1;
 		if ($throws && isset($this->throws[$this->current])) {
 			$this->follow();
 		}
+	}
+
+	/**
+	 * @return array{int, string}|null
+	 */
+	private function innermostTry(): ?array
+	{
+		$try = $this->tries[count($this->tries) - 1] ?? null;
+
+		return $try !== null ? [$try['region'], $try['phase']] : null;
 	}
 
 	// Runs the effects held since the mark, where PHP runs them: an operand variable is read by the operation using it.
@@ -1775,8 +1802,11 @@ final class VariableEffectsBuilder
 
 		$after = $this->block(true);
 		$catchHandler = $finally !== null ? $this->block(true) : null;
+		$region = count($this->tryRegions);
+		$this->tryRegions[] = [$catches, $finally, null, $this->innermostTry()];
 		$this->tries[] = [
 			'phase' => 'try',
+			'region' => $region,
 			'catches' => $catches,
 			'finally' => $finally,
 			'handler' => $handler,
@@ -1840,6 +1870,7 @@ final class VariableEffectsBuilder
 			$this->current = $this->enter($finally);
 			$this->part($stmt->finally, $stmt->finally->stmts);
 			$end = $this->current;
+			$this->tryRegions[$region][2] = $end;
 			$try = $this->tries[$index];
 			array_pop($this->tries);
 			$done = [];

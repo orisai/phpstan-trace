@@ -86,6 +86,8 @@ final class ScopeFeed
 
 	private ReflectionProvider $reflectionProvider;
 
+	private PhpstanCatchResolver $catches;
+
 	private Container $container;
 
 	/** @var array<string, array<mixed>> */
@@ -102,12 +104,14 @@ final class ScopeFeed
 		$this->reflectionProvider = $reflectionProvider;
 		$this->container = $container;
 		$this->treatPhpDocTypesAsCertain = $treatPhpDocTypesAsCertain;
+		$this->catches = new PhpstanCatchResolver($reflectionProvider);
 	}
 
 	public function feed(Node $node, Scope $scope, VariableEffects $facts): void
 	{
 		$scoped = $facts->scope();
 		$scoped->followPhpDocTypes($this->treatPhpDocTypesAsCertain);
+		$scoped->resolveCatchesWith($this->catches);
 		if ($this->ends($node, $facts->getNode())) {
 			$class = $scope->isInTrait() ? $scope->getClassReflection() : null;
 			$scoped->complete($class !== null ? $class->getName() : '');

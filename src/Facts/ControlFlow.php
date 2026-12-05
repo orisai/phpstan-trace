@@ -96,7 +96,7 @@ final class ControlFlow
 	/** @var list<Node> */
 	private array $neverCalls;
 
-	/** @var list<array{Node, string, int, string|null, list<int>|null}> */
+	/** @var list<array{Node, string, int, string|null, list<int>|null, list<array{int, int}>}> */
 	private array $terminations;
 
 	/** @var array<int, list<int>> block => where the path continues after the operation ending it, of a termination that states it */
@@ -113,6 +113,12 @@ final class ControlFlow
 
 	/** @var array<int, int> block => its copy, of a loop head whose first iteration surely runs */
 	private array $copies = [];
+
+	/** @var array<int, int> copy => the loop (of $copyMaps) it is a copy of a block of */
+	private array $copyLoops = [];
+
+	/** @var list<array<int, int>> each copied loop's blocks => their copies */
+	private array $copyMaps = [];
 
 	/** @var array<int, true>|null the blocks only a call that never returns leads to */
 	private ?array $cutOff = null;
@@ -141,12 +147,15 @@ final class ControlFlow
 	 *     arguments: array<int, array{CallLike, int}>,
 	 *     conditions: array<int, array{Node, string, list<array{int, int, bool}>, Node|null}>,
 	 *     loops: array<int, array{Node, int, int, int, int, int, int}>,
+	 *     tryRegions: list<array{list<array{int, list<string>}>, int|null, int|null, array{int, string}|null}>,
+	 *     operationTries: array<int, array{int, string}>,
 	 *     open: bool
 	 * } $flow
 	 * @param list<Node> $neverCalls the calls, of the operations, the scope says never return
-	 * @param list<array{Node, string, int, string|null, list<int>|null}> $terminations the operations a consumer
-	 *     states as terminating: the kind of each one's stopping point, how surely a catch of the body takes it, the
-	 *     class it throws, the blocks its path continues in (null: the exit, its block's throw edge kept)
+	 * @param list<array{Node, string, int, string|null, list<int>|null, list<array{int, int}>}> $terminations the
+	 *     operations a consumer states as terminating: the kind of each one's stopping point, how surely a catch of
+	 *     the body takes it, the class it throws, the blocks its path continues in (null: the exit, its block's throw
+	 *     edge kept), the edges its path adds (from the end of a finally block it runs)
 	 * @param array{defining?: array<int, true>, conditions?: array<int, int>, loops?: array<int, int>} $scope what
 	 *     the scope tier decided besides the effects: by-reference may-writes, conditions (by node: CERTAIN always
 	 *     true, NEVER always false) and loops (by their deciding node: CERTAIN the first iteration runs, NEVER none)
@@ -182,8 +191,11 @@ final class ControlFlow
 			$ending[] = [$call, null];
 		}
 
-		foreach ($terminations as [$operation, , , , $targets]) {
+		foreach ($terminations as [$operation, , , , $targets, $edges]) {
 			$ending[] = [$operation, $targets];
+			foreach ($edges as [$from, $to]) {
+				$this->addEdge($from, $to);
+			}
 		}
 
 		foreach ($ending as [$call, $targets]) {
@@ -195,7 +207,7 @@ final class ControlFlow
 					if ($targets === null) {
 						unset($this->endTargets[$block]);
 					} else {
-						$this->endTargets[$block] = $targets;
+						$this->endTargets[$block] = $this->inCopy($block, $targets);
 					}
 				}
 			}
@@ -232,6 +244,45 @@ final class ControlFlow
 
 			$this->throwsAtStart[$block] = true;
 		}
+	}
+
+	// An edge of a termination's path, and its twin in a copy of the block's loop.
+	private function addEdge(int $from, int $to): void
+	{
+		$pairs = [[$from, $to]];
+		$copy = $this->copies[$from] ?? null;
+		if ($copy !== null) {
+			$pairs[] = [$copy, $this->inCopy($copy, [$to])[0]];
+		}
+
+		foreach ($pairs as [$block, $target]) {
+			foreach ($this->successors[$block] as $known) {
+				if ($known === $target) {
+					continue 2;
+				}
+			}
+
+			$this->successors[$block][] = $target;
+		}
+	}
+
+	/**
+	 * @param list<int> $targets
+	 * @return list<int> the targets as a path in the block goes to them: within a copied loop, its copies
+	 */
+	private function inCopy(int $block, array $targets): array
+	{
+		$loop = $this->copyLoops[$block] ?? null;
+		if ($loop === null) {
+			return $targets;
+		}
+
+		$mapped = [];
+		foreach ($targets as $target) {
+			$mapped[] = $this->copyMaps[$loop][$target] ?? $target;
+		}
+
+		return $mapped;
 	}
 
 	// The scope tier's decisions: a loop whose first iteration surely runs gets a copy of its head for the entry, whose
@@ -288,6 +339,11 @@ final class ControlFlow
 			}
 
 			$this->copies += $map;
+			foreach ($map as $copy) {
+				$this->copyLoops[$copy] = count($this->copyMaps);
+			}
+
+			$this->copyMaps[] = $map;
 		}
 
 		foreach ($conditions as $id => $tier) {

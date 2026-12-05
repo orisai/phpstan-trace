@@ -187,6 +187,13 @@ Coordinator's defaults, reported to the owner 2026-12-05 ([general-semantics.md]
   operation does not (implicit throws only at calls, includes and evals); the earlier effects of the try keep their
   own throw positions.
 
+- **The class hierarchy of a catch is the consumer's, through `CatchResolver`** (the owner's decision of 2026-12-04/05
+  that the visible effect for includes waits for PHPStan): `CallEffect::throwing()`/`exiting()` are opt-in, the old
+  `terminating()` keeps every catch reached; the scope tier decides by PHPStan's classes (`PhpstanCatchResolver`) when
+  a feed fed the facts, the syntax tier by name unless the assumptions give a resolver.
+- **A finally on a termination's way goes on outwards from its end for every path through it** (sound, imprecise, as
+  one finally block serves every way out); a copy of the block per way out is the fix once an answer needs it.
+
 ## A project or a library is PHPStan's `projectType`, 2026-12-04
 
 - **`orisai.trace.packageType` and the root `composer.json` `type` are replaced by `%projectType%`** (owner,

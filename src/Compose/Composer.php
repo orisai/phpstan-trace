@@ -57,6 +57,7 @@ use function array_pop;
 use function array_slice;
 use function assert;
 use function count;
+use function explode;
 use function in_array;
 use function is_array;
 use function is_string;
@@ -553,7 +554,9 @@ final class Composer
 				foreach ($states as $state) {
 					$thrown = $terminable !== [] ? $this->thrownAt($terminable, $frame, $state) : null;
 					if ($thrown !== null) {
-						$out->add(Flow::THROW, $state->withVar(self::THROWN, $thrown), $reason);
+						foreach (explode('|', $thrown) as $class) {
+							$out->add(Flow::THROW, $state->withVar(self::THROWN, ltrim($class, '\\')), $reason);
+						}
 
 						continue;
 					}

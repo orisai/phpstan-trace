@@ -120,7 +120,18 @@ final class AnswerMemoPropertiesTest extends TestCase
 				'an immutable value a domain or the scope feed builds, no memo',
 			),
 			'Facts/ControlFlow.php' => array_fill_keys(
-				['reaching', 'assumed', 'ends', 'endTargets', 'droppedThrows', 'throwsAtStart', 'defining', 'copies'],
+				[
+					'reaching',
+					'assumed',
+					'ends',
+					'endTargets',
+					'droppedThrows',
+					'throwsAtStart',
+					'defining',
+					'copies',
+					'copyLoops',
+					'copyMaps',
+				],
 				self::PER_BODY,
 			),
 			'Facts/ObjectFlow.php' => array_fill_keys(
@@ -173,6 +184,8 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'loopRegions',
 					'held',
 					'tries',
+					'tryRegions',
+					'operationTries',
 					'loops',
 					'stops',
 					'chains',

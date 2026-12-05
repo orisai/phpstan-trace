@@ -1784,6 +1784,56 @@ the shutdown function, nothing else).
   `TraceHooks::terminates()` answers or one declared `never` by a throw of an unknown class (a `catch (Throwable)`
   takes it), whether that call exits or throws.
 
+### The catches a termination reaches, by class (2026-12-05)
+
+phpstan-spaghetti's follow-up 25 (a catch that does not take what an always-throwing include throws) and phpstan-nette's
+clone of a forms container (`catch (LogicException)` around `Nette\NotImplementedException`) need a termination of
+several classes and catches decided by the class hierarchy. Built as a capability; no existing call changes its answers.
+
+- **The statement.** `CallEffect::throwing(?array $classes = null, bool $orExit = false)`: the operation always throws an
+  exception of one of the classes (null: any), or exits with `$orExit`; `exiting()` (above) is the exit alone. Read back
+  with `getThrownClasses()` (null any, `[]` none), `mayExit()`, `exits()`, `decidesCatches()` (true for these two,
+  false for `terminating()`); `getThrows()` is the one class when there is exactly one and no exit. Two answers join
+  to the union of the classes, an exit if either may (`join()`); with a `terminating()` they join as before.
+- **Which catch is reached.** A `Facts\CatchResolver` (`catches(string $thrown, string $caught): int`, CERTAIN /
+  POSSIBLE / NEVER, and a `fingerprint()` in the assumptions' digest) given with `Assumptions::withCatches()`; without
+  one the core compares names (the same class or `Throwable` CERTAIN, else POSSIBLE). At the scope tier the feed
+  hands the facts `Facts\PhpstanCatchResolver` (PHPStan's `ObjectType::isSuperTypeOf()`, a class PHPStan does not know
+  compared by name), used by `ScopeFacts::flow()` unless the assumptions give their own; it is public, so a consumer may
+  give it to the syntax tier's `flow()` too.
+- **The path.** From the operation, through the tries around it from the innermost (`VariableEffects::terminations()`,
+  recorded per operation by the builder: each try's catches, its finally's entry and end, the try around it): each
+  catch some remaining class may be of is reached (a class surely taken is no longer remaining; nothing after the
+  catch taking the last one is reached, neither a later catch nor the exit); a `finally` on the way (of a try whose
+  body or catch holds it) is entered and its end goes on outwards as the remaining classes do (the edge is added to the
+  finally's end for every path through it: sound, imprecise, as "one finally block serves every way out"); what
+  remains leaves the body (the exit); an exit goes to the exit directly. The operation's block loses its throw edge,
+  and a block leading only to it throws as before its effect (above). `getCaught()`: CERTAIN when every class is surely
+  taken and it cannot exit, NEVER when no catch is reached, else POSSIBLE; kind `throw` (`neverCall` when it may also
+  exit, `exit` when it only exits).
+- **Examples** (`TerminatingOperationTest`, syntax tier with a consumer's resolver of the runtime's classes):
+  `stop()` throwing `LogicException` or `RuntimeException` in `try { $x = 2; stop(); } catch (LogicException) { echo $x; }
+  catch (DomainException) { echo $x; } catch (UnexpectedValueException) { echo $x; }`: the `DomainException` catch
+  is not reached from the stop (only `$x = 1` reaches its echo, CERTAIN; by name all three catches get `$x = 2`); a
+  `DomainException` under `catch (LogicException)` then `catch (Throwable)`: the Throwable catch only from the try's
+  earlier positions, the end runs CERTAIN; a `RuntimeException` through an inner `finally` past an outer `catch
+  (LogicException)` leaves the body (the echo after runs POSSIBLE), a `LogicException` is taken there (CERTAIN). Scope
+  tier (`TerminatingScopeTest`, `Fixtures/ScopeFeed/terminating.php`): `clone $form` stated as throwing a
+  `NotImplementedException extends LogicException` in `try { … } catch (RuntimeException) { … } catch
+  (LogicException) { … } echo $x;`: caught CERTAIN, the final echo runs CERTAIN (syntax tier: caught POSSIBLE, the
+  echo POSSIBLE); under `catch (RuntimeException)` only: caught NEVER.
+- **What it does not do.** The earlier effects of the try keep their own throw positions, so a write two effects
+  before the operation still reaches every catch; `terminating()` keeps every catch reached (spaghetti's and nette's
+  calls unchanged). The composer: `TerminatingOperations::throwsAt()` may answer several classes as `A|B`, a path
+  leaving by each (`SoundnessTest`, `ScopeReach::clonedThrowsEitherClass()`: a `RuntimeException` path past a `catch
+  (LogicException)` leaves the try); the composer already decides a catch by PHPStan's classes.
+- **For phpstan-spaghetti, later.** Once PHPStan can type an include's throws (the upstream request "An extension cannot
+  give an include a throw type"), `FileFlow::assumeTerminating()` states `throwing($ends)` for the thrown classes of
+  `Typing\IncludeEnds` (an `''` entry, an exit, as `$orExit`; only `''`: `exiting()`), with
+  `Assumptions::withCatches()` of a resolver over PHPStan's classes (`PhpstanCatchResolver` with its reflection
+  provider) or through the scope tier's flow, which uses it already (`scope()->flow(null, $assumptions)`). Until then it
+  keeps `terminating()`.
+
 ### A file's top level completed by its consumer (2026-12-04)
 
 `ScopeFeed` marks a function-like complete at PHPStan's return statements node of it; a file's top level had no such

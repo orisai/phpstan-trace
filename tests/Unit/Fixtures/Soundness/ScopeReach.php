@@ -80,6 +80,32 @@ final class ScopeReach
 		mark('after', $holder->held);
 	}
 
+	public function clonedThrowsEitherClass(): void
+	{
+		$holder = new Holder(new Traced());
+		try {
+			$twoWays = $holder;
+			$clone = clone $twoWays;
+			mark('afterClone', $clone->held);
+		} catch (\LogicException $e) {
+			mark('caught', $holder->held);
+		}
+	}
+
+	public function clonedThrowsEitherClassBothCaught(): void
+	{
+		$holder = new Holder(new Traced());
+		try {
+			$twoWays = $holder;
+			$clone = clone $twoWays;
+			mark('afterClone', $clone->held);
+		} catch (\RuntimeException $e) {
+			mark('caughtRuntime', $holder->held);
+		} catch (\LogicException $e) {
+			mark('caughtLogic', $holder->held);
+		}
+	}
+
 	public function destructuredLiteral(): void
 	{
 		foreach ([[new Traced(), 1]] as [$traced, $other]) {

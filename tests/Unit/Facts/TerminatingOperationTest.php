@@ -17,6 +17,7 @@ use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt\Echo_;
+use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeFinder;
 use PHPUnit\Framework\TestCase;
 use function array_map;
@@ -172,6 +173,188 @@ final class TerminatingOperationTest extends TestCase
 			['write@2|write@4 possible', 'write@2|write@4 possible'],
 			self::reaching($body, $facts->flow($assumptions)),
 		);
+	}
+
+	public function testAnOperationThrowingSeveralClassesReachesTheCatchesTheClassesDecide(): void
+	{
+		$body = self::bodyOf('<?php function f() {
+			$x = 1;
+			try {
+				$x = 2;
+				stop();
+			} catch (LogicException $e) {
+				echo $x;
+			} catch (DomainException $e) {
+				echo $x;
+			} catch (UnexpectedValueException $e) {
+				echo $x;
+			}
+			echo $x;
+		}');
+		$facts = VariableEffects::of($body);
+		$call = self::first($body, FuncCall::class);
+		$throwing = Assumptions::none()
+			->withCall($call, CallEffect::unknown()->throwing(['LogicException', '\\RuntimeException']));
+		$byClass = $throwing->withCatches(new ClassHierarchyCatches());
+
+		self::assertSame(
+			['end@1 caught never runs possible', 'throw@5 caught possible runs possible'],
+			self::stops($facts->flow($byClass)),
+		);
+		self::assertSame(
+			['write@2|write@4 possible', 'write@2 certain', 'write@2|write@4 possible', 'write@2|write@4 possible'],
+			self::reaching($body, $facts->flow($byClass)),
+		);
+		self::assertSame(
+			[
+				'write@2|write@4 possible',
+				'write@2|write@4 possible',
+				'write@2|write@4 possible',
+				'write@2|write@4 possible',
+			],
+			self::reaching($body, $facts->flow($throwing)),
+			'by name a catch of another class may take it',
+		);
+		$effect = $throwing->callEffectAt($call);
+		self::assertNotNull($effect);
+		self::assertNull($effect->getThrows());
+		self::assertSame(['LogicException', 'RuntimeException'], $effect->getThrownClasses());
+	}
+
+	public function testACatchEveryClassIsSurelyTakenByEndsTheWay(): void
+	{
+		$body = self::bodyOf('<?php function f() {
+			$x = 1;
+			try {
+				$x = 2;
+				stop();
+			} catch (LogicException $e) {
+				echo $x;
+			} catch (Throwable $e) {
+				echo $x;
+			}
+			echo $x;
+		}');
+		$facts = VariableEffects::of($body);
+		$call = self::first($body, FuncCall::class);
+		$assumptions = Assumptions::none()
+			->withCall($call, CallEffect::unknown()->throwing(['DomainException']))
+			->withCatches(new ClassHierarchyCatches());
+
+		self::assertSame(
+			['end@1 caught never runs certain', 'throw@5 caught certain runs possible DomainException'],
+			self::stops($facts->flow($assumptions)),
+		);
+		self::assertSame(
+			['write@2|write@4 possible', 'write@2 certain', 'write@2|write@4 possible'],
+			self::reaching($body, $facts->flow($assumptions)),
+		);
+		self::assertSame(['write@2|write@4 possible'], self::reachingAtExit($facts->flow($assumptions), 'x'));
+	}
+
+	public function testAFinallyOnTheWayRunsAndItsEndGoesOnOutwards(): void
+	{
+		$body = self::bodyOf('<?php function f() {
+			$x = 1;
+			try {
+				try {
+					$x = 2;
+					stop();
+				} finally {
+					$x = 3;
+				}
+			} catch (LogicException $e) {
+				echo $x;
+			}
+			echo $x;
+		}');
+		$facts = VariableEffects::of($body);
+		$call = self::first($body, FuncCall::class);
+		$runtime = Assumptions::none()
+			->withCall($call, CallEffect::unknown()->throwing(['RuntimeException']))
+			->withCatches(new ClassHierarchyCatches());
+		$logic = Assumptions::none()
+			->withCall($call, CallEffect::unknown()->throwing(['LogicException']))
+			->withCatches(new ClassHierarchyCatches());
+		$orExit = Assumptions::none()
+			->withCall($call, CallEffect::unknown()->throwing(['LogicException'], true))
+			->withCatches(new ClassHierarchyCatches());
+
+		self::assertSame(
+			['end@1 caught never runs possible', 'throw@6 caught never runs possible RuntimeException'],
+			self::stops($facts->flow($runtime)),
+			'the finally runs, then the exception leaves the body',
+		);
+		self::assertSame(Tier::POSSIBLE, $facts->flow($runtime)->runs(self::nth($body, Echo_::class, 1)));
+		self::assertSame(
+			['end@1 caught never runs certain', 'throw@6 caught certain runs possible LogicException'],
+			self::stops($facts->flow($logic)),
+			'the finally runs, then the outer catch takes it',
+		);
+		self::assertSame(Tier::CERTAIN, $facts->flow($logic)->runs(self::nth($body, Echo_::class, 1)));
+		self::assertSame(
+			['end@1 caught never runs possible', 'neverCall@6 caught possible runs possible'],
+			self::stops($facts->flow($orExit)),
+			'an exit leaves the body without the finally',
+		);
+	}
+
+	public function testInALoopWhoseFirstIterationSurelyRunsTheCopyGoesToItsOwnCatch(): void
+	{
+		$body = self::bodyOf('<?php function f($o) {
+			$x = 1;
+			while ($o) {
+				try {
+					$x = 2;
+					stop();
+				} catch (LogicException $e) {
+					echo $x;
+				}
+			}
+			echo $x;
+		}');
+		$facts = VariableEffects::of($body);
+		$facts->scope()->feedLoop(self::first($body, While_::class), true);
+		$assumptions = Assumptions::none()
+			->withCall(self::first($body, FuncCall::class), CallEffect::unknown()->throwing(['LogicException']));
+		$flow = $facts->scope()->flow(false, $assumptions);
+
+		self::assertSame(
+			['end@1 caught never runs certain', 'throw@6 caught certain runs possible LogicException'],
+			self::stops($flow),
+		);
+		self::assertSame(['write@2|write@5 possible', 'write@2|write@5 possible'], self::reaching($body, $flow));
+		self::assertSame(Tier::CERTAIN, $flow->runs(self::first($body, Echo_::class)));
+	}
+
+	public function testTheWaysAnOperationEndsJoinAndKeyApart(): void
+	{
+		$logic = CallEffect::unknown()->throwing(['LogicException']);
+		$runtime = CallEffect::unknown()->throwing(['RuntimeException', 'LogicException']);
+		$exits = CallEffect::unknown()->exiting();
+
+		self::assertSame(['LogicException', 'RuntimeException'], $logic->join($runtime)->getThrownClasses());
+		self::assertFalse($logic->join($runtime)->mayExit());
+		self::assertSame(['LogicException'], $logic->join($exits)->getThrownClasses());
+		self::assertTrue($logic->join($exits)->mayExit());
+		self::assertNull($logic->join($exits)->getThrows());
+		self::assertTrue($exits->join($exits)->exits());
+		self::assertNull(CallEffect::unknown()->throwing()->join($logic)->getThrownClasses());
+		self::assertTrue($logic->join(CallEffect::unknown()->terminating('LogicException'))->terminates());
+		self::assertFalse($logic->join(CallEffect::unknown()->terminating('LogicException'))->decidesCatches());
+		self::assertSame(
+			'LogicException',
+			$logic->join(CallEffect::unknown()->terminating('LogicException'))->getThrows(),
+		);
+		self::assertStringContainsString(
+			'ut(LogicException)?',
+			CallEffect::unknown()->terminating('\\LogicException')->key(),
+		);
+		self::assertStringContainsString('ut?', CallEffect::unknown()->terminating()->key());
+		self::assertStringContainsString('ut[LogicException|RuntimeException]?', $runtime->key());
+		self::assertStringContainsString('utx?', $exits->key());
+		self::assertStringContainsString('utx[*]?', CallEffect::unknown()->throwing(null, true)->key());
+		self::assertSame([], $exits->getThrownClasses());
 	}
 
 	public function testAStatementWithoutAClassOrNotTerminatingChangesNothing(): void

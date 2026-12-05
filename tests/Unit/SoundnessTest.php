@@ -173,6 +173,15 @@ final class SoundnessTest extends PHPStanTestCase
 			$this->trace($class, 'clonedThrowsPastTheCatch'),
 			'a catch the thrown class may not be of takes it or not',
 		);
+		self::assertSame(
+			['throw' => '', 'next' => 'caught:T'],
+			$this->trace($class, 'clonedThrowsEitherClass'),
+			'each class of the clone goes its own way: the RuntimeException past the catch',
+		);
+		self::assertSame(
+			['next' => 'caughtLogic:T (maybe), caughtRuntime:T (maybe)'],
+			$this->trace($class, 'clonedThrowsEitherClassBothCaught'),
+		);
 		self::assertSame(['next' => 'destructured:T (maybe)'], $this->trace($class, 'destructuredLiteral'));
 		self::assertSame(['next' => 'opaque:unbound:?:T'], $this->trace($class, 'extraArgument'));
 	}

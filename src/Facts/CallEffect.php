@@ -3,10 +3,13 @@
 namespace OriPhpstan\Trace\Facts;
 
 use LogicException;
+use function array_values;
+use function count;
 use function implode;
 use function ksort;
 use function ltrim;
 use function sprintf;
+use function strtolower;
 
 // What a call (or a clone) does to the objects it is handed and what it returns, for the identity facts: how surely it
 // modifies its receiver and each argument, what its result is, what it does with the callables it is handed, whether it
@@ -61,9 +64,14 @@ final class CallEffect
 
 	private bool $terminates = false;
 
-	private ?string $throws = null;
+	private bool $mayExit = false;
 
-	private bool $exits = false;
+	private bool $mayThrow = false;
+
+	/** @var list<string>|null null: any class */
+	private ?array $thrown = null;
+
+	private bool $decidesCatches = false;
 
 	/** @var list<string>|null */
 	private ?array $deepClonedFields = null;
@@ -190,13 +198,41 @@ final class CallEffect
 
 	// The operation never completes: with a class, it always throws an exception of that class, which a catch of the
 	// body may take; without one, it never returns: it exits or throws an exception of any class, which a catch of the
-	// body, even of Throwable, may take or not. Either way the exception may reach every catch around it.
+	// body, even of Throwable, may take or not. Either way the exception may reach every catch around it, whatever its
+	// class (the precise statements: throwing(), exiting()).
 	public function terminating(?string $throws = null): self
 	{
 		$copy = clone $this;
 		$copy->terminates = true;
-		$copy->exits = false;
-		$copy->throws = $throws !== null ? ltrim($throws, '\\') : null;
+		$copy->mayExit = $throws === null;
+		$copy->mayThrow = true;
+		$copy->thrown = $throws !== null ? [ltrim($throws, '\\')] : null;
+		$copy->decidesCatches = false;
+
+		return $copy;
+	}
+
+	// The operation always throws an exception of one of the classes (null: of any class), or, with $orExit, ends the
+	// script instead. The catches around it are reached as the classes decide (Assumptions::withCatches(), at the scope
+	// tier by PHPStan's classes): a catch none of them may be of is not reached, nothing after a catch every class
+	// surely is of; a finally block on the way runs, and the path goes on from its end. An exit reaches no catch and runs
+	// no finally block.
+
+	/**
+	 * @param list<string>|null $classes
+	 */
+	public function throwing(?array $classes = null, bool $orExit = false): self
+	{
+		if ($classes === []) {
+			throw new LogicException('An operation throwing needs a class, or null for any.');
+		}
+
+		$copy = clone $this;
+		$copy->terminates = true;
+		$copy->mayExit = $orExit;
+		$copy->mayThrow = true;
+		$copy->thrown = $classes !== null ? self::classes($classes) : null;
+		$copy->decidesCatches = true;
 
 		return $copy;
 	}
@@ -207,8 +243,10 @@ final class CallEffect
 	{
 		$copy = clone $this;
 		$copy->terminates = true;
-		$copy->exits = true;
-		$copy->throws = null;
+		$copy->mayExit = true;
+		$copy->mayThrow = false;
+		$copy->thrown = [];
+		$copy->decidesCatches = true;
 
 		return $copy;
 	}
@@ -262,15 +300,39 @@ final class CallEffect
 		return $this->terminates;
 	}
 
+	// The one class the operation always throws, null when it may throw another or end the script.
 	public function getThrows(): ?string
 	{
-		return $this->throws;
+		return $this->mayThrow && !$this->mayExit && $this->thrown !== null && count($this->thrown) === 1
+			? $this->thrown[0]
+			: null;
+	}
+
+	/**
+	 * @return list<string>|null the classes the operation may throw (an empty list: it throws nothing), null when any
+	 */
+	public function getThrownClasses(): ?array
+	{
+		return $this->mayThrow ? $this->thrown : [];
+	}
+
+	// Whether the operation may end the script instead of throwing.
+	public function mayExit(): bool
+	{
+		return $this->terminates && $this->mayExit;
 	}
 
 	// Whether the operation always ends the script (exiting()).
 	public function exits(): bool
 	{
-		return $this->exits;
+		return $this->terminates && $this->mayExit && !$this->mayThrow;
+	}
+
+	// Whether the catches the operation reaches are decided by the classes it throws (throwing(), exiting()); false
+	// for terminating(), whose exception may reach every catch around it.
+	public function decidesCatches(): bool
+	{
+		return $this->terminates && $this->decidesCatches;
 	}
 
 	/**
@@ -323,8 +385,20 @@ final class CallEffect
 			: self::RUNS_NOW;
 		$joined->runsUnknownCode = $this->runsUnknownCode || $other->runsUnknownCode;
 		$joined->terminates = $this->terminates && $other->terminates;
-		$joined->exits = $joined->terminates && $this->exits && $other->exits;
-		$joined->throws = $joined->terminates && $this->throws === $other->throws ? $this->throws : null;
+		if ($joined->terminates && $this->decidesCatches && $other->decidesCatches) {
+			$joined->decidesCatches = true;
+			$joined->mayExit = $this->mayExit || $other->mayExit;
+			$joined->mayThrow = $this->mayThrow || $other->mayThrow;
+			$joined->thrown = $this->getThrownClasses() !== null && $other->getThrownClasses() !== null
+				? self::classes([...$this->getThrownClasses(), ...$other->getThrownClasses()])
+				: null;
+		} elseif ($joined->terminates) {
+			$throws = $this->getThrows() === $other->getThrows() ? $this->getThrows() : null;
+			$joined->mayExit = $throws === null;
+			$joined->mayThrow = true;
+			$joined->thrown = $throws !== null ? [$throws] : null;
+		}
+
 		$joined->deepClonedFields = $this->deepClonedFields === $other->deepClonedFields
 			? $this->deepClonedFields
 			: null;
@@ -356,10 +430,43 @@ final class CallEffect
 			implode(',', $callables),
 			$this->otherCallables,
 			$this->runsUnknownCode ? 'u' : '-',
-			$this->terminates ? 't' . ($this->exits ? 'x' : '') . ($this->throws !== null ? '(' . $this->throws . ')' : '') : '-',
+			$this->terminationKey(),
 			$this->deepClonedFields === null ? '?' : '(' . implode(',', $this->deepClonedFields) . ')',
 			$this->reason,
 		);
+	}
+
+	private function terminationKey(): string
+	{
+		if (!$this->terminates) {
+			return '-';
+		}
+
+		if (!$this->decidesCatches) {
+			return 't' . ($this->getThrows() !== null ? '(' . $this->getThrows() . ')' : '');
+		}
+
+		$thrown = $this->getThrownClasses();
+
+		return 't' . ($this->mayExit ? 'x' : '')
+			. ($this->mayThrow ? '[' . ($thrown !== null ? implode('|', $thrown) : '*') . ']' : '');
+	}
+
+	/**
+	 * @param list<string> $classes
+	 * @return list<string> without a leading backslash, once each (case-insensitively), sorted
+	 */
+	private static function classes(array $classes): array
+	{
+		$unique = [];
+		foreach ($classes as $class) {
+			$class = ltrim($class, '\\');
+			$unique[strtolower($class)] ??= $class;
+		}
+
+		ksort($unique);
+
+		return array_values($unique);
 	}
 
 	private static function tier(int $tier): int

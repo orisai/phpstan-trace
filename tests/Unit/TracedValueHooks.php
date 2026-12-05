@@ -27,6 +27,7 @@ use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Expression;
 use PHPStan\Reflection\ClassReflection;
 use ReflectionMethod;
+use RuntimeException;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Traced;
 use function array_keys;
 use function array_unique;
@@ -183,9 +184,15 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations
 
 	public function throwsAt(Expr $operation, Frame $frame, PathState $state): ?string
 	{
-		return $operation instanceof Clone_ && $operation->expr instanceof Variable && $operation->expr->name === 'unclonable'
-			? LogicException::class
-			: null;
+		if (!$operation instanceof Clone_ || !$operation->expr instanceof Variable) {
+			return null;
+		}
+
+		if ($operation->expr->name === 'twoWays') {
+			return LogicException::class . '|' . RuntimeException::class;
+		}
+
+		return $operation->expr->name === 'unclonable' ? LogicException::class : null;
 	}
 
 	public function condition(Expr $condition, Frame $frame, PathState $state): ?bool
