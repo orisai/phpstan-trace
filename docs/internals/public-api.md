@@ -122,3 +122,9 @@ clone's return statements node and completes the using class's context.
 
 Added 2026-12-04: `ScopeFeed::completeFile(array $stmts, VariableEffects $facts): bool` (a file's top level completed by
 its consumer, [general-semantics.md](general-semantics.md#a-files-top-level-completed-by-its-consumer-2026-12-04)).
+
+Changed 2026-12-05 (an exit is never caught, [general-semantics.md](general-semantics.md#an-exit-is-never-caught-2026-12-05)):
+added `CallEffect::exiting()`, `exits()`; behaviour: `terminating()` without a class gives its stopping point
+`getCaught()` POSSIBLE under `catch (Throwable)` (was CERTAIN), `CallEffect::key()` of an exiting effect is `tx`;
+internal: `VariableEffects::terminations()` and the `ControlFlow` constructor's `$terminations` entries are
+`[operation, kind, caught, class, continuations]`, `ControlFlow::graph()` lists `endTargets` and `throwsAtStart`.

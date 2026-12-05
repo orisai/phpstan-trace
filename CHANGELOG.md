@@ -45,3 +45,5 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   object of its own, PHP 8.5's clone-with, withers, discarded copies); what a domain says a call does enters as a
   `Facts\CallEffect` through `Facts\Assumptions` (`Facts\CallEffects`), with PHPStan's purity, immutability, `$this`
   returns and the side effects it lists of a callee the call binds as the scope tier's defaults
+- Operations a consumer states as never completing end the path in the flow (`Facts\CallEffect::terminating()`,
+  `exiting()`): an exit reaches no catch and no `finally`

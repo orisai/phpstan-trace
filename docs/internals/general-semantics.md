@@ -1755,6 +1755,35 @@ include, an eval).
   `Container` clone through `TerminatingOperations` (its forms `TraceHooks`) and, where it reads the facts, through
   `Assumptions::withCall()`.
 
+### An exit is never caught (2026-12-05)
+
+`CallEffect::terminating()` without a class stood for an exit as well as a throw of an unknown class, and
+`VariableEffects::caught()` gave such a stopping point CERTAIN under `catch (Throwable)`. PHP runs no catch and no
+`finally` on an exit: pinned by `ExitBehaviourTest` on the PHP running the tests (7.4 and 8.4 in CI; checked by hand on
+7.4, 8.4 and 8.5), with `Fixtures/Exit/exit.php` (`exit`, `die`, a function and a closure that exit inside
+`try { … } catch (Throwable $e) { … } finally { … }` in an outer `try … finally`: the output is the try's first line and
+the shutdown function, nothing else).
+
+- **`CallEffect::exiting()`**: the operation always ends the script. Its stopping point is of kind `exit`, `getCaught()`
+  NEVER; its path goes to the body's exit only (`ControlFlow`: the operation's block loses its throw edge, so no
+  catch and no `finally` is reached from it), and a block leading only to it throws as before its effect only (an
+  exception after its last effect would be the operation's own): `try { $x = 2; stop(); } catch (Throwable $e) { echo
+  $x; } finally { echo $x; } echo $x;` gives `$x = 1` before the try at each echo, CERTAIN, and the write `$x = 2`
+  reaches the body's exit through the stop only (`TerminatingOperationTest`). `exits()` says it.
+- **`terminating()` without a class keeps its meaning, made conservative**: it never returns, exiting or throwing an
+  exception of any class, so a catch around it, even of `Throwable`, may take it: `getCaught()` POSSIBLE (was
+  CERTAIN under `catch (Throwable)`), kind `neverCall`; its block keeps its throw edge into every catch, as before.
+  `terminating($class)` is unchanged (a throw of the class, every catch reached through the block's edge, caught by
+  name).
+- The earlier statements of the try keep their throw positions (every effect position of a try may throw, the
+  builder's model, "a statement may throw anywhere"): in `$x = 2; $y = $o->name; stop();` the write still reaches the
+  `catch` through the read's position.
+- The syntax tier's own `exit` is unchanged: a stopping point of kind `exit`, caught NEVER, its path to the exit; its
+  block keeps the throw edge every block of a try has.
+- The composer is unchanged: it ends a path at an `exit` (`Flow::EXIT`, no `finally` run) and at a call
+  `TraceHooks::terminates()` answers or one declared `never` by a throw of an unknown class (a `catch (Throwable)`
+  takes it), whether that call exits or throws.
+
 ### A file's top level completed by its consumer (2026-12-04)
 
 `ScopeFeed` marks a function-like complete at PHPStan's return statements node of it; a file's top level had no such

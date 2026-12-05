@@ -63,6 +63,8 @@ final class CallEffect
 
 	private ?string $throws = null;
 
+	private bool $exits = false;
+
 	/** @var list<string>|null */
 	private ?array $deepClonedFields = null;
 
@@ -187,12 +189,26 @@ final class CallEffect
 	}
 
 	// The operation never completes: with a class, it always throws an exception of that class, which a catch of the
-	// body may take; without one, it ends the path as a call that never returns.
+	// body may take; without one, it never returns: it exits or throws an exception of any class, which a catch of the
+	// body, even of Throwable, may take or not. Either way the exception may reach every catch around it.
 	public function terminating(?string $throws = null): self
 	{
 		$copy = clone $this;
 		$copy->terminates = true;
+		$copy->exits = false;
 		$copy->throws = $throws !== null ? ltrim($throws, '\\') : null;
+
+		return $copy;
+	}
+
+	// The operation always ends the script (an exit, a call that always exits): no catch of the body is reached from
+	// it and no finally block runs.
+	public function exiting(): self
+	{
+		$copy = clone $this;
+		$copy->terminates = true;
+		$copy->exits = true;
+		$copy->throws = null;
 
 		return $copy;
 	}
@@ -251,6 +267,12 @@ final class CallEffect
 		return $this->throws;
 	}
 
+	// Whether the operation always ends the script (exiting()).
+	public function exits(): bool
+	{
+		return $this->exits;
+	}
+
 	/**
 	 * @return list<string>|null
 	 */
@@ -301,6 +323,7 @@ final class CallEffect
 			: self::RUNS_NOW;
 		$joined->runsUnknownCode = $this->runsUnknownCode || $other->runsUnknownCode;
 		$joined->terminates = $this->terminates && $other->terminates;
+		$joined->exits = $joined->terminates && $this->exits && $other->exits;
 		$joined->throws = $joined->terminates && $this->throws === $other->throws ? $this->throws : null;
 		$joined->deepClonedFields = $this->deepClonedFields === $other->deepClonedFields
 			? $this->deepClonedFields
@@ -333,7 +356,7 @@ final class CallEffect
 			implode(',', $callables),
 			$this->otherCallables,
 			$this->runsUnknownCode ? 'u' : '-',
-			$this->terminates ? 't' . ($this->throws !== null ? '(' . $this->throws . ')' : '') : '-',
+			$this->terminates ? 't' . ($this->exits ? 'x' : '') . ($this->throws !== null ? '(' . $this->throws . ')' : '') : '-',
 			$this->deepClonedFields === null ? '?' : '(' . implode(',', $this->deepClonedFields) . ')',
 			$this->reason,
 		);

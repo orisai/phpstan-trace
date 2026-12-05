@@ -333,7 +333,9 @@ final class VariableEffects
 	}
 
 	/**
-	 * @return list<array{Node, int, string|null}>
+	 * @return list<array{Node, string, int, string|null, list<int>|null}> the operation, the kind of its stopping point,
+	 *     how surely a catch of the body takes it, the class it throws, the blocks its path continues in (null: the
+	 *     body's exit, and every catch around through the throw edge of its block)
 	 *
 	 * @internal
 	 */
@@ -346,13 +348,27 @@ final class VariableEffects
 				continue;
 			}
 
-			$terminations[] = [$operation, $this->caught($operation, $effect->getThrows()), $effect->getThrows()];
+			if ($effect->exits()) {
+				$terminations[] = [$operation, StoppingPoint::EXIT, Tier::NEVER, null, [ControlFlow::EXIT]];
+
+				continue;
+			}
+
+			$thrown = $effect->getThrows();
+			$terminations[] = [
+				$operation,
+				$thrown !== null ? StoppingPoint::THROW : StoppingPoint::NEVER_CALL,
+				$this->caught($operation, $thrown),
+				$thrown,
+				null,
+			];
 		}
 
 		return $terminations;
 	}
 
-	// How surely a catch of the body takes what the node throws: by the class's name, as a throw at the syntax tier.
+	// How surely a catch of the body takes what the node throws: by the class's name, as a throw at the syntax tier;
+	// without a class it may exit, so not even a Throwable catch takes it surely.
 	private function caught(Node $node, ?string $class): int
 	{
 		$class = $class !== null ? strtolower($class) : null;
@@ -369,7 +385,7 @@ final class VariableEffects
 					$name = strtolower(
 						ltrim($resolved instanceof Name ? $resolved->toString() : $type->toString(), '\\'),
 					);
-					if ($name === 'throwable' || $name === $class) {
+					if (($name === 'throwable' && $class !== null) || $name === $class) {
 						$caught = Tier::CERTAIN;
 					}
 				}
@@ -453,7 +469,7 @@ final class VariableEffects
 	 * @param list<VariableEffect> $effects
 	 * @param list<Node> $neverCalls
 	 * @param array{defining?: array<int, true>, conditions?: array<int, int>, loops?: array<int, int>} $scope
-	 * @param list<array{Node, int, string|null}> $terminations
+	 * @param list<array{Node, string, int, string|null, list<int>|null}> $terminations
 	 *
 	 * @internal
 	 */

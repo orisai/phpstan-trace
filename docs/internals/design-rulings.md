@@ -174,6 +174,19 @@ questions") confirmed the defaults the sections above report; they are rulings n
   certain, PHPStan-modelled parameters possible, a new object unreachable until it escapes, an object from outside
   standing for any value, `__clone()` unknown at the syntax tier, `CallEffect::terminates()`) are confirmed as well.
 
+## Exits and the catches a termination reaches, 2026-12-05
+
+Coordinator's defaults, reported to the owner 2026-12-05 ([general-semantics.md](general-semantics.md#an-exit-is-never-caught-2026-12-05)):
+
+- **`CallEffect::terminating()` without a class means "exits or throws any class"**: a catch around it, even of
+  `Throwable`, POSSIBLY takes it; an operation known to exit is stated with `exiting()` (never caught, no `finally`).
+  The old call keeps its edges (every catch reached), so no consumer's answer moves but the stopping point's
+  `getCaught()`.
+- **A termination stating where its path goes takes its block's throw edge and the "after" part of the throw edge of
+  every block leading only to it**: the positions between the previous effect and the operation throw nothing the
+  operation does not (implicit throws only at calls, includes and evals); the earlier effects of the try keep their
+  own throw positions.
+
 ## A project or a library is PHPStan's `projectType`, 2026-12-04
 
 - **`orisai.trace.packageType` and the root `composer.json` `type` are replaced by `%projectType%`** (owner,

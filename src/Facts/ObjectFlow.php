@@ -104,6 +104,8 @@ final class ObjectFlow
 	 *     successors: list<list<int>>,
 	 *     throws: array<int, int>,
 	 *     ends: array<int, int>,
+	 *     endTargets: array<int, list<int>>,
+	 *     throwsAtStart: array<int, true>,
 	 *     stops: list<array{string, Node, int, int}>,
 	 *     operations: list<Node>,
 	 *     definite: array<int, true>,
@@ -314,7 +316,9 @@ final class ObjectFlow
 				break;
 			}
 
-			$thrown = self::join($thrown, $state);
+			if (!isset($this->graph['throwsAtStart'][$block])) {
+				$thrown = self::join($thrown, $state);
+			}
 		}
 
 		if (!$stopped && $end === null) {
@@ -322,8 +326,9 @@ final class ObjectFlow
 		}
 
 		$out = [];
-		if (!$stopped) {
-			foreach ($end !== null ? [ControlFlow::EXIT] : $this->graph['successors'][$block] as $successor) {
+		$targets = $end !== null ? $this->graph['endTargets'][$block] ?? null : null;
+		if (!$stopped || $targets !== null) {
+			foreach ($end !== null ? $targets ?? [ControlFlow::EXIT] : $this->graph['successors'][$block] as $successor) {
 				$out[] = [$successor, $state];
 			}
 		}

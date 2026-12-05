@@ -96,8 +96,17 @@ final class ControlFlow
 	/** @var list<Node> */
 	private array $neverCalls;
 
-	/** @var list<array{Node, int, string|null}> */
+	/** @var list<array{Node, string, int, string|null, list<int>|null}> */
 	private array $terminations;
+
+	/** @var array<int, list<int>> block => where the path continues after the operation ending it, of a termination that states it */
+	private array $endTargets = [];
+
+	/** @var array<int, int> block => its throw edge, dropped because a termination ending it states where it goes */
+	private array $droppedThrows = [];
+
+	/** @var array<int, true> blocks whose throw edge carries only their start: they lead only to such a termination */
+	private array $throwsAtStart = [];
 
 	/** @var array<int, true> may-writes of by-reference arguments, which define the variable */
 	private array $defining = [];
@@ -135,8 +144,9 @@ final class ControlFlow
 	 *     open: bool
 	 * } $flow
 	 * @param list<Node> $neverCalls the calls, of the operations, the scope says never return
-	 * @param list<array{Node, int, string|null}> $terminations the operations a consumer states as terminating: how
-	 *     surely a catch of the body takes what each throws and its class (null: it never returns)
+	 * @param list<array{Node, string, int, string|null, list<int>|null}> $terminations the operations a consumer
+	 *     states as terminating: the kind of each one's stopping point, how surely a catch of the body takes it, the
+	 *     class it throws, the blocks its path continues in (null: the exit, its block's throw edge kept)
 	 * @param array{defining?: array<int, true>, conditions?: array<int, int>, loops?: array<int, int>} $scope what
 	 *     the scope tier decided besides the effects: by-reference may-writes, conditions (by node: CERTAIN always
 	 *     true, NEVER always false) and loops (by their deciding node: CERTAIN the first iteration runs, NEVER none)
@@ -167,19 +177,60 @@ final class ControlFlow
 		$this->neverCalls = $neverCalls;
 		$this->terminations = $terminations;
 		$this->decide($flow['conditions'], $flow['loops'], $scope['conditions'] ?? [], $scope['loops'] ?? []);
-		$ending = $neverCalls;
-		foreach ($terminations as [$operation]) {
-			$ending[] = $operation;
+		$ending = [];
+		foreach ($neverCalls as $call) {
+			$ending[] = [$call, null];
 		}
 
-		foreach ($ending as $call) {
+		foreach ($terminations as [$operation, , , , $targets]) {
+			$ending[] = [$operation, $targets];
+		}
+
+		foreach ($ending as [$call, $targets]) {
 			foreach ($this->operationPositions($call) as $position) {
 				$block = intdiv($position, self::BLOCK);
 				$offset = $position % self::BLOCK;
 				if (!isset($this->ends[$block]) || $this->ends[$block] > $offset) {
 					$this->ends[$block] = $offset;
+					if ($targets === null) {
+						unset($this->endTargets[$block]);
+					} else {
+						$this->endTargets[$block] = $targets;
+					}
 				}
 			}
+		}
+
+		// A termination stating where its path goes is the only way out of its block: the positions before it in the
+		// block throw nothing (implicit throws only at calls, includes and evals, each ending its block in a try).
+		foreach ($this->endTargets as $block => $_) {
+			if (isset($this->throws[$block])) {
+				$this->droppedThrows[$block] = $this->throws[$block];
+				unset($this->throws[$block]);
+			}
+		}
+
+		// An exception after the last effect of a block leading only to such a termination would be thrown by the
+		// termination itself, so the block throws as before its effect only.
+		if ($this->droppedThrows === []) {
+			return;
+		}
+
+		foreach ($this->successors as $block => $successors) {
+			if ($successors === [] || !isset($this->throws[$block]) || isset($this->ends[$block])) {
+				continue;
+			}
+
+			foreach ($successors as $successor) {
+				if (
+					($this->ends[$successor] ?? null) !== 0
+					|| ($this->droppedThrows[$successor] ?? null) !== $this->throws[$block]
+				) {
+					continue 2;
+				}
+			}
+
+			$this->throwsAtStart[$block] = true;
 		}
 	}
 
@@ -585,6 +636,8 @@ final class ControlFlow
 	 *     successors: list<list<int>>,
 	 *     throws: array<int, int>,
 	 *     ends: array<int, int>,
+	 *     endTargets: array<int, list<int>>,
+	 *     throwsAtStart: array<int, true>,
 	 *     stops: list<array{string, Node, int, int}>,
 	 *     operations: list<Node>,
 	 *     definite: array<int, true>,
@@ -600,6 +653,8 @@ final class ControlFlow
 			'successors' => $this->successors,
 			'throws' => $this->throws,
 			'ends' => $this->ends,
+			'endTargets' => $this->endTargets,
+			'throwsAtStart' => $this->throwsAtStart,
 			'stops' => $this->stops,
 			'operations' => $this->operations,
 			'definite' => $this->definite,
@@ -651,10 +706,10 @@ final class ControlFlow
 		}
 
 		$thrown = [];
-		foreach ($this->terminations as [$operation, $caught, $class]) {
+		foreach ($this->terminations as [$operation, $kind, $caught, $class]) {
 			foreach ($this->operationPositions($operation) as $position) {
 				$thrown[count($stops)] = $class;
-				$stops[] = [$class !== null ? StoppingPoint::THROW : StoppingPoint::NEVER_CALL, $operation, $caught, $position];
+				$stops[] = [$kind, $operation, $caught, $position];
 			}
 		}
 
@@ -846,13 +901,13 @@ final class ControlFlow
 			}
 
 			$targets = [];
-			foreach ($end !== null ? [self::EXIT] : $this->successors[$block] as $successor) {
+			foreach ($end !== null ? $this->endTargets[$block] ?? [self::EXIT] : $this->successors[$block] as $successor) {
 				$targets[] = [$successor, $state];
 			}
 
 			if (isset($this->throws[$block])) {
 				// An exception may leave the block before or after any of its effects.
-				$targets[] = [$this->throws[$block], $start + $state];
+				$targets[] = [$this->throws[$block], isset($this->throwsAtStart[$block]) ? $start : $start + $state];
 			}
 
 			foreach ($targets as [$successor, $out]) {
@@ -1243,9 +1298,14 @@ final class ControlFlow
 			$seen[$block] = true;
 			if (isset($this->throws[$block])) {
 				$work[] = $this->throws[$block];
+			} elseif (!$ends && isset($this->droppedThrows[$block])) {
+				$work[] = $this->droppedThrows[$block];
 			}
 
-			foreach ($ends && isset($this->ends[$block]) ? [self::EXIT] : $this->successors[$block] as $successor) {
+			$next = $ends && isset($this->ends[$block])
+				? $this->endTargets[$block] ?? [self::EXIT]
+				: $this->successors[$block];
+			foreach ($next as $successor) {
 				$work[] = $successor;
 			}
 		}
@@ -1265,7 +1325,9 @@ final class ControlFlow
 	{
 		$end = $this->ends[$block] ?? null;
 		if ($end !== null && $end >= $offset) {
-			return $this->blocked($block, $offset, $end, $avoid, $cuts, false) ? [] : [self::EXIT];
+			return $this->blocked($block, $offset, $end, $avoid, $cuts, false)
+				? []
+				: $this->endTargets[$block] ?? [self::EXIT];
 		}
 
 		return $this->blocked(
