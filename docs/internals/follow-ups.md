@@ -10,9 +10,9 @@ core's API is in their own follow-ups (orisai/phpstan-nette and orisai/phpstan-s
 - [The core plan](#the-core-plan): the composer on the facts, steps 7–10, the consumers still to move
 - [Scope tier and scope pass](#scope-tier-and-scope-pass): trait methods per using class, a file's top level, the
   typer's syntax lookups
-- [Composer](#composer): the outcome a branch is entered on, positions inside an entered body, the order within a
-  statement, later-invoked callables, a project-wide call index, the parent of the traced object, `goto`, generators,
-  values carrying per-field presence
+- [Composer](#composer): positions inside an entered body, a loop condition evaluated after a run, the order within
+  a statement, later-invoked callables, a project-wide call index, the parent of the traced object, `goto`,
+  generators, values carrying per-field presence
 - [Class hierarchy](#class-hierarchy): properties and abstract methods of the core
 - [Deduplication with the dependents](#deduplication-with-the-dependents)
 - [Blocked on upstream](#blocked-on-upstream)
@@ -69,17 +69,19 @@ phpstan-nette's read point and typer are the askers.
 
 ## Composer
 
-- **The outcome a branch is entered on.** `TraceHooks::condition()` lets a domain decide a condition, nothing lets it
-  assume one: the outcome of a branch condition is no fact on the trace's path (`ScopeFacts::conditionAt()` answers only
-  what PHPStan's types decide). A hook handing the domain the outcome each arm is entered on would let phpstan-nette
-  prove a clone under a guard on the attachment (`if ($form->getParent() === $this) { clone $this; }`) or under a
-  presence guard of a name added on some paths (its design rulings, 2026-12-05).
 - **Positions inside an entered body.** A call the composer enters is one position of the caller's try: its catch
   sees the paths before and after the call and what the body throws by itself, not the paths at the body's own
   positions that may throw, so a callee undoing an effect it made before a throw is not seen half-way
   ([general-semantics.md](general-semantics.md#the-composer-enters-a-catch-from-the-positions-of-its-try-2026-12-06)).
   Exact would be a position throw of the callee's own positions leaving the body while a try of a caller is open
   (a count of open tries across activations instead of per activation), dropped past the outermost one.
+- **A loop condition evaluated after a run.** `ConditionOutcomes` enters a while or for loop's body on its condition
+  and the paths skipping the loop on it false; the paths leaving after a run of the body assume nothing, because the
+  composer evaluates the condition once, before the loop (its calls are not repeated per run either). Exact would be
+  the condition evaluated again on each path ending a run (its effects run, its false outcome assumed on the way
+  out), which `ConvergingState` domains would see as one more way into the fixpoint; a `do` loop's condition
+  likewise. `assert()` is assumed true as PHPStan narrows; a domain wanting production (`zend.assertions` off) has no
+  switch ([general-semantics.md](general-semantics.md#the-outcome-a-branch-is-entered-on-2026-12-06)).
 - **The order within a statement.** A domain's `TerminatingOperations::throwsAt()` answers for the clones and includes
   of a statement before the statement runs, so a clone inside another expression (`[clone $this]`,
   `$this->keep(clone $this)`) is judged at the statement's start, not after the parts evaluated before it.

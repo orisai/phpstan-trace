@@ -68,3 +68,42 @@ Logged: for each catch the composer runs, the paths entering it (`Composer::tryN
   statement overwrote).
 
 **What the dependents change.** Nothing: no interface changed, and both `tests/Unit` pass unchanged over the commit.
+
+## 2. The outcome a branch is entered on
+
+Measured the same way, the "before" being the composer with the hook never asked (what v1.x gives, the
+`SummaryBuilder` changes only adding the conditions to `Arm` and `Loop`): the new fixtures
+(`Fixtures/Soundness/BranchOutcomes.php`) traced by `TracedValueHooks`, which marks a condition naming `known()` or
+`->known` with its outcome and refuses the other outcome of one the path holds for certain. Bodies entered are
+unchanged on every fixture (1, or 2 where a helper is called; the same with `PartitionedMarkState`): the hook refines
+the paths, it enters nothing new. The answers:
+
+| Fixture | Before | After |
+|---|---|---|
+| `thenAndElse` | throw: —; next: `after` | throw: `known('a')=true`; next: `after, known('a')=false` |
+| `elseifAfterAFalseCondition` | throw: — | throw: `known('a')=false, known('b')=true` |
+| `earlyReturnGuard` | next: `guarded (maybe), impossible (maybe)` | next: `guarded (maybe), …` (no `impossible`) |
+| `bothOperandsOfATrueConjunction` (partitioned) | throw: — | throw: `known('a')=true, known('b')=true` |
+| `eitherOperandOfAFalseConjunction` | `impossible (maybe)` | plain: `impossible (maybe)` (the two ways joined at the branch's end); partitioned: no `impossible` |
+| `bothOperandsOfAFalseDisjunction` (partitioned) | throw: — | throw: `known('a')=false, known('b')=false` |
+| `comparedWithABool` | next: `notExactlyTrue` | next: `known('a') === true=false, notExactlyTrue` (no outcome of the operand) |
+| `ternaryArms`, `rightOperandOfAnd`, `rightOperandOfOr` | `impossible (maybe), ran (maybe)` | `ran (maybe)` (no `impossible`) |
+| `rightOperandOfCoalesce` | `ran (maybe)` | `isset(known('a'))=… (maybe), ran (maybe)` |
+| `whileLoop` | `afterLoop (maybe), body (maybe), impossible (maybe)` | no `impossible`; `afterLoop` stays possible (after a run nothing is assumed) |
+| `whileLoopLeftByABreak` | `afterBreak (maybe)` | unchanged (a break assumes nothing) |
+| `asserted` | `impossible (maybe)` | `known('a')=true` |
+| `sideEffects` (`if ($value = known('a'))`) | — | the assignment whole on each outcome |
+| `issetOfTwo` | — | throw: `isset($this->known['a'])=true, isset($this->known['b'])=true` |
+| `tooManyAlternatives` (nine `||`) | — | throw: the whole disjunction true (past `MAX_SPLIT`); next: each alternative false |
+| `matchTrue` | `impossible (maybe), ran (maybe)` | `ran (maybe)`, the arm on `true === known('a')` |
+
+(— : no mark; the ways out of every fixture are the same before and after, no path is dropped where the toy domain
+holds no contradiction.) Every change is a state the runtime cannot reach that the old model gave (an arm entered on
+the outcome its condition rules out) or a fact the runtime establishes that the old model did not hand over.
+
+**What the dependents change.** Nothing: neither implements `ConditionOutcomes`, so the composer never builds
+`AssumedOutcomes` for them; the new `Arm` and `Loop` parameters default to nothing and no dependent constructs either
+(phpstan-nette uses `Ir\Leaf` only for its statement). Both `tests/Unit` pass unchanged over the commit (2,031; 3,244
+with 598 skipped). Merging only the core breaks nothing; phpstan-nette's clone guards stay unproven until it
+implements the hook ([general-semantics.md](general-semantics.md#the-outcome-a-branch-is-entered-on-2026-12-06)
+holds the intended code).

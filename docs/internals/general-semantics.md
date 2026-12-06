@@ -2132,3 +2132,121 @@ breaking through a `finally`), `testThePathsEnteringACatchJoinAsTheWaysOutOfANod
 `ScopeReach::clonedThrowsExactlyPastANarrowerCatch()`/`clonedThrowsASubclassIntoANarrowerCatch()` moved the writes
 before the try (a write in the try after a `new` reaches every catch, as in the facts). What changed, counted:
 [composer-flow-differential.md](composer-flow-differential.md#1-the-composer-enters-a-catch-from-the-positions-of-its-try).
+
+### The outcome a branch is entered on (2026-12-06)
+
+`TraceHooks::condition()` lets a domain decide a condition on a path; nothing let it assume one, so inside
+`if ($form->getParent() === $this) { clone $this; }` or `if (isset($this['f'])) { … }` after a conditional add the
+domain did not know what the guard established (phpstan-nette's clone proofs, its design rulings of 2026-12-05). The
+facts' `ScopeFacts::conditionAt()` answers only what PHPStan's types decide, not a fact on the trace's path.
+
+- **The hook.** `Compose\ConditionOutcomes` (optional on the hooks, as `TerminatingOperations` is): `assume(Expr
+  $condition, bool $outcome, Frame, PathState): ?PathState`, the path with what the domain learns, the path unchanged
+  (the default: hooks that do not implement it are never asked, so no existing answer moves), or null when the outcome
+  cannot hold on the path, which then does not enter that code.
+- **Where it is asked** (`Composer::entering()`, `Compose\AssumedOutcomes`), always after the condition was evaluated
+  on the path:
+  - an `if`/`elseif` arm on its condition true, every later arm (`elseif`, `else`, the empty `else` of an `if` without
+    one) on it false, so `if (!$c) { return; }` leaves the rest of the body entered on `$c`; a `switch` case on
+    `$subject == $case` and a `match` arm on `$subject === $condition` (the synthesized comparisons the branch already
+    holds), the default on each false; a nullsafe call on `$x !== null` (its condition);
+  - an arm of an expression branch on the outcome it is entered on (`Ir\Arm::getAssumed()`, built by
+    `SummaryBuilder`): a ternary's arms on its condition, the right operand of `&&` on the left true and of `||` on it
+    false, the right operand of `??` and the assignment of `??=` on `isset($left)` false, the skipping arms on the
+    other outcome;
+  - a `while` or `for` loop's body on its condition (`Ir\Loop::getCondition()`, a `for`'s last), the paths skipping the
+    loop on it false; after a run of the body nothing is assumed (the composer evaluates the condition once, before
+    the loop; a later evaluation is not on the path), a `do` loop assumes nothing;
+  - the paths after an `assert()` statement on its condition true (`Ir\Leaf::getAsserted()`), as PHPStan narrows
+    (with `zend.assertions` off the code after it runs anyway: a domain wanting the production view ignores it).
+- **What the core splits** (`AssumedOutcomes`, before the hook): `!$c` is `$c` with the other outcome; `$a && $b` true
+  is `$a` true then `$b` true, false is two paths, `$a` false, or `$a` true and `$b` false (evaluation order: `$b` ran
+  only on the second); `||` the other way round, `and`/`or` alike; `isset($a, $b)` is `isset($a) && isset($b)`; `$c ==
+  true`, `$c != false`, `$c === true` true (and the `false` forms) are `$c` with the outcome, both outcomes for a loose
+  comparison, the true one only for a strict one (`$c !== true` leaves `$c` any value but `true`, no outcome of `$c`:
+  the comparison comes whole); a path the hook refuses on one way is dropped from that way. More than
+  `AssumedOutcomes::MAX_SPLIT` (8) distinct paths from one condition: the condition comes whole instead. Everything
+  else comes whole as written: an assignment (`if ($x = $this->find())`), a call, `instanceof`, a comparison. The
+  split paths join where the arm's paths join (the end of the branch), unless a `PartitionedState` keeps them apart.
+- **Side effects.** The hook is handed the expression after its evaluation ran on the path (its calls, its magic
+  methods such as `offsetExists()`, an assignment's write): the outcome is the value it had then, not what evaluating
+  it again would give; what a domain learns from it holds until the path changes what decides it (a removal of the
+  child a `getParent()` guard established), which the domain's own effects must undo.
+
+**Tests.** `SoundnessTest::testCodeIsEnteredOnTheOutcomeOfItsCondition` (`Fixtures/Soundness/BranchOutcomes.php`; the
+toy domain `TracedValueHooks` marks a condition naming `known()` or `->known` with its outcome and refuses the other
+outcome of one the path holds for certain): an `if` and the code after it, an `elseif` after a false condition, an
+early-return guard (the impossible arm after it not entered), both operands of a true `&&`, the two ways of a false one
+(joined at the branch's end: the impossible arm possible; kept apart by `PartitionedMarkState`: not entered), a false
+`||`, `=== true`, the arms of a ternary, `&&`, `||`, `??`, a `while` loop's body and the code after it, `assert()`,
+a `match (true)` arm, a condition with side effects (the assignment whole), `isset()` of two, nine alternatives
+(whole). What changed, counted:
+[composer-flow-differential.md](composer-flow-differential.md#2-the-outcome-a-branch-is-entered-on).
+
+**For phpstan-nette (not built here).** Its `AttachmentTraceHooks` (component tree under the attachment domain) would
+implement `ConditionOutcomes`:
+
+```php
+public function assume(Expr $condition, bool $outcome, Frame $frame, PathState $state): ?PathState
+{
+	$tree = ComponentTreeModel::tree($state);
+	// `$form->getParent() === $c` (either side) true: every object $form may be is a child of the one object $c is.
+	if ($outcome && $condition instanceof Identical) {
+		foreach ([[$condition->left, $condition->right], [$condition->right, $condition->left]] as [$call, $parent]) {
+			if (
+				!$call instanceof MethodCall
+				|| !$call->name instanceof Identifier
+				|| $call->name->toLowerString() !== 'getparent'
+				|| $call->getArgs() !== []
+			) {
+				continue;
+			}
+
+			$parents = Values::of($parent, $frame, $state, $this);
+			$children = Values::of($call->var, $frame, $state, $this);
+			if (count($parents) !== 1 || $children === []) {
+				return $state;
+			}
+
+			$parentId = array_key_first($parents);
+			foreach ($children as $child => $_) {
+				$tree = $tree->withParent($parentId)->withPresent($parentId, "\0parentOf:" . $child, [$child => true]);
+			}
+
+			return ComponentTreeModel::withTree($state, $tree);
+		}
+	}
+
+	// `isset($c['name'])`: the name present (held as on the paths adding it) or absent.
+	if ($condition instanceof Isset_ && $condition->vars[0] instanceof ArrayDimFetch) {
+		$fetch = $condition->vars[0];
+		$parents = Values::of($fetch->var, $frame, $state, $this);
+		if (count($parents) !== 1 || !$fetch->dim instanceof String_) {
+			return $state;
+		}
+
+		$parentId = array_key_first($parents);
+		$name = $fetch->dim->value;
+		if ($tree->presence($parentId, $name) === Certainty::NEVER && $outcome) {
+			return null;
+		}
+
+		return ComponentTreeModel::withTree($state, $outcome
+			? $tree->withPresent($parentId, $name, $tree->held($parentId, $name))
+			: $tree->withAbsent($parentId, $name));
+	}
+
+	return $state;
+}
+```
+
+`formsUnder()` reads `children($id)` whatever their names, so the `\0parentOf:` child makes `clone $this` inside the
+guard proven where `$form` holds only forms the trace created (`throwsAt()` answers `NotImplementedException`); a
+removal of the form (`removeComponent($form)`, `$form->setParent(null)`, `unset($c[…])` of its name) must drop the
+synthetic child too, and so must anything making the tree open for `$c`. `isset($c['f'])` on a name a factory serves is
+already proven without the hook (the guard runs the factory, ruling of 2026-12-05); for a name added on some paths only
+(no factory) the true arm holds it present with what the adds held, the false arm absent, and the clone inside the
+true arm is proven when every add held a form. `$form->lookup(X::class, false) === $c` stays no proof (an ancestor,
+the children between unknown). The names are phpstan-nette's at 51925ca6 (`ComponentTreeModel::withTree()` is private
+there and would be made public; `Certainty` is `Component\Shape\Certainty`); the shape is what matters: refine the tree
+by the outcome, null where the tree proves the other one.

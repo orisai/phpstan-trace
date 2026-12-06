@@ -186,3 +186,12 @@ from the paths before and after each position of its try that may throw (was the
 `ConvergingState` the paths after each statement and call), a catch of `Throwable` taking them all; a `finally` runs on
 those paths too; `ConvergingState` no longer changes how a catch is entered; a path running on from every way out of
 an arm or a `finally` carries no thrown class.
+
+Added 2026-12-06 (the outcome a branch is entered on, [general-semantics.md](general-semantics.md#the-outcome-a-branch-is-entered-on-2026-12-06)):
+`Compose\ConditionOutcomes` (`assume(Expr $condition, bool $outcome, Frame $frame, PathState $state): ?PathState`,
+optional on a domain's `TraceHooks`, as `TerminatingOperations` is), `Ir\Leaf::getAsserted()`; internal
+`Compose\AssumedOutcomes` (the core's split, `MAX_SPLIT`), `Ir\Arm::getAssumed()` and the constructor's fifth
+parameter, `Ir\Loop::getCondition()` and the constructor's seventh. Behaviour: hooks not implementing the interface see no change. A
+dependent's `TracingApiTest` lists `ConditionOutcomes` when it implements it. phpstan-nette's intended use for the clone
+guards is written in the section linked above.
+
