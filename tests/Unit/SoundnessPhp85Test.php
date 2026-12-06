@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Trace\Unit;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\CloneWith;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\ConstantClosures;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\NeverReturning;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\Pipes;
 
 // The PHP 8.5 constructs the core reads, parsed as PHP 8.5 on any runtime that can run PHPStan.
@@ -30,6 +31,15 @@ final class SoundnessPhp85Test extends PHPStanTestCase
 		self::assertSame(['next' => 'inClosure:T'], $this->trace(Pipes::class, 'pipedClosure'));
 		self::assertSame(['next' => 'recorded:T'], $this->trace(Pipes::class, 'pipedStatic'));
 		self::assertSame(['next' => 'chained:T, given:T'], $this->trace(Pipes::class, 'chained'));
+	}
+
+	// A call declared `never` exits (no catch, no finally block) or throws (a `never` return type needs PHP 8.1).
+	public function testACallThatNeverReturnsExitsOrThrows(): void
+	{
+		self::assertSame(
+			['exit' => 'halting', 'next' => 'caught, finally, halting (maybe)'],
+			$this->trace(NeverReturning::class, 'inATry'),
+		);
 	}
 
 	// A closure in a constant expression (a parameter's default) is no callable the trace created: invoking it is an

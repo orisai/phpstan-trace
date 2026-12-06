@@ -3,7 +3,6 @@
 namespace Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness;
 
 use Exception;
-use Throwable;
 
 final class FinallyBlocks
 {
@@ -76,23 +75,6 @@ final class FinallyBlocks
 		} finally {
 			mark('finally');
 		}
-	}
-
-	public function neverReturning(): void
-	{
-		try {
-			self::halt();
-		} catch (Throwable $e) {
-			mark('caught');
-		} finally {
-			mark('finally');
-		}
-	}
-
-	private static function halt(): never
-	{
-		mark('halting');
-		undefined_halt();
 	}
 
 	public function afterACatch(): void

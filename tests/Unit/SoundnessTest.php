@@ -293,10 +293,6 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['next' => 'finally'], $this->trace(FinallyBlocks::class, 'returnReplacesAThrow'));
 		self::assertSame(['throw' => ''], $this->trace(FinallyBlocks::class, 'throwReplacesAReturn'));
 		self::assertSame(['exit' => ''], $this->trace(FinallyBlocks::class, 'notOnExit'));
-		self::assertSame(
-			['exit' => 'halting', 'next' => 'caught, finally, halting (maybe)'],
-			$this->trace(FinallyBlocks::class, 'neverReturning'),
-		);
 		self::assertSame(['next' => 'caught, finally'], $this->trace(FinallyBlocks::class, 'afterACatch'));
 	}
 
