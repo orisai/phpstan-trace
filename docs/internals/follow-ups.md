@@ -7,12 +7,12 @@ re-check an entry against the code before acting on it. User-visible gaps are in
 the owner's decisions are in [design-rulings.md](design-rulings.md). Open work of the dependents that only needs the
 core's API is in their own follow-ups (orisai/phpstan-nette and orisai/phpstan-spaghetti `docs/internals/follow-ups.md`).
 
-- [The core plan](#the-core-plan): the composer on the facts, the catch entered from the try's start, steps 7–10, the
-  consumers still to move
+- [The core plan](#the-core-plan): the composer on the facts, steps 7–10, the consumers still to move
 - [Scope tier and scope pass](#scope-tier-and-scope-pass): trait methods per using class, a file's top level, the
   typer's syntax lookups
-- [Composer](#composer): the outcome a branch is entered on, the order within a statement, later-invoked callables, a
-  project-wide call index, the parent of the traced object, `goto`, generators, values carrying per-field presence
+- [Composer](#composer): the outcome a branch is entered on, positions inside an entered body, the order within a
+  statement, later-invoked callables, a project-wide call index, the parent of the traced object, `goto`, generators,
+  values carrying per-field presence
 - [Class hierarchy](#class-hierarchy): properties and abstract methods of the core
 - [Deduplication with the dependents](#deduplication-with-the-dependents)
 - [Blocked on upstream](#blocked-on-upstream)
@@ -30,11 +30,6 @@ core side.
   these. An answer change, reviewed as "at least as precise" (owner, 2026-11-30). Design:
   [step 5](general-semantics.md#step-5-the-core-side-phpstan-decides-what-the-syntax-cannot-2026-11-30), "What remains
   for steps 6 and later".
-- **A catch entered from the try's start.** `Composer::tryNode()` enters every catch with the states the try started
-  in (and, for a `ConvergingState`, the states its calls collected), as if the try's first statement could throw. The
-  facts follow the ruling "only a position that may throw leads into a try's catches" (2026-12-06); the composer does
-  not, so a catch still sees the state before writes of literals that cannot throw. Sound, imprecise. Design:
-  [general-semantics.md](general-semantics.md#only-a-position-that-may-throw-leads-into-a-trys-catches-2026-12-06).
 - **Steps 7–9** ([what remains](general-semantics.md#step-6-the-core-side-object-identity-2026-11-30), "What remains
   for steps 7–9"):
   - step 7, the consumers' clone models: a domain states what a clone copies (`CallEffect::cloned()`), such as a
@@ -79,6 +74,12 @@ phpstan-nette's read point and typer are the askers.
   what PHPStan's types decide). A hook handing the domain the outcome each arm is entered on would let phpstan-nette
   prove a clone under a guard on the attachment (`if ($form->getParent() === $this) { clone $this; }`) or under a
   presence guard of a name added on some paths (its design rulings, 2026-12-05).
+- **Positions inside an entered body.** A call the composer enters is one position of the caller's try: its catch
+  sees the paths before and after the call and what the body throws by itself, not the paths at the body's own
+  positions that may throw, so a callee undoing an effect it made before a throw is not seen half-way
+  ([general-semantics.md](general-semantics.md#the-composer-enters-a-catch-from-the-positions-of-its-try-2026-12-06)).
+  Exact would be a position throw of the callee's own positions leaving the body while a try of a caller is open
+  (a count of open tries across activations instead of per activation), dropped past the outermost one.
 - **The order within a statement.** A domain's `TerminatingOperations::throwsAt()` answers for the clones and includes
   of a statement before the statement runs, so a clone inside another expression (`[clone $this]`,
   `$this->keep(clone $this)`) is judged at the statement's start, not after the parts evaluated before it.

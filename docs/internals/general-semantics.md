@@ -2080,3 +2080,55 @@ above; the class is unknown, so any catch, `Throwable` taking it surely). PHPSta
   7.4 runtime's PHPStan does not read `never` as a type: the exit carries `halting` without the finally, the catch
   runs on the throw). What changed, counted:
   [flow-rulings-differential.md](flow-rulings-differential.md#3-a-call-that-never-returns-exits-or-throws-any-class).
+
+### The composer enters a catch from the positions of its try (2026-12-06)
+
+The composer (`Composer::tryNode()`) entered every catch with the paths the try started on (and, for a
+`ConvergingState`, the paths after each statement and call of the try in its body), as if only the try's first
+statement could throw: what an earlier call of the try did was invisible in a catch entered from a later one
+(`try { $x->a(); $x->b(); } catch (E $e) { use($x); }` saw the state before `a()`, never the state after it that `b()`
+throws in), and a statement that cannot throw was treated as possibly not run. The facts follow the rulings above; the
+composer now does too.
+
+- **The positions.** In a try, each node of its body's program that may throw is a position (`Composer::throwingAt()`):
+  a call (`CallSite`: a method or function call, a `new`, a callable invoked), a property access (`PropertyAccess`,
+  a hook or `__get()`/`__set()` may run, a typed property may refuse), a method PHP calls by itself (`MagicCall`:
+  `offsetGet()`, `__toString()`, `getIterator()`, `count()`, …) and a statement `VariableEffectsBuilder::cannotThrow()`
+  does not take (the same whitelist as the facts', `Ir\Leaf::mayThrow()`). The paths before and after each position
+  leave by a throw of an unknown class (the facts' "the block of a position throws, and so does its end"); nested
+  branches, loops and tries of the same body included, the positions of a catch when the try has a `finally` or an
+  outer try of the body holds it, those of a `finally` when an outer try of the body holds it.
+- **The catches by class.** Such a throw carries no class: a catch of `Throwable` takes it surely, any other catch may
+  (`Composer::catches()`), so a catch after a `catch (Throwable)` is entered from no position. A throw of the code
+  keeps its class as before (`throw new X`, a clone or include a domain states through `TerminatingOperations`, which
+  on that path is the statement's only throw: its position adds nothing there), a call that never returns leaves by an
+  exit and by a throw of any class (ruling above), an exit reaches no catch and no `finally`.
+- **One position per call.** An entered body is one position: the paths before the call and after it enter the
+  catch, and what the body throws by itself comes as its own paths (with their classes). The positions inside the body
+  are not positions of the caller's try: a throw from the middle of a callee after part of its effects is approximated
+  by the paths before and after the call, sound for a domain whose state grows along a path (each effect only adds) and
+  not for one that undoes an effect inside the callee. The facts take a call as one position too.
+- **Out of the try.** A position's throw that no catch surely takes leaves the try by its throw, through its `finally`,
+  to the tries around it in the same body; past the body's outermost try it is dropped: outside a try no position's
+  throw is a path (the composer never materialised them there, and a consumer's ways out of a body are unchanged).
+  A `finally` returning or throwing replaces it (`try { a(); } finally { return; }` runs on after a throw of `a()` with
+  the state before `a()`'s effects possible).
+- **The finally block** runs on each way out but an exit, once per class pending (the path without its class; running
+  on, it leaves the way it came, the class restored).
+- **The paths' class does not leak any more.** A path running on from a callable's or a handler's throw (an arm joins
+  every way out of what it ran) or from a `finally` that returned kept the path variable `\0thrown`: such paths no
+  longer join their siblings, and the stale class decided a later catch. Every way out joined into running paths
+  drops it (`Composer::runningOn()`), and so does a `finally` leaving by itself.
+- **Bounded.** The paths entering a catch are the paths of the `throw` bucket of the try's body, which joins as every
+  way out of a node does: one path per path variables, kept apart by a `PartitionedState` up to `Flow::MAX_PARTITIONS`
+  (8), joined past it (`SoundnessTest::testThePathsEnteringACatchJoinAsTheWaysOutOfANodeDo`: twelve marks in a try, a
+  catch entered by six paths of a partitioned domain; four for three marks; one for the plain domain).
+- **`ConvergingState`** asks for the loop entries only; a catch is entered from the positions for every domain.
+
+**Tests.** `SoundnessTest::testACatchIsEnteredFromThePositionsOfItsTryThatMayThrow` (`Fixtures/Soundness/CatchEntries.php`:
+the state after each call, a quiet statement, nothing that throws, a `Throwable` catch first, a stated clone at the
+try's start, nested tries, a catch's position through the `finally`, a `finally` returning, a `finally` alone, a loop
+breaking through a `finally`), `testThePathsEnteringACatchJoinAsTheWaysOutOfANodeDo`; `SoundnessTest`'s
+`ScopeReach::clonedThrowsExactlyPastANarrowerCatch()`/`clonedThrowsASubclassIntoANarrowerCatch()` moved the writes
+before the try (a write in the try after a `new` reaches every catch, as in the facts). What changed, counted:
+[composer-flow-differential.md](composer-flow-differential.md#1-the-composer-enters-a-catch-from-the-positions-of-its-try).

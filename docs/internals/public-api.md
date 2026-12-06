@@ -179,3 +179,10 @@ lexical class when no subclass overrides; in an `open` project nothing changes.
 Same date, later: the scanned set leaves out the files PHPStan excludes from scanning (`excludePaths` `analyseAndScan`
 or the flat list, [class-hierarchy.md](class-hierarchy.md#excludepaths)); the internal `ScannedFiles::__construct()` and
 `ScannedFiles::create()` take PHPStan's scan excluder (the service `fileExcluderScan`). No other signature changes.
+
+Changed 2026-12-06 (the composer enters a catch from the positions of its try, [general-semantics.md](general-semantics.md#the-composer-enters-a-catch-from-the-positions-of-its-try-2026-12-06)):
+added `Ir\Leaf::mayThrow()`; internal `VariableEffectsBuilder::cannotThrow()` is public. Behaviour: a catch is entered
+from the paths before and after each position of its try that may throw (was the paths entering the try, and for a
+`ConvergingState` the paths after each statement and call), a catch of `Throwable` taking them all; a `finally` runs on
+those paths too; `ConvergingState` no longer changes how a catch is entered; a path running on from every way out of
+an arm or a `finally` carries no thrown class.
