@@ -26,7 +26,7 @@ final class TraceConfiguration
 
 	private const PATH = ['parameters', 'orisai', 'trace'];
 
-	private const KEYS = ['traceModelledBodies', 'buildWorkers', 'testPaths'];
+	private const KEYS = ['traceModelledBodies', 'buildWorkers', 'testPaths', 'countTestDoubles'];
 
 	private bool $traceModelledBodies;
 
@@ -34,6 +34,8 @@ final class TraceConfiguration
 
 	/** @var list<string>|null */
 	private ?array $testPaths;
+
+	private bool $countTestDoubles;
 
 	/**
 	 * @param array<mixed> $config
@@ -85,7 +87,13 @@ final class TraceConfiguration
 			}
 		}
 
+		$countTestDoubles = $config['countTestDoubles'];
+		if (!is_bool($countTestDoubles)) {
+			throw self::expected('countTestDoubles', 'bool', $countTestDoubles);
+		}
+
 		$this->traceModelledBodies = $traceModelledBodies;
+		$this->countTestDoubles = $countTestDoubles;
 		$this->buildWorkers = $buildWorkers;
 		$this->testPaths = $testPaths;
 	}
@@ -106,6 +114,12 @@ final class TraceConfiguration
 	public function testPaths(): ?array
 	{
 		return $this->testPaths;
+	}
+
+	// Experimental: whether test doubles count as subclasses of a closed project (Hierarchy\Finality).
+	public function countTestDoubles(): bool
+	{
+		return $this->countTestDoubles;
 	}
 
 	private static function path(string $key): string

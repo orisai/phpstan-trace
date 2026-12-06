@@ -20,6 +20,7 @@ final class ExtensionTest extends PHPStanTestCase
 					'testPaths' => null,
 					'traceModelledBodies' => false,
 					'buildWorkers' => null,
+					'countTestDoubles' => true,
 				],
 			],
 			self::getContainer()->getParameter('orisai'),

@@ -11,6 +11,7 @@ final class TraceConfigurationTest extends BaseTestCase
 
 	private const DEFAULTS = [
 		'testPaths' => null,
+		'countTestDoubles' => true,
 		'traceModelledBodies' => false,
 		'buildWorkers' => null,
 	];
@@ -21,15 +22,18 @@ final class TraceConfigurationTest extends BaseTestCase
 		self::assertNull($defaults->testPaths());
 		self::assertFalse($defaults->traceModelledBodies());
 		self::assertNull($defaults->buildWorkers());
+		self::assertTrue($defaults->countTestDoubles());
 
 		$set = new TraceConfiguration([
 			'testPaths' => ['tests'],
 			'traceModelledBodies' => true,
 			'buildWorkers' => 3,
+			'countTestDoubles' => false,
 		]);
 		self::assertSame(['tests'], $set->testPaths());
 		self::assertTrue($set->traceModelledBodies());
 		self::assertSame(3, $set->buildWorkers());
+		self::assertFalse($set->countTestDoubles());
 	}
 
 	/**
@@ -66,6 +70,11 @@ final class TraceConfigurationTest extends BaseTestCase
 		yield 'a flag of a wrong type' => [
 			['traceModelledBodies' => 'yes'] + self::DEFAULTS,
 			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}traceModelledBodies' expects to be bool, 'yes' given.",
+		];
+
+		yield 'the test doubles switch of a wrong type' => [
+			['countTestDoubles' => null] + self::DEFAULTS,
+			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}countTestDoubles' expects to be bool, NULL given.",
 		];
 	}
 

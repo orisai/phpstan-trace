@@ -79,6 +79,16 @@ final class TestCode
 		return $this->excluded && $this->isTest($file);
 	}
 
+	/**
+	 * The real paths of test code.
+	 *
+	 * @return list<string>
+	 */
+	public function paths(): array
+	{
+		return $this->paths;
+	}
+
 	// Whether the file is test code, whether its facts count or not.
 	public function isTest(string $file): bool
 	{

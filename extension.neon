@@ -4,6 +4,8 @@ parameters:
 			testPaths: null
 			traceModelledBodies: false
 			buildWorkers: null
+			# Experimental: whether test doubles count as subclasses of a closed project (Hierarchy\Finality).
+			countTestDoubles: true
 	# How many processes compute the stores changes nothing they hold.
 	parametersNotInvalidatingCache:
 		- [parameters, orisai, trace, buildWorkers]
@@ -45,6 +47,7 @@ services:
 		class: OriPhpstan\Trace\Facts\ScopeFeed
 		arguments:
 			treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+			finality: @orisai.trace.finality
 
 	# Feeds a body's whole scope tier from a walk its caller provides (Facts\ScopeWalk) and completes it.
 	orisai.trace.scopePass:
@@ -152,6 +155,65 @@ services:
 		arguments:
 			directory: %tmpDir%/orisai-trace/token-facts
 			fileHashes: @orisai.trace.fileHashes
+		autowired: false
+
+	# Which files are test code for the class hierarchy index: its subclasses and generated doubles are test doubles.
+	orisai.trace.testCode:
+		class: OriPhpstan\Trace\Support\TestCode
+		arguments:
+			counted: null
+			testPaths: @orisai.trace.configuration::testPaths()
+			packageType: @orisai.trace.packageType
+			installed: @orisai.trace.installedVersions
+			currentWorkingDirectory: %currentWorkingDirectory%
+		autowired: false
+
+	# The class hierarchy of the closed project's files (Hierarchy\ClassHierarchy), built before analysis.
+	orisai.trace.scannedFiles:
+		factory: OriPhpstan\Trace\Hierarchy\ScannedFiles::create
+		arguments:
+			paths: %paths%
+			scanFiles: %scanFiles%
+			scanDirectories: %scanDirectories%
+			testPaths: @orisai.trace.testCode::paths()
+			fileExtensions: %fileExtensions%
+			tmpDir: %tmpDir%
+		autowired: false
+
+	orisai.trace.classHierarchy:
+		class: OriPhpstan\Trace\Hierarchy\ClassHierarchy
+		arguments:
+			files: @orisai.trace.scannedFiles
+			store: OriPhpstan\Trace\Hierarchy\HierarchyFactsStore(%tmpDir%/orisai-trace/hierarchy, @orisai.trace.fileHashes)
+			testCode: @orisai.trace.testCode
+			questions: @orisai.trace.openQuestions
+			snapshotDirectory: %tmpDir%/orisai-trace/hierarchy
+		autowired: false
+
+	orisai.trace.classHierarchyMeta:
+		class: OriPhpstan\Trace\Hierarchy\ClassHierarchyMetaExtension
+		arguments:
+			hierarchy: @orisai.trace.classHierarchy
+			packageType: @orisai.trace.packageType
+		tags:
+			- phpstan.resultCacheMetaExtension
+		autowired: false
+
+	orisai.trace.classHierarchyValues:
+		class: OriPhpstan\Trace\Hierarchy\ClassHierarchyValueExtension
+		arguments:
+			hierarchy: @orisai.trace.classHierarchy
+		tags:
+			- phpstan.resultCacheValueExtension
+
+	# Whether a class or a method is effectively final here (Hierarchy\Finality); a dependent injects it by name.
+	orisai.trace.finality:
+		class: OriPhpstan\Trace\Hierarchy\Finality
+		arguments:
+			packageType: @orisai.trace.packageType
+			hierarchy: @orisai.trace.classHierarchy
+			testCode: @orisai.trace.testCode
+			countTestDoubles: @orisai.trace.configuration::countTestDoubles()
 		autowired: false
 
 	orisai.trace.packageType:

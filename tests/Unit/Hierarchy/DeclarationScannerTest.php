@@ -1,0 +1,172 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Trace\Unit\Hierarchy;
+
+use OriPhpstan\Trace\Hierarchy\DeclarationScanner;
+use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
+use function array_keys;
+use function token_get_all;
+
+/**
+ * @phpstan-import-type Facts from DeclarationScanner
+ */
+final class DeclarationScannerTest extends BaseTestCase
+{
+
+	public function testClassLikesWithTheirParentsInterfacesTraitsAndMethods(): void
+	{
+		$facts = self::scan(<<<'PHP'
+<?php
+namespace App\Ui;
+
+use App\Base\Control as BaseControl;
+use App\{Mailer, Contracts\Sender as S};
+use function strlen;
+
+abstract class A extends BaseControl implements S, \Countable
+{
+	use \App\Traits\T1, T2 { T2::foo as protected bar; baz as qux; }
+	public function __construct() { parent::__construct(); $f = function () use ($x) { return 1; }; }
+	final protected static function helper(): void
+	{
+		$o = new class(1, new class extends Mailer {}) extends A { public function x() {} };
+	}
+	abstract public function count(): int;
+	private function &ref() { return $this->x; }
+	public function list() {}
+}
+if (true) { class Cond extends A { public function __construct() {} } }
+interface I extends S, \Countable {}
+final class F extends namespace\A {}
+echo A::class;
+PHP);
+
+		self::assertCount(6, $facts['classes']);
+		[$a, $anonymous, $innerAnonymous, $cond, $interface, $final] = $facts['classes'];
+
+		self::assertSame('App\Ui\A', $a['name']);
+		self::assertSame('App\Base\Control', $a['parent']);
+		self::assertSame(['App\Contracts\Sender', 'Countable'], $a['supertypes']);
+		self::assertSame(['App\Traits\T1', 'App\Ui\T2'], $a['traits']);
+		self::assertSame(['bar', 'qux', '__construct', 'helper', 'count', 'ref', 'list'], array_keys($a['methods']));
+		self::assertSame(['bar', 'protected', false, false, false], $a['methods']['bar']);
+		self::assertSame(['helper', 'protected', true, false, true], $a['methods']['helper']);
+		self::assertSame(['count', 'public', false, true, false], $a['methods']['count']);
+		self::assertSame(['ref', 'private', false, false, false], $a['methods']['ref']);
+		self::assertTrue($a['abstract']);
+		self::assertFalse($a['final']);
+		self::assertFalse($a['conditional']);
+		self::assertTrue($a['constructor']);
+
+		self::assertNull($anonymous['name']);
+		self::assertSame('App\Ui\A', $anonymous['parent']);
+		self::assertSame(['x'], array_keys($anonymous['methods']));
+		self::assertSame('App\Mailer', $innerAnonymous['parent']);
+		self::assertSame([], $innerAnonymous['methods']);
+
+		self::assertSame('App\Ui\Cond', $cond['name']);
+		self::assertTrue($cond['conditional']);
+		self::assertFalse($cond['constructor']);
+
+		self::assertSame(DeclarationScanner::INTERFACE_, $interface['kind']);
+		self::assertNull($interface['parent']);
+		self::assertSame(['App\Contracts\Sender', 'Countable'], $interface['supertypes']);
+
+		self::assertTrue($final['final']);
+		self::assertSame('App\Ui\A', $final['parent']);
+	}
+
+	public function testBracedNamespacesAndGlobalCode(): void
+	{
+		$facts = self::scan(<<<'PHP'
+<?php
+namespace One {
+	use Two\B;
+	class A extends B {}
+}
+namespace {
+	class G extends One\A {}
+	function f() { class Inside extends G {} }
+}
+PHP);
+
+		self::assertSame('Two\B', $facts['classes'][0]['parent']);
+		self::assertFalse($facts['classes'][0]['conditional']);
+		self::assertSame('One\A', $facts['classes'][1]['parent']);
+		self::assertFalse($facts['classes'][1]['conditional']);
+		self::assertSame('G', $facts['classes'][2]['parent']);
+		self::assertTrue($facts['classes'][2]['conditional']);
+	}
+
+	public function testAliasesEvalAndTheirUnreadableForms(): void
+	{
+		$facts = self::scan(<<<'PHP'
+<?php
+namespace App;
+class_alias(A::class, 'App\B');
+\class_alias('App\\A', "App\\C");
+class_alias($x, 'Y');
+$object->class_alias('X', 'Y');
+eval('class Z {}');
+PHP);
+
+		self::assertSame([['App\A', 'App\B'], ['App\A', 'App\C']], $facts['aliases']);
+		self::assertSame([5], $facts['unknownAliases']);
+		self::assertSame([7], $facts['evals']);
+	}
+
+	public function testTestDoubles(): void
+	{
+		$facts = self::scan(<<<'PHP'
+<?php
+namespace Tests;
+use App\Mailer;
+use App\Contracts\Sender as S;
+$this->createMock(Mailer::class);
+$this->createStub(Mailer::class);
+$this->createPartialMock(\App\A::class, ['helper']);
+$this->createConfiguredMock(Mailer::class, ['send' => true]);
+$this->getMockBuilder(Mailer::class)->disableOriginalConstructor()->getMock();
+$this->getMockForAbstractClass(S::class);
+$this->createMockForIntersectionOfInterfaces([S::class, \Countable::class]);
+\Mockery::mock('App\Mailer[send], App\Contracts\Sender');
+\Mockery::mock('overload:App\Mailer');
+\Mockery::spy(Mailer::class);
+\Mockery::namedMock('Fake', Mailer::class);
+\Mockery::mock(new Mailer());
+$this->prophesize(S::class);
+$this->createMock($class);
+$this->createMock(self::class);
+$this->createMock(Mailer::class . 'x');
+function createMock($class) {}
+PHP);
+
+		self::assertSame([
+			['App\Mailer', 'createmock', 5],
+			['App\Mailer', 'createstub', 6],
+			['App\A', 'createpartialmock', 7],
+			['App\Mailer', 'createconfiguredmock', 8],
+			['App\Mailer', 'getmockbuilder', 9],
+			['App\Contracts\Sender', 'getmockforabstractclass', 10],
+			['App\Contracts\Sender', 'createmockforintersectionofinterfaces', 11],
+			['Countable', 'createmockforintersectionofinterfaces', 11],
+			['App\Mailer', 'mock', 12],
+			['App\Contracts\Sender', 'mock', 12],
+			['App\Mailer', 'mock', 13],
+			['App\Mailer', 'spy', 14],
+			['App\Mailer', 'namedmock', 15],
+			['App\Mailer', 'mock', 16],
+			['App\Contracts\Sender', 'prophesize', 17],
+		], $facts['doubles']);
+		self::assertSame([['createmock', 18], ['createmock', 19], ['createmock', 20]], $facts['unknownDoubles']);
+	}
+
+	/**
+	 * @return Facts
+	 */
+	private static function scan(string $source): array
+	{
+		return DeclarationScanner::ofTokens(token_get_all($source));
+	}
+
+}

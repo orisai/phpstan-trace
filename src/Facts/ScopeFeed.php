@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Facts;
 
+use OriPhpstan\Trace\Hierarchy\Finality;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
@@ -38,6 +39,7 @@ use PHPStan\Node\MethodCallableNode;
 use PHPStan\Node\MethodReturnStatementsNode;
 use PHPStan\Node\PropertyHookReturnStatementsNode;
 use PHPStan\Node\StaticMethodCallableNode;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\FunctionReflection;
@@ -84,6 +86,9 @@ final class ScopeFeed
 
 	private const LISTED = 'sideEffects';
 
+	// Listed side effects of a callee bound only because the closed project declares no override (Hierarchy\Finality).
+	private const LISTED_CLOSED = 'sideEffectsClosedProject';
+
 	private ReflectionProvider $reflectionProvider;
 
 	private PhpstanCatchResolver $catches;
@@ -95,13 +100,18 @@ final class ScopeFeed
 
 	private bool $treatPhpDocTypesAsCertain;
 
+	private ?Finality $finality;
+
+	// Without $finality only the language binds a callee (the `final` keyword), as in a library.
 	public function __construct(
 		ReflectionProvider $reflectionProvider,
 		Container $container,
-		bool $treatPhpDocTypesAsCertain = false
+		bool $treatPhpDocTypesAsCertain = false,
+		?Finality $finality = null
 	)
 	{
 		$this->reflectionProvider = $reflectionProvider;
+		$this->finality = $finality;
 		$this->container = $container;
 		$this->treatPhpDocTypesAsCertain = $treatPhpDocTypesAsCertain;
 		$this->catches = new PhpstanCatchResolver($reflectionProvider);
@@ -374,7 +384,7 @@ final class ScopeFeed
 			$returns,
 			$arguments,
 			false,
-			self::effect($node, $callee, $acceptor, $args, $scope),
+			$this->effect($node, $callee, $acceptor, $args, $scope),
 		);
 	}
 
@@ -389,7 +399,7 @@ final class ScopeFeed
 	 * @param FunctionReflection|ExtendedMethodReflection|null $callee
 	 * @param list<Arg> $args
 	 */
-	private static function effect(
+	private function effect(
 		Expr\CallLike $node,
 		$callee,
 		ParametersAcceptor $acceptor,
@@ -403,7 +413,7 @@ final class ScopeFeed
 
 		$effect = $callee->hasSideEffects()->no()
 			? CallEffect::pure()->because('pure')
-			: self::listedEffect($node, $callee, $acceptor, $args, $scope);
+			: $this->listedEffect($node, $callee, $acceptor, $args, $scope);
 		if ($callee instanceof FunctionReflection) {
 			return $callee->getName() === 'unserialize'
 				? CallEffect::unknown()->returning(CallEffect::RETURNS_FRESH)->because('unserialize')
@@ -450,7 +460,7 @@ final class ScopeFeed
 	 * @param FunctionReflection|ExtendedMethodReflection $callee
 	 * @param list<Arg> $args
 	 */
-	private static function listedEffect(
+	private function listedEffect(
 		Expr\CallLike $node,
 		$callee,
 		ParametersAcceptor $acceptor,
@@ -458,9 +468,12 @@ final class ScopeFeed
 		Scope $scope
 	): ?CallEffect
 	{
-		if (!self::boundByCall($node, $callee, $scope)) {
+		$bound = $this->boundByCall($node, $callee, $scope);
+		if ($bound === null) {
 			return null;
 		}
+
+		$reason = $bound ? self::LISTED : self::LISTED_CLOSED;
 
 		$sideEffects = $callee->getSideEffects();
 		if ($sideEffects->getCalledParameters() !== []) {
@@ -474,7 +487,7 @@ final class ScopeFeed
 		}
 
 		if ($sideEffects->hasOnly(self::OBJECTLESS_EFFECTS)->yes()) {
-			return CallEffect::pure()->because(self::LISTED);
+			return CallEffect::pure()->because($reason);
 		}
 
 		$effect = null;
@@ -489,24 +502,39 @@ final class ScopeFeed
 			}
 		}
 
-		return $effect !== null ? $effect->because(self::LISTED) : null;
+		return $effect !== null ? $effect->because($reason) : null;
 	}
+
+	// Whether no other code can replace the callee: true when the language binds it, false when only the closed project's
+	// class hierarchy does (Hierarchy\Finality), null when it may be replaced.
 
 	/**
 	 * @param FunctionReflection|ExtendedMethodReflection $callee
 	 */
-	private static function boundByCall(Expr\CallLike $node, $callee, Scope $scope): bool
+	private function boundByCall(Expr\CallLike $node, $callee, Scope $scope): ?bool
 	{
 		if ($callee instanceof FunctionReflection) {
 			return true;
 		}
 
 		if ($node instanceof New_) {
-			return !$node->class instanceof Name || $node->class->toLowerString() !== 'static';
+			if (!$node->class instanceof Name || $node->class->toLowerString() !== 'static') {
+				return true;
+			}
+
+			return $this->closedFinal($scope->isInClass() ? [$scope->getClassReflection()] : [], '__construct', $scope);
 		}
 
 		if ($node instanceof StaticCall && $node->class instanceof Name) {
-			return $node->class->toLowerString() !== 'static';
+			if ($node->class->toLowerString() !== 'static') {
+				return true;
+			}
+
+			return $this->closedFinal(
+				$scope->isInClass() ? [$scope->getClassReflection()] : [],
+				$callee->getName(),
+				$scope,
+			);
 		}
 
 		if ($callee->isPrivate() || $callee->isFinalByKeyword()->yes()) {
@@ -514,18 +542,45 @@ final class ScopeFeed
 		}
 
 		if (!$node instanceof MethodCall && !$node instanceof NullsafeMethodCall && !$node instanceof StaticCall) {
-			return false;
+			return null;
 		}
 
 		$receiver = $node instanceof StaticCall ? $node->class : $node->var;
-		$classes = $scope->getType($receiver)->getObjectClassReflections();
-		foreach ($classes as $class) {
-			if (!$class->isFinalByKeyword() && !$class->isEnum() && !$class->isAnonymous()) {
-				return false;
-			}
+
+		return $this->closedFinal($scope->getType($receiver)->getObjectClassReflections(), $callee->getName(), $scope);
+	}
+
+	/**
+	 * @param list<ClassReflection> $classes
+	 */
+	private function closedFinal(array $classes, string $method, Scope $scope): ?bool
+	{
+		if ($classes === []) {
+			return null;
 		}
 
-		return $classes !== [];
+		$bound = true;
+		foreach ($classes as $class) {
+			if ($class->isFinalByKeyword() || $class->isEnum() || $class->isAnonymous()) {
+				continue;
+			}
+
+			if (
+				$this->finality === null
+				|| !$this->finality->ofMethod(
+					$class,
+					$method,
+					$scope->getFile(),
+					$scope,
+				)->isFinal()
+			) {
+				return null;
+			}
+
+			$bound = false;
+		}
+
+		return $bound;
 	}
 
 	// A clone of objects whose classes have no `__clone()` copies their fields as they are.

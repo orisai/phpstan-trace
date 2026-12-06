@@ -1,0 +1,1019 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Trace\Hierarchy;
+
+use function array_key_exists;
+use function array_pop;
+use function assert;
+use function count;
+use function defined;
+use function explode;
+use function in_array;
+use function is_array;
+use function ltrim;
+use function preg_match;
+use function preg_replace;
+use function str_replace;
+use function strncasecmp;
+use function strpos;
+use function strrpos;
+use function strtolower;
+use function substr;
+use function trim;
+use const T_ABSTRACT;
+use const T_ARRAY;
+use const T_AS;
+use const T_ATTRIBUTE;
+use const T_CLASS;
+use const T_COMMENT;
+use const T_CONSTANT_ENCAPSED_STRING;
+use const T_CURLY_OPEN;
+use const T_DOC_COMMENT;
+use const T_DOLLAR_OPEN_CURLY_BRACES;
+use const T_DOUBLE_COLON;
+use const T_ENUM;
+use const T_EVAL;
+use const T_EXTENDS;
+use const T_FINAL;
+use const T_FUNCTION;
+use const T_IMPLEMENTS;
+use const T_INTERFACE;
+use const T_NAME_FULLY_QUALIFIED;
+use const T_NAME_QUALIFIED;
+use const T_NAME_RELATIVE;
+use const T_NAMESPACE;
+use const T_NEW;
+use const T_NS_SEPARATOR;
+use const T_NULLSAFE_OBJECT_OPERATOR;
+use const T_OBJECT_OPERATOR;
+use const T_PRIVATE;
+use const T_PROTECTED;
+use const T_PUBLIC;
+use const T_READONLY;
+use const T_STATIC;
+use const T_STRING;
+use const T_TRAIT;
+use const T_USE;
+use const T_WHITESPACE;
+
+/**
+ * What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
+ * classes included) with its parent, interfaces, used traits, declared methods, modifiers and whether it is declared
+ * conditionally; the literal class_alias() pairs; eval and non-literal class_alias() calls; the classes test-double APIs
+ * are handed by name.
+ *
+ * @phpstan-type Method array{string, string, bool, bool, bool}
+ * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
+ * @phpstan-type Facts array{classes: list<ClassLike>, aliases: list<array{string, string}>, unknownAliases: list<int>, evals: list<int>, doubles: list<array{string, string, int}>, unknownDoubles: list<array{string, int}>}
+ *
+ * @internal
+ */
+final class DeclarationScanner
+{
+
+	public const CLASS_ = 'class';
+
+	public const INTERFACE_ = 'interface';
+
+	public const TRAIT_ = 'trait';
+
+	public const ENUM_ = 'enum';
+
+	// Test-double APIs taking the doubled class as their first argument (PHPUnit, Mockery, Prophecy, Phake), by lowercase
+	// method or function name.
+	private const DOUBLES = [
+		'createmock' => true,
+		'createstub' => true,
+		'createpartialmock' => true,
+		'createconfiguredmock' => true,
+		'createconfiguredstub' => true,
+		'createmockforintersectionofinterfaces' => true,
+		'createstubforintersectionofinterfaces' => true,
+		'createtestproxy' => true,
+		'getmockbuilder' => true,
+		'getmockforabstractclass' => true,
+		'getmockfortrait' => true,
+		'getmockclass' => true,
+		'prophesize' => true,
+		'mock' => true,
+		'spy' => true,
+		'partialmock' => true,
+		'instancemock' => true,
+	];
+
+	// Test-double APIs taking the doubled class as their second argument (Mockery's namedMock('Name', Parent::class)).
+	private const SECOND_ARGUMENT_DOUBLES = ['namedmock' => true];
+
+	// The APIs reading Mockery's string syntax: `'X, Y'`, `'X[m]'`, `'overload:X'`, `'alias:X'`.
+	private const MOCKERY = ['mock' => true, 'spy' => true, 'namedmock' => true, 'instancemock' => true];
+
+	/** @var array<int, array{0: int, 1: string, 2: int}|string> */
+	private array $tokens;
+
+	private int $count;
+
+	private string $namespace = '';
+
+	/** @var array<string, string> */
+	private array $uses = [];
+
+	/** @var list<ClassLike> */
+	private array $classes = [];
+
+	/** @var array<int, int> body brace index => class index */
+	private array $bodies = [];
+
+	/** @var list<array{int, int}> class index, depth of its body */
+	private array $open = [];
+
+	/** @var list<array{string, string}> */
+	private array $aliases = [];
+
+	/** @var list<int> */
+	private array $unknownAliases = [];
+
+	/** @var list<int> */
+	private array $evals = [];
+
+	/** @var list<array{string, string, int}> */
+	private array $doubles = [];
+
+	/** @var list<array{string, int}> */
+	private array $unknownDoubles = [];
+
+	/**
+	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
+	 */
+	private function __construct(array $tokens)
+	{
+		$this->tokens = $tokens;
+		$this->count = count($tokens);
+	}
+
+	/**
+	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
+	 * @return Facts
+	 */
+	public static function ofTokens(array $tokens): array
+	{
+		$scanner = new self($tokens);
+		$scanner->scan();
+
+		return [
+			'classes' => $scanner->classes,
+			'aliases' => $scanner->aliases,
+			'unknownAliases' => $scanner->unknownAliases,
+			'evals' => $scanner->evals,
+			'doubles' => $scanner->doubles,
+			'unknownDoubles' => $scanner->unknownDoubles,
+		];
+	}
+
+	private function scan(): void
+	{
+		$depth = 0;
+		$namespaceDepth = 0;
+		for ($i = 0; $i < $this->count; $i++) {
+			$token = $this->tokens[$i];
+			if (!is_array($token)) {
+				if ($token === '{') {
+					$depth++;
+					if (array_key_exists($i, $this->bodies)) {
+						$this->open[] = [$this->bodies[$i], $depth];
+					}
+				} elseif ($token === '}') {
+					$last = $this->open[count($this->open) - 1] ?? null;
+					if ($last !== null && $last[1] === $depth) {
+						array_pop($this->open);
+					}
+
+					$depth--;
+				}
+
+				continue;
+			}
+
+			$id = $token[0];
+			if ($id === T_CURLY_OPEN || $id === T_DOLLAR_OPEN_CURLY_BRACES) {
+				$depth++;
+
+				continue;
+			}
+
+			if ($id === T_NAMESPACE && $this->isNamespaceDeclaration($i)) {
+				[$this->namespace, $end] = $this->namespaceAt($i + 1);
+				$this->uses = [];
+				$namespaceDepth = $this->tokens[$end] === '{' ? $depth + 1 : $depth;
+
+				continue;
+			}
+
+			$class = $this->open[count($this->open) - 1] ?? null;
+			$inClassBody = $class !== null && $class[1] === $depth;
+			if ($id === T_USE) {
+				if ($inClassBody) {
+					$this->traitUse($i, $class[0]);
+				} elseif ($class === null && $depth === $namespaceDepth) {
+					$this->importAt($i + 1);
+				}
+
+				continue;
+			}
+
+			if ($id === T_FUNCTION && $inClassBody) {
+				$this->method($i, $class[0]);
+
+				continue;
+			}
+
+			if ($id === T_CLASS || $id === T_INTERFACE || $id === T_TRAIT || (defined('T_ENUM') && $id === T_ENUM)) {
+				$this->classLike($i, $depth !== $namespaceDepth);
+
+				continue;
+			}
+
+			if ($id === T_EVAL) {
+				$this->evals[] = $token[2];
+
+				continue;
+			}
+
+			$name = $this->nameText($token);
+			if ($name === null) {
+				continue;
+			}
+
+			$lower = strtolower(ltrim($name, '\\'));
+			if ($lower === 'class_alias' && $this->isFunctionCall($i)) {
+				$this->classAlias($i, $token[2]);
+			} elseif (isset(self::DOUBLES[$lower]) && $this->isCall($i)) {
+				$this->double($i, $lower, 0, $token[2]);
+			} elseif (isset(self::SECOND_ARGUMENT_DOUBLES[$lower]) && $this->isCall($i)) {
+				$this->double($i, $lower, 1, $token[2]);
+			}
+		}
+	}
+
+	private function classLike(int $i, bool $conditional): void
+	{
+		$token = $this->tokens[$i];
+		assert(is_array($token));
+		$previous = $this->previous($i - 1);
+		if (is_array($previous) && $previous[0] === T_DOUBLE_COLON) {
+			return;
+		}
+
+		$anonymous = is_array($previous) && $previous[0] === T_NEW;
+		if (!$anonymous && $previous === ']' && defined('T_ATTRIBUTE')) {
+			$anonymous = $this->newBeforeAttributes($i - 1);
+		}
+
+		$kind = self::CLASS_;
+		if ($token[0] === T_INTERFACE) {
+			$kind = self::INTERFACE_;
+		} elseif ($token[0] === T_TRAIT) {
+			$kind = self::TRAIT_;
+		} elseif ($token[0] !== T_CLASS) {
+			$kind = self::ENUM_;
+		}
+
+		$j = $this->skip($i + 1);
+		$name = null;
+		if (!$anonymous) {
+			$nameToken = $this->tokens[$j] ?? null;
+			if (!is_array($nameToken) || $nameToken[0] !== T_STRING) {
+				return;
+			}
+
+			$name = $this->namespace === '' ? $nameToken[1] : $this->namespace . '\\' . $nameToken[1];
+			$j = $this->skip($j + 1);
+		} elseif (($this->tokens[$j] ?? null) === '(') {
+			$j = $this->skip($this->closing($j) + 1);
+		}
+
+		$parent = null;
+		$supertypes = [];
+		while ($j < $this->count) {
+			$current = $this->tokens[$j];
+			if ($current === '{') {
+				break;
+			}
+
+			if ($current === ':' && $kind === self::ENUM_) {
+				// The backing type of an enum.
+				[, $j] = $this->readName($this->skip($j + 1));
+				$j = $this->skip($j);
+
+				continue;
+			}
+
+			if (is_array($current) && ($current[0] === T_EXTENDS || $current[0] === T_IMPLEMENTS)) {
+				$extends = $current[0] === T_EXTENDS;
+				$j = $this->skip($j + 1);
+				while (true) {
+					[$raw, $j] = $this->readName($j);
+					if ($raw === null) {
+						break;
+					}
+
+					$resolved = $this->resolve($raw);
+					if ($extends && $kind === self::CLASS_) {
+						$parent = $resolved;
+					} else {
+						$supertypes[] = $resolved;
+					}
+
+					$j = $this->skip($j);
+					if (($this->tokens[$j] ?? null) !== ',') {
+						break;
+					}
+
+					$j = $this->skip($j + 1);
+				}
+
+				continue;
+			}
+
+			return;
+		}
+
+		if ($j >= $this->count) {
+			return;
+		}
+
+		$this->bodies[$j] = count($this->classes);
+		$this->classes[] = [
+			'kind' => $kind,
+			'name' => $name,
+			'parent' => $parent,
+			'supertypes' => $supertypes,
+			'traits' => [],
+			'methods' => [],
+			'final' => $this->hasModifier($i - 1, T_FINAL),
+			'abstract' => $this->hasModifier($i - 1, T_ABSTRACT),
+			'conditional' => $conditional && !$anonymous,
+			'line' => $token[2],
+			'constructor' => null,
+		];
+	}
+
+	private function method(int $i, int $class): void
+	{
+		$j = $this->skip($i + 1);
+		$ampersand = $this->tokens[$j] ?? null;
+		if ($ampersand === '&' || (is_array($ampersand) && $ampersand[1] === '&')) {
+			$j = $this->skip($j + 1);
+		}
+
+		$nameToken = $this->tokens[$j] ?? null;
+		if (!is_array($nameToken)) {
+			return;
+		}
+
+		$name = $nameToken[1];
+		$visibility = 'public';
+		$final = false;
+		$abstract = false;
+		$static = false;
+		for ($k = $i - 1; $k >= 0; $k--) {
+			$token = $this->tokens[$k];
+			if (!is_array($token)) {
+				break;
+			}
+
+			if (in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+				continue;
+			}
+
+			if ($token[0] === T_PRIVATE) {
+				$visibility = 'private';
+			} elseif ($token[0] === T_PROTECTED) {
+				$visibility = 'protected';
+			} elseif ($token[0] === T_FINAL) {
+				$final = true;
+			} elseif ($token[0] === T_ABSTRACT) {
+				$abstract = true;
+			} elseif ($token[0] === T_STATIC) {
+				$static = true;
+			} elseif ($token[0] !== T_PUBLIC && !(defined('T_READONLY') && $token[0] === T_READONLY)) {
+				break;
+			}
+		}
+
+		$lower = strtolower($name);
+		$entry = $this->classes[$class];
+		$entry['methods'][$lower] = [$name, $visibility, $final, $abstract, $static];
+		if ($lower === '__construct') {
+			$entry['constructor'] = $this->callsParentConstructor($j);
+		}
+
+		$this->classes[$class] = $entry;
+	}
+
+	// Whether the body of the constructor declared at the name token calls parent::__construct() anywhere.
+	private function callsParentConstructor(int $j): bool
+	{
+		$k = $j;
+		for (; $k < $this->count && $this->tokens[$k] !== '{' && $this->tokens[$k] !== ';'; $k++) {
+			if ($this->tokens[$k] === '(') {
+				$k = $this->closing($k);
+			}
+		}
+
+		if (($this->tokens[$k] ?? null) !== '{') {
+			return false;
+		}
+
+		$end = $this->closing($k);
+		for ($m = $k; $m < $end; $m++) {
+			$token = $this->tokens[$m];
+			if (!is_array($token) || $token[0] !== T_STRING || strtolower($token[1]) !== 'parent') {
+				continue;
+			}
+
+			$colon = $this->skip($m + 1);
+			$method = $this->skip($colon + 1);
+			$methodToken = $this->tokens[$method] ?? null;
+			if (
+				is_array($this->tokens[$colon] ?? null)
+				&& $this->tokens[$colon][0] === T_DOUBLE_COLON
+				&& is_array($methodToken)
+				&& strtolower($methodToken[1]) === '__construct'
+			) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private function traitUse(int $i, int $class): void
+	{
+		$j = $this->skip($i + 1);
+		while ($j < $this->count) {
+			[$raw, $j] = $this->readName($j);
+			if ($raw === null) {
+				return;
+			}
+
+			$entry = $this->classes[$class];
+			$entry['traits'][] = $this->resolve($raw);
+			$this->classes[$class] = $entry;
+			$j = $this->skip($j);
+			if (($this->tokens[$j] ?? null) !== ',') {
+				break;
+			}
+
+			$j = $this->skip($j + 1);
+		}
+
+		if (($this->tokens[$j] ?? null) !== '{') {
+			return;
+		}
+
+		// The adaptations: `m as alias`, `T::m as protected alias`; an alias is a method the class declares.
+		$end = $this->closing($j);
+		for ($k = $j + 1; $k < $end; $k++) {
+			$token = $this->tokens[$k];
+			if (!is_array($token) || $token[0] !== T_AS) {
+				continue;
+			}
+
+			$visibility = 'public';
+			$next = $this->skip($k + 1);
+			$nextToken = $this->tokens[$next] ?? null;
+			while (is_array($nextToken) && in_array($nextToken[0], [T_PUBLIC, T_PROTECTED, T_PRIVATE, T_FINAL], true)) {
+				if ($nextToken[0] === T_PROTECTED) {
+					$visibility = 'protected';
+				} elseif ($nextToken[0] === T_PRIVATE) {
+					$visibility = 'private';
+				}
+
+				$next = $this->skip($next + 1);
+				$nextToken = $this->tokens[$next] ?? null;
+			}
+
+			if (is_array($nextToken) && $nextToken[0] === T_STRING) {
+				$entry = $this->classes[$class];
+				$entry['methods'][strtolower($nextToken[1])] = [$nextToken[1], $visibility, false, false, false];
+				$this->classes[$class] = $entry;
+			}
+		}
+	}
+
+	private function classAlias(int $i, int $line): void
+	{
+		$arguments = $this->arguments($this->skip($i + 1));
+		if (count($arguments) >= 2) {
+			$original = $this->literalClass($arguments[0][0], $arguments[0][1]);
+			$alias = $this->literalClass($arguments[1][0], $arguments[1][1]);
+			if ($original !== null && $alias !== null && count($original) === 1 && count($alias) === 1) {
+				$this->aliases[] = [$original[0], $alias[0]];
+
+				return;
+			}
+		}
+
+		$this->unknownAliases[] = $line;
+	}
+
+	private function double(int $i, string $api, int $position, int $line): void
+	{
+		$arguments = $this->arguments($this->skip($i + 1));
+		$argument = $arguments[$position] ?? null;
+		$classes = $argument === null
+			? null
+			: $this->literalClass($argument[0], $argument[1], isset(self::MOCKERY[$api]));
+		if ($classes === null) {
+			$this->unknownDoubles[] = [$api, $line];
+
+			return;
+		}
+
+		foreach ($classes as $class) {
+			$this->doubles[] = [$class, $api, $line];
+		}
+	}
+
+	/**
+	 * The class names an argument spells literally: `X::class`, a string (Mockery's `'X, Y'`, `'X[m]'`, `'overload:X'`,
+	 * `'alias:X'`), `new X`, an array of those; null for anything else.
+	 *
+	 * @return list<string>|null
+	 */
+	private function literalClass(int $start, int $end, bool $mockerySyntax = true): ?array
+	{
+		$start = $this->skip($start);
+		$last = $this->last($end - 1, $start);
+		$token = $this->tokens[$start] ?? null;
+		if ($token === '[' || (is_array($token) && $token[0] === T_ARRAY)) {
+			$open = $token === '[' ? $start : $this->skip($start + 1);
+			$close = $this->closing($open);
+			if ($close !== $last) {
+				return null;
+			}
+
+			$classes = [];
+			foreach ($this->arguments($open) as [$itemStart, $itemEnd]) {
+				$item = $this->literalClass($itemStart, $itemEnd, $mockerySyntax);
+				if ($item === null) {
+					return null;
+				}
+
+				foreach ($item as $class) {
+					$classes[] = $class;
+				}
+			}
+
+			return $classes;
+		}
+
+		if (is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING && $start === $last) {
+			$value = self::stringValue($token[1]);
+			if ($value === null) {
+				return null;
+			}
+
+			if ($mockerySyntax) {
+				$value = (string) preg_replace('~^(overload|alias):~i', '', $value);
+			}
+
+			$classes = [];
+			foreach ($mockerySyntax ? explode(',', $value) : [$value] as $part) {
+				if ($mockerySyntax) {
+					$part = (string) preg_replace('~\\[[^\\]]*\\]\\s*$~', '', $part);
+				}
+
+				$part = ltrim(trim($part), '\\');
+				if ($part === '' || preg_match('~^[a-z_\\x80-\\xff][\\w\\x80-\\xff\\\\]*$~i', $part) !== 1) {
+					return null;
+				}
+
+				$classes[] = $part;
+			}
+
+			return $classes;
+		}
+
+		if (is_array($token) && $token[0] === T_NEW) {
+			[$raw, $next] = $this->readName($this->skip($start + 1));
+			if ($raw === null) {
+				return null;
+			}
+
+			$next = $this->skip($next);
+			if (($this->tokens[$next] ?? null) === '(') {
+				$next = $this->closing($next) + 1;
+			}
+
+			return $this->last($end - 1, $start) < $next ? [$this->resolve($raw)] : null;
+		}
+
+		[$raw, $next] = $this->readName($start);
+		if ($raw === null) {
+			return null;
+		}
+
+		$colon = $this->skip($next);
+		$class = $this->skip($colon + 1);
+		$colonToken = $this->tokens[$colon] ?? null;
+		$classToken = $this->tokens[$class] ?? null;
+		if (
+			is_array($colonToken)
+			&& $colonToken[0] === T_DOUBLE_COLON
+			&& is_array($classToken)
+			&& strtolower($classToken[1]) === 'class'
+			&& $class === $last
+		) {
+			$lower = strtolower($raw);
+
+			return $lower === 'self' || $lower === 'static' || $lower === 'parent' ? null : [$this->resolve($raw)];
+		}
+
+		return null;
+	}
+
+	// The value of a string literal; null for one interpolating variables.
+	private static function stringValue(string $literal): ?string
+	{
+		$body = substr($literal, 1, -1);
+		if ($literal[0] === "'") {
+			return str_replace(['\\\\', "\\'"], ['\\', "'"], $body);
+		}
+
+		return strpos($body, '$') !== false ? null : str_replace(['\\\\', '\\"'], ['\\', '"'], $body);
+	}
+
+	/**
+	 * The arguments of the call whose `(` is at $open, each as its first and one-past-last token index.
+	 *
+	 * @return list<array{int, int}>
+	 */
+	private function arguments(int $open): array
+	{
+		if (($this->tokens[$open] ?? null) !== '(' && ($this->tokens[$open] ?? null) !== '[') {
+			return [];
+		}
+
+		$close = $this->closing($open);
+		$arguments = [];
+		$start = $open + 1;
+		for ($k = $open + 1; $k < $close; $k++) {
+			$token = $this->tokens[$k];
+			if ($token === '(' || $token === '[' || $token === '{') {
+				$k = $this->closing($k);
+			} elseif ($token === ',') {
+				$arguments[] = [$start, $k];
+				$start = $k + 1;
+			}
+		}
+
+		if ($this->skip($start) < $close) {
+			$arguments[] = [$start, $close];
+		}
+
+		return $arguments;
+	}
+
+	// The index of the bracket closing the one at $open, counting (), [] and {} together.
+	private function closing(int $open): int
+	{
+		$depth = 0;
+		for ($k = $open; $k < $this->count; $k++) {
+			$token = $this->tokens[$k];
+			if ($token === '(' || $token === '[' || $token === '{') {
+				$depth++;
+			} elseif (is_array($token) && ($token[0] === T_CURLY_OPEN || $token[0] === T_DOLLAR_OPEN_CURLY_BRACES)) {
+				$depth++;
+			} elseif (is_array($token) && defined('T_ATTRIBUTE') && $token[0] === T_ATTRIBUTE) {
+				$depth++;
+			} elseif ($token === ')' || $token === ']' || $token === '}') {
+				$depth--;
+				if ($depth === 0) {
+					return $k;
+				}
+			}
+		}
+
+		return $this->count;
+	}
+
+	private function isNamespaceDeclaration(int $i): bool
+	{
+		$next = $this->tokens[$this->skip($i + 1)] ?? null;
+
+		return $next === '{' || (is_array($next) && $next[0] !== T_NS_SEPARATOR);
+	}
+
+	/**
+	 * @return array{string, int}
+	 */
+	private function namespaceAt(int $start): array
+	{
+		$namespace = '';
+		for ($k = $start; $k < $this->count; $k++) {
+			$token = $this->tokens[$k];
+			if ($token === ';' || $token === '{') {
+				return [$namespace, $k];
+			}
+
+			if (is_array($token) && $this->nameText($token) !== null) {
+				$namespace .= $token[1];
+			} elseif (is_array($token) && $token[0] === T_NS_SEPARATOR) {
+				$namespace .= '\\';
+			}
+		}
+
+		return [$namespace, $this->count - 1];
+	}
+
+	// A top-level `use`: class imports, groups included; `use function` and `use const` import no class.
+	private function importAt(int $start): void
+	{
+		$j = $this->skip($start);
+		$token = $this->tokens[$j] ?? null;
+		if ($token === '(' || (is_array($token) && in_array(strtolower($token[1]), ['function', 'const'], true))) {
+			return;
+		}
+
+		while ($j < $this->count) {
+			[$raw, $j] = $this->readName($j);
+			if ($raw === null) {
+				return;
+			}
+
+			$j = $this->skip($j);
+			if (($this->tokens[$j] ?? null) === '{' || substr($raw, -1) === '\\') {
+				$prefix = ltrim($raw, '\\');
+				if (($this->tokens[$j] ?? null) === '{') {
+					$j = $this->skip($j + 1);
+				}
+
+				while ($j < $this->count && $this->tokens[$j] !== '}') {
+					$itemToken = $this->tokens[$j];
+					if (is_array($itemToken) && in_array(strtolower($itemToken[1]), ['function', 'const'], true)) {
+						$j = $this->skipItem($j);
+
+						continue;
+					}
+
+					[$item, $j] = $this->readName($j);
+					if ($item === null) {
+						$j = $this->skip($j + 1);
+
+						continue;
+					}
+
+					$j = $this->addImport(ltrim($prefix, '\\') . '\\' . ltrim($item, '\\'), $this->skip($j));
+					if (($this->tokens[$j] ?? null) === ',') {
+						$j = $this->skip($j + 1);
+					}
+				}
+
+				return;
+			}
+
+			$j = $this->addImport(ltrim($raw, '\\'), $j);
+			if (($this->tokens[$j] ?? null) !== ',') {
+				return;
+			}
+
+			$j = $this->skip($j + 1);
+		}
+	}
+
+	private function skipItem(int $j): int
+	{
+		while ($j < $this->count && $this->tokens[$j] !== ',' && $this->tokens[$j] !== '}') {
+			$j++;
+		}
+
+		return ($this->tokens[$j] ?? null) === ',' ? $this->skip($j + 1) : $j;
+	}
+
+	private function addImport(string $name, int $j): int
+	{
+		$name = (string) preg_replace('~\\\\+~', '\\', $name);
+		$alias = $name;
+		$separator = strrpos($name, '\\');
+		if ($separator !== false) {
+			$alias = substr($name, $separator + 1);
+		}
+
+		$token = $this->tokens[$j] ?? null;
+		if (is_array($token) && $token[0] === T_AS) {
+			$aliasToken = $this->tokens[$this->skip($j + 1)] ?? null;
+			if (is_array($aliasToken)) {
+				$alias = $aliasToken[1];
+				$j = $this->skip($this->skip($j + 1) + 1);
+			}
+		}
+
+		$this->uses[strtolower($alias)] = $name;
+
+		return $j;
+	}
+
+	/**
+	 * A name starting at $j (after whitespace): its text as written and the index after it.
+	 *
+	 * @return array{string|null, int}
+	 */
+	private function readName(int $j): array
+	{
+		$j = $this->skip($j);
+		$name = '';
+		while ($j < $this->count) {
+			$token = $this->tokens[$j];
+			if (!is_array($token)) {
+				break;
+			}
+
+			if ($token[0] === T_NS_SEPARATOR) {
+				$name .= '\\';
+			} elseif ($token[0] === T_NAMESPACE && $name === '') {
+				$name .= 'namespace';
+			} elseif ($this->nameText($token) !== null && ($name === '' || substr($name, -1) === '\\')) {
+				$name .= $token[1];
+			} else {
+				break;
+			}
+
+			$j++;
+		}
+
+		return [$name === '' ? null : $name, $j];
+	}
+
+	private function resolve(string $raw): string
+	{
+		if ($raw[0] === '\\') {
+			return ltrim($raw, '\\');
+		}
+
+		if (strncasecmp($raw, 'namespace\\', 10) === 0) {
+			return ltrim($this->namespace . '\\' . substr($raw, 10), '\\');
+		}
+
+		$separator = strpos($raw, '\\');
+		$first = strtolower($separator === false ? $raw : substr($raw, 0, $separator));
+		if (isset($this->uses[$first])) {
+			return $this->uses[$first] . ($separator === false ? '' : substr($raw, $separator));
+		}
+
+		return $this->namespace === '' ? $raw : $this->namespace . '\\' . $raw;
+	}
+
+	/**
+	 * @param array{0: int, 1: string, 2: int} $token
+	 */
+	private function nameText(array $token): ?string
+	{
+		if ($token[0] === T_STRING) {
+			return $token[1];
+		}
+
+		if (
+			(defined('T_NAME_QUALIFIED') && $token[0] === T_NAME_QUALIFIED)
+			|| (defined('T_NAME_FULLY_QUALIFIED') && $token[0] === T_NAME_FULLY_QUALIFIED)
+			|| (defined('T_NAME_RELATIVE') && $token[0] === T_NAME_RELATIVE)
+		) {
+			return $token[1];
+		}
+
+		return null;
+	}
+
+	// A call of a function by the name at $i: not a method, not a declaration, followed by `(`.
+	private function isFunctionCall(int $i): bool
+	{
+		$previous = $this->previous($i - 1);
+		if (
+			is_array($previous)
+			&& (
+				in_array($previous[0], [T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW], true)
+				|| (defined('T_NULLSAFE_OBJECT_OPERATOR') && $previous[0] === T_NULLSAFE_OBJECT_OPERATOR)
+			)
+		) {
+			return false;
+		}
+
+		return ($this->tokens[$this->skip($i + 1)] ?? null) === '(';
+	}
+
+	// A call by the name at $i, of a function or a method, not its declaration.
+	private function isCall(int $i): bool
+	{
+		$previous = $this->previous($i - 1);
+		if (is_array($previous) && ($previous[0] === T_FUNCTION || $previous[0] === T_NEW)) {
+			return false;
+		}
+
+		return ($this->tokens[$this->skip($i + 1)] ?? null) === '(';
+	}
+
+	private function hasModifier(int $i, int $modifier): bool
+	{
+		for ($k = $i; $k >= 0; $k--) {
+			$token = $this->tokens[$k];
+			if (!is_array($token)) {
+				return false;
+			}
+
+			if ($token[0] === $modifier) {
+				return true;
+			}
+
+			if (
+				!in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT, T_FINAL, T_ABSTRACT], true)
+				&& !(defined('T_READONLY') && $token[0] === T_READONLY)
+			) {
+				return false;
+			}
+		}
+
+		return false;
+	}
+
+	// `new #[Attribute] class`: the attributes stand between `new` and `class`.
+	private function newBeforeAttributes(int $i): bool
+	{
+		for ($k = $i; $k >= 0; $k--) {
+			$token = $this->tokens[$k];
+			if (is_array($token) && in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+				continue;
+			}
+
+			if ($token !== ']') {
+				return false;
+			}
+
+			$depth = 0;
+			for (; $k >= 0; $k--) {
+				$inner = $this->tokens[$k];
+				if ($inner === ']') {
+					$depth++;
+				} elseif ($inner === '[') {
+					$depth--;
+				} elseif (is_array($inner) && $inner[0] === T_ATTRIBUTE) {
+					$depth--;
+					if ($depth === 0) {
+						break;
+					}
+				}
+			}
+
+			$before = $this->previous($k - 1);
+			if (is_array($before) && $before[0] === T_NEW) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private function skip(int $j): int
+	{
+		while ($j < $this->count) {
+			$token = $this->tokens[$j];
+			if (!is_array($token) || !in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+				return $j;
+			}
+
+			$j++;
+		}
+
+		return $j;
+	}
+
+	// The last meaningful token index in [$from, $start].
+	private function last(int $from, int $start): int
+	{
+		for ($k = $from; $k > $start; $k--) {
+			$token = $this->tokens[$k];
+			if (!is_array($token) || !in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+				return $k;
+			}
+		}
+
+		return $start;
+	}
+
+	/**
+	 * @return array{0: int, 1: string, 2: int}|string|null
+	 */
+	private function previous(int $start)
+	{
+		for ($k = $start; $k >= 0; $k--) {
+			$token = $this->tokens[$k];
+			if (is_array($token) && in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+				continue;
+			}
+
+			return $token;
+		}
+
+		return null;
+	}
+
+}
