@@ -2008,3 +2008,72 @@ CERTAIN under both catches, POSSIBLE under one), `TerminatingOperationTest` (the
 reaches `catch (UnexpectedValueException)`, a `RuntimeException` or a subclass does), `SoundnessTest`
 (`ScopeReach::clonedThrowsExactlyPastANarrowerCatch()`, `clonedThrowsASubclassIntoANarrowerCatch()`). What changed, counted:
 [flow-rulings-differential.md](flow-rulings-differential.md#1-a-thrown-class-is-exact-unless-stated-with-its-subclasses).
+
+### Only a position that may throw leads into a try's catches (2026-12-06)
+
+The owner's ruling: a plain statement inside a `try` is no longer a place the try's catches are entered from. Before,
+every position of a try had a throw edge to its handler ("a statement may throw anywhere"), so in `try { $a = 'x';
+$b = 'y'; require $file; } catch (LogicException $e) { echo $a; }` the catch was entered before `$a = 'x'` and its
+echo could see `$a` undefined even with the include stated as throwing only a `RuntimeException`.
+
+**PHPStan's throw points** (2.4.0, `Analyser/ExprHandler/*`, `Analyser/StmtHandler/*`, read for this): a statement
+has none of its own; its expressions make them: calls (implicit unless typed, above), `new`, includes, `eval`,
+`yield`, a property fetch that may run a hook, an `ArrayAccess` offset read, a `__toString()` conversion, `foreach`
+over a `Traversable`, `/` and `%`, an assignment to a native-typed property, `match` without a default, `throw`.
+A variable assigned a literal makes none. PHPStan ignores what the runtime adds without an expression asking for it:
+a warning an error handler turns into an exception (an undefined variable, offset or property, an array to string
+conversion), a destructor run by overwriting or unsetting the last reference, `Error`s of the engine (memory, a
+recursion limit).
+
+**The rule** (`VariableEffectsBuilder::cannotThrow()`, a syntax-tier whitelist, sound by construction: what it does not
+list keeps its throw edge): a statement no operand makes throw is
+- a plain variable (named, not `$this`) assigned or `??=` a literal (an integer or float, signed; a string without
+  interpolation), `true`/`false`/`null`, `X::class` of a written class name (resolved at compile time, no autoload),
+  or an array of these with literal keys and no unpacking;
+- a plain variable bound by reference to another (`$a = &$b` creates `$b`, no warning);
+- `unset()` and `global` of plain variables; `static` of plain variables with such defaults; an empty statement.
+
+Not on the list, so still throwing: a copy of a variable (`$a = $b` warns when `$b` is undefined, and a handler may
+throw), any constant (`FOO`, `X::BAR`: autoload, an undefined constant `Error`), `static::class`, compound assignments
+(`.=` converts), offsets and properties, conditions and every other statement. One gap, the ruling's: overwriting or
+unsetting a variable may run a destructor that throws; PHPStan does not model it either, and the facts accept it.
+
+**The flow.** A try's position that may throw starts a block of its own (the block before it ends there) and its block
+carries the throw edge; a block of only quiet statements has none, so the catches and the finally are entered only from
+the positions that may throw (and from their blocks' ends, "after any effect" as before). The scope tier uses the same
+rule: PHPStan's own throw points are not handed to a rule's callbacks per expression (only a body's
+`StatementResult::getThrowPoints()` through `ReturnStatementsNode`), a later refinement could take them from there.
+
+**Tests.** `ThrowPositionsTest` (31 statements, each alone in a try before a call: the catch's echo runs NEVER after a
+quiet one, POSSIBLE after one that may throw; the ruling's example with the include stated as throwing a
+`RuntimeException` past `catch (LogicException)`: the echo runs NEVER, POSSIBLE without the statement),
+`ControlFlowTest`, `TerminatingOperationTest` (the expectations of writes of literals in a try), the differential
+bodies generate literal writes (`GeneratedBodies`). What changed, counted:
+[flow-rulings-differential.md](flow-rulings-differential.md#2-only-a-position-that-may-throw-leads-into-a-trys-catches).
+
+### A call that never returns exits or throws any class (2026-12-06)
+
+The owner's ruling: a function or method that never returns may `exit` as well as throw, so its path splits into both
+outcomes: the exit reaches no catch and no `finally`, the throw reaches the catches its class may be taken by (by class,
+above; the class is unknown, so any catch, `Throwable` taking it surely). PHPStan agrees: a `never` return without
+`@throws` is an explicit `Throwable` throw point, and a function that always exits is declared `never` too.
+
+- **The scope tier** (`ScopeFacts::flow()`): each call the feed says never returns (`CallScope::neverReturns()`) is a
+  termination routed as `CallEffect::throwing(null, orExit: true)` (`VariableEffects::neverReturning()`), unless the
+  assumptions state the operation themselves: its path goes to the exit and to every catch around it until a catch of
+  `Throwable`, through each `finally` on the way; the stopping point (`neverCall`) is caught POSSIBLE inside a try that
+  has a catch, NEVER outside. Before, the path went to the exit, the block kept its throw edge and the stopping point
+  was caught NEVER, a finally reached through the throw edge as well. `ControlFlow` no longer takes a list of never
+  calls (`__construct($node, $effects, $flow, array $scope = [], array $terminations = [])`, internal).
+- **The composer**: the paths running on from a call declared `never` (a method's or function's native return type,
+  read or not), one a consumer's `TraceHooks::terminates()` says terminates, a modelled boundary call declared `never`
+  and an unread one, leave both by `Flow::EXIT` and by `Flow::THROW` (before: by a throw only). The throw carries no
+  class (`THROWN` unset: every catch POSSIBLE, `Throwable` CERTAIN, as before).
+- **Tests.** `ScopeFactsTest::testANeverCallExitsOrThrowsAnyClassToTheCatchesAround` (`try { $m = 1; stop(); $m = 2; }
+  catch (…) { echo $m; } finally { print $m; } $m = 3;` with `catch (Throwable)` and `catch (LogicException)`: the
+  stopping point caught POSSIBLE, runs CERTAIN, the catch's and the finally's prints run POSSIBLE and see `$m = 1`, the
+  exit sees `$m = 1` or `$m = 3`; before: caught NEVER, the rest the same), `SoundnessPhp85Test::
+  testACallThatNeverReturnsExitsOrThrows` (`Fixtures/Soundness85/NeverReturning.php`, parsed as PHP 8.5 because a PHP
+  7.4 runtime's PHPStan does not read `never` as a type: the exit carries `halting` without the finally, the catch
+  runs on the throw). What changed, counted:
+  [flow-rulings-differential.md](flow-rulings-differential.md#3-a-call-that-never-returns-exits-or-throws-any-class).

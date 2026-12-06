@@ -154,3 +154,11 @@ added `Facts\ThrownClass` (`exactly()`, `orSubclass()`, `of()`, `getName()`, `is
 `ThrownClass`es; was `?string`, `A|B`). Behaviour: `PhpstanCatchResolver` answers NEVER for an exact class that is not
 the caught class or below it (was POSSIBLE when the caught class is below it); the composer decides its catches with
 `PhpstanCatchResolver`.
+
+Changed 2026-12-06 (a call that never returns exits or throws any class, [general-semantics.md](general-semantics.md#a-call-that-never-returns-exits-or-throws-any-class-2026-12-06)):
+internal `ControlFlow::__construct($node, $effects, $flow, array $scope = [], array $terminations = [])` and
+`VariableEffects::scopedFlow($effects, array $scope = [], array $terminations = [])` (no list of never calls: they are
+terminations, internal `VariableEffects::neverReturning()`). Behaviour: a never call's stopping point is caught
+POSSIBLE inside a try with a catch (was NEVER); the composer's paths after a call declared `never` (or terminating by a
+hook) leave by `exit` and `throw` (was `throw` only). Only a position that may throw leads into a try's catches (same
+date): no signature changes.

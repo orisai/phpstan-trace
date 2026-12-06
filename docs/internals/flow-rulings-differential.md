@@ -54,3 +54,61 @@ answer).
 nothing; when it moves `FileFlow::assumeTerminating()` from `terminating()` to `throwing()`, the classes of
 `Typing\IncludeEnds` come from PHPStan's types of the thrown expressions, so they are `ThrownClass::orSubclass()`
 (`Throwable`: any, `null`).
+
+## 2. Only a position that may throw leads into a try's catches
+
+Commits `a76a5f5` and `6c81e1b` (a copy of a variable keeps throwing: its read warns when the variable is undefined),
+measured together against `e94939d`
+([general-semantics.md](general-semantics.md#only-a-position-that-may-throw-leads-into-a-trys-catches-2026-12-06)).
+Logged: for every body the builder builds, the effects in its tries and those in a block with a throw edge (a quiet
+statement after a position that may throw in the same block still counts: an upper bound).
+
+| | core fixtures (930 bodies) | phpstan-spaghetti (4,062) | phpstan-nette (6,882 / 6,878) |
+|---|---|---|---|
+| bodies with a throw edge | 39 → 37 | 74 → 71 | 59 → 59 |
+| effects in a try | 271 | 416 | 201 / 204 |
+| — in a block with a throw edge | 271 → 254 | 416 → 333 | 201 → 197 |
+| test outcomes changed | 21 assertions (below) | none | none |
+
+(The core fixtures: every function, method, closure and arrow function under `tests/`, parsed and built without a
+scope. phpstan-nette's and phpstan-spaghetti's: the bodies their `tests/Unit` build; phpstan-nette builds a few bodies
+more or less from run to run, facts it caches, so its counts are near, not equal.)
+
+- **The core's tests.** `ControlFlowTest` (1 answer: a finally's write no longer reached from before the try's first
+  write) and `TerminatingOperationTest` (20: the writes of literals before a stated termination no longer reach the
+  catches, `write@2|write@4 possible` becomes `write@4 certain` throughout; the end and the stop after an exit run
+  NEVER / CERTAIN where they were POSSIBLE; a stated `exit()` in a try: no write reaches the catch, the finally or the
+  end, as the ruling on exits says). Each is the precision the ruling asked for, none unsound.
+- **The generated bodies** (`ControlFlowDifferentialTest::compare()`, now with literal writes by quiet statements):
+  0 unsound answers before and after, with and without the scope tier's literals; of 6,098 answers (5,204 with the
+  literals) 156 (126) changed, all narrowing: a reaching write fewer (24; 28), an undefined state reached from two
+  positions merged (16; 5), `reaches`/`ranBefore` POSSIBLE → NEVER (42 each; 24, 14) or → CERTAIN (11; 15),
+  `changedBetween` POSSIBLE → NEVER or CERTAIN, CERTAIN → NEVER (101; 73). The `imprecise` count (answers a run does not
+  reach) stays 464 (209): the generated tries hold calls that may throw between the literal writes.
+
+## 3. A call that never returns exits or throws any class
+
+Commit `5946401` (its PHP 7.4 test fix `2a89afd`), against `a76a5f5`
+([general-semantics.md](general-semantics.md#a-call-that-never-returns-exits-or-throws-any-class-2026-12-06)). Logged:
+each never call the scope tier ends a path at (how surely a catch takes it, the blocks and edges its path goes to), and
+each time the composer ends the paths after a never-returning call (how many, the ways out).
+
+| | core | phpstan-spaghetti | phpstan-nette |
+|---|---|---|---|
+| scope tier: never calls logged | 8 → 10 | 1 → 1 | 0 → 0 |
+| — changed | 1 (caught NEVER → POSSIBLE) | 0 | — |
+| — added by the new test | 2 | — | — |
+| composer: ends logged (with paths) | 2 → 3 | 0 → 0 | 399 → 399 (23) |
+| — changed | 2 (throw → throw and exit) | — | 23 (throw → throw and exit) |
+| — added by the new fixture | 1 | — | — |
+| test outcomes changed | none of the existing | none | none |
+
+- **The scope tier.** The one changed record is `ScopeFactsTest::testANeverCallInATryEndsItsPathToo` (`try { stop($m);
+  $m = 1; } catch (E $e) {}`): caught NEVER → POSSIBLE; what it asserts (the echo after the try not reached from the
+  stop, only `$m = 0` reaching it) stays, the throw edge the call's block kept reached the same catch. Every other
+  record is a never call outside a try (caught NEVER, its path to the exit, as before).
+- **The composer.** phpstan-nette's 23 ends with a path (376 more end no path) now leave by an exit too: none of its
+  tests asserts a way out of a never call. The core's two existing ones are in `ComposerTest`'s fixtures, whose
+  assertions do not ask for the way out either; the added one is `SoundnessPhp85Test`'s `NeverReturning::inATry()`.
+
+**What the dependents change.** Nothing for either item; their `tests/Unit` pass unchanged over each commit.
