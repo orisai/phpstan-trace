@@ -127,6 +127,9 @@ final class Composer
 	// The class a path leaving by a throw throws, when it is known (ThrownClass::key()).
 	private const THROWN = "\0thrown";
 
+	// A path leaving by a throw of a position that may throw, not by a throw of the code (throwingAt()).
+	private const IMPLICIT = "\0implicit";
+
 	private ReflectionProvider $reflectionProvider;
 
 	private PhpstanCatchResolver $catchResolver;
@@ -182,8 +185,8 @@ final class Composer
 	/** @var array<string, array<string, array<string, true>>> */
 	private array $environments = [];
 
-	/** @var list<array{string, list<PathState>}> */
-	private array $tries = [];
+	/** @var array<string, int> */
+	private array $catching = [];
 
 	/** @var array<string, MethodCall> */
 	private array $hookCalls = [];
@@ -539,6 +542,8 @@ final class Composer
 		$reason = self::reasonFor($frame);
 		$out = new Flow();
 		$entered = $states !== [];
+		$throwing = ($this->catching[$frame->activation()] ?? 0) > 0;
+		$recorded = false;
 		foreach ($program as $index => $node) {
 			if ($states === []) {
 				if ($entered) {
@@ -549,6 +554,7 @@ final class Composer
 			}
 
 			if ($node instanceof Leaf) {
+				$mayThrow = $throwing && $node->mayThrow();
 				$next = [];
 				$stmt = $node->getStmt();
 				$created = $node->getCreated();
@@ -568,6 +574,10 @@ final class Composer
 						}
 
 						continue;
+					}
+
+					if ($mayThrow && !$recorded) {
+						self::throwingAt($out, [$state], $reason);
 					}
 
 					if ($created !== []) {
@@ -594,7 +604,11 @@ final class Composer
 				}
 
 				$states = $next;
-				$this->collected($frame, $states);
+				if ($mayThrow) {
+					self::throwingAt($out, $states, $reason);
+				}
+
+				$recorded = $mayThrow;
 
 				continue;
 			}
@@ -617,6 +631,12 @@ final class Composer
 				continue;
 			}
 
+			$mayThrow = $throwing
+				&& ($node instanceof CallSite || $node instanceof PropertyAccess || $node instanceof MagicCall);
+			if ($mayThrow && !$recorded) {
+				self::throwingAt($out, $states, $reason);
+			}
+
 			if ($node instanceof CallSite) {
 				$flow = $this->callSite($node, $frame, $states);
 			} elseif ($node instanceof Branch) {
@@ -635,12 +655,46 @@ final class Composer
 
 			$out->absorbExits($flow, $reason);
 			$states = $flow->states(Flow::NEXT);
-			$this->collected($frame, $states);
+			if ($mayThrow) {
+				self::throwingAt($out, $states, $reason);
+			}
+
+			$recorded = $mayThrow;
 		}
 
 		$out->addAll(Flow::NEXT, $states, $reason);
 
 		return $out;
+	}
+
+	// Paths of any way out of a body that may not run, running on: none carries a class thrown any more.
+
+	/**
+	 * @param list<PathState> $states
+	 * @return list<PathState>
+	 */
+	private static function runningOn(array $states): array
+	{
+		$running = [];
+		foreach ($states as $state) {
+			$running[] = $state->withoutVar(self::THROWN);
+		}
+
+		return $running;
+	}
+
+	// The paths at a position of a try that may throw (a call, a property access, a statement
+	// VariableEffectsBuilder::cannotThrow() does not take), before and after it: each may leave by a throw of an unknown
+	// class, marked as one the code does not throw itself (tryNode() drops it past the body's outermost try).
+
+	/**
+	 * @param list<PathState> $states
+	 */
+	private static function throwingAt(Flow $out, array $states, string $reason): void
+	{
+		foreach ($states as $state) {
+			$out->add(Flow::THROW, $state->withoutVar(self::THROWN)->withVar(self::IMPLICIT, null), $reason);
+		}
 	}
 
 	/**
@@ -1106,7 +1160,7 @@ final class Composer
 			if ($handler instanceof Closure || $handler instanceof ArrowFunction) {
 				$flow = $this->runClosure($handler, $written, null, $call, $frame, $states, $held);
 				foreach ($flow->buckets() as $bucket) {
-					$joined->addAll(Flow::NEXT, $flow->states($bucket), $reason);
+					$joined->addAll(Flow::NEXT, self::runningOn($flow->states($bucket)), $reason);
 				}
 			} else {
 				foreach ($states as $state) {
@@ -1119,7 +1173,7 @@ final class Composer
 						[$state],
 					);
 					foreach ($flow->buckets() as $bucket) {
-						$joined->addAll(Flow::NEXT, $flow->states($bucket), $reason);
+						$joined->addAll(Flow::NEXT, self::runningOn($flow->states($bucket)), $reason);
 					}
 				}
 			}
@@ -2002,7 +2056,7 @@ final class Composer
 			$flow = $this->invokeClosure($closure, $frame->getLexicalClass(), $frame->getFile(), $states, $frame);
 			$joined = Flow::of($states);
 			foreach ($flow->buckets() as $bucket) {
-				$joined->addAll(Flow::NEXT, $flow->states($bucket), $reason);
+				$joined->addAll(Flow::NEXT, self::runningOn($flow->states($bucket)), $reason);
 			}
 
 			$states = $joined->states(Flow::NEXT);
@@ -3285,29 +3339,30 @@ final class Composer
 		return $bucket;
 	}
 
+	// A catch is entered from the paths leaving the try by a throw it may take: a throw of the code, and every position
+	// of the try that may throw (throwingAt()). A finally block runs on every way out of the try and its catches but
+	// exit; one it leaves by itself replaces the pending one. A position throws to the tries around it in its own body
+	// only, so a throw of a position leaving the body's outermost try is dropped.
+
 	/**
 	 * @param list<PathState> $states
 	 */
 	private function tryNode(TryNode $node, Frame $frame, array $states): Flow
 	{
 		$reason = self::reasonFor($frame);
+		$activation = $frame->activation();
+		$outer = $this->catching[$activation] ?? 0;
 		$catches = $node->getCatches();
-		$collecting = $catches !== [] && $states !== [] && $states[0]->getDomain() instanceof ConvergingState;
-		$index = count($this->tries);
-		if ($collecting) {
-			$this->tries[] = [$frame->activation(), []];
-		}
+		$finally = $node->getFinally();
 
-		$body = $this->program($node->getBody(), $frame, $states);
-		$within = [];
-		if ($collecting) {
-			$within = $this->tries[$index][1];
-			array_pop($this->tries);
-			$this->collected($frame, $within);
+		$this->catching[$activation] = $outer + 1;
+		try {
+			$body = $this->program($node->getBody(), $frame, $states);
+		} finally {
+			$this->catching[$activation] = $outer;
 		}
 
 		$out = new Flow();
-
 		foreach ($body->buckets() as $bucket) {
 			if ($bucket === Flow::THROW && $catches !== []) {
 				continue;
@@ -3319,38 +3374,62 @@ final class Composer
 		if ($catches !== []) {
 			$types = $node->getTypes();
 			$uncaught = $body->states(Flow::THROW);
-			foreach ($catches as $index => $catch) {
-				$caught = new Flow();
-				$caught->addAll(Flow::NEXT, $states, $reason);
-				$caught->addAll(Flow::NEXT, $within, $reason);
-				$passing = [];
-				foreach ($uncaught as $state) {
-					$matches = $this->catches($types[$index] ?? [], $state->getVar(self::THROWN));
-					if ($matches !== false) {
-						$caught->add(Flow::NEXT, $state->withoutVar(self::THROWN), $reason);
+			$this->catching[$activation] = $outer + ($finally !== null ? 1 : 0);
+			try {
+				foreach ($catches as $index => $catch) {
+					$caught = new Flow();
+					$passing = [];
+					foreach ($uncaught as $state) {
+						$matches = $this->catches($types[$index] ?? [], $state->getVar(self::THROWN));
+						if ($matches !== false) {
+							$caught->add(
+								Flow::NEXT,
+								$state->withoutVar(self::THROWN)->withoutVar(self::IMPLICIT),
+								$reason,
+							);
+						}
+
+						if ($matches !== true) {
+							$passing[] = $state;
+						}
 					}
 
-					if ($matches !== true) {
-						$passing[] = $state;
+					$uncaught = $passing;
+					$flow = $this->program($catch, $frame, $caught->states(Flow::NEXT));
+					foreach ($flow->buckets() as $bucket) {
+						$out->addAll($bucket, $flow->states($bucket), $reason);
 					}
 				}
-
-				$uncaught = $passing;
-				$flow = $this->program($catch, $frame, $caught->states(Flow::NEXT));
-				foreach ($flow->buckets() as $bucket) {
-					$out->addAll($bucket, $flow->states($bucket), $reason);
-				}
+			} finally {
+				$this->catching[$activation] = $outer;
 			}
 
 			$out->addAll(Flow::THROW, $uncaught, $reason);
 		}
 
-		$finally = $node->getFinally();
-		if ($finally === null) {
-			return $out;
+		$left = $finally === null ? $out : $this->finallyRun($finally, $out, $frame, $reason);
+		if ($outer > 0) {
+			return $left;
 		}
 
-		// A finally block runs on every way out of the try but exit; one it leaves by itself replaces the pending one.
+		$thrown = $left->states(Flow::THROW);
+		$left->take(Flow::THROW);
+		foreach ($thrown as $state) {
+			if (!$state->hasVar(self::IMPLICIT)) {
+				$left->add(Flow::THROW, $state, $reason);
+			}
+		}
+
+		return $left;
+	}
+
+	// A path leaving by a throw runs the finally block without its class or mark; running on, it throws on as before.
+
+	/**
+	 * @param list<Node> $finally
+	 */
+	private function finallyRun(array $finally, Flow $out, Frame $frame, string $reason): Flow
+	{
 		$left = new Flow();
 		foreach ($out->buckets() as $bucket) {
 			if ($bucket === Flow::EXIT) {
@@ -3359,9 +3438,33 @@ final class Composer
 				continue;
 			}
 
-			$after = $this->program($finally, $frame, $out->states($bucket));
-			foreach ($after->buckets() as $leaving) {
-				$left->addAll($leaving === Flow::NEXT ? $bucket : $leaving, $after->states($leaving), $reason);
+			$pending = [];
+			foreach ($out->states($bucket) as $state) {
+				$thrown = $state->getVar(self::THROWN);
+				$implicit = $state->hasVar(self::IMPLICIT);
+				$key = ($thrown ?? '') . "\0" . ($implicit ? '1' : '');
+				$pending[$key][0] = $thrown;
+				$pending[$key][1] = $implicit;
+				$pending[$key][2][] = $state->withoutVar(self::THROWN)->withoutVar(self::IMPLICIT);
+			}
+
+			foreach ($pending as [$thrown, $implicit, $entering]) {
+				$after = $this->program($finally, $frame, $entering);
+				foreach ($after->buckets() as $leaving) {
+					foreach ($after->states($leaving) as $state) {
+						if ($leaving !== Flow::NEXT) {
+							$left->add($leaving, $state, $reason);
+						} elseif ($implicit) {
+							$left->add($bucket, $state->withVar(self::IMPLICIT, null), $reason);
+						} else {
+							$left->add(
+								$bucket,
+								$thrown === null ? $state : $state->withVar(self::THROWN, $thrown),
+								$reason,
+							);
+						}
+					}
+				}
 			}
 		}
 
@@ -3396,24 +3499,6 @@ final class Composer
 		}
 
 		return $maybe ? null : false;
-	}
-
-	// The paths a statement or call of a try body leaves: any of them may be where a call throws, for a domain that asks
-	// for it.
-
-	/**
-	 * @param list<PathState> $states
-	 */
-	private function collected(Frame $frame, array $states): void
-	{
-		$top = count($this->tries) - 1;
-		if ($top < 0 || $this->tries[$top][0] !== $frame->activation()) {
-			return;
-		}
-
-		foreach ($states as $state) {
-			$this->tries[$top][1][] = $state;
-		}
 	}
 
 	private static function jumpBucket(Jump $node): string

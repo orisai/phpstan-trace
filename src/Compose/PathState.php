@@ -77,6 +77,10 @@ final class PathState
 
 	public function withoutVar(string $name): self
 	{
+		if (!$this->hasVar($name)) {
+			return $this;
+		}
+
 		$vars = $this->vars;
 		unset($vars[$name]);
 

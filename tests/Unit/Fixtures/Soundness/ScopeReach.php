@@ -108,10 +108,9 @@ final class ScopeReach
 
 	public function clonedThrowsExactlyPastANarrowerCatch(): void
 	{
-		$holder = new Holder(new Traced());
+		$unclonable = new Holder(new Traced());
+		$thrown = new Traced();
 		try {
-			$unclonable = $holder;
-			$thrown = new Traced();
 			$clone = clone $unclonable;
 		} catch (\DomainException $e) {
 			mark('caughtDomain', $thrown);
@@ -122,10 +121,9 @@ final class ScopeReach
 
 	public function clonedThrowsASubclassIntoANarrowerCatch(): void
 	{
-		$holder = new Holder(new Traced());
+		$logicOrSubclass = new Holder(new Traced());
+		$thrown = new Traced();
 		try {
-			$logicOrSubclass = $holder;
-			$thrown = new Traced();
 			$clone = clone $logicOrSubclass;
 		} catch (\DomainException $e) {
 			mark('caughtDomain', $thrown);

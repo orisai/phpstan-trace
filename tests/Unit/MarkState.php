@@ -6,7 +6,7 @@ use OriPhpstan\Trace\Compose\DomainState;
 use function assert;
 use function ksort;
 
-final class MarkState implements DomainState
+class MarkState implements DomainState
 {
 
 	/** @var array<string, 'always'|'maybe'> */
@@ -15,7 +15,7 @@ final class MarkState implements DomainState
 	/**
 	 * @param array<string, 'always'|'maybe'> $marks
 	 */
-	public function __construct(array $marks)
+	final public function __construct(array $marks)
 	{
 		ksort($marks);
 		$this->marks = $marks;
@@ -26,7 +26,7 @@ final class MarkState implements DomainState
 		$marks = $this->marks;
 		$marks[$mark] = 'always';
 
-		return new self($marks);
+		return new static($marks);
 	}
 
 	/**
@@ -47,7 +47,7 @@ final class MarkState implements DomainState
 				: 'maybe';
 		}
 
-		return new self($marks);
+		return new static($marks);
 	}
 
 }

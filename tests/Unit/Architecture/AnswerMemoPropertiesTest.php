@@ -88,7 +88,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'callbackCalls',
 					'neverReturning',
 					'environments',
-					'tries',
+					'catching',
 					'hookCalls',
 					'iterated',
 					'scopeAccess',

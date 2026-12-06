@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Ir;
 
+use OriPhpstan\Trace\Facts\VariableEffectsBuilder;
 use PhpParser\Node as AstNode;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;
@@ -27,6 +28,8 @@ final class Leaf implements Node
 	/** @var list<Expr>|null */
 	private ?array $created = null;
 
+	private ?bool $mayThrow = null;
+
 	public function __construct(Stmt $stmt)
 	{
 		$this->stmt = $stmt;
@@ -35,6 +38,12 @@ final class Leaf implements Node
 	public function getStmt(): Stmt
 	{
 		return $this->stmt;
+	}
+
+	// Whether the statement itself may throw, its calls aside (VariableEffectsBuilder::cannotThrow()).
+	public function mayThrow(): bool
+	{
+		return $this->mayThrow ??= !VariableEffectsBuilder::cannotThrow($this->stmt);
 	}
 
 	// The callables the statement creates.

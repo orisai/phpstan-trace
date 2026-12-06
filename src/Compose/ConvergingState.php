@@ -2,8 +2,8 @@
 
 namespace OriPhpstan\Trace\Compose;
 
-// A domain state that asks for every way into a block: a loop body runs again until its entry covers what a run leaves
-// for the next one, and a catch starts from the paths after every statement and call of its try as well.
+// A domain state that asks for every way into a loop body: it runs again until its entry covers what a run leaves for
+// the next one.
 interface ConvergingState extends DomainState
 {
 

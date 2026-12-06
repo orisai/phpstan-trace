@@ -912,7 +912,7 @@ trait CallableComposition
 					: $args;
 				$flow = $this->runTarget($target, $site, $handed, $frame, [$state]);
 				foreach ($flow->buckets() as $bucket) {
-					$joined->addAll(Flow::NEXT, $flow->states($bucket), $reason);
+					$joined->addAll(Flow::NEXT, self::runningOn($flow->states($bucket)), $reason);
 				}
 			}
 

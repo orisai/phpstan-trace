@@ -45,7 +45,7 @@ A tracer extension is the code driving a `Composer` over a class, with the hooks
   (`mayOverride()`), and the statements of a running body no path reaches, handed to the paths that left it before
   them (`unreachable()`);
 - `DomainState` — what the extension knows on one path, joined where paths meet; a `ConvergingState` asks for every
-  way into a block, a `PartitionedState` keeps paths holding different values apart (below,
+  way into a loop body, a `PartitionedState` keeps paths holding different values apart (below,
   [Composing paths](#composing-paths));
 - `PathState` variables — the extension's own state that keeps paths apart (a presenter's action and view);
 - `BodyCollector` — a pass over a body's summary whose result `MethodSummaries::collected()` keeps beside the summary,
@@ -634,8 +634,15 @@ domain's terminating call (`abort:<kind>`):
   arm falling through feeds the next;
 - a `Loop` joins the paths skipping it with those running the body once (a `do` loop runs it), a `break` or
   `continue` leaves it, a deeper one counts down;
-- a `TryNode` runs the body, then each `catch` from the paths entering the `try` and those thrown in it that it may
-  take — a path thrown by `throw new Class(…)` carries its class (`Jump::getThrown()`, the path variable `\0thrown`):
+- a `TryNode` runs the body, then each `catch` from the paths thrown in it that it may take: the throws of the code,
+  and each position of the try's body (in the same body, nested branches, loops and tries included) that may throw —
+  a call, a property access, a method PHP calls by itself, a statement `VariableEffectsBuilder::cannotThrow()` does
+  not take — with the paths before it and after it, as a throw of an unknown class (`Composer::throwingAt()`, the
+  path variable `\0implicit`); an entered call is one position (what its body throws by itself comes as its own
+  paths), a statement whose operation a domain states as throwing (`TerminatingOperations`) throws only that on the
+  path, an exit reaches no catch; a position's throw no try of its body takes is dropped there (outside a try no
+  position's throw is a path); a path thrown by `throw new Class(…)` carries its class (`Jump::getThrown()`, the path
+  variable `\0thrown`):
   the first catch of a class it is an instance of takes it alone, one of an unrelated class lets it pass; a path of an
   unknown class, or a catch of a class that cannot be resolved, enters the catch and also passes; a catch of
   `Throwable` takes every path — and a path no catch provably takes leaves the `try` by its throw; then the
@@ -648,11 +655,10 @@ domain's terminating call (`abort:<kind>`):
   `Flow::MAX_PARTITIONS` (8) of them leaving one way with the same variables; one more joins them all through
   `joinedApart()`, which drops the correlation the partitions kept rather than inventing one.
 
-A domain whose state is a `ConvergingState` (`covers()`) gets every way into a block: a loop body runs again while its
-entry does not cover the domain state a run leaves for the next one (as it already does for locals and fields), and a
-`catch` starts also from the paths after every statement and call of its `try` in the same body, any of which may be
-where an exception is thrown. The component attachment domain asks for it; the Latte domain does not (its observations
-are created per run, so a re-run would duplicate them).
+A domain whose state is a `ConvergingState` (`covers()`) gets every way into a loop body: it runs again while its
+entry does not cover the domain state a run leaves for the next one (as it already does for locals and fields). The
+component attachment domain asks for it; the Latte domain does not (its observations are created per run, so a re-run
+would duplicate them). A `catch` is entered from the positions of its `try` for every domain (above).
 
 A `new` of a class the hooks' `allocation()` claims creates an allocation whether or not a traced value is handed to
 its constructor, with the domain's state for it; the constructor, when there is one, is then dispatched like any call

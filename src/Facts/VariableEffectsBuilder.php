@@ -1792,7 +1792,7 @@ final class VariableEffectsBuilder
 	// literal, `true`/`false`/`null`, `X::class` or an array of these, bound by reference to another; unset() and
 	// `global` of plain variables, `static` ones with such defaults; an empty statement. What PHPStan gives no throw
 	// point either.
-	private static function cannotThrow(Stmt $stmt): bool
+	public static function cannotThrow(Stmt $stmt): bool
 	{
 		if ($stmt instanceof Nop) {
 			return true;

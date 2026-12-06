@@ -2,9 +2,11 @@
 
 namespace Tests\OriPhpstan\Trace\Unit;
 
+use OriPhpstan\Trace\Compose\Flow;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\BailOuts;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\CallableValues;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\CatchEntries;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Catches;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Conditions;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FinallyBlocks;
@@ -183,7 +185,7 @@ final class SoundnessTest extends PHPStanTestCase
 			$this->trace($class, 'clonedThrowsEitherClassBothCaught'),
 		);
 		self::assertSame(
-			['next' => 'caughtDomain: (maybe), caughtLogic:T (maybe)'],
+			['next' => 'caughtLogic:T'],
 			$this->trace($class, 'clonedThrowsExactlyPastANarrowerCatch'),
 			'a LogicException exactly is no DomainException',
 		);
@@ -208,6 +210,77 @@ final class SoundnessTest extends PHPStanTestCase
 			$this->trace($class, 'looping'),
 		);
 		self::assertSame(['next' => 'escaped:@this,T'], $this->trace($class, 'inAClosure'));
+	}
+
+	public function testACatchIsEnteredFromThePositionsOfItsTryThatMayThrow(): void
+	{
+		$class = CatchEntries::class;
+		self::assertSame(
+			['throw' => 'caught, first (maybe), second (maybe)', 'next' => 'first, second'],
+			$this->trace($class, 'afterEachCall'),
+			'the catch sees what each call did before a later one throws',
+		);
+		self::assertSame(
+			['throw' => 'caught:, first (maybe)', 'next' => 'first'],
+			$this->trace($class, 'afterAQuietStatement'),
+			'a statement that cannot throw is not where the catch is entered from',
+		);
+		self::assertSame(['next' => ''], $this->trace($class, 'nothingThrows'));
+		self::assertSame(
+			['next' => 'first (maybe), throwable (maybe)'],
+			$this->trace($class, 'aThrowableCatchTakesEveryPosition'),
+		);
+		self::assertSame(
+			['next' => 'logic'],
+			$this->trace($class, 'aStatedThrowAtTheTryStart'),
+			'the statement throws only what the domain states on the path',
+		);
+		self::assertSame(
+			['throw' => 'first (maybe), inner (maybe), outer, second (maybe)', 'next' => 'first (maybe), inner (maybe), second'],
+			$this->trace($class, 'nestedTries'),
+		);
+		self::assertSame(
+			['throw' => 'finally (maybe), first (maybe), outer, second (maybe)', 'next' => 'finally, first (maybe), second (maybe)'],
+			$this->trace($class, 'aPositionOfACatchThrowsThroughTheFinally'),
+		);
+		self::assertSame(
+			['next' => 'finally, first (maybe), second (maybe)'],
+			$this->trace($class, 'aFinallyReturningSwallowsAPositionsThrow'),
+		);
+		self::assertSame(
+			['next' => 'finally, first'],
+			$this->trace($class, 'aFinallyAloneLetsAPositionsThrowGo'),
+			'a position throws to no catch outside its tries',
+		);
+		self::assertSame(
+			['throw' => 'caught, finally (maybe), first (maybe), second (maybe)', 'next' => 'finally (maybe), first (maybe), second'],
+			$this->trace($class, 'aLoopBreakingThroughAFinally'),
+		);
+	}
+
+	public function testThePathsEnteringACatchJoinAsTheWaysOutOfANodeDo(): void
+	{
+		$class = CatchEntries::class;
+		self::assertSame(
+			1 + 8 + 1,
+			$this->traceCounting($class, 'manyPositions')[1],
+			'the method, the eight calls, handled() by one joined path',
+		);
+		self::assertSame(
+			1 + 8 + 3,
+			$this->traceCounting($class, 'manyPositions', new PartitionedMarkState([]))[1],
+			'handled() by the paths of three partitions: no mark, first, first and second',
+		);
+		self::assertSame(
+			1 + 4,
+			$this->traceCounting($class, 'fewPartitions', new PartitionedMarkState([]))[1],
+			'the paths before and after the three marks, of four partitions',
+		);
+		self::assertSame(
+			1 + 6,
+			$this->traceCounting($class, 'manyPartitions', new PartitionedMarkState([]))[1],
+			'thirteen partitions joined past ' . Flow::MAX_PARTITIONS,
+		);
 	}
 
 	public function testAThrowNoCatchProvablyTakesLeavesTheTry(): void

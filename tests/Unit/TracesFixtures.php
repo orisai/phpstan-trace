@@ -24,6 +24,17 @@ trait TracesFixtures
 	 */
 	public function trace(string $class, string $method): array
 	{
+		return $this->traceCounting($class, $method)[0];
+	}
+
+	// The marks by way out and how many paths entered a body.
+
+	/**
+	 * @param class-string $class
+	 * @return array{array<string, string>, int}
+	 */
+	public function traceCounting(string $class, string $method, ?MarkState $marks = null): array
+	{
 		$reflectionProvider = self::createReflectionProvider();
 		$root = realpath(__DIR__ . '/Fixtures');
 		self::assertNotFalse($root);
@@ -39,7 +50,7 @@ trait TracesFixtures
 			$reflectionProvider->getClass($class),
 		);
 
-		$flow = $composer->invokeNamed($method, [new PathState([], new MarkState([]))]);
+		$flow = $composer->invokeNamed($method, [new PathState([], $marks ?? new MarkState([]))]);
 		$result = [];
 		foreach ($flow->buckets() as $bucket) {
 			$joined = null;
@@ -56,7 +67,7 @@ trait TracesFixtures
 			$result[$bucket] = implode(', ', $marks);
 		}
 
-		return $result;
+		return [$result, $composer->getBodiesEntered()];
 	}
 
 }
