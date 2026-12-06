@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   request, the only base write among them certain), at a point, at the body's exit and at each stopping point, whether
   one point reaches another, ran before it or runs at all, whether a variable changed between two points, and how the
   body ends; in a try every position may throw but those of a statement no operand makes throw (a plain variable
-  assigned a literal or a copy, unset, global, static); what a consumer knows a call or include writes enters as
+  assigned a literal, bound by reference, unset, global, static); what a consumer knows a call or include writes enters as
   `Facts\Assumptions`
 - The scope tier of a body's facts (`Facts\ScopeFacts`), fed from a PHPStan walk a consumer runs (`Facts\ScopeFeed`,
   service `orisai.trace.scopeFeed`, injectable by name or type): by-reference arguments resolved by their parameters

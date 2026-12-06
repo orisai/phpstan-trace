@@ -27,8 +27,9 @@ final class ThrowPositionsTest extends TestCase
 		yield 'a string' => ['$a = \'s\';', false];
 		yield 'null' => ['$a = NULL;', false];
 		yield 'a class name' => ['$a = Foo::class;', false];
-		yield 'a variable copy' => ['$a = $b;', false];
-		yield 'an array of plain values' => ['$a = [1, \'k\' => $b, [true]];', false];
+		yield 'a variable copy' => ['$a = $b;', true];
+		yield 'an array of plain values' => ['$a = [1, \'k\' => \'v\', [true]];', false];
+		yield 'an array holding a variable' => ['$a = [1, $b];', true];
 		yield 'a reference' => ['$a = &$b;', false];
 		yield 'a coalescing assignment' => ['$a ??= \'s\';', false];
 		yield 'unset' => ['unset($a, $b);', false];

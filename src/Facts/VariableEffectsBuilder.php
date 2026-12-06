@@ -1787,10 +1787,11 @@ final class VariableEffectsBuilder
 		return Tier::POSSIBLE;
 	}
 
-	// A statement no operand makes throw (no call, conversion, offset, property, constant or class lookup): a plain
-	// variable assigned, bound by reference or `??=` a literal, `true`/`false`/`null`, `X::class`, a copy of another
-	// plain variable or an array of these; unset() and `global` of plain variables, `static` ones with such defaults; an
-	// empty statement. What PHPStan gives no throw point either.
+	// A statement no operand makes throw (no call, conversion, offset, property, constant or class lookup, no read of a
+	// variable that may be undefined, whose warning an error handler may throw): a plain variable assigned or `??=` a
+	// literal, `true`/`false`/`null`, `X::class` or an array of these, bound by reference to another; unset() and
+	// `global` of plain variables, `static` ones with such defaults; an empty statement. What PHPStan gives no throw
+	// point either.
 	private static function cannotThrow(Stmt $stmt): bool
 	{
 		if ($stmt instanceof Nop) {
@@ -1854,7 +1855,6 @@ final class VariableEffectsBuilder
 			$expr instanceof Int_
 			|| $expr instanceof Float_
 			|| $expr instanceof String_
-			|| self::isPlainVariable($expr)
 		) {
 			return true;
 		}
