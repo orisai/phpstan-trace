@@ -2,7 +2,6 @@
 
 namespace ScopeFeedClosed;
 
-use DateInterval;
 use DateTime;
 
 class Moment extends DateTime
@@ -18,7 +17,7 @@ class Overridden extends DateTime
 class OverridingChild extends Overridden
 {
 
-	public function add(DateInterval $interval): DateTime
+	public function add($interval): DateTime
 	{
 		return $this;
 	}
