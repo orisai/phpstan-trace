@@ -1331,6 +1331,9 @@ final class Composer
 			$effect = $this->hooks->boundaryCall($target, $call, $frame, $state);
 			if ($effect === null) {
 				$flow->add($never ? Flow::THROW : Flow::NEXT, $state, '');
+				if ($never) {
+					$flow->add(Flow::EXIT, $state, '');
+				}
 
 				continue;
 			}
@@ -1782,10 +1785,12 @@ final class Composer
 		return null;
 	}
 
-	// The paths running on from a call that never returns leave by a throw.
+	// The paths running on from a call that never returns leave by an exit (no catch, no finally block) or by a throw of
+	// an unknown class.
 	private static function ended(Flow $flow): Flow
 	{
 		$flow->addAll(Flow::THROW, $flow->states(Flow::NEXT), '');
+		$flow->addAll(Flow::EXIT, $flow->states(Flow::NEXT), '');
 		$flow->take(Flow::NEXT);
 
 		return $flow;
@@ -1885,10 +1890,9 @@ final class Composer
 	 */
 	private function runOn(ReflectionMethod $target, array $states): Flow
 	{
-		$flow = new Flow();
-		$flow->addAll($this->declaresNever($target) ? Flow::THROW : Flow::NEXT, $states, '');
+		$flow = Flow::of($states);
 
-		return $flow;
+		return $this->declaresNever($target) ? self::ended($flow) : $flow;
 	}
 
 	// A body a model calls back runs on its own: an object it creates is another one than the same `new` reached by an
@@ -2265,8 +2269,7 @@ final class Composer
 
 		$out = self::returning($this->generated($flow, $node, $caller, $call), self::reasonFor($frame));
 		if ($this->declaresNever($target)) {
-			$out->addAll(Flow::THROW, $out->states(Flow::NEXT), '');
-			$out->take(Flow::NEXT);
+			$out = self::ended($out);
 		}
 
 		return $caller === null || $call === null ? $out : $this->unbound($out, $call, $node, $caller);
@@ -2977,8 +2980,7 @@ final class Composer
 		$out = self::returning($this->generated($flow, $node, $caller, $call), self::reasonFor($frame));
 		if ($this->reflectionProvider->hasFunction(new FullyQualified($name), null)
 			&& self::returnsNever($this->reflectionProvider->getFunction(new FullyQualified($name), null))) {
-			$out->addAll(Flow::THROW, $out->states(Flow::NEXT), '');
-			$out->take(Flow::NEXT);
+			$out = self::ended($out);
 		}
 
 		return $caller === null || $call === null ? $out : $this->unbound($out, $call, $node, $caller);

@@ -470,7 +470,8 @@ final class ScopeFacts
 	}
 
 	// The order the body runs its effects in at the scope tier: the scoped effects; a call that never returns ends its
-	// path (a stopping point of its own); a condition's outcome it never has takes no way (its arm is dead: the writes
+	// path (a stopping point of its own) by an exit (no catch, no finally block) or a throw of any class (to the catches
+	// around it, a catch of Throwable ending the throw's way) unless the assumptions state it; a condition's outcome it never has takes no way (its arm is dead: the writes
 	// in it reach nothing, the writes it would have replaced still reach); a loop whose first iteration surely runs has
 	// no zero-iteration path, one that never runs no way into its body. By native types; with $phpDocTypesAsCertain by
 	// PHPDoc types too, as PHPStan's own flow with treatPhpDocTypesAsCertain (a decision only PHPDoc types make is not
@@ -488,10 +489,14 @@ final class ScopeFacts
 			return $known[1];
 		}
 
-		$never = [];
+		$stated = [];
+		foreach ($terminations as [$operation]) {
+			$stated[spl_object_id($operation)] = true;
+		}
+
 		foreach ($this->calls as [$node, $scope]) {
-			if ($scope->neverReturns()) {
-				$never[] = $node;
+			if ($scope->neverReturns() && !isset($stated[spl_object_id($node)])) {
+				$terminations[] = $this->facts->neverReturning($node);
 			}
 		}
 
@@ -521,7 +526,6 @@ final class ScopeFacts
 
 		$flow = $this->facts->scopedFlow(
 			$effects,
-			$never,
 			['defining' => $defining, 'conditions' => $conditions, 'loops' => $loops],
 			$terminations,
 		);

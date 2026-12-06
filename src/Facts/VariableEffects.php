@@ -331,7 +331,7 @@ final class VariableEffects
 			return $known[1];
 		}
 
-		$flow = new ControlFlow($this->node, $this->effects, $this->flowData, [], [], $terminations);
+		$flow = new ControlFlow($this->node, $this->effects, $this->flowData, [], $terminations);
 		$this->terminatedFlows[$key] = [$assumptions, $flow];
 
 		return $flow;
@@ -387,6 +387,20 @@ final class VariableEffects
 		}
 
 		return $terminations;
+	}
+
+	// A call the scope says never returns: it exits (no catch, no finally block) or throws an exception of any class.
+
+	/**
+	 * @return array{Node, string, int, null, list<int>, list<array{int, int}>}
+	 *
+	 * @internal
+	 */
+	public function neverReturning(Node $call): array
+	{
+		[$caught, $targets, $edges] = $this->route($call, null, true, null);
+
+		return [$call, StoppingPoint::NEVER_CALL, $caught, null, $targets, $edges];
 	}
 
 	// Where an operation throwing the classes (null: any; empty: none, it exits) goes: the catches of the tries around it
@@ -628,7 +642,6 @@ final class VariableEffects
 
 	/**
 	 * @param list<VariableEffect> $effects
-	 * @param list<Node> $neverCalls
 	 * @param array{defining?: array<int, true>, conditions?: array<int, int>, loops?: array<int, int>} $scope
 	 * @param list<array{Node, string, int, string|null, list<int>|null, list<array{int, int}>}> $terminations
 	 *
@@ -636,12 +649,11 @@ final class VariableEffects
 	 */
 	public function scopedFlow(
 		array $effects,
-		array $neverCalls,
 		array $scope = [],
 		array $terminations = []
 	): ControlFlow
 	{
-		return new ControlFlow($this->node, $effects, $this->flowData, $neverCalls, $scope, $terminations);
+		return new ControlFlow($this->node, $effects, $this->flowData, $scope, $terminations);
 	}
 
 	// The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates

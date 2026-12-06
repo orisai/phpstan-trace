@@ -10,6 +10,7 @@ use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Print_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt\Echo_;
 use PhpParser\Node\Stmt\If_;
@@ -17,6 +18,7 @@ use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeFinder;
 use PHPUnit\Framework\TestCase;
 use function array_map;
+use function implode;
 
 // The scope tier's answers depend only on what was fed: never on the order, a disagreement joins to POSSIBLE, feeding
 // refines only what the syntax tier left possible.
@@ -310,6 +312,75 @@ final class ScopeFactsTest extends TestCase
 		self::assertSame(Tier::POSSIBLE, $scope->flow()->runs($stop->getNode()));
 	}
 
+	/**
+	 * @return iterable<string, array{string, list<string>}>
+	 */
+	public static function provideNeverCallsInATry(): iterable
+	{
+		yield 'a catch of any class' => [
+			'catch (Throwable $e)',
+			[
+				'end caught never runs possible',
+				'neverCall caught possible runs certain',
+				'catch possible write@4',
+				'finally possible write@4',
+				'exit write@4,write@12',
+			],
+		];
+
+		yield 'a catch of a class' => [
+			'catch (LogicException $e)',
+			[
+				'end caught never runs possible',
+				'neverCall caught possible runs certain',
+				'catch possible write@4',
+				'finally possible write@4',
+				'exit write@4,write@12',
+			],
+		];
+	}
+
+	/**
+	 * @param list<string> $expected
+	 *
+	 * @dataProvider provideNeverCallsInATry
+	 */
+	public function testANeverCallExitsOrThrowsAnyClassToTheCatchesAround(string $catch, array $expected): void
+	{
+		$body = self::bodyOf('<?php
+			$m = 0;
+			try {
+				$m = 1;
+				stop();
+				$m = 2;
+			} ' . $catch . ' {
+				echo $m;
+			} finally {
+				print $m;
+			}
+			$m = 3;
+		');
+		$effects = VariableEffects::of($body);
+		[$stop] = $effects->calls();
+		$scope = $effects->scope();
+		$scope->feedCall($stop, new CallScope(true, Tier::NEVER, []));
+		$flow = $scope->flow();
+		$print = (new NodeFinder())->findFirstInstanceOf([$body], Print_::class);
+		self::assertNotNull($print);
+		$answers = [];
+		foreach ($flow->stoppingPoints() as $stopping) {
+			$answers[] = $stopping->getKind() . ' caught ' . self::tier($stopping->getCaught())
+				. ' runs ' . self::tier($stopping->getRuns());
+		}
+
+		$answers[] = 'catch ' . self::tier($flow->runs(self::echo($effects))) . ' '
+			. implode(',', self::writes($flow->reachingWrites(self::echo($effects), 'm')->getEffects()));
+		$answers[] = 'finally ' . self::tier($flow->runs($print)) . ' '
+			. implode(',', self::writes($flow->reachingWrites($print, 'm')->getEffects()));
+		$answers[] = 'exit ' . implode(',', self::writes($flow->reachingWritesAtExit('m')->getEffects()));
+		self::assertSame($expected, $answers);
+	}
+
 	public function testOnlyTheBodysOwnNodesAreFed(): void
 	{
 		$effects = VariableEffects::of(self::bodyOf('<?php $f = function () { g(); };'));
@@ -319,6 +390,11 @@ final class ScopeFactsTest extends TestCase
 		self::assertNull($effects->scope()->callOf($inner));
 		$this->expectException(LogicException::class);
 		$effects->scope()->feedCondition(new Variable('c'), true);
+	}
+
+	private static function tier(int $tier): string
+	{
+		return [Tier::NEVER => 'never', Tier::POSSIBLE => 'possible', Tier::CERTAIN => 'certain'][$tier] ?? '?';
 	}
 
 	private static function echo(VariableEffects $effects): Echo_

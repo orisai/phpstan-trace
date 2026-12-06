@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The scope tier of a body's facts (`Facts\ScopeFacts`), fed from a PHPStan walk a consumer runs (`Facts\ScopeFeed`,
   service `orisai.trace.scopeFeed`, injectable by name or type): by-reference arguments resolved by their parameters
   (how each is passed, where its out type comes from, whether PHPStan wrote it back; a variable passed by reference is
-  defined after the call), calls that never return as stopping points, the arms of conditions PHPStan decides (by
+  defined after the call), calls that never return as stopping points (each exits or throws any class), the arms of conditions PHPStan decides (by
   native types, or by PHPDoc types too on request) and loops it knows run at least once or never, and whether the walk
   of the body is complete; a scope pass (`Facts\ScopePass`, service `orisai.trace.scopePass`) feeding a body's whole
   scope tier, its closures included, from a walk its caller provides and completing it, or staging what the walk fed
@@ -54,4 +54,4 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `exiting()`, `throwing()` of several classes, each thrown exactly or with its subclasses, `Facts\ThrownClass`): an
   exit reaches no catch and no `finally`, a throw the catches its classes may be taken by, decided by a consumer's
   `Facts\CatchResolver` or at the scope tier by PHPStan's classes; the composer's catches decided the same way
-  (`Compose\TerminatingOperations`)
+  (`Compose\TerminatingOperations`); a call the composer knows never returns leaves by an exit or by a throw

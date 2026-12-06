@@ -16,8 +16,9 @@ use function spl_object_id;
 // The order a body runs its effects in, at the syntax tier: blocks of effects run in order with the blocks that may
 // follow each. Conditions are not evaluated (each branch may run), a loop's condition runs before every iteration and
 // its body may run again, a try's every position that may throw (all but those of a statement no operand makes throw)
-// may continue in its catches (and its finally), a never-returning call is not known. A position is before or after a node: a variable read directly as an operand is read when the
-// operation runs (`$a + ($a = 1)` reads the written `$a`). Answered from the structure built with the effects, without
+// may continue in its catches (and its finally), a never-returning call is not known (at the scope tier it exits or
+// throws any class, ScopeFacts::flow()). A position is before or after a node: a variable read directly as an operand
+// is read when the operation runs (`$a + ($a = 1)` reads the written `$a`). Answered from the structure built with the effects, without
 // walking the syntax again; each variable's reaching writes are computed once.
 final class ControlFlow
 {
@@ -93,9 +94,6 @@ final class ControlFlow
 	/** @var array<int, int> block => the offset of the first call in it that never returns */
 	private array $ends = [];
 
-	/** @var list<Node> */
-	private array $neverCalls;
-
 	/** @var list<array{Node, string, int, string|null, list<int>|null, list<array{int, int}>}> */
 	private array $terminations;
 
@@ -151,7 +149,6 @@ final class ControlFlow
 	 *     operationTries: array<int, array{int, string}>,
 	 *     open: bool
 	 * } $flow
-	 * @param list<Node> $neverCalls the calls, of the operations, the scope says never return
 	 * @param list<array{Node, string, int, string|null, list<int>|null, list<array{int, int}>}> $terminations the
 	 *     operations a consumer states as terminating: the kind of each one's stopping point, how surely a catch of
 	 *     the body takes it, the class it throws, the blocks its path continues in (null: the exit, its block's throw
@@ -164,7 +161,6 @@ final class ControlFlow
 		Node $node,
 		array $effects,
 		array $flow,
-		array $neverCalls = [],
 		array $scope = [],
 		array $terminations = []
 	)
@@ -183,14 +179,9 @@ final class ControlFlow
 		$this->open = $flow['open'];
 		$this->operations = $flow['operations'];
 		$this->operationOrder = $flow['operationOrder'];
-		$this->neverCalls = $neverCalls;
 		$this->terminations = $terminations;
 		$this->decide($flow['conditions'], $flow['loops'], $scope['conditions'] ?? [], $scope['loops'] ?? []);
 		$ending = [];
-		foreach ($neverCalls as $call) {
-			$ending[] = [$call, null];
-		}
-
 		foreach ($terminations as [$operation, , , , $targets, $edges]) {
 			$ending[] = [$operation, $targets];
 			foreach ($edges as [$from, $to]) {
@@ -755,11 +746,6 @@ final class ControlFlow
 	public function stoppingPoints(): array
 	{
 		$stops = $this->stops;
-		foreach ($this->neverCalls as $call) {
-			foreach ($this->operationPositions($call) as $position) {
-				$stops[] = [StoppingPoint::NEVER_CALL, $call, Tier::NEVER, $position];
-			}
-		}
 
 		$thrown = [];
 		foreach ($this->terminations as [$operation, $kind, $caught, $class]) {
