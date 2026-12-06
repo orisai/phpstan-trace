@@ -142,6 +142,8 @@ final class Composer
 
 	private TraceHooks $hooks;
 
+	private ?AssumedOutcomes $outcomes;
+
 	private ClassReflection $entryClass;
 
 	/** @var list<string> */
@@ -230,6 +232,7 @@ final class Composer
 		$this->calls = $calls;
 		$this->boundary = $boundary;
 		$this->hooks = $hooks;
+		$this->outcomes = $hooks instanceof ConditionOutcomes ? new AssumedOutcomes($hooks) : null;
 		$this->entryClass = $entryClass;
 	}
 
@@ -609,6 +612,11 @@ final class Composer
 				}
 
 				$recorded = $mayThrow;
+				$asserted = $this->outcomes !== null ? $node->getAsserted() : null;
+				if ($asserted !== null) {
+					$states = $this->entering($asserted, true, $frame, $states);
+					$recorded = false;
+				}
 
 				continue;
 			}
@@ -695,6 +703,19 @@ final class Composer
 		foreach ($states as $state) {
 			$out->add(Flow::THROW, $state->withoutVar(self::THROWN)->withVar(self::IMPLICIT, null), $reason);
 		}
+	}
+
+	// The paths entering code on an outcome of the condition, as the hooks refine them (ConditionOutcomes).
+
+	/**
+	 * @param list<PathState> $states
+	 * @return list<PathState>
+	 */
+	private function entering(Expr $condition, bool $outcome, Frame $frame, array $states): array
+	{
+		return $this->outcomes === null || $states === []
+			? $states
+			: $this->outcomes->of($condition, $outcome, $frame, $states);
 	}
 
 	/**
@@ -3084,18 +3105,32 @@ final class Composer
 			}
 
 			$untaken = [];
+			$taken = [];
+			$condition = $arm->getCondition();
 			foreach ($testing as $state) {
-				$condition = $arm->getCondition();
 				$holds = $condition === null
 					? ($expression ? null : true)
 					: $this->hooks->condition($condition, $frame, $state);
 				if ($holds !== false) {
-					$entry[] = $state;
+					$taken[] = $state;
 				}
 
 				if ($holds !== true) {
 					$untaken[] = $state;
 				}
+			}
+
+			if ($condition !== null) {
+				$taken = $this->entering($condition, true, $frame, $taken);
+				$untaken = $this->entering($condition, false, $frame, $untaken);
+			}
+
+			foreach ($arm->getAssumed() as [$assumed, $outcome]) {
+				$taken = $this->entering($assumed, $outcome, $frame, $taken);
+			}
+
+			foreach ($taken as $state) {
+				$entry[] = $state;
 			}
 
 			$testing = $untaken;
@@ -3162,18 +3197,28 @@ final class Composer
 		}
 
 		$reason = self::reasonFor($frame);
+		$condition = $node->getCondition();
 		$entry = $states;
 		$grew = false;
 		do {
+			$iterating = $this->iterating($node, $frame, $entry);
+			if ($condition !== null && !$node->runsAtLeastOnce()) {
+				$iterating = $this->entering($condition, true, $frame, $iterating);
+			}
+
 			$body = $this->recorder !== null
-				? $this->recorded($node, null, $frame, $this->iterating($node, $frame, $entry), $node->getBody())
-				: $this->program($node->getBody(), $frame, $this->iterating($node, $frame, $entry));
+				? $this->recorded($node, null, $frame, $iterating, $node->getBody())
+				: $this->program($node->getBody(), $frame, $iterating);
 			$entry = self::carried($body, $frame, $entry, $node->getAssigned(), $grew);
 		} while ($grew);
 
 		$out = new Flow();
 		if (!$node->runsAtLeastOnce()) {
-			$out->addAll(Flow::NEXT, $states, $reason);
+			$out->addAll(
+				Flow::NEXT,
+				$condition === null ? $states : $this->entering($condition, false, $frame, $states),
+				$reason,
+			);
 		}
 
 		foreach ($body->buckets() as $bucket) {

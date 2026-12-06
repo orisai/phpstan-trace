@@ -12,12 +12,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The tracing core extracted from orisai/phpstan-nette with its history: a path-sensitive, interprocedural walk over
   method bodies, functions and file-level scripts (`Compose\Composer`; a clone is an object of its own with its
   fields copied; a catch is entered from the paths before and after each position of its try that may throw) with the
-  hooks through which an extension says what matters for its domain (`Compose\TraceHooks`), summaries per body (`Summary\MethodSummaries`), one rich parse
-  per file shared by the extensions (`Parse\SharedRichParser`), body models replacing the trace of a body
-  (`Model\BodyModels`, `OriPhpstan\Trace\Model\{maybe, anyName, unread}`), include resolvers
-  (`Includes\IncludeResolver`), the debugging function `OriPhpstan\Trace\Testing\dumpTrace()` (rule identifier
-  `orisai.trace.traceDump`), and the support of the stores: the configuration salt, file hashes, token facts, open
-  questions, a forked runner
+  hooks through which an extension says what matters for its domain (`Compose\TraceHooks`; what it learns from the
+  outcome a condition had where code is entered on it, `Compose\ConditionOutcomes`), summaries per body
+  (`Summary\MethodSummaries`), one rich parse per file shared by the extensions (`Parse\SharedRichParser`), body
+  models replacing the trace of a body (`Model\BodyModels`, `OriPhpstan\Trace\Model\{maybe, anyName, unread}`),
+  include resolvers (`Includes\IncludeResolver`), the debugging function `OriPhpstan\Trace\Testing\dumpTrace()` (rule
+  identifier `orisai.trace.traceDump`), and the support of the stores: the configuration salt, file hashes, token
+  facts, open questions, a forked runner
 - Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `buildWorkers`,
   `countTestDoubles` (test doubles, generated and hand-written, count as subclasses by default); whether the code is a project or a library is PHPStan's `projectType` (`closed` a project, `open`
   a library)

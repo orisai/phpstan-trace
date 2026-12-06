@@ -44,6 +44,8 @@ A tracer extension is the code driving a `Composer` over a class, with the hooks
   runs (`beforeCall()`), whether a call resolving to a method may run an override the trace does not read
   (`mayOverride()`), and the statements of a running body no path reaches, handed to the paths that left it before
   them (`unreachable()`);
+- `ConditionOutcomes` (optional, on the hooks) — what a domain learns from the outcome a condition had on a path that
+  enters code on it (`assume()`: the path refined, or null when the outcome cannot hold), below;
 - `DomainState` — what the extension knows on one path, joined where paths meet; a `ConvergingState` asks for every
   way into a loop body, a `PartitionedState` keeps paths holding different values apart (below,
   [Composing paths](#composing-paths));
@@ -631,9 +633,16 @@ domain's terminating call (`abort:<kind>`):
   `mayTerminate()` admits (a never-returning instance method of another object handed nothing runs on); a call already on the stack is not entered;
 - a `Branch` runs each arm a path can take: the paths no earlier arm took run the arm's test, the hooks decide its
   condition per path (`condition()`: true, false, or undecided), a decided-true arm closes the later ones, a switch
-  arm falling through feeds the next;
+  arm falling through feeds the next; hooks that are `ConditionOutcomes` refine the paths entering an arm by its
+  condition true and the paths going on to the next arm by it false, and an arm of an expression branch by the
+  outcomes it is known to be entered on (`Arm::getAssumed()`: a ternary's arms, the right operand of `&&`, `||`,
+  `??`, `??=`);
 - a `Loop` joins the paths skipping it with those running the body once (a `do` loop runs it), a `break` or
-  `continue` leaves it, a deeper one counts down;
+  `continue` leaves it, a deeper one counts down; with `ConditionOutcomes` a while or for loop's body is entered on
+  its condition (`Loop::getCondition()`) and the paths skipping it on the other outcome; after a run of the body
+  nothing is assumed (the condition is evaluated once, before the loop);
+- the paths after an `assert()` statement are refined by its condition (`Leaf::getAsserted()`), as PHPStan narrows
+  after it (with assertions off the code after it runs whatever the condition);
 - a `TryNode` runs the body, then each `catch` from the paths thrown in it that it may take: the throws of the code,
   and each position of the try's body (in the same body, nested branches, loops and tries included) that may throw —
   a call, a property access, a method PHP calls by itself, a statement `VariableEffectsBuilder::cannotThrow()` does

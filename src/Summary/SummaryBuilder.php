@@ -76,6 +76,7 @@ use PhpParser\Node\Stmt\Unset_;
 use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeFinder;
 use function array_merge;
+use function array_pop;
 use function array_slice;
 use function array_splice;
 use function count;
@@ -205,7 +206,8 @@ final class SummaryBuilder
 				$body = array_merge($body, self::calls($expr, $closures));
 			}
 
-			$program[] = new Loop($body, false);
+			$conditions = $stmt->cond;
+			$program[] = new Loop($body, false, [], null, null, null, array_pop($conditions));
 
 			return $program;
 		}
@@ -244,7 +246,15 @@ final class SummaryBuilder
 
 		if ($stmt instanceof While_) {
 			$program = self::evaluated($stmt->cond, $closures);
-			$program[] = new Loop(self::statements($stmt->stmts, $closures, $owner), false);
+			$program[] = new Loop(
+				self::statements($stmt->stmts, $closures, $owner),
+				false,
+				[],
+				null,
+				null,
+				null,
+				$stmt->cond,
+			);
 
 			return $program;
 		}
@@ -255,7 +265,7 @@ final class SummaryBuilder
 				self::evaluated($stmt->cond, $closures),
 			);
 
-			return [new Loop($body, true)];
+			return [new Loop($body, true, [], null, null, null, $stmt->cond)];
 		}
 
 		if ($stmt instanceof TryCatch) {
@@ -461,6 +471,7 @@ final class SummaryBuilder
 			$program[] = self::maybe(
 				$expr->if === null ? [] : self::calls($expr->if, $closures),
 				self::calls($expr->else, $closures),
+				$expr->cond,
 			);
 
 			return $program;
@@ -474,7 +485,12 @@ final class SummaryBuilder
 			|| $expr instanceof LogicalOr
 		) {
 			$program = self::calls($expr->left, $closures);
-			$program[] = self::maybe(self::calls($expr->right, $closures), []);
+			$program[] = self::maybe(
+				self::calls($expr->right, $closures),
+				[],
+				$expr instanceof Coalesce ? new Expr\Isset_([$expr->left], $expr->left->getAttributes()) : $expr->left,
+				$expr instanceof BooleanAnd || $expr instanceof LogicalAnd,
+			);
 
 			return $program;
 		}
@@ -486,7 +502,12 @@ final class SummaryBuilder
 				$assigned[] = new PropertyAccess($expr->var, true, $expr->expr);
 			}
 
-			$program[] = self::maybe($assigned, []);
+			$program[] = self::maybe(
+				$assigned,
+				[],
+				new Expr\Isset_([$expr->var], $expr->var->getAttributes()),
+				false,
+			);
 
 			return $program;
 		}
@@ -793,13 +814,18 @@ final class SummaryBuilder
 		return $program;
 	}
 
+	// Two arms either of which may run; with a condition, the first on the outcome given and the second on the other.
+
 	/**
 	 * @param list<Node> $taken
 	 * @param list<Node> $skipped
 	 */
-	private static function maybe(array $taken, array $skipped): Branch
+	private static function maybe(array $taken, array $skipped, ?Expr $condition = null, bool $takenOn = true): Branch
 	{
-		return new Branch(Branch::KIND_EXPRESSION, [new Arm(null, $taken), new Arm(null, $skipped)]);
+		return new Branch(Branch::KIND_EXPRESSION, [
+			new Arm(null, $taken, false, [], $condition === null ? [] : [[$condition, $takenOn]]),
+			new Arm(null, $skipped, false, [], $condition === null ? [] : [[$condition, !$takenOn]]),
+		]);
 	}
 
 

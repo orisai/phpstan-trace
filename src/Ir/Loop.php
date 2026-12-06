@@ -26,6 +26,8 @@ final class Loop implements Node
 	/** @var array{string, string|null, list<array{Expr, Expr}>}|null */
 	private ?array $unrolled;
 
+	private ?Expr $condition;
+
 	/**
 	 * @param list<Node> $body
 	 * @param list<string> $assigned
@@ -38,7 +40,8 @@ final class Loop implements Node
 		array $assigned = [],
 		?array $element = null,
 		?Expr $literal = null,
-		?array $unrolled = null
+		?array $unrolled = null,
+		?Expr $condition = null
 	)
 	{
 		$this->body = $body;
@@ -47,6 +50,14 @@ final class Loop implements Node
 		$this->element = $element;
 		$this->literal = $literal;
 		$this->unrolled = $unrolled;
+		$this->condition = $condition;
+	}
+
+	// The condition deciding whether the body runs: a while loop's, a for loop's last, a do loop's (checked after each
+	// run).
+	public function getCondition(): ?Expr
+	{
+		return $this->condition;
 	}
 
 	// A foreach over an array literal of a few items whose body leaves early nowhere and writes neither variable the

@@ -2,9 +2,11 @@
 
 namespace Tests\OriPhpstan\Trace\Unit;
 
+use OriPhpstan\Trace\Compose\AssumedOutcomes;
 use OriPhpstan\Trace\Compose\Flow;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\BailOuts;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\BranchOutcomes;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\CallableValues;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\CatchEntries;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Catches;
@@ -13,6 +15,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FinallyBlocks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FirstClassCallables;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Generators;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Jumps;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\MatchOutcomes;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PropertyHooks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Rebinding;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\References;
@@ -280,6 +283,98 @@ final class SoundnessTest extends PHPStanTestCase
 			1 + 6,
 			$this->traceCounting($class, 'manyPartitions', new PartitionedMarkState([]))[1],
 			'thirteen partitions joined past ' . Flow::MAX_PARTITIONS,
+		);
+	}
+
+	// TracedValueHooks marks a condition naming known() with the outcome it is entered on and enters no code on the
+	// other outcome of one the path holds for certain.
+	public function testCodeIsEnteredOnTheOutcomeOfItsCondition(): void
+	{
+		$class = BranchOutcomes::class;
+		$partitioned = fn (string $method): array => $this->traceCounting(
+			$class,
+			$method,
+			new PartitionedMarkState([]),
+		)[0];
+		self::assertSame(
+			['throw' => "known('a')=true", 'next' => "after, known('a')=false"],
+			$this->trace($class, 'thenAndElse'),
+		);
+		self::assertSame(
+			"known('a')=false, known('b')=true",
+			$this->trace($class, 'elseifAfterAFalseCondition')['throw'],
+		);
+		self::assertSame(
+			['next' => "guarded (maybe), known('a')=false (maybe), known('a')=true (maybe)"],
+			$this->trace($class, 'earlyReturnGuard'),
+			'the rest of the body is entered on the guard: no impossible',
+		);
+		self::assertSame(
+			['throw' => "known('a')=true, known('b')=true", 'next' => "known('a')=false (maybe), known('a')=true (maybe), known('b')=false (maybe)"],
+			$partitioned('bothOperandsOfATrueConjunction'),
+		);
+		self::assertSame(
+			['next' => "impossible (maybe), known('a')=false (maybe), known('a')=true (maybe), known('b')=false (maybe), known('b')=true (maybe)"],
+			$this->trace($class, 'eitherOperandOfAFalseConjunction'),
+			'the two ways a conjunction is false join where the branch ends',
+		);
+		self::assertSame(
+			['next' => "known('a')=false (maybe), known('a')=true (maybe), known('b')=false (maybe), known('b')=true (maybe)"],
+			$partitioned('eitherOperandOfAFalseConjunction'),
+			'kept apart by partitions, neither way enters the impossible arm',
+		);
+		self::assertSame(
+			"known('a')=false, known('b')=false",
+			$partitioned('bothOperandsOfAFalseDisjunction')['throw'],
+		);
+		self::assertSame(
+			['throw' => "known('a')=true", 'next' => "known('a') === true=false, notExactlyTrue"],
+			$this->trace($class, 'comparedWithABool'),
+			'a strict comparison with true false is no outcome of the operand',
+		);
+		foreach (['ternaryArms', 'rightOperandOfAnd', 'rightOperandOfOr'] as $method) {
+			self::assertSame(
+				['next' => "known('a')=false (maybe), known('a')=true (maybe), ran (maybe)"],
+				$this->trace($class, $method),
+				$method,
+			);
+		}
+
+		self::assertSame(
+			['next' => "isset(known('a'))=false (maybe), isset(known('a'))=true (maybe), ran (maybe)"],
+			$this->trace($class, 'rightOperandOfCoalesce'),
+		);
+		self::assertSame(
+			['next' => "afterLoop (maybe), body (maybe), known('a')=false (maybe), known('a')=true (maybe)"],
+			$this->trace($class, 'whileLoop'),
+			'the body on the condition, after a run of it nothing known',
+		);
+		self::assertSame(['next' => "known('a')=true"], $this->trace($class, 'asserted'));
+		self::assertSame(
+			['throw' => '$value = known(\'a\')=true', 'next' => '$value = known(\'a\')=false'],
+			$this->trace($class, 'sideEffects'),
+			'a condition with side effects comes whole',
+		);
+		self::assertSame(
+			'isset($this->known[\'a\'])=true, isset($this->known[\'b\'])=true',
+			$this->trace($class, 'issetOfTwo')['throw'],
+		);
+		self::assertStringStartsWith(
+			"known('a') || known('b') || known('c') || known('d') || known('e') || known('f') || known('g') || known('h') || known('i')=true, ",
+			$this->trace($class, 'tooManyAlternatives')['throw'],
+			'more alternatives than ' . AssumedOutcomes::MAX_SPLIT . ' come whole',
+		);
+	}
+
+	/**
+	 * @requires PHP >= 8.0
+	 */
+	public function testAMatchArmIsEnteredOnItsCondition(): void
+	{
+		$class = MatchOutcomes::class;
+		self::assertSame(
+			['next' => "known('a')=true (maybe), ran (maybe), true === known('a')=false (maybe)"],
+			$this->trace($class, 'matchTrue'),
 		);
 	}
 

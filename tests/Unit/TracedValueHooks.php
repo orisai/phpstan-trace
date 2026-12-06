@@ -3,6 +3,7 @@
 namespace Tests\OriPhpstan\Trace\Unit;
 
 use LogicException;
+use OriPhpstan\Trace\Compose\ConditionOutcomes;
 use OriPhpstan\Trace\Compose\Frame;
 use OriPhpstan\Trace\Compose\OpaqueCall;
 use OriPhpstan\Trace\Compose\PathState;
@@ -11,6 +12,7 @@ use OriPhpstan\Trace\Compose\TraceHooks;
 use OriPhpstan\Trace\Compose\ValueId;
 use OriPhpstan\Trace\Compose\Values;
 use OriPhpstan\Trace\Facts\ThrownClass;
+use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
@@ -21,11 +23,15 @@ use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
+use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Expression;
+use PhpParser\NodeFinder;
+use PhpParser\PrettyPrinter\Standard;
 use PHPStan\Reflection\ClassReflection;
 use ReflectionMethod;
 use RuntimeException;
@@ -42,8 +48,9 @@ use function substr;
 
 // A domain tracing `new Traced()` objects: `mark('name', $value)` records the mark with the objects the value may be,
 // a call handed a traced value (as its receiver or an argument) is followed, and what an unread call is handed or what
-// leaves the trace's sight is recorded as a mark too.
-final class TracedValueHooks implements TraceHooks, TerminatingOperations
+// leaves the trace's sight is recorded as a mark too. A condition naming `known()` or `->known` entered on an outcome is a mark
+// `<condition>=<outcome>`; a path already holding the other outcome surely does not enter.
+final class TracedValueHooks implements TraceHooks, TerminatingOperations, ConditionOutcomes
 {
 
 	public function leaf(Stmt $stmt, Frame $frame, PathState $state): PathState
@@ -206,6 +213,29 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations
 	public function condition(Expr $condition, Frame $frame, PathState $state): ?bool
 	{
 		return $condition instanceof ConstFetch ? strtolower($condition->name->toString()) === 'true' : null;
+	}
+
+	public function assume(Expr $condition, bool $outcome, Frame $frame, PathState $state): ?PathState
+	{
+		$known = (new NodeFinder())->findFirst(
+			$condition,
+			static fn (Node $node): bool => ($node instanceof FuncCall
+					&& $node->name instanceof Name
+					&& $node->name->toString() === 'known')
+				|| ($node instanceof PropertyFetch && $node->name instanceof Identifier && $node->name->name === 'known'),
+		);
+		if ($known === null) {
+			return $state;
+		}
+
+		$printed = (new Standard())->prettyPrintExpr($condition);
+		$domain = $state->getDomain();
+		assert($domain instanceof MarkState);
+		if (($domain->getMarks()[$printed . '=' . ($outcome ? 'false' : 'true')] ?? null) === 'always') {
+			return null;
+		}
+
+		return self::marked($state, $printed . '=' . ($outcome ? 'true' : 'false'));
 	}
 
 	public function allocation(
