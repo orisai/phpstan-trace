@@ -1,0 +1,11 @@
+parameters:
+	paths:
+		- src
+	scanDirectories:
+		- lib
+	excludePaths:
+		- src/Scanless
+		- */lib/Scanless/*
+	orisai:
+		trace:
+			testPaths: []

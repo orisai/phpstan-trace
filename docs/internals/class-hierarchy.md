@@ -28,14 +28,43 @@ and "is the index complete" (no `eval`, no unreadable `class_alias()`).
 
 ## The scanned set (`Hierarchy\ScannedFiles`)
 
-The union of PHPStan's `paths` (excluded paths included: `excludePaths` hides a file from analysis, not from
-runtime), `scanFiles`, `scanDirectories` and the test paths of `Support\TestCode` (`orisai.trace.testPaths`, or
-composer's `autoload-dev`), with these exceptions:
+The union of PHPStan's `paths`, `scanFiles`, `scanDirectories` and the test paths of `Support\TestCode`
+(`orisai.trace.testPaths`, or composer's `autoload-dev`), minus what PHPStan does not scan (owner's ruling 2026-12-06:
+"phpstan completely ignores excluded paths, we should do so too"), with these exceptions:
 - never vendor: a directory holding `composer/installed.php` or `composer/installed.json` is skipped with everything
   below it, and a listed file below such a directory is skipped;
 - never PHPStan's `tmpDir`;
 - a symlinked directory is not followed (a loop would never end; the target is scanned when it is listed itself);
 - files of a directory count by PHPStan's `fileExtensions`; a listed file counts whatever its extension.
+
+### `excludePaths`
+
+The exclusion is PHPStan's own predicate: the service `fileExcluderScan` (`FileExcluderFactory::createScanFileExcluder()`,
+the matcher PHPStan's directory scan of `paths` and `scanDirectories` applies through `fileFinderScan`). Neither the
+service nor `FileExcluder::isExcludedFromAnalysing()` is `@api`; the one call is in `ScannedFiles::walk()`, listed in
+[phpstan-2.4.md](phpstan-2.4.md#phpstan-trace). phpstan-nette already takes `fileExcluderAnalyse` and
+`fileFinderAnalyse` by name. The rule, per form:
+
+| Form | PHPStan | The index |
+|---|---|---|
+| `analyseAndScan` | neither analysed nor scanned for symbols | a file of a walked directory it matches is not in the index |
+| the legacy flat list `excludePaths: [...]` | read as `analyseAndScan` (`NeonAdapter`) | as `analyseAndScan` |
+| `analyse` | not analysed, still scanned: its classes exist for PHPStan | stays in the index: a subclass declared there is real |
+| both name a file | `analyseAndScan` wins | not in the index |
+
+Precisely: a file reached by walking a directory entry of `paths`, `scanDirectories` or the test paths is left out when
+the scan excluder matches its path as PHPStan's walk spells it (the directory entry as configured, not its real path, so
+an exclusion written through a symlinked directory matches). A file listed by name (a file entry of `paths`,
+`scanFiles` or the test paths) stays whatever the excluder says: PHPStan registers a listed file in a single-file
+source locator without consulting the excluder, so its classes exist for PHPStan. The test paths are not PHPStan's,
+but the same rule holds for them: a test the user excluded from scanning is code PHPStan does not know, and its doubles
+do not count.
+
+Why it is sound, and the assumption it rests on: "no scanned subclass" stands for "no subclass" only over code that
+exists. The index covers what PHPStan scans, so a subclass in a file excluded from scanning is the user's
+responsibility: excluding a file from scanning states that it is not part of the code PHPStan is told about. A class
+declared only in such a file is not declared in the scanned set, so it is never widened (`NOT_SCANNED`, as a vendor
+class), even when PHPStan still reflects it through the autoloader.
 
 Why the scan paths count: a `scanDirectories` entry is code that runs (a vendor-like library copied into the project),
 and a subclass declared there overrides as well as one in `paths`. Why the test paths count: a test double overrides at
@@ -63,7 +92,8 @@ are not counted.").
 
 Settled:
 - The analysis of test code always counts the doubles (the consumer file is test code): a test sees its own doubles.
-- Tests outside the scanned set (outside `paths`, the scan paths and the test paths) are not seen. Their doubles do not
+- Tests outside the scanned set (outside `paths`, the scan paths and the test paths, or excluded from scanning) are not
+  seen. Their doubles do not
   count in either setting; a project that keeps its tests elsewhere must name them in `orisai.trace.testPaths`.
 - An unknown double, counted, opens every class (`UNKNOWN_DOUBLES`): its class cannot be told.
 
@@ -102,6 +132,15 @@ the doubles when counted, the `eval` sites and unreadable aliases. A new subclas
 parents only; PHPStan re-analyses exactly the files that asked about them. An edit inside a method body moves nothing.
 A dependent's persisted store records the same dependency with `Finality::dependency()`.
 
+A config change moving a file in or out of the scanned set (`excludePaths`, `paths`, `scanDirectories`, the test
+paths) cannot serve a stale membership. PHPStan's result cache meta holds the project config (`excludePaths` is not
+among its `parametersNotInvalidatingCache`), so a change written there re-analyses everything. Independently of that,
+membership is no cached fact of the index: each run lists the set again from the current configuration,
+`HierarchyFactsStore` keys only a file's own facts (by path and content hash), and the snapshot is the build of the
+running main process (named by its pid). The digest of each parent moves as for a new or removed file, so a change the
+meta does not see (test paths read from composer's `autoload-dev`) still re-analyses the files that asked
+(`ClassHierarchyTest::testAnExclusionChangeMovesTheDigestWithoutTokenising`, a warm build tokenising 0).
+
 Warm cost: the scanned directories are listed and the scanned files hashed (by content, `Support\FileHashes`); no file
 is tokenised. `HierarchyFactsStore` caches each file's facts under its content hash in
 `%tmpDir%/orisai-trace/hierarchy/`. Counted by `ClassHierarchy::stats()`, never timed:
@@ -112,7 +151,8 @@ is tokenised. `HierarchyFactsStore` caches each file's facts under its content h
 | phpstan-nette-benchmark (app, scripts, lib; php and latte) | 3666 | 153 | 3666 | 0 |
 
 Pinned: `ClassHierarchyTest` (a new file moves the digest and its removal moves it back, a body edit keeps it, a mock
-moves it only when tests count, a warm build tokenises 0), phpstan-nette's `ClosedProjectInvalidationTest` (forked and
+moves it only when tests count, a warm build tokenises 0, each `excludePaths` form), `ScanExclusionWiringTest` and
+`LegacyScanExclusionWiringTest` (the container's `excludePaths`, structured and flat, reach the scanned set), phpstan-nette's `ClosedProjectInvalidationTest` (forked and
 spawned workers: a subclass added in a new file re-analyses the control and the new file and turns the certain finding
 possible, removing it turns it back, an unrelated edit re-analyses that file alone; warm runs tokenise 0).
 

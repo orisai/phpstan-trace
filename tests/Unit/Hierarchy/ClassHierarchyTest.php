@@ -11,9 +11,12 @@ use OriPhpstan\Trace\Support\ProjectInstalledVersions;
 use OriPhpstan\Trace\Support\TestCode;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
 use function array_column;
 use function getmypid;
 use function putenv;
+use function realpath;
+use function symlink;
 use function sys_get_temp_dir;
 use function uniqid;
 
@@ -143,6 +146,107 @@ final class ClassHierarchyTest extends BaseTestCase
 		self::assertCount(17, $files);
 	}
 
+	/**
+	 * @return iterable<string, array{string}>
+	 */
+	public static function provideAnalyseAndScanEntries(): iterable
+	{
+		yield 'directory' => ['/src/Excluded'];
+		yield 'directory with a trailing separator' => ['/src/Excluded/'];
+		yield 'file' => ['/src/Excluded/Late.php'];
+		yield 'pattern' => ['/src/*/L?te.php'];
+		yield 'pattern of a directory' => ['/src/Exclu*'];
+	}
+
+	/**
+	 * @dataProvider provideAnalyseAndScanEntries
+	 */
+	public function testAFileExcludedFromAnalysisAndScanningIsNotPartOfTheHierarchy(string $entry): void
+	{
+		$this->write('src/Excluded/Late.php', 'class Late extends Plain { public function helper() {} }');
+
+		$hierarchy = $this->hierarchy(['analyseAndScan' => [$this->dir . $entry]]);
+		self::assertSame([], $hierarchy->answer('App\Plain', false)->getSubclasses());
+		self::assertSame([], $hierarchy->answer('App\Late', false)->getFiles());
+		self::assertSame(17, $hierarchy->stats()['files']);
+	}
+
+	public function testAFileExcludedFromAnalysisOnlyStaysInTheHierarchy(): void
+	{
+		$this->write('src/Excluded/Late.php', 'class Late extends Plain { public function helper() {} }');
+
+		$hierarchy = $this->hierarchy(['analyse' => [$this->dir . '/src/Excluded']]);
+		self::assertSame(['App\Late'], array_column($hierarchy->answer('App\Plain', false)->getSubclasses(), 'name'));
+		self::assertSame(18, $hierarchy->stats()['files']);
+
+		$both = $this->hierarchy([
+			'analyse' => [$this->dir . '/src/Excluded'],
+			'analyseAndScan' => [$this->dir . '/src/Excluded/Late.php'],
+		]);
+		self::assertSame([], $both->answer('App\Plain', false)->getSubclasses());
+	}
+
+	public function testTestPathsAndScanDirectoriesFollowTheExclusion(): void
+	{
+		$this->write('lib/LibChild.php', 'class LibChild extends Plain {}');
+		$this->write('lib/Old/OldChild.php', 'class OldChild extends Plain2 {}');
+		$excludePaths = ['analyseAndScan' => [$this->dir . '/tests/FakeFaked.php', $this->dir . '/lib/Old']];
+
+		$hierarchy = $this->hierarchy($excludePaths, [], [$this->dir . '/lib']);
+		self::assertSame([], $hierarchy->answer('App\Faked', true)->getTestSubclasses());
+		self::assertSame(
+			['App\LibChild'],
+			array_column($hierarchy->answer('App\Plain', false)->getSubclasses(), 'name'),
+		);
+		self::assertSame(
+			['class@anonymous'],
+			array_column($hierarchy->answer('App\Plain2', false)->getSubclasses(), 'name'),
+		);
+		self::assertSame(17, $hierarchy->stats()['files']);
+	}
+
+	public function testAFileListedByNameStaysAsPhpstanScansIt(): void
+	{
+		$this->write('src/Excluded/Late.php', 'class Late extends Plain { public function helper() {} }');
+		$excludePaths = ['analyseAndScan' => [$this->dir . '/src/Excluded']];
+
+		$hierarchy = $this->hierarchy($excludePaths, [$this->dir . '/src/Excluded/Late.php']);
+		self::assertSame(['App\Late'], array_column($hierarchy->answer('App\Plain', false)->getSubclasses(), 'name'));
+	}
+
+	public function testAnExclusionMatchesThePathAsPhpstanWalksIt(): void
+	{
+		$this->write('src/Excluded/Late.php', 'class Late extends Plain { public function helper() {} }');
+		symlink($this->dir . '/src', $this->dir . '/linked');
+
+		$files = (new ScannedFiles(
+			[$this->dir . '/linked'],
+			ScanExcluders::of(['analyseAndScan' => [$this->dir . '/linked/Excluded']]),
+		))->files();
+		self::assertNotContains(realpath($this->dir . '/src/Excluded/Late.php'), $files);
+		self::assertCount(15, $files);
+	}
+
+	public function testAnExclusionChangeMovesTheDigestWithoutTokenising(): void
+	{
+		$before = $this->digests();
+		$this->write('src/Excluded/Late.php', 'class Late extends Plain { public function helper() {} }');
+		$included = $this->digests();
+		self::assertNotSame($before['App\Plain'], $included['App\Plain']);
+
+		$excludePaths = ['analyseAndScan' => [$this->dir . '/src/Excluded']];
+		self::assertSame($before, $this->digests(false, $excludePaths));
+		self::assertSame($included, $this->digests(false, ['analyse' => [$this->dir . '/src/Excluded']]));
+
+		$warm = $this->hierarchy($excludePaths);
+		$warm->answer('App\Plain', false);
+		self::assertSame(
+			['files' => 17, 'directories' => 3, 'hashed' => 17, 'tokenised' => 0, 'snapshot' => false],
+			$warm->stats(),
+		);
+		self::assertSame($included, $this->digests());
+	}
+
 	public function testEvalAndAnUnreadableAliasMakeTheIndexIncomplete(): void
 	{
 		$this->write('src/Evil.php', 'eval("class X extends Plain {}");');
@@ -232,11 +336,12 @@ final class ClassHierarchyTest extends BaseTestCase
 	}
 
 	/**
+	 * @param array{analyse?: array<int, string>, analyseAndScan?: array<int, string>} $excludePaths
 	 * @return array<string, string>
 	 */
-	private function digests(bool $withTests = false): array
+	private function digests(bool $withTests = false, array $excludePaths = []): array
 	{
-		$hierarchy = $this->hierarchy();
+		$hierarchy = $this->hierarchy($excludePaths);
 		$digests = [];
 		foreach (['App\Base', 'App\Plain', 'App\Mocked'] as $class) {
 			$digests[$class] = $hierarchy->answer($class, $withTests)->getDigest();
@@ -245,12 +350,21 @@ final class ClassHierarchyTest extends BaseTestCase
 		return $digests;
 	}
 
-	private function hierarchy(): ClassHierarchy
+	/**
+	 * @param array{analyse?: array<int, string>, analyseAndScan?: array<int, string>} $excludePaths
+	 * @param list<string> $scanFiles
+	 * @param list<string> $scanDirectories
+	 */
+	private function hierarchy(
+		array $excludePaths = [],
+		array $scanFiles = [],
+		array $scanDirectories = []
+	): ClassHierarchy
 	{
 		$hashes = new FileHashes();
 
 		return new ClassHierarchy(
-			$this->scannedFiles(),
+			$this->scannedFiles($excludePaths, $scanFiles, $scanDirectories),
 			new HierarchyFactsStore($this->dir . '/var/hierarchy', $hashes, 'test'),
 			new TestCode(
 				null,
@@ -264,15 +378,27 @@ final class ClassHierarchyTest extends BaseTestCase
 		);
 	}
 
-	private function scannedFiles(): ScannedFiles
+	/**
+	 * @param array{analyse?: array<int, string>, analyseAndScan?: array<int, string>} $excludePaths
+	 * @param list<string> $scanFiles
+	 * @param list<string> $scanDirectories
+	 */
+	private function scannedFiles(
+		array $excludePaths = [],
+		array $scanFiles = [],
+		array $scanDirectories = []
+	): ScannedFiles
 	{
+		$scanFiles[] = $this->dir . '/vendor/acme/VendorChild.php';
+
 		return ScannedFiles::create(
 			[$this->dir . '/src', $this->dir . '/vendor', $this->dir . '/tmp'],
-			[$this->dir . '/vendor/acme/VendorChild.php'],
-			[],
+			$scanFiles,
+			$scanDirectories,
 			[$this->dir . '/tests'],
 			['php'],
 			$this->dir . '/tmp',
+			ScanExcluders::of($excludePaths),
 		);
 	}
 

@@ -64,7 +64,9 @@ parameters:
 ```
 
 In a `closed` project, a non-final class no class of your `paths`, `scanFiles`, `scanDirectories` or test paths extends
-(no subclass overriding the method, for a method) is read as final; vendor never counts. With `countTestDoubles: true`
+(no subclass overriding the method, for a method) is read as final; vendor never counts, nor does a file `excludePaths`
+excludes from scanning (`analyseAndScan`, or the flat list): a subclass you keep there is yours to answer for. A file
+excluded from analysis only (`analyse`) still counts, as PHPStan still knows its classes. With `countTestDoubles: true`
 the test doubles your tests create (PHPUnit, Mockery, Prophecy) or declare count as subclasses; with `false` they do
 not, and a finding that relies on that says so in its tip.
 

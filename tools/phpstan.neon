@@ -40,6 +40,10 @@ parameters:
 		-
 			identifiers: [phpstanApi.constructor, phpstanApi.method]
 			path: ../tests/Unit/Parse/SharedRichParserTest.php
+		# The tests build PHPStan's scan excluder (the service fileExcluderScan) the way its container does.
+		-
+			identifiers: [phpstanApi.constructor, phpstanApi.interface, phpstanApi.method]
+			path: ../tests/Toolkit/ScanExcluders.php
 		# The scope walk of a body PHPStan is not analysing has no public API (NodeScopeWalk, general-semantics.md).
 		-
 			identifiers: [phpstanApi.constructor, phpstanApi.method]

@@ -52,7 +52,9 @@ deprecated:
 - `CpuCoreCounter`;
 - `ExtensionVersionProvider` (only the scoper prefix changed);
 - `ParserErrorsException`;
-- `CouldNotReadFileException`.
+- `CouldNotReadFileException`;
+- the service `fileExcluderScan` and `FileExcluder::isExcludedFromAnalysing()` (2026-12-06, the class hierarchy's
+  scanned set leaves out what PHPStan excludes from scanning: [class-hierarchy.md](class-hierarchy.md#excludepaths)).
 
 The `@api` classes the core uses changed only by additions: `getSideEffects()`, yields with their scopes, and the new
 `Type` methods.

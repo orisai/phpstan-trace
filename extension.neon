@@ -178,6 +178,8 @@ services:
 			testPaths: @orisai.trace.testCode::paths()
 			fileExtensions: %fileExtensions%
 			tmpDir: %tmpDir%
+			# PHPStan's own scan excluder (excludePaths analyseAndScan, the legacy flat list included), not an @api service.
+			scanExcluder: @fileExcluderScan
 		autowired: false
 
 	orisai.trace.classHierarchy:

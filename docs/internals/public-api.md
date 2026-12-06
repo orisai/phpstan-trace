@@ -176,3 +176,6 @@ compatible: `ScopeFeed::__construct(…, ?Finality $finality = null)`; `TraceCon
 `TestCode::paths()`. Behaviour: in a `closed` project the scope tier binds a method's listed side effects when no
 scanned subclass overrides it (reason `sideEffectsClosedProject`), and `new static` / `static::m()` read as the
 lexical class when no subclass overrides; in an `open` project nothing changes.
+Same date, later: the scanned set leaves out the files PHPStan excludes from scanning (`excludePaths` `analyseAndScan`
+or the flat list, [class-hierarchy.md](class-hierarchy.md#excludepaths)); the internal `ScannedFiles::__construct()` and
+`ScannedFiles::create()` take PHPStan's scan excluder (the service `fileExcluderScan`). No other signature changes.

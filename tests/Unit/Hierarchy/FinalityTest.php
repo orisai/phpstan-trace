@@ -13,6 +13,7 @@ use OriPhpstan\Trace\Support\PackageType;
 use OriPhpstan\Trace\Support\ProjectInstalledVersions;
 use OriPhpstan\Trace\Support\TestCode;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\AbstractOne;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Base;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Faked;
@@ -197,7 +198,7 @@ final class FinalityTest extends PHPStanTestCase
 		return new Finality(
 			$packageType,
 			new ClassHierarchy(
-				new ScannedFiles([self::FIXTURES . '/App', self::FIXTURES . '/Tests']),
+				new ScannedFiles([self::FIXTURES . '/App', self::FIXTURES . '/Tests'], ScanExcluders::of()),
 				new HierarchyFactsStore(),
 				$testCode,
 			),

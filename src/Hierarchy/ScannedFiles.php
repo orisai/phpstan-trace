@@ -3,6 +3,7 @@
 namespace OriPhpstan\Trace\Hierarchy;
 
 use FilesystemIterator;
+use PHPStan\File\FileExcluder;
 use SplFileInfo;
 use UnexpectedValueException;
 use function array_keys;
@@ -19,10 +20,11 @@ use function strtolower;
 use const DIRECTORY_SEPARATOR;
 use const SORT_STRING;
 
-// The files the class hierarchy index reads: the configured paths (excluded paths included: they are the closed
-// project's code whatever the command line analyses), scanFiles and scanDirectories (code PHPStan is told exists), and
-// the test paths of TestCode (test doubles live there), never a Composer vendor directory (a directory holding
-// composer/installed.php) nor PHPStan's tmpDir. Only files with one of PHPStan's fileExtensions.
+// The files the class hierarchy index reads: the configured paths (whatever the command line analyses), scanFiles and
+// scanDirectories (code PHPStan is told exists), and the test paths of TestCode (test doubles live there), never a
+// Composer vendor directory (a directory holding composer/installed.php) nor PHPStan's tmpDir. Only files with one of
+// PHPStan's fileExtensions. A file found in a directory is left out when PHPStan's scan excluder (excludePaths
+// analyseAndScan) matches its path as PHPStan walks it; a file listed by name stays, as PHPStan scans it all the same.
 /**
  * @internal
  */
@@ -31,6 +33,8 @@ final class ScannedFiles
 
 	/** @var list<string> */
 	private array $paths;
+
+	private FileExcluder $scanExcluder;
 
 	/** @var list<string> */
 	private array $extensions;
@@ -48,9 +52,15 @@ final class ScannedFiles
 	 * @param list<string> $extensions
 	 * @param list<string> $skipped
 	 */
-	public function __construct(array $paths, array $extensions = ['php'], array $skipped = [])
+	public function __construct(
+		array $paths,
+		FileExcluder $scanExcluder,
+		array $extensions = ['php'],
+		array $skipped = []
+	)
 	{
 		$this->paths = $paths;
+		$this->scanExcluder = $scanExcluder;
 		$this->extensions = [];
 		foreach ($extensions as $extension) {
 			$this->extensions[] = strtolower($extension);
@@ -78,7 +88,8 @@ final class ScannedFiles
 		array $scanDirectories,
 		array $testPaths,
 		array $fileExtensions,
-		string $tmpDir
+		string $tmpDir,
+		FileExcluder $scanExcluder
 	): self
 	{
 		$all = [];
@@ -88,7 +99,7 @@ final class ScannedFiles
 			}
 		}
 
-		return new self($all, $fileExtensions, [$tmpDir]);
+		return new self($all, $scanExcluder, $fileExtensions, [$tmpDir]);
 	}
 
 	/**
@@ -119,7 +130,7 @@ final class ScannedFiles
 				continue;
 			}
 
-			foreach ($this->walk($real) as $file) {
+			foreach ($this->walk($real, rtrim($path, '/\\')) as $file) {
 				$files[$file] = true;
 			}
 		}
@@ -137,7 +148,7 @@ final class ScannedFiles
 	/**
 	 * @return list<string>
 	 */
-	private function walk(string $directory): array
+	private function walk(string $directory, string $walked): array
 	{
 		$files = [];
 		$this->listedDirectories++;
@@ -153,19 +164,25 @@ final class ScannedFiles
 			}
 
 			$path = $entry->getPathname();
+			$walkedPath = $walked . DIRECTORY_SEPARATOR . $entry->getFilename();
 			if ($entry->isDir()) {
 				if ($entry->isLink() || self::isVendor($path) || $this->isSkipped($path)) {
 					continue;
 				}
 
-				foreach ($this->walk($path) as $file) {
+				foreach ($this->walk($path, $walkedPath) as $file) {
 					$files[] = $file;
 				}
 
 				continue;
 			}
 
-			if ($entry->isFile() && in_array(strtolower($entry->getExtension()), $this->extensions, true)) {
+			if (
+				$entry->isFile()
+				&& in_array(strtolower($entry->getExtension()), $this->extensions, true)
+				// @phpstan-ignore phpstanApi.method (the predicate PHPStan's own scan of the directory applies)
+				&& !$this->scanExcluder->isExcludedFromAnalysing($walkedPath)
+			) {
 				$real = $entry->getRealPath();
 				$files[] = $real === false ? $path : $real;
 			}

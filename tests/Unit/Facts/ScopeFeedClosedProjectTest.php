@@ -13,6 +13,7 @@ use OriPhpstan\Trace\Support\TestCode;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
 
 // The listed side effects of a callee a closed project's class hierarchy binds (Hierarchy\Finality): a method of a
 // non-final project class no scanned subclass overrides.
@@ -114,7 +115,11 @@ final class ScopeFeedClosedProjectTest extends RuleTestCase
 				false,
 				new Finality(
 					$packageType,
-					new ClassHierarchy(new ScannedFiles([self::FIXTURES]), new HierarchyFactsStore(), $testCode),
+					new ClassHierarchy(
+						new ScannedFiles([self::FIXTURES], ScanExcluders::of()),
+						new HierarchyFactsStore(),
+						$testCode,
+					),
 					$this->createReflectionProvider(),
 					$testCode,
 					true,
