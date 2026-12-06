@@ -172,7 +172,7 @@ $consumerFile = null, ?Scope $scope = null)`, `ofMethod(ClassReflection $receive
 `Hierarchy\HierarchyAnswer` (the subclasses, doubles and overriders of one class; its constructor internal),
 `Hierarchy\ClassHierarchyValueExtension` (the value extension a dependent's persisted store records as a dependency).
 Internal: `DeclarationScanner`, `ScannedFiles`, `HierarchyFactsStore`, `ClassHierarchyMetaExtension`. Signatures,
-compatible: `ScopeFeed::__construct(…, ?Finality $finality = null)`; `TraceConfiguration::countTestDoubles()`;
+compatible: `ScopeFeed::__construct(…, ?Finality $finality = null)`; `TraceConfiguration::countTestDoubles()` (the option `countTestDoubles`, default `true`, a regular option since 2026-12-06);
 `TestCode::paths()`. Behaviour: in a `closed` project the scope tier binds a method's listed side effects when no
 scanned subclass overrides it (reason `sideEffectsClosedProject`), and `new static` / `static::m()` read as the
 lexical class when no subclass overrides; in an `open` project nothing changes.

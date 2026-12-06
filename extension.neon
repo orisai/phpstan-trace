@@ -4,7 +4,7 @@ parameters:
 			testPaths: null
 			traceModelledBodies: false
 			buildWorkers: null
-			# Experimental: whether test doubles count as subclasses of a closed project (Hierarchy\Finality).
+			# Whether test doubles, generated and hand-written, count as subclasses of a closed project (Hierarchy\Finality).
 			countTestDoubles: true
 	# How many processes compute the stores changes nothing they hold.
 	parametersNotInvalidatingCache:

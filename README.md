@@ -49,7 +49,7 @@ parameters:
 			testPaths: null # your test code; null reads the root composer.json's autoload-dev paths
 			traceModelledBodies: false # trace the bodies a model replaces instead of running the models
 			buildWorkers: null # processes of the build before the analysis; null as many as PHPStan's own
-			countTestDoubles: true # experimental: in a closed project, test doubles keep the classes they extend open
+			countTestDoubles: true # in a closed project, test doubles keep the classes they extend open
 ```
 
 Your code (first-party, traced) is the `paths` of your configuration.
@@ -66,9 +66,13 @@ parameters:
 In a `closed` project, a non-final class no class of your `paths`, `scanFiles`, `scanDirectories` or test paths extends
 (no subclass overriding the method, for a method) is read as final; vendor never counts, nor does a file `excludePaths`
 excludes from scanning (`analyseAndScan`, or the flat list): a subclass you keep there is yours to answer for. A file
-excluded from analysis only (`analyse`) still counts, as PHPStan still knows its classes. With `countTestDoubles: true`
-the test doubles your tests create (PHPUnit, Mockery, Prophecy) or declare count as subclasses; with `false` they do
-not, and a finding that relies on that says so in its tip.
+excluded from analysis only (`analyse`) still counts, as PHPStan still knows its classes. `countTestDoubles` (default `true`)
+decides whether your test doubles count as subclasses, one switch for both kinds: those your tests create (PHPUnit,
+Mockery, Prophecy; such a double may override any method that is not final and skip the constructor) and those your
+tests declare (a class of your test paths extending yours, counted by the methods it declares). With `true` a class
+your tests double is not read as final, as a double of it runs. With `false` only production code counts: a finding
+that relies on a class no double was counted for says so in its tip ("Its test doubles are not counted."), so the
+certainty it states holds for production code only.
 
 ## Development
 

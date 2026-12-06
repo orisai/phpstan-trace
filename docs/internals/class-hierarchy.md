@@ -6,8 +6,10 @@ Built 2026-12-06 (branch `wip/class-hierarchy`); the source the study's "Overrid
 ([general-semantics.md](general-semantics.md#phpstans-listed-side-effects-as-call-defaults-2026-12-04)) found missing.
 The owner's rulings it implements: the index is the core's; in a `closed` project "no scanned subclass of X (overriding
 m)" is equivalent to `final`; the optimistic sites of the dependents become conservative for open projects and for
-extended classes; whether test doubles count is undecided, hence the experimental switch `countTestDoubles` and the four
-combinations measured in phpstan-nette's `docs/internals/closed-project-combinations.md`.
+extended classes; test doubles count by default, one switch `countTestDoubles` for generated and hand-written doubles
+(owner, 2026-12-06: "Agreed" to the recommendation of phpstan-nette's `docs/internals/closed-project-combinations.md`,
+which measured the four combinations); a file listed by name stays in the index even when excluded (owner, 2026-12-06:
+"Keep it", [below](#excludepaths)).
 
 ## What it holds
 

@@ -204,3 +204,15 @@ Coordinator's defaults, reported to the owner 2026-12-05 ([general-semantics.md]
   `parametersNotInvalidatingCache`). The accepted consequence: an application keeping the default `open` is a library,
   so its tests count as usage (in orisai/phpstan-nette a `new Probed()` in a test makes an inject not configured
   possible); the READMEs tell an application to set `projectType: closed`.
+
+## The class hierarchy's open questions, 2026-12-06
+
+- **Test doubles count by default, one switch** (owner, 2026-12-06: "Agreed", to the recommendation in phpstan-nette's
+  `docs/internals/closed-project-combinations.md`): `orisai.trace.countTestDoubles` stays `true` by default and covers
+  generated doubles (PHPUnit, Mockery, Prophecy) and hand-written ones (a subclass in test code) alike; it is a regular
+  option, no longer experimental. A "certain" finding must be provable under stated assumptions, and test code is code
+  that runs; with `false` a widened answer says so in its tip ("Its test doubles are not counted.").
+- **A file listed by name stays in the hierarchy index even when excluded** (owner, 2026-12-06: "Keep it"): a file
+  entry of `paths`, `scanFiles` or the test paths is registered by PHPStan without consulting the excluder, so its
+  classes exist for PHPStan and a subclass declared there counts; a file of a walked directory the scan excluder
+  matches is left out, as PHPStan ignores it ([class-hierarchy.md](class-hierarchy.md#excludepaths)).

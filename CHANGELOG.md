@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (`Includes\IncludeResolver`), the debugging function `OriPhpstan\Trace\Testing\dumpTrace()` (rule identifier
   `orisai.trace.traceDump`), and the support of the stores: the configuration salt, file hashes, token facts, open
   questions, a forked runner
-- Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `buildWorkers`, the experimental
-  `countTestDoubles`; whether the code is a project or a library is PHPStan's `projectType` (`closed` a project, `open`
+- Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `buildWorkers`,
+  `countTestDoubles` (test doubles, generated and hand-written, count as subclasses by default); whether the code is a project or a library is PHPStan's `projectType` (`closed` a project, `open`
   a library)
 - The class hierarchy of a closed project (`Hierarchy\ClassHierarchy`): every class-like of the configured paths,
   `scanFiles`, `scanDirectories` and the test paths but the files PHPStan excludes from scanning (`excludePaths`

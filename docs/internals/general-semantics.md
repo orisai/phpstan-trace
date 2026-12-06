@@ -1492,7 +1492,7 @@ caller. Per the task's limit it is not built; moving phpstan-nette's discovery u
 recorded is the cheapest start.
 
 Built 2026-12-06 as a token index of its own, not from phpstan-nette's discovery universe: [class-hierarchy.md](class-hierarchy.md)
-(per-class value dependencies instead of a whole-project salt; test doubles behind the experimental `countTestDoubles`).
+(per-class value dependencies instead of a whole-project salt; test doubles counted by default, `countTestDoubles`).
 
 **Cloning, each way** (`ObjectFactsTest`, `ScopeFeedTest::testPhpstanKnowsWithersFluentSettersAndClonesWithoutCloneMethods`):
 
