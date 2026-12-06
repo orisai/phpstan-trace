@@ -15,7 +15,6 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FinallyBlocks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FirstClassCallables;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Generators;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Jumps;
-use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\MatchOutcomes;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PropertyHooks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Rebinding;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\References;
@@ -351,6 +350,10 @@ final class SoundnessTest extends PHPStanTestCase
 		);
 		self::assertSame(['next' => "known('a')=true"], $this->trace($class, 'asserted'));
 		self::assertSame(
+			['next' => "known('a')=true (maybe), ran (maybe), true === known('a')=false (maybe)"],
+			$this->trace($class, 'matchTrue'),
+		);
+		self::assertSame(
 			['throw' => '$value = known(\'a\')=true', 'next' => '$value = known(\'a\')=false'],
 			$this->trace($class, 'sideEffects'),
 			'a condition with side effects comes whole',
@@ -363,18 +366,6 @@ final class SoundnessTest extends PHPStanTestCase
 			"known('a') || known('b') || known('c') || known('d') || known('e') || known('f') || known('g') || known('h') || known('i')=true, ",
 			$this->trace($class, 'tooManyAlternatives')['throw'],
 			'more alternatives than ' . AssumedOutcomes::MAX_SPLIT . ' come whole',
-		);
-	}
-
-	/**
-	 * @requires PHP >= 8.0
-	 */
-	public function testAMatchArmIsEnteredOnItsCondition(): void
-	{
-		$class = MatchOutcomes::class;
-		self::assertSame(
-			['next' => "known('a')=true (maybe), ran (maybe), true === known('a')=false (maybe)"],
-			$this->trace($class, 'matchTrue'),
 		);
 	}
 

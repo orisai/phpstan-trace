@@ -133,6 +133,14 @@ final class BranchOutcomes
 		}
 	}
 
+	public function matchTrue(): void
+	{
+		$value = match (true) {
+			known('a') => $this->ifNotA(),
+			default => null,
+		};
+	}
+
 	public function sideEffects(): void
 	{
 		if ($value = known('a')) {
