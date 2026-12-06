@@ -5,11 +5,10 @@ namespace OriPhpstan\Trace\Hierarchy;
 use OriPhpstan\Trace\Support\PackageType;
 use PHPStan\Analyser\ResultCache\ResultCacheMetaExtension;
 
+// Not a salt: the class hierarchy index of a closed project is built here, in the main process, before any file is
+// analysed or handed to a worker (ResultCacheManager::restore() calls every meta extension once, the only pre-analysis
+// seam). The hash never moves; what an analysis reads of the index is tracked per class (ClassHierarchyValueExtension).
 /**
- * Not a salt: the class hierarchy index of a closed project is built here, in the main process, before any file is
- * analysed or handed to a worker (ResultCacheManager::restore() calls every meta extension once, the only pre-analysis
- * seam). The hash never moves; what an analysis reads of the index is tracked per class (ClassHierarchyValueExtension).
- *
  * @internal
  */
 // @phpstan-ignore class.implementsDeprecatedInterface (the only pre-analysis seam, see above)

@@ -29,21 +29,17 @@ use function unlink;
 use function unserialize;
 use const SORT_STRING;
 
+// The class hierarchy of the scanned files (ScannedFiles): for a class, the classes declared to extend it, directly or
+// transitively, through a literal class_alias() too, anonymous classes included, the methods each of them declares
+// (own, aliased from a trait, from the traits it uses), and the test doubles of it. Built once per run in the main
+// process, before any worker starts (ClassHierarchyMetaExtension); the workers read that build from a snapshot the main
+// process names in the environment it hands them.
+// A subclass declared in test code (TestCode::isTest()) is a hand-written test double: kept apart from the production
+// subclasses, as the generated doubles (DeclarationScanner::DOUBLES) are.
 /**
- * The class hierarchy of the scanned files (ScannedFiles): for a class, the classes declared to extend it, directly or
- * transitively, through a literal class_alias() too, anonymous classes included, the methods each of them declares
- * (own, aliased from a trait, from the traits it uses), and the test doubles of it. Built once per run in the main
- * process, before any worker starts (ClassHierarchyMetaExtension); the workers read that build from a snapshot the main
- * process names in the environment it hands them.
- *
- * A subclass declared in test code (TestCode::isTest()) is a hand-written test double: kept apart from the production
- * subclasses, as the generated doubles (DeclarationScanner::DOUBLES) are.
- *
  * @phpstan-type Declaration array{file: string, test: bool, class: ClassLike}
  * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, children: array<string, list<int>>, aliases: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, evals: list<array{string, int}>, unknownAliases: list<array{string, int}>, files: int}
  * @phpstan-import-type ClassLike from DeclarationScanner
- *
- * @internal
  */
 final class ClassHierarchy
 {
@@ -116,10 +112,10 @@ final class ClassHierarchy
 		return $this->answers[$key] ??= $this->compute(strtolower($class), $withTests);
 	}
 
+	// The methods a trait declared in the scanned files provides (its own, its aliases, those of the traits it uses), and
+	// the traits it uses the index does not know; null when the trait is not declared exactly once.
+
 	/**
-	 * The methods a trait declared in the scanned files provides (its own, its aliases, those of the traits it uses), and
-	 * the traits it uses the index does not know; null when the trait is not declared exactly once.
-	 *
 	 * @return array{list<string>, list<string>}|null
 	 */
 	public function traitMethods(string $trait): ?array
@@ -173,9 +169,9 @@ final class ClassHierarchy
 		return $this->traitMethods[$lower] = [$methodList, $foreignList];
 	}
 
+	// What the build read: the scanned files, the directories listed, the files hashed and the files tokenised.
+
 	/**
-	 * What the build read: the scanned files, the directories listed, the files hashed and the files tokenised.
-	 *
 	 * @return array{files: int, directories: int, hashed: int, tokenised: int, snapshot: bool}
 	 */
 	public function stats(): array

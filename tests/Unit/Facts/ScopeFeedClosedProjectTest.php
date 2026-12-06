@@ -14,10 +14,9 @@ use PHPStan\DependencyInjection\Container;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+// The listed side effects of a callee a closed project's class hierarchy binds (Hierarchy\Finality): a method of a
+// non-final project class no scanned subclass overrides.
 /**
- * The listed side effects of a callee a closed project's class hierarchy binds (Hierarchy\Finality): a method of a
- * non-final project class no scanned subclass overrides.
- *
  * @extends RuleTestCase<ScopeFeedProbeRule>
  */
 final class ScopeFeedClosedProjectTest extends RuleTestCase

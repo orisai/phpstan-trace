@@ -6,14 +6,11 @@ use function count;
 use function in_array;
 use function strtolower;
 
+// What the class hierarchy index knows of one class: where it is declared, the classes declared to extend it (production
+// code and test code apart), its test doubles, and what makes the index incomplete for every class (eval, a
+// class_alias() of names it cannot read, a test double of a class it cannot read).
 /**
- * What the class hierarchy index knows of one class: where it is declared, the classes declared to extend it (production
- * code and test code apart), its test doubles, and what makes the index incomplete for every class (eval, a
- * class_alias() of names it cannot read, a test double of a class it cannot read).
- *
  * @phpstan-type Subclass array{name: string, file: string, line: int, conditional: bool, methods: list<string>, foreignTraits: list<string>, constructor: bool|null}
- *
- * @internal
  */
 final class HierarchyAnswer
 {
@@ -75,9 +72,9 @@ final class HierarchyAnswer
 		$this->digest = $digest;
 	}
 
+	// The files declaring the class (one entry per declaration).
+
 	/**
-	 * The files declaring the class (one entry per declaration).
-	 *
 	 * @return list<string>
 	 */
 	public function getFiles(): array
@@ -99,9 +96,9 @@ final class HierarchyAnswer
 		return $this->production;
 	}
 
+	// Subclasses declared in test code: hand-written test doubles.
+
 	/**
-	 * Subclasses declared in test code: hand-written test doubles.
-	 *
 	 * @return list<Subclass>
 	 */
 	public function getTestSubclasses(): array
@@ -109,9 +106,9 @@ final class HierarchyAnswer
 		return $this->tests;
 	}
 
+	// Generated test doubles of the class or of one of its subclasses: file, API, line, whether in test code.
+
 	/**
-	 * Generated test doubles of the class or of one of its subclasses: file, API, line, whether in test code.
-	 *
 	 * @return list<array{string, string, int, bool}>
 	 */
 	public function getDoubles(): array
@@ -127,9 +124,9 @@ final class HierarchyAnswer
 		return $this->unknownDoubles;
 	}
 
+	// The subclasses the answer counts: production ones, and the test-declared ones when it counts test code.
+
 	/**
-	 * The subclasses the answer counts: production ones, and the test-declared ones when it counts test code.
-	 *
 	 * @return list<Subclass>
 	 */
 	public function getSubclasses(): array
@@ -146,9 +143,9 @@ final class HierarchyAnswer
 		return $all;
 	}
 
+	// The counted subclasses declaring the method, or using a trait the index does not know (which may declare it).
+
 	/**
-	 * The counted subclasses declaring the method, or using a trait the index does not know (which may declare it).
-	 *
 	 * @return list<Subclass>
 	 */
 	public function getOverriders(string $method): array

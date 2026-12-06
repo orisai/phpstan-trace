@@ -56,12 +56,11 @@ use const T_TRAIT;
 use const T_USE;
 use const T_WHITESPACE;
 
+// What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
+// classes included) with its parent, interfaces, used traits, declared methods, modifiers and whether it is declared
+// conditionally; the literal class_alias() pairs; eval and non-literal class_alias() calls; the classes test-double APIs
+// are handed by name.
 /**
- * What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
- * classes included) with its parent, interfaces, used traits, declared methods, modifiers and whether it is declared
- * conditionally; the literal class_alias() pairs; eval and non-literal class_alias() calls; the classes test-double APIs
- * are handed by name.
- *
  * @phpstan-type Method array{string, string, bool, bool, bool}
  * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
  * @phpstan-type Facts array{classes: list<ClassLike>, aliases: list<array{string, string}>, unknownAliases: list<int>, evals: list<int>, doubles: list<array{string, string, int}>, unknownDoubles: list<array{string, int}>}
@@ -535,10 +534,10 @@ final class DeclarationScanner
 		}
 	}
 
+	// The class names an argument spells literally: `X::class`, a string (Mockery's `'X, Y'`, `'X[m]'`, `'overload:X'`,
+	// `'alias:X'`), `new X`, an array of those; null for anything else.
+
 	/**
-	 * The class names an argument spells literally: `X::class`, a string (Mockery's `'X, Y'`, `'X[m]'`, `'overload:X'`,
-	 * `'alias:X'`), `new X`, an array of those; null for anything else.
-	 *
 	 * @return list<string>|null
 	 */
 	private function literalClass(int $start, int $end, bool $mockerySyntax = true): ?array
@@ -644,9 +643,9 @@ final class DeclarationScanner
 		return strpos($body, '$') !== false ? null : str_replace(['\\\\', '\\"'], ['\\', '"'], $body);
 	}
 
+	// The arguments of the call whose `(` is at $open, each as its first and one-past-last token index.
+
 	/**
-	 * The arguments of the call whose `(` is at $open, each as its first and one-past-last token index.
-	 *
 	 * @return list<array{int, int}>
 	 */
 	private function arguments(int $open): array
@@ -814,9 +813,9 @@ final class DeclarationScanner
 		return $j;
 	}
 
+	// A name starting at $j (after whitespace): its text as written and the index after it.
+
 	/**
-	 * A name starting at $j (after whitespace): its text as written and the index after it.
-	 *
 	 * @return array{string|null, int}
 	 */
 	private function readName(int $j): array

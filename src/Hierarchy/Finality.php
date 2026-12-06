@@ -11,17 +11,14 @@ use PHPStan\Reflection\ReflectionProvider;
 use function realpath;
 use function strtolower;
 
-/**
- * The decision every finality site asks: is this class (or this method of it) effectively final here? Final by keyword;
- * or a closed project (`projectType: closed`) whose scanned files declare no subclass of the class (overriding the
- * method) and, when test doubles count, double neither. Production subclasses always count. Test doubles - subclasses
- * declared in test code (TestCode) and generated doubles (createMock(), Mockery, Prophecy, ...) - count when
- * $countTestDoubles is on, and always for a question asked from test code, whose own analysis sees its doubles as what
- * they are. A generated double replaces every non-final method; a declared one the methods it declares.
- *
- * An answer resting on the index is tracked as a value dependency of the analysed file (ClassHierarchyValueExtension)
- * when the scope can track it; a consumer without a scope records getDependency() itself.
- */
+// The decision every finality site asks: is this class (or this method of it) effectively final here? Final by keyword;
+// or a closed project (`projectType: closed`) whose scanned files declare no subclass of the class (overriding the
+// method) and, when test doubles count, double neither. Production subclasses always count. Test doubles - subclasses
+// declared in test code (TestCode) and generated doubles (createMock(), Mockery, Prophecy, ...) - count when
+// $countTestDoubles is on, and always for a question asked from test code, whose own analysis sees its doubles as what
+// they are. A generated double replaces every non-final method; a declared one the methods it declares.
+// An answer resting on the index is tracked as a value dependency of the analysed file (ClassHierarchyValueExtension)
+// when the scope can track it; a consumer without a scope records getDependency() itself.
 final class Finality
 {
 
@@ -67,9 +64,9 @@ final class Finality
 		return $this->answer($receiver, $method, $consumerFile, $scope);
 	}
 
+	// The value dependency an answer about the class asked from the file rests on; null when no index answer does.
+
 	/**
-	 * The value dependency an answer about the class asked from the file rests on; null when no index answer does.
-	 *
 	 * @return array{class-string<ClassHierarchyValueExtension>, string}|null
 	 */
 	public function dependency(ClassReflection $class, ?string $consumerFile): ?array

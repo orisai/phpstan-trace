@@ -19,12 +19,11 @@ use function strtolower;
 use const DIRECTORY_SEPARATOR;
 use const SORT_STRING;
 
+// The files the class hierarchy index reads: the configured paths (excluded paths included: they are the closed
+// project's code whatever the command line analyses), scanFiles and scanDirectories (code PHPStan is told exists), and
+// the test paths of TestCode (test doubles live there), never a Composer vendor directory (a directory holding
+// composer/installed.php) nor PHPStan's tmpDir. Only files with one of PHPStan's fileExtensions.
 /**
- * The files the class hierarchy index reads: the configured paths (excluded paths included: they are the closed
- * project's code whatever the command line analyses), scanFiles and scanDirectories (code PHPStan is told exists), and
- * the test paths of TestCode (test doubles live there), never a Composer vendor directory (a directory holding
- * composer/installed.php) nor PHPStan's tmpDir. Only files with one of PHPStan's fileExtensions.
- *
  * @internal
  */
 final class ScannedFiles

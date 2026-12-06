@@ -4,11 +4,9 @@ namespace OriPhpstan\Trace\Hierarchy;
 
 use function sprintf;
 
-/**
- * Whether no other code can replace a class (no subclass) or a method of it (no override): by the `final` keyword, or in
- * a closed project because no scanned file declares a subclass (overriding the method) and, when test doubles count,
- * none doubles it.
- */
+// Whether no other code can replace a class (no subclass) or a method of it (no override): by the `final` keyword, or in
+// a closed project because no scanned file declares a subclass (overriding the method) and, when test doubles count,
+// none doubles it.
 final class FinalityAnswer
 {
 
