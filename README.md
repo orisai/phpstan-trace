@@ -49,6 +49,7 @@ parameters:
 			testPaths: null # your test code; null reads the root composer.json's autoload-dev paths
 			traceModelledBodies: false # trace the bodies a model replaces instead of running the models
 			buildWorkers: null # processes of the build before the analysis; null as many as PHPStan's own
+			countTestDoubles: true # experimental: in a closed project, test doubles keep the classes they extend open
 ```
 
 Your code (first-party, traced) is the `paths` of your configuration.
@@ -61,6 +62,11 @@ application sets it once, for PHPStan and for every extension built on the core:
 parameters:
 	projectType: closed
 ```
+
+In a `closed` project, a non-final class no class of your `paths`, `scanFiles`, `scanDirectories` or test paths extends
+(no subclass overriding the method, for a method) is read as final; vendor never counts. With `countTestDoubles: true`
+the test doubles your tests create (PHPUnit, Mockery, Prophecy) or declare count as subclasses; with `false` they do
+not, and a finding that relies on that says so in its tip.
 
 ## Development
 
