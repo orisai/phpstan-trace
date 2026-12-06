@@ -162,3 +162,17 @@ terminations, internal `VariableEffects::neverReturning()`). Behaviour: a never 
 POSSIBLE inside a try with a catch (was NEVER); the composer's paths after a call declared `never` (or terminating by a
 hook) leave by `exit` and `throw` (was `throw` only). Only a position that may throw leads into a try's catches (same
 date): no signature changes.
+
+Added 2026-12-06 (the class hierarchy of a closed project, [class-hierarchy.md](class-hierarchy.md)):
+`Hierarchy\Finality` (service `orisai.trace.finality`, autowired: `ofClass(ClassReflection $class, ?string
+$consumerFile = null, ?Scope $scope = null)`, `ofMethod(ClassReflection $receiver, string $method, ?string $consumerFile
+= null, ?Scope $scope = null)`, `dependency(ClassReflection $class, ?string $consumerFile)`, `countsTestDoubles()`), `Hierarchy\FinalityAnswer` (`getKind()`,
+`getReason()`, `isFinal()`, `isWidened()`, `getTip()` and the constants of the kinds and reasons),
+`Hierarchy\ClassHierarchy` (`answer()`, `traitMethods()`, `stats()`; `prepare()` is the meta extension's),
+`Hierarchy\HierarchyAnswer` (the subclasses, doubles and overriders of one class; its constructor internal),
+`Hierarchy\ClassHierarchyValueExtension` (the value extension a dependent's persisted store records as a dependency).
+Internal: `DeclarationScanner`, `ScannedFiles`, `HierarchyFactsStore`, `ClassHierarchyMetaExtension`. Signatures,
+compatible: `ScopeFeed::__construct(…, ?Finality $finality = null)`; `TraceConfiguration::countTestDoubles()`;
+`TestCode::paths()`. Behaviour: in a `closed` project the scope tier binds a method's listed side effects when no
+scanned subclass overrides it (reason `sideEffectsClosedProject`), and `new static` / `static::m()` read as the
+lexical class when no subclass overrides; in an `open` project nothing changes.

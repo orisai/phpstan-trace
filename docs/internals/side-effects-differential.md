@@ -69,3 +69,21 @@ run (`--debug`, cold), the priming run and the warm run (both without `--debug`)
 
 Identical. (Digests of the outputs with their absolute paths depend on where the application is generated, so they
 are not comparable with digests taken elsewhere.)
+
+## Closed project (2026-12-06)
+
+`ScopeFeed::boundByCall()` asks `Hierarchy\Finality` ([class-hierarchy.md](class-hierarchy.md)) when the language does
+not bind the call: in a `closed` project, a method of a non-final class that no scanned subclass overrides is bound to
+the declared method (reason `sideEffectsClosedProject`). PHPStan lists no effects for user methods, so the
+differential is limited to project classes extending a built-in class with listed effects:
+
+| Call (fixture `ScopeFeedClosedProjectTest`) | open | closed |
+|---|---|---|
+| `$moment->add($interval)`, `Moment extends DateTime`, no subclass | argument possibly modified | never modified (`sideEffectsClosedProject`) |
+| `$kept->add($interval)`, `KeptChild extends Kept` without `add()` | possibly | never (`sideEffectsClosedProject`) |
+| `$overridden->add($interval)`, `OverridingChild` declares `add()` | possibly | possibly |
+| `$sealed->add($interval)`, `final class Sealed` | never (`sideEffects`) | never (`sideEffects`) |
+
+phpstan-nette-benchmark (copied, `make findings` with both branches, the four combinations of `projectType` and
+`countTestDoubles`): the findings of all four combinations are identical and equal to the benchmark's `expected/`; the
+application extends no built-in class with listed effects and has no test code.

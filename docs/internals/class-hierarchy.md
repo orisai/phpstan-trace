@@ -1,0 +1,141 @@
+Maintainer documentation; the user-facing guide is ../../README.md.
+
+# The class hierarchy of a closed project
+
+Built 2026-12-06 (branch `wip/class-hierarchy`); the source the study's "Overridable methods in a `closed` project"
+([general-semantics.md](general-semantics.md#phpstans-listed-side-effects-as-call-defaults-2026-12-04)) found missing.
+The owner's rulings it implements: the index is the core's; in a `closed` project "no scanned subclass of X (overriding
+m)" is equivalent to `final`; the optimistic sites of the dependents become conservative for open projects and for
+extended classes; whether test doubles count is undecided, hence the experimental switch `countTestDoubles` and the four
+combinations measured in phpstan-nette's `docs/internals/closed-project-combinations.md`.
+
+## What it holds
+
+Per class-like (`Hierarchy\DeclarationScanner`, a token scan, no parser): the kind (class, interface, trait, enum), the
+name (null for an anonymous class), the parent, the interfaces (or the parents of an interface), the used traits, the
+declared methods (name, visibility, `final`, `abstract`, `static`; a trait method aliased by `as` counts under its new
+name), `final`, `abstract`, whether the declaration is conditional (inside a function, an `if` or any other block but a
+namespace), its line, and for a class with a constructor whether it calls `parent::__construct()`.
+
+Per file besides: the literal `class_alias('A', 'B')` / `class_alias(A::class, B::class)` pairs, the `class_alias()`
+calls with an argument it cannot read, the `eval` sites, and the test doubles (below).
+
+`Hierarchy\ClassHierarchy` joins the files: for a class, its production subclasses and its test-declared subclasses,
+direct and transitive (through aliases, anonymous classes included), the generated doubles of it or of a subclass, the
+unknown doubles. `Hierarchy\HierarchyAnswer` answers "is X extended", "the subclasses of X", "does a subclass override
+m" (`getOverriders(m)`: the subclasses declaring m, or using a trait the index does not know), "is X declared once"
+and "is the index complete" (no `eval`, no unreadable `class_alias()`).
+
+## The scanned set (`Hierarchy\ScannedFiles`)
+
+The union of PHPStan's `paths` (excluded paths included: `excludePaths` hides a file from analysis, not from
+runtime), `scanFiles`, `scanDirectories` and the test paths of `Support\TestCode` (`orisai.trace.testPaths`, or
+composer's `autoload-dev`), with these exceptions:
+- never vendor: a directory holding `composer/installed.php` or `composer/installed.json` is skipped with everything
+  below it, and a listed file below such a directory is skipped;
+- never PHPStan's `tmpDir`;
+- a symlinked directory is not followed (a loop would never end; the target is scanned when it is listed itself);
+- files of a directory count by PHPStan's `fileExtensions`; a listed file counts whatever its extension.
+
+Why the scan paths count: a `scanDirectories` entry is code that runs (a vendor-like library copied into the project),
+and a subclass declared there overrides as well as one in `paths`. Why the test paths count: a test double overrides at
+runtime (whether that counts is the switch). Why vendor never counts: a vendor subclass of a project class is not the
+project's to answer for, and vendor receivers are never refined (`Finality` answers OPEN for a class not declared once
+in the scanned set, `NOT_SCANNED`).
+
+## Test doubles
+
+Generated doubles, read from test code only (`TestCode::isTest()`): PHPUnit's `createMock`, `createStub`,
+`createPartialMock`, `createConfiguredMock`, `createConfiguredStub`, `createMockForIntersectionOfInterfaces`,
+`createStubForIntersectionOfInterfaces`, `createTestProxy`, `getMockBuilder`, `getMockForAbstractClass`,
+`getMockForTrait`, `getMockClass`; Prophecy's `prophesize`; Mockery's `mock`, `spy`, `partialMock`, `instanceMock`,
+`namedMock` (the second argument), the string syntax `'A[m1,m2]'`, `'A, I'` and `'overload:A'`/`'alias:A'`. The
+argument is read when it is `A::class`, a string literal, `new A(...)` or an array of those; anything else makes the
+double unknown.
+
+Hand-written doubles: a subclass declared in test code. Kept apart from the production subclasses.
+
+A counted generated double: the class is extended, every non-final method is possibly overridden, the constructor
+possibly skipped (recorded, no consumer reads it yet). A counted hand-written double counts precisely: the methods it
+declares, whether its constructor calls the parent's. With `countTestDoubles: false`, neither kind makes its parent
+extended, and an answer that relied on that says so (`FinalityAnswer::CLOSED_TESTS_UNCOUNTED`, tip "Its test doubles
+are not counted.").
+
+Settled:
+- The analysis of test code always counts the doubles (the consumer file is test code): a test sees its own doubles.
+- Tests outside the scanned set (outside `paths`, the scan paths and the test paths) are not seen. Their doubles do not
+  count in either setting; a project that keeps its tests elsewhere must name them in `orisai.trace.testPaths`.
+- An unknown double, counted, opens every class (`UNKNOWN_DOUBLES`): its class cannot be told.
+
+## The decision (`Hierarchy\Finality`)
+
+`ofClass($class, $consumerFile, $scope)` and `ofMethod($receiver, $method, $consumerFile, $scope)` answer a
+`FinalityAnswer`, in this order:
+1. `final` class, enum, anonymous class, or a private or `final` method: KEYWORD (final).
+2. an `open` project: OPEN (`LIBRARY`).
+3. an interface, trait or abstract class: OPEN (`NOT_A_CLASS`); never widened.
+4. here the value dependency is recorded on `$scope`;
+5. not declared exactly once, at the file PHPStan reflects, in the scanned set (vendor, two declarations): OPEN
+   (`NOT_SCANNED`).
+6. the index is incomplete (`eval`, an unreadable `class_alias()`): OPEN (`INCOMPLETE`).
+7. a counted subclass overrides (or, for a class, extends): OPEN (`EXTENDED`).
+8. test doubles counted: an unknown double OPEN (`UNKNOWN_DOUBLES`), a generated double OPEN (`DOUBLED`), else CLOSED.
+9. not counted: CLOSED_TESTS_UNCOUNTED when a test subclass or double exists, else CLOSED.
+
+`isFinal()` is true for KEYWORD, CLOSED and CLOSED_TESTS_UNCOUNTED; `isWidened()` for the last two, whose `getTip()`
+("Closed project: no subclass of X overrides m()." / "Closed project: no class extends X.", plus the uncounted
+sentence) a consumer appends to the certain finding it widened. Foreign traits (not declared in the scanned set) are
+read through PHPStan's reflection.
+
+## Invalidation
+
+The index is built in the main process before analysis: `ClassHierarchyMetaExtension::getHash()` (PHPStan calls it
+once in the coordinator) prepares it in a `closed` project and returns a constant, so the meta hash never throws the
+result cache away. The build is written to a snapshot the workers read (environment variable
+`ORISAI_TRACE_CLASS_HIERARCHY=<pid>:<path>`, ignored by the process whose pid it names), so a spawned worker never
+rebuilds.
+
+The answer is a per-class value dependency (`ClassHierarchyValueExtension`, a PHPStan 2.4 `ResultCacheValueExtension`):
+`Finality` calls `$scope->trackValueDependency()` with the key `lowercase class name` (`"\0tests"` appended when the
+answer counts test code). The value is a digest of what the answer reads: the subclasses with their methods and traits,
+the doubles when counted, the `eval` sites and unreadable aliases. A new subclass in a new file moves the digest of its
+parents only; PHPStan re-analyses exactly the files that asked about them. An edit inside a method body moves nothing.
+A dependent's persisted store records the same dependency with `Finality::dependency()`.
+
+Warm cost: the scanned directories are listed and the scanned files hashed (by content, `Support\FileHashes`); no file
+is tokenised. `HierarchyFactsStore` caches each file's facts under its content hash in
+`%tmpDir%/orisai-trace/hierarchy/`. Counted by `ClassHierarchy::stats()`, never timed:
+
+| Corpus | Files | Directories | Tokenised cold | Tokenised warm |
+|---|---|---|---|---|
+| `ClassHierarchyTest` fixture | 17 | 2 | 17 | 0 |
+| phpstan-nette-benchmark (app, scripts, lib; php and latte) | 3666 | 153 | 3666 | 0 |
+
+Pinned: `ClassHierarchyTest` (a new file moves the digest and its removal moves it back, a body edit keeps it, a mock
+moves it only when tests count, a warm build tokenises 0), phpstan-nette's `ClosedProjectInvalidationTest` (forked and
+spawned workers: a subclass added in a new file re-analyses the control and the new file and turns the certain finding
+possible, removing it turns it back, an unrelated edit re-analyses that file alone; warm runs tokenise 0).
+
+## Traps and how each is handled
+
+| Trap | Handling |
+|---|---|
+| `class_alias()` with literals | the alias joins the parent's subclasses |
+| `class_alias()` otherwise | the index is incomplete: every answer OPEN (`INCOMPLETE`) |
+| `eval` | incomplete, as above |
+| anonymous class | a subclass without a name; it overrides like any other |
+| interfaces, traits, abstract classes | never widened (`NOT_A_CLASS`) |
+| enums | final by the language |
+| a class declared more than once (two files, or `if`/`else` in one) | `NOT_SCANNED`: not declared once |
+| a conditional subclass | counts: it may exist |
+| a trait the index does not know | the class using it may override any method |
+| `__call()` | not consulted: a call PHPStan resolves to a declared method is that method |
+| vendor subclass | not scanned; a vendor class is never widened |
+
+## The consumers
+
+- The core: `ScopeFeed::boundByCall()` binds a method's listed side effects to the declared method when no scanned
+  subclass overrides it (reason `sideEffectsClosedProject`), and reads `new static` / `static::m()` as the lexical class
+  under the same answer. Differential: [side-effects-differential.md](side-effects-differential.md#closed-project-2026-12-06).
+- phpstan-nette: `AttachmentTraceHooks::mayOverride()` (the attachment trace of the component rules); its other
+  optimistic sites are listed in its `docs/internals/closed-project-combinations.md`.
