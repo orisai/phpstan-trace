@@ -26,6 +26,7 @@ use const T_AS;
 use const T_ATTRIBUTE;
 use const T_CLASS;
 use const T_COMMENT;
+use const T_CONST;
 use const T_CONSTANT_ENCAPSED_STRING;
 use const T_CURLY_OPEN;
 use const T_DOC_COMMENT;
@@ -57,12 +58,13 @@ use const T_USE;
 use const T_WHITESPACE;
 
 // What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
-// classes included) with its parent, interfaces, used traits, declared methods, modifiers and whether it is declared
-// conditionally; the literal class_alias() pairs; eval and non-literal class_alias() calls; the classes test-double APIs
+// classes included) with its parent, interfaces, used traits, declared methods and constants, modifiers and whether it
+// is declared conditionally; the literal class_alias() pairs; eval and non-literal class_alias() calls; the classes test-double APIs
 // are handed by name.
 /**
  * @phpstan-type Method array{string, string, bool, bool, bool}
- * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
+ * @phpstan-type Constant array{string, bool}
+ * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, constants: array<string, Constant>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
  * @phpstan-type Facts array{classes: list<ClassLike>, aliases: list<array{string, string}>, unknownAliases: list<int>, evals: list<int>, doubles: list<array{string, string, int}>, unknownDoubles: list<array{string, int}>}
  *
  * @internal
@@ -225,6 +227,12 @@ final class DeclarationScanner
 				continue;
 			}
 
+			if ($id === T_CONST && $inClassBody) {
+				$this->constant($i, $class[0]);
+
+				continue;
+			}
+
 			if ($id === T_CLASS || $id === T_INTERFACE || $id === T_TRAIT || (defined('T_ENUM') && $id === T_ENUM)) {
 				$this->classLike($i, $depth !== $namespaceDepth);
 
@@ -348,6 +356,7 @@ final class DeclarationScanner
 			'supertypes' => $supertypes,
 			'traits' => [],
 			'methods' => [],
+			'constants' => [],
 			'final' => $this->hasModifier($i - 1, T_FINAL),
 			'abstract' => $this->hasModifier($i - 1, T_ABSTRACT),
 			'conditional' => $conditional && !$anonymous,
@@ -404,6 +413,45 @@ final class DeclarationScanner
 		$entry['methods'][$lower] = [$name, $visibility, $final, $abstract, $static];
 		if ($lower === '__construct') {
 			$entry['constructor'] = $this->callsParentConstructor($j);
+		}
+
+		$this->classes[$class] = $entry;
+	}
+
+	// `[final] [visibility] const [type] A = ..., B = ...;`: each name with its visibility and `final`.
+	private function constant(int $i, int $class): void
+	{
+		$visibility = 'public';
+		$final = false;
+		for ($k = $i - 1; $k >= 0; $k--) {
+			$token = $this->tokens[$k];
+			if (!is_array($token)) {
+				break;
+			}
+
+			if ($token[0] === T_PRIVATE) {
+				$visibility = 'private';
+			} elseif ($token[0] === T_PROTECTED) {
+				$visibility = 'protected';
+			} elseif ($token[0] === T_FINAL) {
+				$final = true;
+			} elseif (!in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT, T_PUBLIC], true)) {
+				break;
+			}
+		}
+
+		$entry = $this->classes[$class];
+		for ($j = $this->skip($i + 1); $j < $this->count && $this->tokens[$j] !== ';'; $j++) {
+			$token = $this->tokens[$j];
+			if ($token === '(' || $token === '[' || $token === '{') {
+				$j = $this->closing($j);
+			} elseif (
+				is_array($token)
+				&& !in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)
+				&& ($this->tokens[$this->skip($j + 1)] ?? null) === '='
+			) {
+				$entry['constants'][$token[1]] = [$visibility, $final];
+			}
 		}
 
 		$this->classes[$class] = $entry;

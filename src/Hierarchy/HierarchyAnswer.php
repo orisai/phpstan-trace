@@ -10,7 +10,7 @@ use function strtolower;
 // code and test code apart), its test doubles, and what makes the index incomplete for every class (eval, a
 // class_alias() of names it cannot read, a test double of a class it cannot read).
 /**
- * @phpstan-type Subclass array{name: string, file: string, line: int, conditional: bool, methods: list<string>, foreignTraits: list<string>, constructor: bool|null}
+ * @phpstan-type Subclass array{name: string, kind: string, abstract: bool, file: string, line: int, conditional: bool, methods: list<string>, constants: list<string>, foreignTraits: list<string>, constructor: bool|null}
  */
 final class HierarchyAnswer
 {
@@ -159,6 +159,23 @@ final class HierarchyAnswer
 		}
 
 		return $overriders;
+	}
+
+	// The counted subclasses declaring the constant, or using a trait the index does not know (which may declare it).
+
+	/**
+	 * @return list<Subclass>
+	 */
+	public function getRedeclarers(string $constant): array
+	{
+		$redeclarers = [];
+		foreach ($this->getSubclasses() as $subclass) {
+			if (in_array($constant, $subclass['constants'], true) || $subclass['foreignTraits'] !== []) {
+				$redeclarers[] = $subclass;
+			}
+		}
+
+		return $redeclarers;
 	}
 
 	// Whether the answer counts test code: test-declared subclasses and generated doubles.

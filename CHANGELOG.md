@@ -25,11 +25,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The class hierarchy of a closed project (`Hierarchy\ClassHierarchy`): every class-like of the configured paths,
   `scanFiles`, `scanDirectories` and the test paths but the files PHPStan excludes from scanning (`excludePaths`
   `analyseAndScan` or the flat list; a file excluded from analysis only stays), anonymous classes included, with its
-  parent, interfaces, traits and declared methods, the literal `class_alias()` pairs, and the test doubles test code
+  parent, interfaces, traits, declared methods and constants, the literal `class_alias()` pairs, and the test doubles test code
   creates (PHPUnit, Mockery, Prophecy) or declares; built before analysis, cached per file by content hash, tracked
-  per class as a value dependency (`Hierarchy\ClassHierarchyValueExtension`); the decision whether a class or a method
-  is effectively final (`Hierarchy\Finality`, service `orisai.trace.finality`): by keyword, or in a closed project no
-  scanned subclass (overriding the method) and, when test doubles count, no test double; the scope tier binds the
+  per class as a value dependency (`Hierarchy\ClassHierarchyValueExtension`); the decision whether a class, a method
+  or a constant is effectively final (`Hierarchy\Finality`, service `orisai.trace.finality`): by keyword, or in a
+  closed project no scanned subclass (overriding the method, redeclaring the constant; for an abstract class its
+  subclasses, for an interface its implementations) and, when test doubles count, no test double; the scope tier binds the
   listed side effects of a method no subclass of a closed project overrides (reason `sideEffectsClosedProject`)
 - The effects of a body on its local variables (`Facts\VariableEffects`): per point in evaluation order, each read,
   guarded read, write, update, unset, reference bind, write through an offset or property, may-write and exposure with a

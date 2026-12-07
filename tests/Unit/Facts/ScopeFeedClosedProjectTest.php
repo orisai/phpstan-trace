@@ -27,36 +27,49 @@ final class ScopeFeedClosedProjectTest extends RuleTestCase
 
 	private string $projectType = 'closed';
 
-	// $moment: no subclass; $overridden: a subclass overrides add(); $kept: a subclass not overriding add(); $sealed: final.
+	// $moment: no subclass; $overridden: a subclass overrides add(); $kept: a subclass not overriding add(); $sealed: final;
+	// $abstractOverridden, $abstractKept: abstract classes, a subclass overriding add() and one not overriding it.
 	public function testAClosedProjectBindsAMethodNoSubclassOverrides(): void
 	{
 		require_once self::FIXTURES . '/classes.php';
 		$this->analyse([self::FIXTURES . '/calls.php'], [
 			['stops syntax end@7:certain, scope end@7:certain; scoped yes', 7],
-			['call add: resolved, returns (0 byValue read certain write never)', 18],
-			['call add: resolved, returns (0 byValue read certain write never)', 19],
-			['call add: resolved, returns (0 byValue read certain write never)', 20],
-			['call add: resolved, returns (0 byValue read certain write never)', 21],
-			['call dumpModifications: unresolved, returns ()', 22],
+			['call add: resolved, returns (0 byValue read certain write never)', 22],
+			['call add: resolved, returns (0 byValue read certain write never)', 23],
+			['call add: resolved, returns (0 byValue read certain write never)', 24],
+			['call add: resolved, returns (0 byValue read certain write never)', 25],
+			['call add: resolved, returns (0 byValue read certain write never)', 26],
+			['call add: resolved, returns (0 byValue read certain write never)', 27],
+			['call dumpModifications: unresolved, returns ()', 28],
 			[
-				'events $a: argument@18:never sideEffectsClosedProject, unknownCode@18:possible, unknownCode@19:possible,'
-				. ' unknownCode@20:possible, unknownCode@21:possible',
-				22,
+				'events $a: argument@22:never sideEffectsClosedProject, unknownCode@22:possible, unknownCode@23:possible,'
+				. ' unknownCode@24:possible, unknownCode@25:possible, unknownCode@26:possible, unknownCode@27:possible',
+				28,
 			],
 			[
-				'events $b: unknownCode@18:possible, argument@19:possible unknown, unknownCode@19:possible,'
-				. ' unknownCode@20:possible, unknownCode@21:possible',
-				22,
+				'events $b: unknownCode@22:possible, argument@23:possible unknown, unknownCode@23:possible,'
+				. ' unknownCode@24:possible, unknownCode@25:possible, unknownCode@26:possible, unknownCode@27:possible',
+				28,
 			],
 			[
-				'events $c: unknownCode@18:possible, unknownCode@19:possible, argument@20:never sideEffectsClosedProject,'
-				. ' unknownCode@20:possible, unknownCode@21:possible',
-				22,
+				'events $c: unknownCode@22:possible, unknownCode@23:possible, argument@24:never sideEffectsClosedProject,'
+				. ' unknownCode@24:possible, unknownCode@25:possible, unknownCode@26:possible, unknownCode@27:possible',
+				28,
 			],
 			[
-				'events $d: unknownCode@18:possible, unknownCode@19:possible, unknownCode@20:possible,'
-				. ' argument@21:never sideEffects, unknownCode@21:possible',
-				22,
+				'events $d: unknownCode@22:possible, unknownCode@23:possible, unknownCode@24:possible,'
+				. ' argument@25:never sideEffects, unknownCode@25:possible, unknownCode@26:possible, unknownCode@27:possible',
+				28,
+			],
+			[
+				'events $e: unknownCode@22:possible, unknownCode@23:possible, unknownCode@24:possible,'
+				. ' unknownCode@25:possible, argument@26:possible unknown, unknownCode@26:possible, unknownCode@27:possible',
+				28,
+			],
+			[
+				'events $f: unknownCode@22:possible, unknownCode@23:possible, unknownCode@24:possible,'
+				. ' unknownCode@25:possible, unknownCode@26:possible, argument@27:never sideEffectsClosedProject, unknownCode@27:possible',
+				28,
 			],
 		]);
 	}
@@ -67,30 +80,42 @@ final class ScopeFeedClosedProjectTest extends RuleTestCase
 		require_once self::FIXTURES . '/classes.php';
 		$this->analyse([self::FIXTURES . '/calls.php'], [
 			['stops syntax end@7:certain, scope end@7:certain; scoped yes', 7],
-			['call add: resolved, returns (0 byValue read certain write never)', 18],
-			['call add: resolved, returns (0 byValue read certain write never)', 19],
-			['call add: resolved, returns (0 byValue read certain write never)', 20],
-			['call add: resolved, returns (0 byValue read certain write never)', 21],
-			['call dumpModifications: unresolved, returns ()', 22],
+			['call add: resolved, returns (0 byValue read certain write never)', 22],
+			['call add: resolved, returns (0 byValue read certain write never)', 23],
+			['call add: resolved, returns (0 byValue read certain write never)', 24],
+			['call add: resolved, returns (0 byValue read certain write never)', 25],
+			['call add: resolved, returns (0 byValue read certain write never)', 26],
+			['call add: resolved, returns (0 byValue read certain write never)', 27],
+			['call dumpModifications: unresolved, returns ()', 28],
 			[
-				'events $a: argument@18:possible unknown, unknownCode@18:possible, unknownCode@19:possible,'
-				. ' unknownCode@20:possible, unknownCode@21:possible',
-				22,
+				'events $a: argument@22:possible unknown, unknownCode@22:possible, unknownCode@23:possible,'
+				. ' unknownCode@24:possible, unknownCode@25:possible, unknownCode@26:possible, unknownCode@27:possible',
+				28,
 			],
 			[
-				'events $b: unknownCode@18:possible, argument@19:possible unknown, unknownCode@19:possible,'
-				. ' unknownCode@20:possible, unknownCode@21:possible',
-				22,
+				'events $b: unknownCode@22:possible, argument@23:possible unknown, unknownCode@23:possible,'
+				. ' unknownCode@24:possible, unknownCode@25:possible, unknownCode@26:possible, unknownCode@27:possible',
+				28,
 			],
 			[
-				'events $c: unknownCode@18:possible, unknownCode@19:possible, argument@20:possible unknown,'
-				. ' unknownCode@20:possible, unknownCode@21:possible',
-				22,
+				'events $c: unknownCode@22:possible, unknownCode@23:possible, argument@24:possible unknown,'
+				. ' unknownCode@24:possible, unknownCode@25:possible, unknownCode@26:possible, unknownCode@27:possible',
+				28,
 			],
 			[
-				'events $d: unknownCode@18:possible, unknownCode@19:possible, unknownCode@20:possible,'
-				. ' argument@21:never sideEffects, unknownCode@21:possible',
-				22,
+				'events $d: unknownCode@22:possible, unknownCode@23:possible, unknownCode@24:possible,'
+				. ' argument@25:never sideEffects, unknownCode@25:possible, unknownCode@26:possible, unknownCode@27:possible',
+				28,
+			],
+			[
+				'events $e: unknownCode@22:possible, unknownCode@23:possible, unknownCode@24:possible,'
+				. ' unknownCode@25:possible, argument@26:possible unknown, unknownCode@26:possible, unknownCode@27:possible',
+				28,
+			],
+			[
+				'events $f: unknownCode@22:possible, unknownCode@23:possible, unknownCode@24:possible,'
+				. ' unknownCode@25:possible, unknownCode@26:possible, argument@27:possible unknown, unknownCode@27:possible',
+				28,
 			],
 		]);
 	}

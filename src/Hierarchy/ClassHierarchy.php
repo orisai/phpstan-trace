@@ -64,8 +64,8 @@ final class ClassHierarchy
 	/** @var array<string, HierarchyAnswer> */
 	private array $answers = [];
 
-	/** @var array<string, array{list<string>, list<string>}|null> */
-	private array $traitMethods = [];
+	/** @var array<string, array{list<string>, list<string>, list<string>}|null> */
+	private array $traitMembers = [];
 
 	public function __construct(
 		ScannedFiles $files,
@@ -112,20 +112,20 @@ final class ClassHierarchy
 		return $this->answers[$key] ??= $this->compute(strtolower($class), $withTests);
 	}
 
-	// The methods a trait declared in the scanned files provides (its own, its aliases, those of the traits it uses), and
-	// the traits it uses the index does not know; null when the trait is not declared exactly once.
+	// The methods and constants a trait declared in the scanned files provides (its own, its aliases, those of the
+	// traits it uses), and the traits it uses the index does not know; null when the trait is not declared exactly once.
 
 	/**
-	 * @return array{list<string>, list<string>}|null
+	 * @return array{list<string>, list<string>, list<string>}|null
 	 */
-	public function traitMethods(string $trait): ?array
+	public function traitMembers(string $trait): ?array
 	{
 		$lower = strtolower($trait);
-		if (array_key_exists($lower, $this->traitMethods)) {
-			return $this->traitMethods[$lower];
+		if (array_key_exists($lower, $this->traitMembers)) {
+			return $this->traitMembers[$lower];
 		}
 
-		$this->traitMethods[$lower] = null;
+		$this->traitMembers[$lower] = null;
 		$index = $this->index();
 		$declarations = $index['byName'][$lower] ?? [];
 		if (count($declarations) !== 1) {
@@ -134,39 +134,54 @@ final class ClassHierarchy
 
 		$class = $index['declarations'][$declarations[0]]['class'];
 		$methods = [];
+		$constants = [];
 		$foreign = [];
 		foreach ($class['methods'] as $method => $_) {
 			$methods[$method] = true;
 		}
 
+		foreach ($class['constants'] as $constant => $_) {
+			$constants[$constant] = true;
+		}
+
 		foreach ($class['traits'] as $used) {
-			$usedMethods = $this->traitMethods($used);
-			if ($usedMethods === null) {
+			$usedMembers = $this->traitMembers($used);
+			if ($usedMembers === null) {
 				$foreign[strtolower($used)] = true;
 
 				continue;
 			}
 
-			foreach ($usedMethods[0] as $method) {
+			foreach ($usedMembers[0] as $method) {
 				$methods[$method] = true;
 			}
 
-			foreach ($usedMethods[1] as $name) {
+			foreach ($usedMembers[1] as $name) {
 				$foreign[$name] = true;
+			}
+
+			foreach ($usedMembers[2] as $constant) {
+				$constants[$constant] = true;
 			}
 		}
 
-		$methodList = [];
-		foreach ($methods as $method => $_) {
-			$methodList[] = $method;
+		return $this->traitMembers[$lower] = [self::keys($methods), self::keys($foreign), self::keys($constants)];
+	}
+
+	/**
+	 * @param array<array-key, true> $set
+	 * @return list<string>
+	 */
+	private static function keys(array $set): array
+	{
+		$keys = [];
+		foreach ($set as $key => $_) {
+			$keys[] = (string) $key;
 		}
 
-		$foreignList = [];
-		foreach ($foreign as $name => $_) {
-			$foreignList[] = $name;
-		}
+		sort($keys, SORT_STRING);
 
-		return $this->traitMethods[$lower] = [$methodList, $foreignList];
+		return $keys;
 	}
 
 	// What the build read: the scanned files, the directories listed, the files hashed and the files tokenised.
@@ -395,7 +410,7 @@ final class ClassHierarchy
 
 	/**
 	 * @param Declaration $declaration
-	 * @return array{name: string, file: string, line: int, conditional: bool, methods: list<string>, foreignTraits: list<string>, constructor: bool|null}
+	 * @return array{name: string, kind: string, abstract: bool, file: string, line: int, conditional: bool, methods: list<string>, constants: list<string>, foreignTraits: list<string>, constructor: bool|null}
 	 */
 	private function subclass(array $declaration): array
 	{
@@ -405,9 +420,14 @@ final class ClassHierarchy
 			$methods[$method] = true;
 		}
 
+		$constants = [];
+		foreach ($class['constants'] as $constant => $_) {
+			$constants[$constant] = true;
+		}
+
 		$foreign = [];
 		foreach ($class['traits'] as $trait) {
-			$provided = $this->traitMethods($trait);
+			$provided = $this->traitMembers($trait);
 			if ($provided === null) {
 				$foreign[strtolower($trait)] = true;
 
@@ -421,28 +441,22 @@ final class ClassHierarchy
 			foreach ($provided[1] as $name) {
 				$foreign[$name] = true;
 			}
-		}
 
-		$methodList = [];
-		foreach ($methods as $method => $_) {
-			$methodList[] = $method;
+			foreach ($provided[2] as $constant) {
+				$constants[$constant] = true;
+			}
 		}
-
-		sort($methodList, SORT_STRING);
-		$foreignList = [];
-		foreach ($foreign as $name => $_) {
-			$foreignList[] = $name;
-		}
-
-		sort($foreignList, SORT_STRING);
 
 		return [
 			'name' => $class['name'] ?? 'class@anonymous',
+			'kind' => $class['kind'],
+			'abstract' => $class['abstract'],
 			'file' => $declaration['file'],
 			'line' => $class['line'],
 			'conditional' => $class['conditional'],
-			'methods' => $methodList,
-			'foreignTraits' => $foreignList,
+			'methods' => self::keys($methods),
+			'constants' => self::keys($constants),
+			'foreignTraits' => self::keys($foreign),
 			'constructor' => $class['constructor'],
 		];
 	}

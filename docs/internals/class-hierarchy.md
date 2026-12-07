@@ -16,7 +16,7 @@ which measured the four combinations); a file listed by name stays in the index 
 Per class-like (`Hierarchy\DeclarationScanner`, a token scan, no parser): the kind (class, interface, trait, enum), the
 name (null for an anonymous class), the parent, the interfaces (or the parents of an interface), the used traits, the
 declared methods (name, visibility, `final`, `abstract`, `static`; a trait method aliased by `as` counts under its new
-name), `final`, `abstract`, whether the declaration is conditional (inside a function, an `if` or any other block but a
+name), the declared constants (name, visibility, `final`; since 2026-12-07), `final`, `abstract`, whether the declaration is conditional (inside a function, an `if` or any other block but a
 namespace), its line, and for a class with a constructor whether it calls `parent::__construct()`.
 
 Per file besides: the literal `class_alias('A', 'B')` / `class_alias(A::class, B::class)` pairs, the `class_alias()`
@@ -25,8 +25,9 @@ calls with an argument it cannot read, the `eval` sites, and the test doubles (b
 `Hierarchy\ClassHierarchy` joins the files: for a class, its production subclasses and its test-declared subclasses,
 direct and transitive (through aliases, anonymous classes included), the generated doubles of it or of a subclass, the
 unknown doubles. `Hierarchy\HierarchyAnswer` answers "is X extended", "the subclasses of X", "does a subclass override
-m" (`getOverriders(m)`: the subclasses declaring m, or using a trait the index does not know), "is X declared once"
-and "is the index complete" (no `eval`, no unreadable `class_alias()`).
+m" (`getOverriders(m)`: the subclasses declaring m, or using a trait the index does not know), "does a subclass
+redeclare constant c" (`getRedeclarers(c)`, the same with constants, a trait's constants included), "is X declared
+once" and "is the index complete" (no `eval`, no unreadable `class_alias()`).
 
 ## The scanned set (`Hierarchy\ScannedFiles`)
 
@@ -101,22 +102,40 @@ Settled:
 
 ## The decision (`Hierarchy\Finality`)
 
-`ofClass($class, $consumerFile, $scope)` and `ofMethod($receiver, $method, $consumerFile, $scope)` answer a
+`ofClass($class, $consumerFile, $scope)`, `ofMethod($receiver, $method, $consumerFile, $scope)` and
+`ofConstant($class, $constant, $consumerFile, $scope)` (does `static::NAME` name the class's constant) answer a
 `FinalityAnswer`, in this order:
-1. `final` class, enum, anonymous class, or a private or `final` method: KEYWORD (final).
+1. `final` class, enum, anonymous class, a private or `final` method, a private or `final` constant: KEYWORD (final).
 2. an `open` project: OPEN (`LIBRARY`).
-3. an interface, trait or abstract class: OPEN (`NOT_A_CLASS`); never widened.
+3. a trait: OPEN (`NOT_A_CLASS`); never widened (below).
 4. here the value dependency is recorded on `$scope`;
 5. not declared exactly once, at the file PHPStan reflects, in the scanned set (vendor, two declarations): OPEN
    (`NOT_SCANNED`).
 6. the index is incomplete (`eval`, an unreadable `class_alias()`): OPEN (`INCOMPLETE`).
-7. a counted subclass overrides (or, for a class, extends): OPEN (`EXTENDED`).
-8. test doubles counted: an unknown double OPEN (`UNKNOWN_DOUBLES`), a generated double OPEN (`DOUBLED`), else CLOSED.
-9. not counted: CLOSED_TESTS_UNCOUNTED when a test subclass or double exists, else CLOSED.
+7. a counted subclass overrides the method (redeclares the constant; for a class, extends it): OPEN (`EXTENDED`).
+8. test doubles counted: an unknown double OPEN (`UNKNOWN_DOUBLES`), a generated double OPEN (`DOUBLED`), else CLOSED;
+   for a constant the generated doubles do not count (a generated double redeclares no constant).
+9. not counted: CLOSED_TESTS_UNCOUNTED when a test subclass (overriding, redeclaring) or a double exists, else CLOSED.
+
+The class-likes that are not plain classes (decided 2026-12-07; until then all three answered `NOT_A_CLASS` without
+reading the index, which read an abstract class's helpers as written in a closed project too):
+- **An abstract class** is answered as any class: its code runs in its subclasses, so the question that matters is
+  whether one overrides the method or redeclares the constant (`ofMethod`, `ofConstant`). An abstract method counts as
+  overridden by every subclass declaring it (every concrete subclass does, itself or through a parent below the
+  class). `ofClass` is EXTENDED when any subclass exists (abstract ones too: a static method called on an abstract
+  subclass binds `static` to it) and CLOSED (tip "no class extends X") when none does: then no object of it exists.
+- **An interface** is answered from its implementations (the classes and enums below it; a sub-interface alone
+  replaces nothing): `ofClass` and `ofMethod` are EXTENDED when any exists, as an implementation may inherit the
+  method from a parent outside the interface's hierarchy, which the declarations below the interface do not show;
+  `ofConstant` asks the redeclarations. With none, CLOSED with the tip "Closed project: no class implements I.".
+- **A trait** stays OPEN (`NOT_A_CLASS`): it is never the class of an object, PHPStan analyses its body as the body of
+  each using class, and the question is asked about that class (whose subclasses the index reads, a trait's methods
+  and constants included). `dependency()` answers null for it.
+- **An enum** is final by the language (KEYWORD); as an implementation of an interface it counts.
 
 `isFinal()` is true for KEYWORD, CLOSED and CLOSED_TESTS_UNCOUNTED; `isWidened()` for the last two, whose `getTip()`
-("Closed project: no subclass of X overrides m()." / "Closed project: no class extends X.", plus the uncounted
-sentence) a consumer appends to the certain finding it widened. Foreign traits (not declared in the scanned set) are
+("Closed project: no subclass of X overrides m()." / "Closed project: no subclass of X redeclares C." / "Closed
+project: no class extends X." / "Closed project: no class implements I.", plus the uncounted sentence) a consumer appends to the certain finding it widened. Foreign traits (not declared in the scanned set) are
 read through PHPStan's reflection.
 
 ## Invalidation
@@ -129,7 +148,7 @@ rebuilds.
 
 The answer is a per-class value dependency (`ClassHierarchyValueExtension`, a PHPStan 2.4 `ResultCacheValueExtension`):
 `Finality` calls `$scope->trackValueDependency()` with the key `lowercase class name` (`"\0tests"` appended when the
-answer counts test code). The value is a digest of what the answer reads: the subclasses with their methods and traits,
+answer counts test code). The value is a digest of what the answer reads: the subclasses with their methods, constants and traits,
 the doubles when counted, the `eval` sites and unreadable aliases. A new subclass in a new file moves the digest of its
 parents only; PHPStan re-analyses exactly the files that asked about them. An edit inside a method body moves nothing.
 A dependent's persisted store records the same dependency with `Finality::dependency()`.
@@ -166,7 +185,8 @@ possible, removing it turns it back, an unrelated edit re-analyses that file alo
 | `class_alias()` otherwise | the index is incomplete: every answer OPEN (`INCOMPLETE`) |
 | `eval` | incomplete, as above |
 | anonymous class | a subclass without a name; it overrides like any other |
-| interfaces, traits, abstract classes | never widened (`NOT_A_CLASS`) |
+| abstract classes, interfaces | answered from their subclasses / implementations |
+| traits | never widened (`NOT_A_CLASS`): asked through the using class |
 | enums | final by the language |
 | a class declared more than once (two files, or `if`/`else` in one) | `NOT_SCANNED`: not declared once |
 | a conditional subclass | counts: it may exist |

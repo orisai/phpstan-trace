@@ -289,6 +289,28 @@ final class ClassHierarchyTest extends BaseTestCase
 		self::assertSame($before['App\Plain'], $after['App\Plain']);
 	}
 
+	public function testAConstantRedeclaredInASubclassOrATraitMovesItsAncestors(): void
+	{
+		$before = $this->digests();
+
+		$this->write('src/Child.php', 'class Child extends Base { const NAME = 1; public function helper() {} }');
+		$after = $this->digests();
+		self::assertNotSame($before['App\Base'], $after['App\Base']);
+		self::assertSame($before['App\Plain'], $after['App\Plain']);
+		self::assertSame(['NAME'], $this->hierarchy()->answer('App\Base', false)->getSubclasses()[0]['constants']);
+		self::assertSame([], $this->hierarchy()->answer('App\Base', false)->getRedeclarers('OTHER'));
+
+		$this->write('src/Deep.php', 'trait Deep { const DEEP = 1; public function deep() {} }');
+		self::assertSame(
+			['App\GrandChild'],
+			array_column($this->hierarchy()->answer('App\Base', false)->getRedeclarers('DEEP'), 'name'),
+		);
+		self::assertSame(
+			['App\ForeignUser'],
+			array_column($this->hierarchy()->answer('App\ForeignBase', false)->getRedeclarers('ANY'), 'name'),
+		);
+	}
+
 	public function testAMockMovesTheDigestOnlyWhenTestsCount(): void
 	{
 		$before = $this->digests();

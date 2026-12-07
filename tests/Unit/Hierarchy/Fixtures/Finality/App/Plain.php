@@ -5,6 +5,8 @@ namespace Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App;
 class Plain
 {
 
+	public const NAME = 'plain';
+
 	public function helper(): void
 	{
 	}

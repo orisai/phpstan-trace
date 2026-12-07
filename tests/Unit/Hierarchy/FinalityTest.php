@@ -14,12 +14,16 @@ use OriPhpstan\Trace\Support\ProjectInstalledVersions;
 use OriPhpstan\Trace\Support\TestCode;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\AbstractBase;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\AbstractOne;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Base;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Contract;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Faked;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Mixin;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Mocked;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Plain;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Sealed;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Unimplemented;
 
 final class FinalityTest extends PHPStanTestCase
 {
@@ -57,14 +61,79 @@ final class FinalityTest extends PHPStanTestCase
 			yield "closed, $label: a final class" => ['closed', $counted, Sealed::class, 'helper', FinalityAnswer::KEYWORD, null];
 			yield "closed, $label: a final method" => ['closed', $counted, Mocked::class, 'sealed', FinalityAnswer::KEYWORD, null];
 			yield "closed, $label: a private method" => ['closed', $counted, Mocked::class, 'own', FinalityAnswer::KEYWORD, null];
-			yield "closed, $label: an abstract class" => [
+			yield "closed, $label: an abstract class nothing extends" => [
 				'closed',
 				$counted,
 				AbstractOne::class,
 				'helper',
-				FinalityAnswer::OPEN,
-				FinalityAnswer::NOT_A_CLASS,
+				FinalityAnswer::CLOSED,
+				null,
 			];
+
+			yield "closed, $label: an abstract class a subclass extends" => [
+				'closed',
+				$counted,
+				AbstractBase::class,
+				null,
+				FinalityAnswer::OPEN,
+				FinalityAnswer::EXTENDED,
+			];
+
+			yield "closed, $label: a method of an abstract class a subclass overrides" => [
+				'closed',
+				$counted,
+				AbstractBase::class,
+				'helper',
+				FinalityAnswer::OPEN,
+				FinalityAnswer::EXTENDED,
+			];
+
+			yield "closed, $label: a method of an abstract class no subclass overrides" => [
+				'closed',
+				$counted,
+				AbstractBase::class,
+				'kept',
+				FinalityAnswer::CLOSED,
+				null,
+			];
+
+			yield "closed, $label: an abstract method a subclass implements" => [
+				'closed',
+				$counted,
+				AbstractBase::class,
+				'run',
+				FinalityAnswer::OPEN,
+				FinalityAnswer::EXTENDED,
+			];
+
+			yield "closed, $label: an interface a class implements" => [
+				'closed',
+				$counted,
+				Contract::class,
+				null,
+				FinalityAnswer::OPEN,
+				FinalityAnswer::EXTENDED,
+			];
+
+			yield "closed, $label: a method an implementation inherits from outside the interface" => [
+				'closed',
+				$counted,
+				Contract::class,
+				'run',
+				FinalityAnswer::OPEN,
+				FinalityAnswer::EXTENDED,
+			];
+
+			yield "closed, $label: an interface nothing implements" => [
+				'closed',
+				$counted,
+				Unimplemented::class,
+				'run',
+				FinalityAnswer::CLOSED,
+				null,
+			];
+
+			yield "closed, $label: a trait" => ['closed', $counted, Mixin::class, 'helper', FinalityAnswer::OPEN, FinalityAnswer::NOT_A_CLASS];
 
 			yield "closed, $label: a class outside the scanned files" => [
 				'closed',
@@ -118,6 +187,75 @@ final class FinalityTest extends PHPStanTestCase
 		];
 
 		yield 'closed, not counted: a method the hand-written double keeps' => ['closed', false, Faked::class, 'kept', FinalityAnswer::CLOSED, null];
+	}
+
+	/**
+	 * @return iterable<string, array{string, bool, class-string, string, string, string|null}>
+	 */
+	public static function provideConstantAnswers(): iterable
+	{
+		foreach ([true, false] as $counted) {
+			$label = $counted ? 'counted' : 'not counted';
+
+			yield "closed, $label: a constant no subclass redeclares" => ['closed', $counted, Plain::class, 'NAME', FinalityAnswer::CLOSED, null];
+			yield "closed, $label: a constant of an abstract class a subclass redeclares" => [
+				'closed',
+				$counted,
+				AbstractBase::class,
+				'NAME',
+				FinalityAnswer::OPEN,
+				FinalityAnswer::EXTENDED,
+			];
+
+			yield "closed, $label: a constant of an abstract class no subclass redeclares" => [
+				'closed',
+				$counted,
+				AbstractBase::class,
+				'KEPT',
+				FinalityAnswer::CLOSED,
+				null,
+			];
+
+			yield "closed, $label: a constant of a mocked class (a generated double redeclares none)" => [
+				'closed',
+				$counted,
+				Mocked::class,
+				'NAME',
+				FinalityAnswer::CLOSED,
+				null,
+			];
+
+			yield "closed, $label: a private constant" => ['closed', $counted, Mocked::class, 'OWN', FinalityAnswer::KEYWORD, null];
+			yield "closed, $label: an interface constant an implementation could redeclare" => [
+				'closed',
+				$counted,
+				Contract::class,
+				'NAME',
+				FinalityAnswer::CLOSED,
+				null,
+			];
+
+			yield "open, $label: a constant" => ['open', $counted, Plain::class, 'NAME', FinalityAnswer::OPEN, FinalityAnswer::LIBRARY];
+		}
+	}
+
+	/**
+	 * @dataProvider provideConstantAnswers
+	 */
+	public function testConstantAnswers(
+		string $projectType,
+		bool $counted,
+		string $class,
+		string $constant,
+		string $kind,
+		?string $reason
+	): void
+	{
+		$reflection = $this->createReflectionProvider();
+		$answer = $this->finality($projectType, $counted)
+			->ofConstant($reflection->getClass($class), $constant, self::FIXTURES . '/App/Consumer.php');
+
+		self::assertSame([$kind, $reason], [$answer->getKind(), $answer->getReason()]);
 	}
 
 	/**
@@ -182,6 +320,18 @@ final class FinalityTest extends PHPStanTestCase
 			$this->finality('closed', false)->ofMethod($mocked, 'helper')->getTip(),
 		);
 		self::assertNull($this->finality('closed', true)->ofMethod($mocked, 'sealed')->getTip());
+		self::assertSame(
+			'Closed project: no subclass of ' . AbstractBase::class . ' redeclares KEPT.',
+			$this->finality('closed', true)->ofConstant($reflection->getClass(AbstractBase::class), 'KEPT')->getTip(),
+		);
+		self::assertSame(
+			'Closed project: no class implements ' . Unimplemented::class . '.',
+			$this->finality('closed', true)->ofMethod($reflection->getClass(Unimplemented::class), 'run')->getTip(),
+		);
+		self::assertSame(
+			'Closed project: no class extends ' . AbstractOne::class . '.',
+			$this->finality('closed', true)->ofClass($reflection->getClass(AbstractOne::class))->getTip(),
+		);
 	}
 
 	private function finality(string $projectType, bool $counted): Finality

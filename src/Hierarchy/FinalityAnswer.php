@@ -4,13 +4,13 @@ namespace OriPhpstan\Trace\Hierarchy;
 
 use function sprintf;
 
-// Whether no other code can replace a class (no subclass) or a method of it (no override): by the `final` keyword, or in
-// a closed project because no scanned file declares a subclass (overriding the method) and, when test doubles count,
-// none doubles it.
+// Whether no other code can replace a class (no subclass), a method of it (no override) or a constant of it (no
+// redeclaration): by the `final` keyword, or in a closed project because no scanned file declares a subclass (overriding
+// the method, redeclaring the constant) and, when test doubles count, none doubles it.
 final class FinalityAnswer
 {
 
-	// Final by the language: the `final` keyword, a private method, an enum, an anonymous class.
+	// Final by the language: the `final` keyword, a private method or constant, an enum, an anonymous class.
 	public const KEYWORD = 'keyword';
 
 	// Closed project, no subclass (overriding the method) and no test double.
@@ -45,15 +45,28 @@ final class FinalityAnswer
 
 	private ?string $method;
 
+	private ?string $constant;
+
+	private bool $interface;
+
 	/**
 	 * @param self::KEYWORD|self::CLOSED|self::CLOSED_TESTS_UNCOUNTED|self::OPEN $kind
 	 */
-	public function __construct(string $kind, ?string $reason, string $class, ?string $method)
+	public function __construct(
+		string $kind,
+		?string $reason,
+		string $class,
+		?string $method,
+		?string $constant = null,
+		bool $interface = false
+	)
 	{
 		$this->kind = $kind;
 		$this->reason = $reason;
 		$this->class = $class;
 		$this->method = $method;
+		$this->constant = $constant;
+		$this->interface = $interface;
 	}
 
 	/**
@@ -87,9 +100,15 @@ final class FinalityAnswer
 			return null;
 		}
 
-		$tip = $this->method === null
-			? sprintf('Closed project: no class extends %s.', $this->class)
-			: sprintf('Closed project: no subclass of %s overrides %s().', $this->class, $this->method);
+		if ($this->interface) {
+			$tip = sprintf('Closed project: no class implements %s.', $this->class);
+		} elseif ($this->constant !== null) {
+			$tip = sprintf('Closed project: no subclass of %s redeclares %s.', $this->class, $this->constant);
+		} elseif ($this->method !== null) {
+			$tip = sprintf('Closed project: no subclass of %s overrides %s().', $this->class, $this->method);
+		} else {
+			$tip = sprintf('Closed project: no class extends %s.', $this->class);
+		}
 
 		return $this->kind === self::CLOSED_TESTS_UNCOUNTED ? $tip . ' Its test doubles are not counted.' : $tip;
 	}

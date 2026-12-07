@@ -38,3 +38,28 @@ final class Sealed extends DateTime
 {
 
 }
+
+abstract class AbstractOverridden extends DateTime
+{
+
+}
+
+class AbstractOverridingChild extends AbstractOverridden
+{
+
+	public function add($interval): DateTime
+	{
+		return $this;
+	}
+
+}
+
+abstract class AbstractKept extends DateTime
+{
+
+}
+
+class AbstractKeptChild extends AbstractKept
+{
+
+}

@@ -195,3 +195,11 @@ parameter, `Ir\Loop::getCondition()` and the constructor's seventh. Behaviour: h
 dependent's `TracingApiTest` lists `ConditionOutcomes` when it implements it. phpstan-nette's intended use for the clone
 guards is written in the section linked above.
 
+Changed 2026-12-07 (abstract classes and interfaces in a closed project, [class-hierarchy.md](class-hierarchy.md#the-decision-hierarchyfinality)):
+added `Finality::ofConstant(ClassReflection $class, string $constant, ?string $consumerFile = null, ?Scope $scope =
+null)`, `HierarchyAnswer::getRedeclarers()`, `ClassHierarchy::traitMembers()` (was `traitMethods()`: the methods,
+the unknown traits and the constants); `FinalityAnswer::__construct(…, ?string $constant = null, bool $interface =
+false)`; a subclass entry carries `kind`, `abstract` and `constants`. Behaviour: an abstract class is answered from
+its subclasses and an interface from its implementations (were `NOT_A_CLASS`), a trait stays `NOT_A_CLASS` and
+`dependency()` answers null for it; the scope tier binds a method of an abstract class no subclass overrides; the
+hierarchy facts store's format is 2.

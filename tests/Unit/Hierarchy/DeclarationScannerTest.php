@@ -76,6 +76,36 @@ PHP);
 		self::assertSame('App\Ui\A', $final['parent']);
 	}
 
+	public function testConstantsWithTheirVisibilityAndFinal(): void
+	{
+		$facts = self::scan(<<<'PHP'
+<?php
+const TOP = 1;
+class A
+{
+	const PLAIN = [1, 2], SECOND = self::PLAIN;
+	final protected const string TYPED = 'x';
+	private const LIST = ['k' => 1];
+	public function m() { $f = fn () => 1; }
+}
+trait T { public const FROM_TRAIT = 1; }
+interface I { const IN_INTERFACE = 1; }
+PHP);
+
+		[$a, $trait, $interface] = $facts['classes'];
+		self::assertSame(
+			[
+				'PLAIN' => ['public', false],
+				'SECOND' => ['public', false],
+				'TYPED' => ['protected', true],
+				'LIST' => ['private', false],
+			],
+			$a['constants'],
+		);
+		self::assertSame(['FROM_TRAIT' => ['public', false]], $trait['constants']);
+		self::assertSame(['IN_INTERFACE' => ['public', false]], $interface['constants']);
+	}
+
 	public function testBracedNamespacesAndGlobalCode(): void
 	{
 		$facts = self::scan(<<<'PHP'

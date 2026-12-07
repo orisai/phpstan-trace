@@ -83,6 +83,8 @@ differential is limited to project classes extending a built-in class with liste
 | `$kept->add($interval)`, `KeptChild extends Kept` without `add()` | possibly | never (`sideEffectsClosedProject`) |
 | `$overridden->add($interval)`, `OverridingChild` declares `add()` | possibly | possibly |
 | `$sealed->add($interval)`, `final class Sealed` | never (`sideEffects`) | never (`sideEffects`) |
+| `$abstractKept->add($interval)`, `abstract class AbstractKept`, its subclass without `add()` (2026-12-07; was possibly in both) | possibly | never (`sideEffectsClosedProject`) |
+| `$abstractOverridden->add($interval)`, its subclass declares `add()` | possibly | possibly |
 
 phpstan-nette-benchmark (copied, `make findings` with both branches, the four combinations of `projectType` and
 `countTestDoubles`): the findings of all four combinations are identical and equal to the benchmark's `expected/`; the
