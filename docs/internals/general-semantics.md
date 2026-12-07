@@ -2158,7 +2158,8 @@ facts' `ScopeFacts::conditionAt()` answers only what PHPStan's types decide, not
     loop on it false; after a run of the body nothing is assumed (the composer evaluates the condition once, before
     the loop; a later evaluation is not on the path), a `do` loop assumes nothing;
   - the paths after an `assert()` statement on its condition true (`Ir\Leaf::getAsserted()`), as PHPStan narrows
-    (with `zend.assertions` off the code after it runs anyway: a domain wanting the production view ignores it).
+    (with `zend.assertions` off the code after it runs anyway: a domain wanting the production view ignores it);
+    matching PHPStan is the owner's ruling of 2026-12-07).
 - **What the core splits** (`AssumedOutcomes`, before the hook): `!$c` is `$c` with the other outcome; `$a && $b` true
   is `$a` true then `$b` true, false is two paths, `$a` false, or `$a` true and `$b` false (evaluation order: `$b` ran
   only on the second); `||` the other way round, `and`/`or` alike; `isset($a, $b)` is `isset($a) && isset($b)`; `$c ==

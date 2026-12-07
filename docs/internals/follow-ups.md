@@ -80,8 +80,8 @@ phpstan-nette's read point and typer are the askers.
   composer evaluates the condition once, before the loop (its calls are not repeated per run either). Exact would be
   the condition evaluated again on each path ending a run (its effects run, its false outcome assumed on the way
   out), which `ConvergingState` domains would see as one more way into the fixpoint; a `do` loop's condition
-  likewise. `assert()` is assumed true as PHPStan narrows; a domain wanting production (`zend.assertions` off) has no
-  switch ([general-semantics.md](general-semantics.md#the-outcome-a-branch-is-entered-on-2026-12-06)).
+  likewise. `assert()` is assumed true as PHPStan narrows, with no switch for production (`zend.assertions` off):
+  the owner's ruling of 2026-12-07, "Keep it matching" ([general-semantics.md](general-semantics.md#the-outcome-a-branch-is-entered-on-2026-12-06)).
 - **The order within a statement.** A domain's `TerminatingOperations::throwsAt()` answers for the clones and includes
   of a statement before the statement runs, so a clone inside another expression (`[clone $this]`,
   `$this->keep(clone $this)`) is judged at the statement's start, not after the parts evaluated before it.
