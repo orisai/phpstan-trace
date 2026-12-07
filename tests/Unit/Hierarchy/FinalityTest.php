@@ -26,6 +26,7 @@ use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Plain;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Sealed;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Unimplemented;
 use function array_column;
+use const PHP_VERSION_ID;
 
 final class FinalityTest extends PHPStanTestCase
 {
@@ -228,12 +229,14 @@ final class FinalityTest extends PHPStanTestCase
 			];
 
 			yield "closed, $label: a private constant" => ['closed', $counted, Mocked::class, 'OWN', FinalityAnswer::KEYWORD, null];
+
+			// Before PHP 8.1 an interface's constant is final.
 			yield "closed, $label: an interface constant an implementation could redeclare" => [
 				'closed',
 				$counted,
 				Contract::class,
 				'NAME',
-				FinalityAnswer::CLOSED,
+				PHP_VERSION_ID >= 80_100 ? FinalityAnswer::CLOSED : FinalityAnswer::KEYWORD,
 				null,
 			];
 
