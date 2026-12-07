@@ -4,6 +4,8 @@ namespace OriPhpstan\Trace\Hierarchy;
 
 use function array_key_exists;
 use function array_pop;
+use function array_unique;
+use function array_values;
 use function assert;
 use function count;
 use function defined;
@@ -13,6 +15,7 @@ use function is_array;
 use function ltrim;
 use function preg_match;
 use function preg_replace;
+use function sort;
 use function str_replace;
 use function strncasecmp;
 use function strpos;
@@ -20,17 +23,24 @@ use function strrpos;
 use function strtolower;
 use function substr;
 use function trim;
+use const SORT_STRING;
 use const T_ABSTRACT;
+use const T_AND_EQUAL;
 use const T_ARRAY;
 use const T_AS;
 use const T_ATTRIBUTE;
 use const T_CLASS;
+use const T_COALESCE_EQUAL;
 use const T_COMMENT;
+use const T_CONCAT_EQUAL;
 use const T_CONST;
 use const T_CONSTANT_ENCAPSED_STRING;
 use const T_CURLY_OPEN;
+use const T_DEC;
+use const T_DIV_EQUAL;
 use const T_DOC_COMMENT;
 use const T_DOLLAR_OPEN_CURLY_BRACES;
+use const T_DOUBLE_ARROW;
 use const T_DOUBLE_COLON;
 use const T_ENUM;
 use const T_EVAL;
@@ -38,7 +48,12 @@ use const T_EXTENDS;
 use const T_FINAL;
 use const T_FUNCTION;
 use const T_IMPLEMENTS;
+use const T_INC;
 use const T_INTERFACE;
+use const T_LIST;
+use const T_MINUS_EQUAL;
+use const T_MOD_EQUAL;
+use const T_MUL_EQUAL;
 use const T_NAME_FULLY_QUALIFIED;
 use const T_NAME_QUALIFIED;
 use const T_NAME_RELATIVE;
@@ -47,24 +62,32 @@ use const T_NEW;
 use const T_NS_SEPARATOR;
 use const T_NULLSAFE_OBJECT_OPERATOR;
 use const T_OBJECT_OPERATOR;
+use const T_OR_EQUAL;
+use const T_PLUS_EQUAL;
+use const T_POW_EQUAL;
 use const T_PRIVATE;
 use const T_PROTECTED;
 use const T_PUBLIC;
 use const T_READONLY;
+use const T_SL_EQUAL;
+use const T_SR_EQUAL;
 use const T_STATIC;
 use const T_STRING;
 use const T_TRAIT;
+use const T_UNSET;
 use const T_USE;
+use const T_VARIABLE;
 use const T_WHITESPACE;
+use const T_XOR_EQUAL;
 
 // What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
-// classes included) with its parent, interfaces, used traits, declared methods and constants, modifiers and whether it
-// is declared conditionally; the literal class_alias() pairs; eval and non-literal class_alias() calls; the classes test-double APIs
+// classes included) with its parent, interfaces, used traits, declared methods and constants, the properties its body
+// writes (WRITES), modifiers and whether it is declared conditionally; the literal class_alias() pairs; eval and non-literal class_alias() calls; the classes test-double APIs
 // are handed by name.
 /**
  * @phpstan-type Method array{string, string, bool, bool, bool}
  * @phpstan-type Constant array{string, bool}
- * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, constants: array<string, Constant>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
+ * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
  * @phpstan-type Facts array{classes: list<ClassLike>, aliases: list<array{string, string}>, unknownAliases: list<int>, evals: list<int>, doubles: list<array{string, string, int}>, unknownDoubles: list<array{string, int}>}
  *
  * @internal
@@ -104,6 +127,29 @@ final class DeclarationScanner
 
 	// Test-double APIs taking the doubled class as their second argument (Mockery's namedMock('Name', Parent::class)).
 	private const SECOND_ARGUMENT_DOUBLES = ['namedmock' => true];
+
+	// The property a body may write, by name (`*` for a dynamic name): `->p` or `::$p` assigned (any assignment operator,
+	// through offsets too), incremented or decremented, taken by reference (`&`), a `foreach` target, an element of a
+	// destructuring (`[...] =`, `list(...)`) or a bare call argument (it may be passed by reference; `unset()` included).
+	public const WRITES = 'writes';
+
+	private const ASSIGNMENTS = [
+		T_AND_EQUAL,
+		T_COALESCE_EQUAL,
+		T_CONCAT_EQUAL,
+		T_DIV_EQUAL,
+		T_MINUS_EQUAL,
+		T_MOD_EQUAL,
+		T_MUL_EQUAL,
+		T_OR_EQUAL,
+		T_PLUS_EQUAL,
+		T_POW_EQUAL,
+		T_SL_EQUAL,
+		T_SR_EQUAL,
+		T_XOR_EQUAL,
+		T_INC,
+		T_DEC,
+	];
 
 	// The APIs reading Mockery's string syntax: `'X, Y'`, `'X[m]'`, `'overload:X'`, `'alias:X'`.
 	private const MOCKERY = ['mock' => true, 'spy' => true, 'namedmock' => true, 'instancemock' => true];
@@ -357,6 +403,7 @@ final class DeclarationScanner
 			'traits' => [],
 			'methods' => [],
 			'constants' => [],
+			'writes' => $this->propertyWrites($j, $this->closing($j)),
 			'final' => $this->hasModifier($i - 1, T_FINAL),
 			'abstract' => $this->hasModifier($i - 1, T_ABSTRACT),
 			'conditional' => $conditional && !$anonymous,
@@ -455,6 +502,229 @@ final class DeclarationScanner
 		}
 
 		$this->classes[$class] = $entry;
+	}
+
+	// The properties the body between the braces may write (WRITES), sorted; a class declared inside counts too.
+
+	/**
+	 * @return list<string>
+	 */
+	private function propertyWrites(int $open, int $close): array
+	{
+		$writes = [];
+		/** @var list<array{string, int}|null> $brackets */
+		$brackets = [null];
+		/** @var list<list<string>> $accessed */
+		$accessed = [[]];
+		for ($k = $open + 1; $k < $close; $k++) {
+			$token = $this->tokens[$k];
+			if (
+				$token === '('
+				|| $token === '['
+				|| $token === '{'
+				|| (is_array($token) && in_array($token[0], [T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true))
+				|| (is_array($token) && defined('T_ATTRIBUTE') && $token[0] === T_ATTRIBUTE)
+			) {
+				$brackets[] = $token === '[' || $token === '(' ? [$token, $k] : null;
+				$accessed[] = [];
+
+				continue;
+			}
+
+			if ($token === ')' || $token === ']' || $token === '}') {
+				if (count($brackets) === 1) {
+					continue;
+				}
+
+				$bracket = array_pop($brackets);
+				$names = array_pop($accessed) ?? [];
+				if ($bracket !== null && $this->destructures($bracket[0], $bracket[1], $k)) {
+					foreach ($names as $name) {
+						$writes[] = $name;
+					}
+				}
+
+				$last = count($accessed) - 1;
+				foreach ($names as $name) {
+					$accessed[$last][] = $name;
+				}
+
+				continue;
+			}
+
+			if (!is_array($token)) {
+				continue;
+			}
+
+			$name = null;
+			$end = $k;
+			if (
+				$token[0] === T_OBJECT_OPERATOR
+				|| (defined('T_NULLSAFE_OBJECT_OPERATOR') && $token[0] === T_NULLSAFE_OBJECT_OPERATOR)
+			) {
+				$end = $this->skip($k + 1);
+				$nameToken = $this->tokens[$end] ?? null;
+				if ($nameToken === '{') {
+					$name = '*';
+					$end = $this->closing($end);
+				} elseif (is_array($nameToken) && $nameToken[0] === T_VARIABLE) {
+					$name = '*';
+				} elseif (is_array($nameToken)) {
+					$name = $nameToken[1];
+				}
+			} elseif ($token[0] === T_DOUBLE_COLON) {
+				$end = $this->skip($k + 1);
+				$nameToken = $this->tokens[$end] ?? null;
+				if (is_array($nameToken) && $nameToken[0] === T_VARIABLE) {
+					$name = substr($nameToken[1], 1);
+				} elseif ($nameToken === '$') {
+					$name = '*';
+				}
+			}
+
+			if ($name === null) {
+				continue;
+			}
+
+			$after = $this->skip($end + 1);
+			while (($this->tokens[$after] ?? null) === '[' || ($this->tokens[$after] ?? null) === '{') {
+				$after = $this->skip($this->closing($after) + 1);
+			}
+
+			$next = $this->tokens[$after] ?? null;
+			if (
+				$next === '('
+				|| (
+					is_array($next)
+					&& (
+						in_array($next[0], [T_OBJECT_OPERATOR, T_DOUBLE_COLON], true)
+						|| (defined('T_NULLSAFE_OBJECT_OPERATOR') && $next[0] === T_NULLSAFE_OBJECT_OPERATOR)
+					)
+				)
+			) {
+				continue;
+			}
+
+			$accessed[count($accessed) - 1][] = $name;
+			$previous = $this->previous($this->chainStart($k) - 1);
+			$bracket = $brackets[count($brackets) - 1];
+			if (
+				$next === '='
+				|| (is_array($next) && in_array($next[0], self::ASSIGNMENTS, true))
+				|| $previous === '&'
+				|| (is_array($previous) && ($previous[1] === '&' || in_array($previous[0], [T_INC, T_DEC, T_AS], true)))
+				|| (
+					($previous === '(' || $previous === ',')
+					&& ($next === ')' || $next === ',')
+					&& $bracket !== null
+					&& $bracket[0] === '('
+					&& $this->isArgumentList($bracket[1])
+				)
+			) {
+				$writes[] = $name;
+			}
+		}
+
+		$writes = array_values(array_unique($writes));
+		sort($writes, SORT_STRING);
+
+		return $writes;
+	}
+
+	// Whether the `[...]` or `(...)` closed at $close is a destructuring target: `[...] =`, `list(...) =`, `as [...]`.
+	private function destructures(string $bracket, int $open, int $close): bool
+	{
+		$next = $this->tokens[$this->skip($close + 1)] ?? null;
+		if ($bracket === '(') {
+			$before = $this->previous($open - 1);
+
+			return is_array($before) && $before[0] === T_LIST && ($next === '=' || $next === ')');
+		}
+
+		$before = $this->previous($open - 1);
+
+		return $next === '=' || (is_array($before) && in_array($before[0], [T_AS, T_DOUBLE_ARROW], true));
+	}
+
+	// Whether the `(` at $open opens the arguments of a call (or of `unset()`, `list()`), not a condition or a group.
+	private function isArgumentList(int $open): bool
+	{
+		$before = $this->previous($open - 1);
+		if ($before === ')' || $before === ']' || $before === '}') {
+			return true;
+		}
+
+		return is_array($before) && ($this->isNamePart($before) || in_array($before[0], [T_UNSET, T_LIST], true));
+	}
+
+	/**
+	 * @param array{0: int, 1: string, 2: int} $token
+	 */
+	private function isNamePart(array $token): bool
+	{
+		return in_array($token[0], [T_VARIABLE, T_STRING, T_STATIC, T_NS_SEPARATOR], true)
+			|| (defined('T_NAME_FULLY_QUALIFIED') && $token[0] === T_NAME_FULLY_QUALIFIED)
+			|| (defined('T_NAME_QUALIFIED') && $token[0] === T_NAME_QUALIFIED)
+			|| (defined('T_NAME_RELATIVE') && $token[0] === T_NAME_RELATIVE);
+	}
+
+	// The first token of the access chain whose operator is at $operator: `$a->b[1]->c()::$d` back to `$a`.
+	private function chainStart(int $operator): int
+	{
+		$k = $operator;
+		while ($k > 0) {
+			$previous = $k - 1;
+			while (
+				$previous > 0
+				&& is_array($this->tokens[$previous])
+				&& in_array($this->tokens[$previous][0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)
+			) {
+				$previous--;
+			}
+
+			$token = $this->tokens[$previous];
+			if ($token === ']' || $token === ')') {
+				$previous = $this->opening($previous);
+			} elseif (
+				!is_array($token)
+				|| (
+					!$this->isNamePart($token)
+					&& !in_array($token[0], [T_OBJECT_OPERATOR, T_DOUBLE_COLON], true)
+					&& !(defined('T_NULLSAFE_OBJECT_OPERATOR') && $token[0] === T_NULLSAFE_OBJECT_OPERATOR)
+				)
+			) {
+				return $k;
+			}
+
+			$k = $previous;
+		}
+
+		return $k;
+	}
+
+	// The index of the bracket opening the one closing at $close.
+	private function opening(int $close): int
+	{
+		$depth = 0;
+		for ($k = $close; $k >= 0; $k--) {
+			$token = $this->tokens[$k];
+			if ($token === ')' || $token === ']' || $token === '}') {
+				$depth++;
+			} elseif (
+				$token === '('
+				|| $token === '['
+				|| $token === '{'
+				|| (is_array($token) && in_array($token[0], [T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true))
+				|| (is_array($token) && defined('T_ATTRIBUTE') && $token[0] === T_ATTRIBUTE)
+			) {
+				$depth--;
+				if ($depth === 0) {
+					return $k;
+				}
+			}
+		}
+
+		return 0;
 	}
 
 	// Whether the body of the constructor declared at the name token calls parent::__construct() anywhere.

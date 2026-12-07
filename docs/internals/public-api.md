@@ -203,3 +203,12 @@ false)`; a subclass entry carries `kind`, `abstract` and `constants`. Behaviour:
 its subclasses and an interface from its implementations (were `NOT_A_CLASS`), a trait stays `NOT_A_CLASS` and
 `dependency()` answers null for it; the scope tier binds a method of an abstract class no subclass overrides; the
 hierarchy facts store's format is 2.
+
+Added 2026-12-07 (what the dependents read of the hierarchy, [class-hierarchy.md](class-hierarchy.md#what-the-dependents-read-2026-12-07)):
+`Finality::hierarchyOf()`, `writersOf()`, `Finality::WRITES`, `dependency(…, bool $writes = false)`;
+`HierarchyAnswer::getDeclaration()`, `getConcreteSubclasses()`, `getConstructorSkippers()`,
+`getConstructorSkippingDoubles()`, `getWriters()`, `getWritesDigest()`; a subclass entry's `methods` and `constants`
+are maps with the modifiers (were lists of names), with `parent`, `writes` and `runsConstructor` added;
+`ClassHierarchy::traitMembers()` returns the members by kind. Internal: `DeclarationScanner::WRITES`. Behaviour:
+`ClassHierarchyValueExtension` answers a key ending in `Finality::WRITES` with the writes digest; the hierarchy facts
+store's format is 3.

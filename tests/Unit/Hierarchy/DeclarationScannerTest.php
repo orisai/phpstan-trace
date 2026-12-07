@@ -106,6 +106,65 @@ PHP);
 		self::assertSame(['IN_INTERFACE' => ['public', false]], $interface['constants']);
 	}
 
+	public function testThePropertiesABodyMayWrite(): void
+	{
+		$facts = self::scan(<<<'PHP'
+<?php
+class A {
+	public function m($o) {
+		$this->assigned = 1;
+		$this->appended[] = 1;
+		$this->keyed['k']['j'] .= 'x';
+		$this->counter++;
+		--$this->down;
+		$r = &$this->referenced;
+		foo($this->argument, 1);
+		unset($this->unset);
+		[$this->first, [$this->nested]] = $x;
+		list($this->listed) = $x;
+		foreach ($x as $this->target) {}
+		foreach ($x as [$this->inForeach]) {}
+		$o->other = 1;
+		self::$static = 1;
+		$this->$dynamic = 1;
+		$this->object->deep = 1;
+		if ($this->read) {}
+		isset($this->checked);
+		$y = $this->alsoRead;
+		$this->call($this->read2 ?? null);
+		$z = [$this->literal];
+		$this->method();
+		$this->chain->method($a);
+		$q = fn () => $this->arrow ??= 1;
+	}
+}
+PHP);
+
+		self::assertSame(
+			[
+				'*',
+				'appended',
+				'argument',
+				'arrow',
+				'assigned',
+				'counter',
+				'deep',
+				'down',
+				'first',
+				'inForeach',
+				'keyed',
+				'listed',
+				'nested',
+				'other',
+				'referenced',
+				'static',
+				'target',
+				'unset',
+			],
+			$facts['classes'][0]['writes'],
+		);
+	}
+
 	public function testBracedNamespacesAndGlobalCode(): void
 	{
 		$facts = self::scan(<<<'PHP'

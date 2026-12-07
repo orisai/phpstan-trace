@@ -131,9 +131,11 @@ T4 and T5):
   (`DeclaredClasses::ownPrivate()`); a protected or public one could be pinned when no subclass redeclares it.
 - **Abstract methods**: an abstract method on the trace's own abstract entry class runs nothing (`Composer::dispatch()`,
   optimistic); with the index it is the join of the known implementations.
-- The core records whether a subclass may skip the parent's constructor (`HierarchyAnswer`, a subclass entry's
-  `constructor`; a counted generated double possibly does); no consumer reads it yet, phpstan-nette's typed-clone
-  proof would (its follow-ups, "Closed project").
+- What the dependents read of the hierarchy (2026-12-07, [class-hierarchy.md](class-hierarchy.md#what-the-dependents-read-2026-12-07)):
+  the concrete subclasses, what each declares, whether constructing one runs the class's constructor, which may write a
+  property. Not offered: a call index (who calls a public method or writes a public property from outside the class's
+  hierarchy, phpstan-nette's N10 for public members); a trait's `m as protected;` (a visibility change without an
+  alias) is not read, the method keeps the trait's visibility.
 
 ## Deduplication with the dependents
 

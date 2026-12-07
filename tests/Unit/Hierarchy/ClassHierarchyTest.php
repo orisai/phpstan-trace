@@ -3,6 +3,8 @@
 namespace Tests\OriPhpstan\Trace\Unit\Hierarchy;
 
 use OriPhpstan\Trace\Hierarchy\ClassHierarchy;
+use OriPhpstan\Trace\Hierarchy\ClassHierarchyValueExtension;
+use OriPhpstan\Trace\Hierarchy\Finality;
 use OriPhpstan\Trace\Hierarchy\HierarchyFactsStore;
 use OriPhpstan\Trace\Hierarchy\ScannedFiles;
 use OriPhpstan\Trace\Support\FileHashes;
@@ -14,6 +16,7 @@ use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
 use function array_column;
 use function getmypid;
+use function ksort;
 use function putenv;
 use function realpath;
 use function symlink;
@@ -297,7 +300,10 @@ final class ClassHierarchyTest extends BaseTestCase
 		$after = $this->digests();
 		self::assertNotSame($before['App\Base'], $after['App\Base']);
 		self::assertSame($before['App\Plain'], $after['App\Plain']);
-		self::assertSame(['NAME'], $this->hierarchy()->answer('App\Base', false)->getSubclasses()[0]['constants']);
+		self::assertSame(
+			['NAME' => ['public', false]],
+			$this->hierarchy()->answer('App\Base', false)->getSubclasses()[0]['constants'],
+		);
 		self::assertSame([], $this->hierarchy()->answer('App\Base', false)->getRedeclarers('OTHER'));
 
 		$this->write('src/Deep.php', 'trait Deep { const DEEP = 1; public function deep() {} }');
@@ -309,6 +315,144 @@ final class ClassHierarchyTest extends BaseTestCase
 			['App\ForeignUser'],
 			array_column($this->hierarchy()->answer('App\ForeignBase', false)->getRedeclarers('ANY'), 'name'),
 		);
+	}
+
+	public function testTheConcreteSubclassesWithWhatEachDeclares(): void
+	{
+		$this->write(
+			'src/Shapes.php',
+			'abstract class Shape { protected const SIDES = 0; abstract protected function area(): float; }'
+			. ' abstract class Polygon extends Shape { use Named; }'
+			. ' final class Square extends Polygon { public const SIDES = 4; protected function area(): float { return 1; } }'
+			. ' trait Named { private function name() {} final public const KIND = 1; }',
+		);
+		$hierarchy = $this->hierarchy();
+
+		$shape = $hierarchy->answer('App\Shape', false);
+		self::assertSame(['App\Polygon', 'App\Square'], array_column($shape->getSubclasses(), 'name'));
+		self::assertSame(['App\Square'], array_column($shape->getConcreteSubclasses(), 'name'));
+		self::assertSame(
+			[realpath($this->dir . '/src/Shapes.php')],
+			array_column($shape->getConcreteSubclasses(), 'file'),
+		);
+		[$polygon, $square] = $shape->getSubclasses();
+		self::assertSame(['name' => ['name', 'private', false, false, false]], $polygon['methods']);
+		self::assertSame(['KIND' => ['public', true]], $polygon['constants']);
+		self::assertSame('App\Shape', $polygon['parent']);
+		self::assertSame(['area' => ['area', 'protected', false, false, false]], $square['methods']);
+		self::assertSame(['SIDES' => ['public', false]], $square['constants']);
+
+		$declaration = $shape->getDeclaration();
+		self::assertNotNull($declaration);
+		self::assertTrue($declaration['abstract']);
+		self::assertSame(['area' => ['area', 'protected', false, true, false]], $declaration['methods']);
+		self::assertSame(['SIDES' => ['protected', false]], $declaration['constants']);
+		self::assertNull($hierarchy->answer('App\Twice', false)->getDeclaration());
+		self::assertSame(
+			['App\Implementer'],
+			array_column($hierarchy->answer('App\Contract', false)->getConcreteSubclasses(), 'name'),
+		);
+	}
+
+	public function testWhetherConstructingASubclassRunsTheConstructor(): void
+	{
+		$this->write('src/Built.php', 'class Built { public function __construct() {} }');
+		$this->write(
+			'src/Calling.php',
+			'class Calling extends Built { public function __construct() { parent::__construct(); } }',
+		);
+		$this->write('src/Inheriting.php', 'class Inheriting extends Calling {}');
+		$this->write('src/Skipping.php', 'class Skipping extends Built { public function __construct() {} }');
+		$this->write(
+			'src/BelowSkipping.php',
+			'class BelowSkipping extends Skipping { public function __construct() { parent::__construct(); } }',
+		);
+		$this->write('src/Traited.php', 'class Traited extends Built { use Constructing; }');
+		$this->write(
+			'src/Constructing.php',
+			'trait Constructing { public function __construct() { parent::__construct(); } }',
+		);
+		$this->write(
+			'src/Foreign.php',
+			'class ForeignBase {} class ForeignUser extends ForeignBase { use \Vendor\SomeTrait; }',
+		);
+		$this->write('src/ForeignChild.php', 'class ForeignChild extends ForeignUser {}');
+		$this->write('tests/BuiltTest.php', '$case->createMock(Built::class); $case->createTestProxy(Calling::class);');
+		$hierarchy = $this->hierarchy();
+
+		$built = $hierarchy->answer('App\Built', true);
+		$runs = [];
+		foreach ($built->getSubclasses() as $subclass) {
+			$runs[$subclass['name']] = $subclass['runsConstructor'];
+		}
+
+		self::assertSame(
+			[
+				'App\BelowSkipping' => false,
+				'App\Calling' => true,
+				'App\Inheriting' => true,
+				'App\Skipping' => false,
+				'App\Traited' => false,
+			],
+			self::sorted($runs),
+		);
+		self::assertSame(
+			['App\Skipping', 'App\Traited', 'App\BelowSkipping'],
+			array_column($built->getConstructorSkippers(), 'name'),
+		);
+		self::assertSame(['createmock'], array_column($built->getConstructorSkippingDoubles(), 1));
+		self::assertCount(2, $built->getDoubles());
+		self::assertSame(
+			['App\ForeignUser', 'App\ForeignChild'],
+			array_column($hierarchy->answer('App\ForeignBase', false)->getConstructorSkippers(), 'name'),
+		);
+	}
+
+	public function testThePropertiesSubclassesWriteMoveOnlyTheWritesDigest(): void
+	{
+		$this->write('src/Child.php', 'class Child extends Base { public function helper() { $this->written = 1; } }');
+		$before = $this->hierarchy()->answer('App\Base', false);
+		self::assertSame(['App\Child'], array_column($before->getWriters('written'), 'name'));
+		self::assertSame([], $before->getWriters('other'));
+		self::assertSame(
+			['App\ForeignUser'],
+			array_column($this->hierarchy()->answer('App\ForeignBase', false)->getWriters('x'), 'name'),
+		);
+
+		$this->write(
+			'src/Child.php',
+			'class Child extends Base { public function helper() { $this->written = 1; $this->other[] = 2; } }',
+		);
+		$after = $this->hierarchy()->answer('App\Base', false);
+		self::assertSame($before->getDigest(), $after->getDigest());
+		self::assertNotSame($before->getWritesDigest(), $after->getWritesDigest());
+		self::assertSame(['App\Child'], array_column($after->getWriters('other'), 'name'));
+
+		$hierarchy = $this->hierarchy();
+		$values = new ClassHierarchyValueExtension($hierarchy);
+		self::assertSame($after->getWritesDigest(), $values->getValue('app\base' . Finality::WRITES));
+		self::assertSame($after->getDigest(), $values->getValue('app\base'));
+		self::assertSame(
+			$hierarchy->answer('App\Base', true)->getWritesDigest(),
+			$values->getValue('app\base' . Finality::TESTS . Finality::WRITES),
+		);
+
+		$this->write('src/Child.php', 'class Child extends Base { public function helper() { $this->$name = 1; } }');
+		self::assertSame(
+			['App\Child'],
+			array_column($this->hierarchy()->answer('App\Base', false)->getWriters('any'), 'name'),
+		);
+	}
+
+	/**
+	 * @param array<string, bool> $map
+	 * @return array<string, bool>
+	 */
+	private static function sorted(array $map): array
+	{
+		ksort($map);
+
+		return $map;
 	}
 
 	public function testAMockMovesTheDigestOnlyWhenTestsCount(): void

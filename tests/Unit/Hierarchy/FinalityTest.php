@@ -17,6 +17,7 @@ use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\AbstractBase;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\AbstractOne;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Base;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Concrete;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Contract;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Faked;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Mixin;
@@ -24,6 +25,7 @@ use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Mocked;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Plain;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Sealed;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Unimplemented;
+use function array_column;
 
 final class FinalityTest extends PHPStanTestCase
 {
@@ -299,6 +301,36 @@ final class FinalityTest extends PHPStanTestCase
 			[ClassHierarchyValueExtension::class, 'tests\oriphpstan\trace\unit\hierarchy\fixtures\finality\app\mocked'],
 			$finality->dependency($mocked, self::FIXTURES . '/App/Consumer.php'),
 		);
+	}
+
+	public function testTheHierarchyOfAClassWithItsDependencies(): void
+	{
+		$reflection = $this->createReflectionProvider();
+		$finality = $this->finality('closed', true);
+		$base = $reflection->getClass(AbstractBase::class);
+		$consumer = self::FIXTURES . '/App/Consumer.php';
+
+		$answer = $finality->hierarchyOf($base, $consumer);
+		self::assertNotNull($answer);
+		self::assertSame([Concrete::class], array_column($answer->getConcreteSubclasses(), 'name'));
+		self::assertSame(
+			[Concrete::class],
+			array_column($finality->writersOf($base, 'written', $consumer) ?? [], 'name'),
+		);
+		self::assertSame([], $finality->writersOf($base, 'other', $consumer));
+		self::assertSame(
+			[
+				ClassHierarchyValueExtension::class,
+				'tests\oriphpstan\trace\unit\hierarchy\fixtures\finality\app\abstractbase' . Finality::TESTS . Finality::WRITES,
+			],
+			$finality->dependency($base, $consumer, true),
+		);
+
+		self::assertNull($finality->hierarchyOf($reflection->getClass(Sealed::class), $consumer));
+		self::assertNull($finality->hierarchyOf($reflection->getClass(Mixin::class), $consumer));
+		self::assertNull($finality->hierarchyOf($reflection->getClass(ArrayObject::class), $consumer));
+		self::assertNull($this->finality('open', true)->hierarchyOf($base, $consumer));
+		self::assertNull($this->finality('open', true)->writersOf($base, 'written', $consumer));
 	}
 
 	public function testTheTipsSayWhatTheyAssume(): void

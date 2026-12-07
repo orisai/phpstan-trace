@@ -31,6 +31,8 @@ final class Finality
 
 	public const TESTS = "\0tests";
 
+	public const WRITES = "\0writes";
+
 	private PackageType $packageType;
 
 	private ClassHierarchy $hierarchy;
@@ -82,12 +84,45 @@ final class Finality
 		return $this->answer($class, null, $constant, $consumerFile, $scope);
 	}
 
-	// The value dependency an answer about the class asked from the file rests on; null when no index answer does.
+	// What the closed project's index knows of the class's subclasses, asked from the file (its test code counted as for
+	// the other answers): their declarations, the concrete ones, their constructors, their doubles; null where the index
+	// does not answer (an open project, a final class, an enum, a trait, a class not declared once in the scanned set, an
+	// incomplete index). The answer's dependency (dependency()) is tracked on the scope; the properties the subclasses
+	// write are not covered by it, ask writersOf().
+	public function hierarchyOf(
+		ClassReflection $class,
+		?string $consumerFile = null,
+		?Scope $scope = null
+	): ?HierarchyAnswer
+	{
+		return $this->index($class, $consumerFile, $scope, false);
+	}
+
+	// The counted subclasses that may write the property (HierarchyAnswer::getWriters()); null as for hierarchyOf(). The
+	// dependency tracked on the scope is dependency(…, true).
+
+	/**
+	 * @return list<Subclass>|null
+	 */
+	public function writersOf(
+		ClassReflection $class,
+		string $property,
+		?string $consumerFile = null,
+		?Scope $scope = null
+	): ?array
+	{
+		$answer = $this->index($class, $consumerFile, $scope, true);
+
+		return $answer === null ? null : $answer->getWriters($property);
+	}
+
+	// The value dependency an answer about the class asked from the file rests on (with $writes, one reading the
+	// properties the subclasses write); null when no index answer does.
 
 	/**
 	 * @return array{class-string<ClassHierarchyValueExtension>, string}|null
 	 */
-	public function dependency(ClassReflection $class, ?string $consumerFile): ?array
+	public function dependency(ClassReflection $class, ?string $consumerFile, bool $writes = false): ?array
 	{
 		if (
 			$this->packageType->get() !== PackageType::PROJECT
@@ -98,7 +133,10 @@ final class Finality
 			return null;
 		}
 
-		return [ClassHierarchyValueExtension::class, $this->key($class->getName(), $consumerFile)];
+		return [
+			ClassHierarchyValueExtension::class,
+			$this->key($class->getName(), $consumerFile) . ($writes ? self::WRITES : ''),
+		];
 	}
 
 	public function countsTestDoubles(): bool
@@ -162,9 +200,7 @@ final class Finality
 		}
 
 		$answer = $this->hierarchy->answer($name, $withTests);
-		$file = $class->getFileName();
-		$real = $file === null ? false : realpath($file);
-		if (!$answer->isDeclaredOnce() || $real === false || $answer->getFiles()[0] !== $real) {
+		if (!$this->declaredAt($answer, $class)) {
 			return new FinalityAnswer(
 				FinalityAnswer::OPEN,
 				FinalityAnswer::NOT_SCANNED,
@@ -238,6 +274,30 @@ final class Finality
 		);
 	}
 
+	private function index(ClassReflection $class, ?string $consumerFile, ?Scope $scope, bool $writes): ?HierarchyAnswer
+	{
+		$dependency = $class->isAnonymous() ? null : $this->dependency($class, $consumerFile, $writes);
+		if ($dependency === null) {
+			return null;
+		}
+
+		if ($scope instanceof DependencyTracker) {
+			$scope->trackValueDependency($dependency[0], $dependency[1]);
+		}
+
+		$answer = $this->hierarchy->answer($class->getName(), $this->withTests($consumerFile));
+
+		return $this->declaredAt($answer, $class) && $answer->isComplete() ? $answer : null;
+	}
+
+	private function declaredAt(HierarchyAnswer $answer, ClassReflection $class): bool
+	{
+		$file = $class->getFileName();
+		$real = $file === null ? false : realpath($file);
+
+		return $answer->isDeclaredOnce() && $real !== false && $answer->getFiles()[0] === $real;
+	}
+
 	private function withTests(?string $consumerFile): bool
 	{
 		return $this->countTestDoubles || ($consumerFile !== null && $this->testCode->isTest($consumerFile));
@@ -276,16 +336,13 @@ final class Finality
 	}
 
 	/**
-	 * @param list<string> $methods
+	 * @param array<string, mixed> $methods
 	 * @param list<string> $foreignTraits
 	 */
 	private function declares(array $methods, array $foreignTraits, string $method): bool
 	{
-		$lower = strtolower($method);
-		foreach ($methods as $declared) {
-			if ($declared === $lower) {
-				return true;
-			}
+		if (isset($methods[strtolower($method)])) {
+			return true;
 		}
 
 		foreach ($foreignTraits as $trait) {
@@ -303,15 +360,13 @@ final class Finality
 	}
 
 	/**
-	 * @param list<string> $constants
+	 * @param array<string, mixed> $constants
 	 * @param list<string> $foreignTraits
 	 */
 	private function declaresConstant(array $constants, array $foreignTraits, string $constant): bool
 	{
-		foreach ($constants as $declared) {
-			if ($declared === $constant) {
-				return true;
-			}
+		if (isset($constants[$constant])) {
+			return true;
 		}
 
 		foreach ($foreignTraits as $trait) {

@@ -7,8 +7,12 @@ final class Concrete extends AbstractBase
 
 	public const NAME = 'concrete';
 
+	/** @var int */
+	protected $written;
+
 	public function helper(): void
 	{
+		$this->written = 1;
 	}
 
 	public function run(): void

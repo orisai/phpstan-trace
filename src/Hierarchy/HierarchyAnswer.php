@@ -6,17 +6,29 @@ use function count;
 use function in_array;
 use function strtolower;
 
-// What the class hierarchy index knows of one class: where it is declared, the classes declared to extend it (production
-// code and test code apart), its test doubles, and what makes the index incomplete for every class (eval, a
-// class_alias() of names it cannot read, a test double of a class it cannot read).
+// What the class hierarchy index knows of one class: where it is declared and what it declares, the classes declared to
+// extend it (production code and test code apart) with what each declares, its test doubles, and what makes the index
+// incomplete for every class (eval, a class_alias() of names it cannot read, a test double of a class it cannot read).
+// A subclass entry: its kind (DeclarationScanner::CLASS_, ...), `abstract`, its parent as written, where it is declared,
+// its methods (lowercase name => [name, visibility, final, abstract, static]) and constants (name => [visibility,
+// final]) with those of the traits it uses, the properties it may write (DeclarationScanner::WRITES; `*` a dynamic
+// name), the traits the index does not know (which may declare or write anything), whether it declares a constructor
+// calling parent::__construct() (null: none declared) and whether constructing it runs the asked class's constructor
+// (every constructor between calls its parent's; an inherited one counts as calling, one from a trait as not).
+// The digest covers everything but the writes; the writes digest covers them too.
 /**
- * @phpstan-type Subclass array{name: string, kind: string, abstract: bool, file: string, line: int, conditional: bool, methods: list<string>, constants: list<string>, foreignTraits: list<string>, constructor: bool|null}
+ * @phpstan-type Subclass array{name: string, kind: string, abstract: bool, parent: string|null, file: string, line: int, conditional: bool, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, foreignTraits: list<string>, constructor: bool|null, runsConstructor: bool}
+ * @phpstan-import-type Method from DeclarationScanner
+ * @phpstan-import-type Constant from DeclarationScanner
  */
 final class HierarchyAnswer
 {
 
 	/** @var list<string> */
 	private array $files;
+
+	/** @var Subclass|null */
+	private ?array $declaration;
 
 	/** @var list<Subclass> */
 	private array $production;
@@ -40,8 +52,11 @@ final class HierarchyAnswer
 
 	private string $digest;
 
+	private string $writesDigest;
+
 	/**
 	 * @param list<string> $files
+	 * @param Subclass|null $declaration
 	 * @param list<Subclass> $production
 	 * @param list<Subclass> $tests
 	 * @param list<array{string, string, int, bool}> $doubles
@@ -51,6 +66,7 @@ final class HierarchyAnswer
 	 */
 	public function __construct(
 		array $files,
+		?array $declaration,
 		array $production,
 		array $tests,
 		array $doubles,
@@ -58,10 +74,12 @@ final class HierarchyAnswer
 		array $evals,
 		array $unknownAliases,
 		bool $withTests,
-		string $digest
+		string $digest,
+		string $writesDigest
 	)
 	{
 		$this->files = $files;
+		$this->declaration = $declaration;
 		$this->production = $production;
 		$this->tests = $tests;
 		$this->doubles = $doubles;
@@ -70,6 +88,7 @@ final class HierarchyAnswer
 		$this->unknownAliases = $unknownAliases;
 		$this->withTests = $withTests;
 		$this->digest = $digest;
+		$this->writesDigest = $writesDigest;
 	}
 
 	// The files declaring the class (one entry per declaration).
@@ -80,6 +99,17 @@ final class HierarchyAnswer
 	public function getFiles(): array
 	{
 		return $this->files;
+	}
+
+	// The class's own declaration in the shape of a subclass entry, its traits' members included; null unless declared
+	// once.
+
+	/**
+	 * @return Subclass|null
+	 */
+	public function getDeclaration(): ?array
+	{
+		return $this->declaration;
 	}
 
 	// Whether the index is complete for any class: no eval and no class_alias() of names it cannot read.
@@ -153,7 +183,7 @@ final class HierarchyAnswer
 		$lower = strtolower($method);
 		$overriders = [];
 		foreach ($this->getSubclasses() as $subclass) {
-			if (in_array($lower, $subclass['methods'], true) || $subclass['foreignTraits'] !== []) {
+			if (isset($subclass['methods'][$lower]) || $subclass['foreignTraits'] !== []) {
 				$overriders[] = $subclass;
 			}
 		}
@@ -170,12 +200,90 @@ final class HierarchyAnswer
 	{
 		$redeclarers = [];
 		foreach ($this->getSubclasses() as $subclass) {
-			if (in_array($constant, $subclass['constants'], true) || $subclass['foreignTraits'] !== []) {
+			if (isset($subclass['constants'][$constant]) || $subclass['foreignTraits'] !== []) {
 				$redeclarers[] = $subclass;
 			}
 		}
 
 		return $redeclarers;
+	}
+
+	// The counted subclasses of which an object can exist: concrete classes and enums, anonymous classes included.
+
+	/**
+	 * @return list<Subclass>
+	 */
+	public function getConcreteSubclasses(): array
+	{
+		$concrete = [];
+		foreach ($this->getSubclasses() as $subclass) {
+			if (
+				!$subclass['abstract']
+				&& $subclass['kind'] !== DeclarationScanner::INTERFACE_
+				&& $subclass['kind'] !== DeclarationScanner::TRAIT_
+			) {
+				$concrete[] = $subclass;
+			}
+		}
+
+		return $concrete;
+	}
+
+	// The counted subclasses constructing which may skip the class's constructor.
+
+	/**
+	 * @return list<Subclass>
+	 */
+	public function getConstructorSkippers(): array
+	{
+		$skippers = [];
+		foreach ($this->getSubclasses() as $subclass) {
+			if (!$subclass['runsConstructor']) {
+				$skippers[] = $subclass;
+			}
+		}
+
+		return $skippers;
+	}
+
+	// The generated doubles (of the class or a subclass) that may be created without running the constructor: all but
+	// PHPUnit's createTestProxy(), which runs it. Counted or not as getDoubles().
+
+	/**
+	 * @return list<array{string, string, int, bool}>
+	 */
+	public function getConstructorSkippingDoubles(): array
+	{
+		$skipping = [];
+		foreach ($this->doubles as $double) {
+			if ($double[1] !== 'createtestproxy') {
+				$skipping[] = $double;
+			}
+		}
+
+		return $skipping;
+	}
+
+	// The counted subclasses that may write the property (by name, case-sensitive): writing it or a dynamic name, or using
+	// a trait the index does not know. Covered by the writes digest only.
+
+	/**
+	 * @return list<Subclass>
+	 */
+	public function getWriters(string $property): array
+	{
+		$writers = [];
+		foreach ($this->getSubclasses() as $subclass) {
+			if (
+				in_array($property, $subclass['writes'], true)
+				|| in_array('*', $subclass['writes'], true)
+				|| $subclass['foreignTraits'] !== []
+			) {
+				$writers[] = $subclass;
+			}
+		}
+
+		return $writers;
 	}
 
 	// Whether the answer counts test code: test-declared subclasses and generated doubles.
@@ -189,10 +297,16 @@ final class HierarchyAnswer
 		return count($this->files) === 1;
 	}
 
-	// Changes whenever anything the answer reports changes.
+	// Changes whenever anything the answer reports changes, but the properties the subclasses write.
 	public function getDigest(): string
 	{
 		return $this->digest;
+	}
+
+	// Changes whenever anything the answer reports changes, the properties the subclasses write included.
+	public function getWritesDigest(): string
+	{
+		return $this->writesDigest;
 	}
 
 }

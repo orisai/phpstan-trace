@@ -8,7 +8,8 @@ use function substr;
 
 // What the class hierarchy index says of a class, for the files whose analysis read it (Finality): a subclass added in
 // any scanned file, a new file included, changes the value, so a "no subclass" answer is re-asked. The key is the
-// lowercase class name, with Finality::TESTS appended for an answer counting test code.
+// lowercase class name, with Finality::TESTS appended for an answer counting test code and then Finality::WRITES for one
+// reading the properties the subclasses write (HierarchyAnswer::getWritesDigest()).
 final class ClassHierarchyValueExtension implements ResultCacheValueExtension
 {
 
@@ -21,10 +22,17 @@ final class ClassHierarchyValueExtension implements ResultCacheValueExtension
 
 	public function getValue(string $key): string
 	{
+		$writes = substr($key, -strlen(Finality::WRITES)) === Finality::WRITES;
+		if ($writes) {
+			$key = substr($key, 0, -strlen(Finality::WRITES));
+		}
+
 		$withTests = substr($key, -strlen(Finality::TESTS)) === Finality::TESTS;
 		$class = $withTests ? substr($key, 0, -strlen(Finality::TESTS)) : $key;
 
-		return $this->hierarchy->answer($class, $withTests)->getDigest();
+		$answer = $this->hierarchy->answer($class, $withTests);
+
+		return $writes ? $answer->getWritesDigest() : $answer->getDigest();
 	}
 
 	public function keyToResultCache(string $key): string

@@ -16,7 +16,8 @@ which measured the four combinations); a file listed by name stays in the index 
 Per class-like (`Hierarchy\DeclarationScanner`, a token scan, no parser): the kind (class, interface, trait, enum), the
 name (null for an anonymous class), the parent, the interfaces (or the parents of an interface), the used traits, the
 declared methods (name, visibility, `final`, `abstract`, `static`; a trait method aliased by `as` counts under its new
-name), the declared constants (name, visibility, `final`; since 2026-12-07), `final`, `abstract`, whether the declaration is conditional (inside a function, an `if` or any other block but a
+name), the declared constants (name, visibility, `final`; since 2026-12-07), the properties its body may write (since
+2026-12-07, below), `final`, `abstract`, whether the declaration is conditional (inside a function, an `if` or any other block but a
 namespace), its line, and for a class with a constructor whether it calls `parent::__construct()`.
 
 Per file besides: the literal `class_alias('A', 'B')` / `class_alias(A::class, B::class)` pairs, the `class_alias()`
@@ -28,6 +29,32 @@ unknown doubles. `Hierarchy\HierarchyAnswer` answers "is X extended", "the subcl
 m" (`getOverriders(m)`: the subclasses declaring m, or using a trait the index does not know), "does a subclass
 redeclare constant c" (`getRedeclarers(c)`, the same with constants, a trait's constants included), "is X declared
 once" and "is the index complete" (no `eval`, no unreadable `class_alias()`).
+
+### What the dependents read (2026-12-07)
+
+`Finality::hierarchyOf($class, $consumerFile, $scope)` hands a dependent the `HierarchyAnswer` of a class in a closed
+project (null for an open project, a final class, an enum, a trait, a class not declared once in the scanned set, an
+incomplete index), its dependency tracked on the scope:
+- **the subclasses with their files**: `getSubclasses()` (counted ones), `getConcreteSubclasses()` (no abstract class,
+  interface or trait: those of which an object exists, anonymous classes and enums included); each entry's `file`,
+  `line`, `kind`, `abstract`, `parent`;
+- **what each declares**: an entry's `methods` (lowercase name => name, visibility, `final`, `abstract`, `static`) and
+  `constants` (name => visibility, `final`), its known traits' included, `foreignTraits` the unknown ones (which may
+  declare anything); `getDeclaration()` is the class's own entry;
+- **constructors**: an entry's `runsConstructor`, whether constructing it runs the asked class's constructor: every
+  constructor between calls `parent::__construct()` somewhere in its body (syntactically; a call under a condition
+  counts as a call), an absent one inherits, a constructor from a trait (known or not) counts as skipping it;
+  `getConstructorSkippers()` lists the others, `getConstructorSkippingDoubles()` the generated doubles that may skip it
+  (all but PHPUnit's `createTestProxy()`);
+- **property writes**: `Finality::writersOf($class, $property, $consumerFile, $scope)` (`HierarchyAnswer::getWriters()`):
+  the counted subclasses whose body may write the property, by name. "May write", syntactically: `->p` or `::$p`
+  assigned (any assignment operator, through offsets too), incremented or decremented, after `&`, a `foreach` target,
+  inside a destructuring (`[...] =`, `list(...)`, `as [...]`; a `[...]` after `=>` counts too, which also takes an array
+  literal's elements), or a bare argument of a call, `unset()` included (a by-reference parameter may write it). Any
+  receiver counts (another object of the class too), so does a class declared inside the body; a dynamic name (`->$n`,
+  `->{...}`) writes `*`, which counts for every property; a trait the index does not know may write anything.
+  Not seen: a write through a reference taken elsewhere, `Closure::bind()`, reflection; a property written by a
+  `__set()` is not a declared property's write.
 
 ## The scanned set (`Hierarchy\ScannedFiles`)
 
@@ -152,6 +179,11 @@ answer counts test code). The value is a digest of what the answer reads: the su
 the doubles when counted, the `eval` sites and unreadable aliases. A new subclass in a new file moves the digest of its
 parents only; PHPStan re-analyses exactly the files that asked about them. An edit inside a method body moves nothing.
 A dependent's persisted store records the same dependency with `Finality::dependency()`.
+
+The properties the subclasses write are kept out of that digest, so a body edit adding a write moves nothing for the
+finality answers: `HierarchyAnswer::getWritesDigest()` covers them too, under the key with `Finality::WRITES` appended
+(`writersOf()` tracks it, `dependency($class, $file, true)` names it). Pinned by
+`ClassHierarchyTest::testThePropertiesSubclassesWriteMoveOnlyTheWritesDigest`.
 
 A config change moving a file in or out of the scanned set (`excludePaths`, `paths`, `scanDirectories`, the test
 paths) cannot serve a stale membership. PHPStan's result cache meta holds the project config (`excludePaths` is not

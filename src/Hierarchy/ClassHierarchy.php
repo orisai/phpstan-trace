@@ -15,6 +15,7 @@ use function getmypid;
 use function is_array;
 use function is_dir;
 use function is_string;
+use function ksort;
 use function mkdir;
 use function putenv;
 use function random_bytes;
@@ -39,7 +40,11 @@ use const SORT_STRING;
 /**
  * @phpstan-type Declaration array{file: string, test: bool, class: ClassLike}
  * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, children: array<string, list<int>>, aliases: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, evals: list<array{string, int}>, unknownAliases: list<array{string, int}>, files: int}
+ * @phpstan-type TraitMembers array{methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, foreign: list<string>}
  * @phpstan-import-type ClassLike from DeclarationScanner
+ * @phpstan-import-type Method from DeclarationScanner
+ * @phpstan-import-type Constant from DeclarationScanner
+ * @phpstan-import-type Subclass from HierarchyAnswer
  */
 final class ClassHierarchy
 {
@@ -64,7 +69,7 @@ final class ClassHierarchy
 	/** @var array<string, HierarchyAnswer> */
 	private array $answers = [];
 
-	/** @var array<string, array{list<string>, list<string>, list<string>}|null> */
+	/** @var array<string, TraitMembers|null> */
 	private array $traitMembers = [];
 
 	public function __construct(
@@ -112,11 +117,12 @@ final class ClassHierarchy
 		return $this->answers[$key] ??= $this->compute(strtolower($class), $withTests);
 	}
 
-	// The methods and constants a trait declared in the scanned files provides (its own, its aliases, those of the
-	// traits it uses), and the traits it uses the index does not know; null when the trait is not declared exactly once.
+	// The members a trait declared in the scanned files provides (its own methods, aliases and constants, the properties
+	// its body writes, and those of the traits it uses), and the traits it uses the index does not know; null when the
+	// trait is not declared exactly once.
 
 	/**
-	 * @return array{list<string>, list<string>, list<string>}|null
+	 * @return TraitMembers|null
 	 */
 	public function traitMembers(string $trait): ?array
 	{
@@ -132,18 +138,21 @@ final class ClassHierarchy
 			return null;
 		}
 
-		$class = $index['declarations'][$declarations[0]]['class'];
+		return $this->traitMembers[$lower] = $this->members($index['declarations'][$declarations[0]]['class']);
+	}
+
+	// The members of a class-like with those of the traits it uses.
+
+	/**
+	 * @param ClassLike $class
+	 * @return TraitMembers
+	 */
+	private function members(array $class): array
+	{
 		$methods = [];
 		$constants = [];
+		$writes = [];
 		$foreign = [];
-		foreach ($class['methods'] as $method => $_) {
-			$methods[$method] = true;
-		}
-
-		foreach ($class['constants'] as $constant => $_) {
-			$constants[$constant] = true;
-		}
-
 		foreach ($class['traits'] as $used) {
 			$usedMembers = $this->traitMembers($used);
 			if ($usedMembers === null) {
@@ -152,20 +161,38 @@ final class ClassHierarchy
 				continue;
 			}
 
-			foreach ($usedMembers[0] as $method) {
-				$methods[$method] = true;
+			$methods = $usedMembers['methods'] + $methods;
+			$constants = $usedMembers['constants'] + $constants;
+			foreach ($usedMembers['writes'] as $property) {
+				$writes[$property] = true;
 			}
 
-			foreach ($usedMembers[1] as $name) {
+			foreach ($usedMembers['foreign'] as $name) {
 				$foreign[$name] = true;
-			}
-
-			foreach ($usedMembers[2] as $constant) {
-				$constants[$constant] = true;
 			}
 		}
 
-		return $this->traitMembers[$lower] = [self::keys($methods), self::keys($foreign), self::keys($constants)];
+		foreach ($class['methods'] as $method => $declaration) {
+			$methods[$method] = $declaration;
+		}
+
+		foreach ($class['constants'] as $constant => $declaration) {
+			$constants[$constant] = $declaration;
+		}
+
+		foreach ($class['writes'] as $property) {
+			$writes[$property] = true;
+		}
+
+		ksort($methods, SORT_STRING);
+		ksort($constants, SORT_STRING);
+
+		return [
+			'methods' => $methods,
+			'constants' => $constants,
+			'writes' => self::keys($writes),
+			'foreign' => self::keys($foreign),
+		];
 	}
 
 	/**
@@ -345,12 +372,15 @@ final class ClassHierarchy
 			$files[] = $index['declarations'][$id]['file'];
 		}
 
+		$declaration = count($declarations) === 1
+			? $this->subclass($index['declarations'][$declarations[0]], true)
+			: null;
 		$production = [];
 		$tests = [];
 		$doubled = [];
 		$seen = [];
 		$queue = [$canonical];
-		$visitedNames = [$canonical => true];
+		$runs = [$canonical => true];
 		while ($queue !== []) {
 			$name = array_shift($queue);
 			foreach ($index['doubles'][$name] ?? [] as $double) {
@@ -363,22 +393,24 @@ final class ClassHierarchy
 				}
 
 				$seen[$id] = true;
-				$declaration = $index['declarations'][$id];
-				$subclass = $this->subclass($declaration);
-				if ($declaration['test']) {
+				$child = $index['declarations'][$id];
+				$parent = $child['class']['parent'];
+				$byParent = $parent !== null && self::canonicalOf(strtolower($parent), $index['aliases']) === $name;
+				$subclass = $this->subclass($child, !$byParent || $runs[$name]);
+				if ($child['test']) {
 					$tests[] = $subclass;
 				} else {
 					$production[] = $subclass;
 				}
 
-				$childName = $declaration['class']['name'];
+				$childName = $child['class']['name'];
 				if ($childName === null) {
 					continue;
 				}
 
 				$lowerChild = self::canonicalOf(strtolower($childName), $index['aliases']);
-				if (!isset($visitedNames[$lowerChild])) {
-					$visitedNames[$lowerChild] = true;
+				if (!isset($runs[$lowerChild])) {
+					$runs[$lowerChild] = $subclass['runsConstructor'];
 					$queue[] = $lowerChild;
 				}
 			}
@@ -387,16 +419,24 @@ final class ClassHierarchy
 		$unknownDoubles = $index['unknownDoubles'];
 		$parts = [
 			$files,
-			$production,
-			$withTests ? $tests : [],
+			self::withoutWrites($declaration === null ? [] : [$declaration]),
+			self::withoutWrites($production),
+			$withTests ? self::withoutWrites($tests) : [],
 			$withTests ? $doubled : [],
 			$withTests ? $unknownDoubles : [],
 			$index['evals'],
 			$index['unknownAliases'],
 		];
+		$writes = [];
+		foreach ($withTests ? [$production, $tests] : [$production] as $subclasses) {
+			foreach ($subclasses as $subclass) {
+				$writes[] = [$subclass['name'], $subclass['writes'], $subclass['foreignTraits']];
+			}
+		}
 
 		return new HierarchyAnswer(
 			$files,
+			$declaration,
 			$production,
 			$tests,
 			$doubled,
@@ -405,59 +445,54 @@ final class ClassHierarchy
 			$index['unknownAliases'],
 			$withTests,
 			sha1(serialize($parts)),
+			sha1(serialize([$parts, $writes])),
 		);
 	}
 
 	/**
-	 * @param Declaration $declaration
-	 * @return array{name: string, kind: string, abstract: bool, file: string, line: int, conditional: bool, methods: list<string>, constants: list<string>, foreignTraits: list<string>, constructor: bool|null}
+	 * @param list<Subclass> $subclasses
+	 * @return list<Subclass>
 	 */
-	private function subclass(array $declaration): array
+	private static function withoutWrites(array $subclasses): array
+	{
+		$without = [];
+		foreach ($subclasses as $subclass) {
+			$subclass['writes'] = [];
+			$without[] = $subclass;
+		}
+
+		return $without;
+	}
+
+	// $runsParent: whether constructing the parent runs the asked class's constructor.
+
+	/**
+	 * @param Declaration $declaration
+	 * @return Subclass
+	 */
+	private function subclass(array $declaration, bool $runsParent): array
 	{
 		$class = $declaration['class'];
-		$methods = [];
-		foreach ($class['methods'] as $method => $_) {
-			$methods[$method] = true;
-		}
-
-		$constants = [];
-		foreach ($class['constants'] as $constant => $_) {
-			$constants[$constant] = true;
-		}
-
-		$foreign = [];
-		foreach ($class['traits'] as $trait) {
-			$provided = $this->traitMembers($trait);
-			if ($provided === null) {
-				$foreign[strtolower($trait)] = true;
-
-				continue;
-			}
-
-			foreach ($provided[0] as $method) {
-				$methods[$method] = true;
-			}
-
-			foreach ($provided[1] as $name) {
-				$foreign[$name] = true;
-			}
-
-			foreach ($provided[2] as $constant) {
-				$constants[$constant] = true;
-			}
-		}
+		$members = $this->members($class);
+		$constructor = $class['constructor'];
+		$runs = $constructor === null && (isset($members['methods']['__construct']) || $members['foreign'] !== [])
+			? false
+			: $constructor !== false && $runsParent;
 
 		return [
 			'name' => $class['name'] ?? 'class@anonymous',
 			'kind' => $class['kind'],
 			'abstract' => $class['abstract'],
+			'parent' => $class['parent'],
 			'file' => $declaration['file'],
 			'line' => $class['line'],
 			'conditional' => $class['conditional'],
-			'methods' => self::keys($methods),
-			'constants' => self::keys($constants),
-			'foreignTraits' => self::keys($foreign),
-			'constructor' => $class['constructor'],
+			'methods' => $members['methods'],
+			'constants' => $members['constants'],
+			'writes' => $members['writes'],
+			'foreignTraits' => $members['foreign'],
+			'constructor' => $constructor,
+			'runsConstructor' => $runs,
 		];
 	}
 
