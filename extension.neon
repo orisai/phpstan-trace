@@ -168,7 +168,7 @@ services:
 			currentWorkingDirectory: %currentWorkingDirectory%
 		autowired: false
 
-	# The class hierarchy of the closed project's files (Hierarchy\ClassHierarchy), built before analysis.
+	# The class hierarchy of the scanned files (Hierarchy\ClassHierarchy), built before analysis in every project type.
 	orisai.trace.scannedFiles:
 		factory: OriPhpstan\Trace\Hierarchy\ScannedFiles::create
 		arguments:
@@ -196,7 +196,6 @@ services:
 		class: OriPhpstan\Trace\Hierarchy\ClassHierarchyMetaExtension
 		arguments:
 			hierarchy: @orisai.trace.classHierarchy
-			packageType: @orisai.trace.packageType
 		tags:
 			- phpstan.resultCacheMetaExtension
 		autowired: false

@@ -26,6 +26,7 @@ use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Plain;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Sealed;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Unimplemented;
 use function array_column;
+use function substr;
 use const PHP_VERSION_ID;
 
 final class FinalityTest extends PHPStanTestCase
@@ -37,6 +38,21 @@ final class FinalityTest extends PHPStanTestCase
 	 * @return iterable<string, array{string, bool, class-string, string|null, string, string|null}>
 	 */
 	public static function provideAnswers(): iterable
+	{
+		foreach (self::closedAnswers() as $label => $case) {
+			yield $label => $case;
+
+			[, $counted, $class, $member, $kind, $reason] = $case;
+			[$openKind, $openReason] = self::inOpenProject($kind, $reason);
+
+			yield 'open' . substr($label, 6) => ['open', $counted, $class, $member, $openKind, $openReason];
+		}
+	}
+
+	/**
+	 * @return iterable<string, array{string, bool, class-string, string|null, string, string|null}>
+	 */
+	private static function closedAnswers(): iterable
 	{
 		foreach ([true, false] as $counted) {
 			$label = $counted ? 'counted' : 'not counted';
@@ -146,17 +162,6 @@ final class FinalityTest extends PHPStanTestCase
 				FinalityAnswer::OPEN,
 				FinalityAnswer::NOT_SCANNED,
 			];
-
-			yield "open, $label: a class nothing extends" => [
-				'open',
-				$counted,
-				Plain::class,
-				'helper',
-				FinalityAnswer::OPEN,
-				FinalityAnswer::LIBRARY,
-			];
-
-			yield "open, $label: a final class" => ['open', $counted, Sealed::class, null, FinalityAnswer::KEYWORD, null];
 		}
 
 		yield 'closed, counted: a mocked class' => ['closed', true, Mocked::class, 'helper', FinalityAnswer::OPEN, FinalityAnswer::DOUBLED];
@@ -196,6 +201,21 @@ final class FinalityTest extends PHPStanTestCase
 	 * @return iterable<string, array{string, bool, class-string, string, string, string|null}>
 	 */
 	public static function provideConstantAnswers(): iterable
+	{
+		foreach (self::closedConstantAnswers() as $label => $case) {
+			yield $label => $case;
+
+			[, $counted, $class, $member, $kind, $reason] = $case;
+			[$openKind, $openReason] = self::inOpenProject($kind, $reason);
+
+			yield 'open' . substr($label, 6) => ['open', $counted, $class, $member, $openKind, $openReason];
+		}
+	}
+
+	/**
+	 * @return iterable<string, array{string, bool, class-string, string, string, string|null}>
+	 */
+	private static function closedConstantAnswers(): iterable
 	{
 		foreach ([true, false] as $counted) {
 			$label = $counted ? 'counted' : 'not counted';
@@ -239,9 +259,19 @@ final class FinalityTest extends PHPStanTestCase
 				PHP_VERSION_ID >= 80_100 ? FinalityAnswer::CLOSED : FinalityAnswer::KEYWORD,
 				null,
 			];
-
-			yield "open, $label: a constant" => ['open', $counted, Plain::class, 'NAME', FinalityAnswer::OPEN, FinalityAnswer::LIBRARY];
 		}
+	}
+
+	// Evidence of a subclass answers the same in an open project; its absence is no proof there (LIBRARY).
+
+	/**
+	 * @return array{string, string|null}
+	 */
+	private static function inOpenProject(string $kind, ?string $reason): array
+	{
+		return $kind === FinalityAnswer::CLOSED || $kind === FinalityAnswer::CLOSED_TESTS_UNCOUNTED
+			? [FinalityAnswer::OPEN, FinalityAnswer::LIBRARY]
+			: [$kind, $reason];
 	}
 
 	/**
@@ -332,8 +362,15 @@ final class FinalityTest extends PHPStanTestCase
 		self::assertNull($finality->hierarchyOf($reflection->getClass(Sealed::class), $consumer));
 		self::assertNull($finality->hierarchyOf($reflection->getClass(Mixin::class), $consumer));
 		self::assertNull($finality->hierarchyOf($reflection->getClass(ArrayObject::class), $consumer));
-		self::assertNull($this->finality('open', true)->hierarchyOf($base, $consumer));
-		self::assertNull($this->finality('open', true)->writersOf($base, 'written', $consumer));
+		$open = $this->finality('open', true);
+		$openAnswer = $open->hierarchyOf($base, $consumer);
+		self::assertNotNull($openAnswer);
+		self::assertSame([Concrete::class], array_column($openAnswer->getConcreteSubclasses(), 'name'));
+		self::assertSame(
+			[Concrete::class],
+			array_column($open->writersOf($base, 'written', $consumer) ?? [], 'name'),
+		);
+		self::assertSame($finality->dependency($base, $consumer), $open->dependency($base, $consumer));
 	}
 
 	public function testTheTipsSayWhatTheyAssume(): void

@@ -18,6 +18,9 @@ use function strtolower;
 // Prophecy, ...) - count when $countTestDoubles is on, and always for a question asked from test code, whose own analysis
 // sees its doubles as what they are. A generated double replaces every non-final method and redeclares no constant; a
 // declared one replaces the methods and constants it declares.
+// The index is read in every project type: evidence of a subclass (EXTENDED, DOUBLED, UNKNOWN_DOUBLES) answers the same
+// in an open project; only its absence differs, final in a closed project, open for LIBRARY in an open one, which the
+// dependents read as written.
 // An abstract class is answered from its subclasses as any class is (its code runs in them). An interface is answered
 // from its implementations: any one replaces every method. A trait is never a receiver (PHPStan reads its body as each
 // using class's), so it is answered open (NOT_A_CLASS) and asked about through the using class.
@@ -84,9 +87,9 @@ final class Finality
 		return $this->answer($class, null, $constant, $consumerFile, $scope);
 	}
 
-	// What the closed project's index knows of the class's subclasses, asked from the file (its test code counted as for
-	// the other answers): their declarations, the concrete ones, their constructors, their doubles; null where the index
-	// does not answer (an open project, a final class, an enum, a trait, a class not declared once in the scanned set, an
+	// What the index knows of the class's subclasses, asked from the file (its test code counted as for the other
+	// answers), in either project type: their declarations, the concrete ones, their constructors, their doubles; null
+	// where the index does not answer (a final class, an enum, a trait, a class not declared once in the scanned set, an
 	// incomplete index). The answer's dependency (dependency()) is tracked on the scope; the properties the subclasses
 	// write are not covered by it, ask writersOf().
 	public function hierarchyOf(
@@ -124,12 +127,7 @@ final class Finality
 	 */
 	public function dependency(ClassReflection $class, ?string $consumerFile, bool $writes = false): ?array
 	{
-		if (
-			$this->packageType->get() !== PackageType::PROJECT
-			|| $class->isFinalByKeyword()
-			|| $class->isEnum()
-			|| $class->isTrait()
-		) {
+		if ($class->isFinalByKeyword() || $class->isEnum() || $class->isTrait()) {
 			return null;
 		}
 
@@ -137,6 +135,13 @@ final class Finality
 			ClassHierarchyValueExtension::class,
 			$this->key($class->getName(), $consumerFile) . ($writes ? self::WRITES : ''),
 		];
+	}
+
+	// Whether the absence of evidence answers final (`projectType: closed`); in an open project only evidence of a subclass
+	// answers.
+	public function isClosedProject(): bool
+	{
+		return $this->packageType->get() === PackageType::PROJECT;
 	}
 
 	public function countsTestDoubles(): bool
@@ -170,17 +175,6 @@ final class Finality
 			if ($reflection->isPrivate() || $reflection->isFinal()) {
 				return new FinalityAnswer(FinalityAnswer::KEYWORD, null, $name, $method, $constant, $interface);
 			}
-		}
-
-		if ($this->packageType->get() !== PackageType::PROJECT) {
-			return new FinalityAnswer(
-				FinalityAnswer::OPEN,
-				FinalityAnswer::LIBRARY,
-				$name,
-				$method,
-				$constant,
-				$interface,
-			);
 		}
 
 		if ($class->isTrait()) {
@@ -258,20 +252,37 @@ final class Finality
 				);
 			}
 
-			return new FinalityAnswer(FinalityAnswer::CLOSED, null, $name, $method, $constant, $interface);
+			return $this->unextended(FinalityAnswer::CLOSED, $name, $method, $constant, $interface);
 		}
 
 		$uncounted = $this->replacing($answer->getTestSubclasses(), $interface, $method, $constant) !== []
 			|| ($doubles && ($answer->getDoubles() !== [] || $answer->getUnknownDoubles() !== []));
 
-		return new FinalityAnswer(
+		return $this->unextended(
 			$uncounted ? FinalityAnswer::CLOSED_TESTS_UNCOUNTED : FinalityAnswer::CLOSED,
-			null,
 			$name,
 			$method,
 			$constant,
 			$interface,
 		);
+	}
+
+	// No evidence of a subclass: final in a closed project, read as written (LIBRARY) in an open one.
+
+	/**
+	 * @param FinalityAnswer::CLOSED|FinalityAnswer::CLOSED_TESTS_UNCOUNTED $kind
+	 */
+	private function unextended(
+		string $kind,
+		string $name,
+		?string $method,
+		?string $constant,
+		bool $interface
+	): FinalityAnswer
+	{
+		return $this->isClosedProject()
+			? new FinalityAnswer($kind, null, $name, $method, $constant, $interface)
+			: new FinalityAnswer(FinalityAnswer::OPEN, FinalityAnswer::LIBRARY, $name, $method, $constant, $interface);
 	}
 
 	private function index(ClassReflection $class, ?string $consumerFile, ?Scope $scope, bool $writes): ?HierarchyAnswer

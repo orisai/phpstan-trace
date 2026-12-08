@@ -102,7 +102,8 @@ final class ScopeFeed
 
 	private ?Finality $finality;
 
-	// Without $finality only the language binds a callee (the `final` keyword), as in a library.
+	// Without $finality, and in an open project (where no evidence proves the absence of an override), only the language
+	// binds a callee (the `final` keyword).
 	public function __construct(
 		ReflectionProvider $reflectionProvider,
 		Container $container,
@@ -567,6 +568,7 @@ final class ScopeFeed
 
 			if (
 				$this->finality === null
+				|| !$this->finality->isClosedProject()
 				|| !$this->finality->ofMethod(
 					$class,
 					$method,
