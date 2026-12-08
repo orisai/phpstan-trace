@@ -57,7 +57,7 @@ final class ClassHierarchy
 
 	// How long another snapshot stays after a new one is written: a run started on the same tmpDir meanwhile still reads
 	// its own.
-	private const SNAPSHOT_KEPT_SECONDS = 3600;
+	private const SNAPSHOT_KEPT_SECONDS = 3_600;
 
 	private ScannedFiles $files;
 

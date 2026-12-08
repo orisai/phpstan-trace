@@ -20,7 +20,7 @@ use function getmypid;
 use function ksort;
 use function putenv;
 use function realpath;
-use function strpos;
+use function strlen;
 use function substr;
 use function symlink;
 use function sys_get_temp_dir;
@@ -494,7 +494,7 @@ final class ClassHierarchyTest extends BaseTestCase
 
 		$environment = (string) getenv(ClassHierarchy::ENVIRONMENT);
 		self::assertStringStartsWith(getmypid() . ':', $environment);
-		putenv(ClassHierarchy::ENVIRONMENT . '=1:' . substr($environment, strpos($environment, ':') + 1));
+		putenv(ClassHierarchy::ENVIRONMENT . '=1:' . substr($environment, strlen(getmypid() . ':')));
 		$worker = $this->hierarchy();
 		self::assertSame(
 			[
