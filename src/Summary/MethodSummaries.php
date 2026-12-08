@@ -84,6 +84,10 @@ final class MethodSummaries
 	/** @var array<int, MethodSummary> */
 	private array $summaries = [];
 
+	// Kept so that no node created later takes the identity a summary is known by.
+	/** @var array<int, ClassMethod|Function_|Closure|ArrowFunction> */
+	private array $summarised = [];
+
 	/** @var array<string, array<int, array<mixed>>> */
 	private array $collected = [];
 
@@ -306,7 +310,10 @@ final class MethodSummaries
 	 */
 	public function of($node): MethodSummary
 	{
-		return $this->summaries[spl_object_id($node)] ??= SummaryBuilder::build($node);
+		$id = spl_object_id($node);
+		$this->summarised[$id] = $node;
+
+		return $this->summaries[$id] ??= SummaryBuilder::build($node);
 	}
 
 	// What a collector collects from a body, collected once per body.
@@ -340,6 +347,7 @@ final class MethodSummaries
 		$this->functionNodesByFile = [];
 		$this->scriptNodes = [];
 		$this->summaries = [];
+		$this->summarised = [];
 		$this->collected = [];
 		$this->keptByRelease = count($this->parsed);
 		if ($this->parser instanceof RetainingParser) {

@@ -220,6 +220,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'functionNodesByFile',
 					'scriptNodes',
 					'summaries',
+					'summarised',
 					'collected',
 					'modelOf',
 				],
