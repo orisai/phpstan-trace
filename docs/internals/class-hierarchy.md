@@ -1,6 +1,6 @@
 Maintainer documentation; the user-facing guide is ../../README.md.
 
-# The class hierarchy of a closed project
+# The class hierarchy of the scanned code
 
 Built 2026-12-06 (branch `wip/class-hierarchy`); the source the study's "Overridable methods in a `closed` project"
 ([general-semantics.md](general-semantics.md#phpstans-listed-side-effects-as-call-defaults-2026-12-04)) found missing.
@@ -10,6 +10,13 @@ extended classes; test doubles count by default, one switch `countTestDoubles` f
 (owner, 2026-12-06: "Agreed" to the recommendation of phpstan-nette's `docs/internals/closed-project-combinations.md`,
 which measured the four combinations); a file listed by name stays in the index even when excluded (owner, 2026-12-06:
 "Keep it", [below](#excludepaths)).
+
+Since 2026-12-08 the index is built in every project type (owner: "Build the index in every project type, so
+evidence found in the project always counts, and only the absence of evidence differs."; phpstan-nette's
+design-rulings.md "Evidence of a subclass counts in every project type"): an answer resting on evidence (a scanned
+subclass, a counted double) is the same in an open project as in a closed one; where a closed project answers `final`
+from the absence of evidence (CLOSED, CLOSED_TESTS_UNCOUNTED), an open one answers OPEN (`LIBRARY`), read as written by
+the dependents. `Finality::isClosedProject()` tells the dependents which reading applies.
 
 ## What it holds
 
@@ -32,8 +39,8 @@ once" and "is the index complete" (no `eval`, no unreadable `class_alias()`).
 
 ### What the dependents read (2026-12-07)
 
-`Finality::hierarchyOf($class, $consumerFile, $scope)` hands a dependent the `HierarchyAnswer` of a class in a closed
-project (null for an open project, a final class, an enum, a trait, a class not declared once in the scanned set, an
+`Finality::hierarchyOf($class, $consumerFile, $scope)` hands a dependent the `HierarchyAnswer` of a class in either
+project type (null for a final class, an enum, a trait, a class not declared once in the scanned set, an
 incomplete index), its dependency tracked on the scope:
 - **the subclasses with their files**: `getSubclasses()` (counted ones), `getConcreteSubclasses()` (no abstract class,
   interface or trait: those of which an object exists, anonymous classes and enums included); each entry's `file`,
@@ -133,7 +140,7 @@ Settled:
 `ofConstant($class, $constant, $consumerFile, $scope)` (does `static::NAME` name the class's constant) answer a
 `FinalityAnswer`, in this order:
 1. `final` class, enum, anonymous class, a private or `final` method, a private or `final` constant: KEYWORD (final).
-2. an `open` project: OPEN (`LIBRARY`).
+2. (removed 2026-12-08: an `open` project answered OPEN (`LIBRARY`) here, before reading the index.)
 3. a trait: OPEN (`NOT_A_CLASS`); never widened (below).
 4. here the value dependency is recorded on `$scope`;
 5. not declared exactly once, at the file PHPStan reflects, in the scanned set (vendor, two declarations): OPEN
@@ -143,6 +150,9 @@ Settled:
 8. test doubles counted: an unknown double OPEN (`UNKNOWN_DOUBLES`), a generated double OPEN (`DOUBLED`), else CLOSED;
    for a constant the generated doubles do not count (a generated double redeclares no constant).
 9. not counted: CLOSED_TESTS_UNCOUNTED when a test subclass (overriding, redeclaring) or a double exists, else CLOSED.
+10. in an `open` project the answers of 9 (and of 8's CLOSED) are OPEN (`LIBRARY`): no evidence of a subclass proves
+    none in a library's users' code. The value dependency is recorded as in a closed project, so an open answer moves
+    when a subclass appears.
 
 The class-likes that are not plain classes (decided 2026-12-07; until then all three answered `NOT_A_CLASS` without
 reading the index, which read an abstract class's helpers as written in a closed project too):
@@ -168,10 +178,20 @@ read through PHPStan's reflection.
 ## Invalidation
 
 The index is built in the main process before analysis: `ClassHierarchyMetaExtension::getHash()` (PHPStan calls it
-once in the coordinator) prepares it in a `closed` project and returns a constant, so the meta hash never throws the
-result cache away. The build is written to a snapshot the workers read (environment variable
+once in the coordinator) prepares it in every project type (since 2026-12-08) and returns a constant, so the meta hash
+never throws the result cache away. The build is written to a snapshot the workers read (environment variable
 `ORISAI_TRACE_CLASS_HIERARCHY=<pid>:<path>`, ignored by the process whose pid it names), so a spawned worker never
-rebuilds.
+rebuilds. The snapshot is named by a digest of its inputs (each scanned file's path, facts-store version and content
+hash, and whether it is test code: `snapshot-<sha1>.ser`); a run whose inputs did not change keeps the file instead of
+writing it again (`stats()['snapshotWritten']`), and a run writing a new one deletes the other snapshots older than an
+hour (`ClassHierarchyTest::testARunWithTheSameInputsReusesTheSnapshot`).
+
+Cost of building it in an open project (2026-12-08, phpstan-nette-benchmark, an open project, 8 processes, three runs
+each, before / after): first runs 37.2 / 38.0 s wall (+2.1 %), 218 / 219 s user (+0.3 %); cold runs 18.6 / 18.6 s; warm
+runs 2.20 / 2.25 s (+47 ms) and +38 MB peak memory (462 → 500 MB), the same a closed project already paid. The warm
+47 ms: listing the directories ~9 ms, hashing and reading the facts plus assembling the index ~20 ms, writing the
+snapshot (5.7 MB) ~12 ms; the last is now skipped when the inputs did not change, the remaining ~30 ms are in
+[follow-ups.md](follow-ups.md).
 
 The answer is a per-class value dependency (`ClassHierarchyValueExtension`, a PHPStan 2.4 `ResultCacheValueExtension`):
 `Finality` calls `$scope->trackValueDependency()` with the key `lowercase class name` (`"\0tests"` appended when the
@@ -231,5 +251,8 @@ possible, removing it turns it back, an unrelated edit re-analyses that file alo
 - The core: `ScopeFeed::boundByCall()` binds a method's listed side effects to the declared method when no scanned
   subclass overrides it (reason `sideEffectsClosedProject`), and reads `new static` / `static::m()` as the lexical class
   under the same answer. Differential: [side-effects-differential.md](side-effects-differential.md#closed-project-2026-12-06).
+- The core's `ScopeFeed::boundByCall()` stays keyword-only in an open project (`closedFinal()` asks
+  `isClosedProject()`): binding a listed side effect needs the absence of an override proven.
 - phpstan-nette: `AttachmentTraceHooks::mayOverride()` (the attachment trace of the component rules); its other
-  optimistic sites are listed in its `docs/internals/closed-project-combinations.md`.
+  optimistic sites are listed in its `docs/internals/closed-project-combinations.md`; the factory join of its traces
+  reads `HierarchyAnswer::getConcreteSubclasses()` in both project types.

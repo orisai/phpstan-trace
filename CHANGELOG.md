@@ -22,15 +22,18 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `buildWorkers`,
   `countTestDoubles` (test doubles, generated and hand-written, count as subclasses by default); whether the code is a project or a library is PHPStan's `projectType` (`closed` a project, `open`
   a library)
-- The class hierarchy of a closed project (`Hierarchy\ClassHierarchy`): every class-like of the configured paths,
+- The class hierarchy of the scanned code, built in every project type (`Hierarchy\ClassHierarchy`): every class-like of the configured paths,
   `scanFiles`, `scanDirectories` and the test paths but the files PHPStan excludes from scanning (`excludePaths`
   `analyseAndScan` or the flat list; a file excluded from analysis only stays), anonymous classes included, with its
   parent, interfaces, traits, declared methods and constants, the literal `class_alias()` pairs, and the test doubles test code
   creates (PHPUnit, Mockery, Prophecy) or declares; built before analysis, cached per file by content hash, tracked
-  per class as a value dependency (`Hierarchy\ClassHierarchyValueExtension`); the decision whether a class, a method
+  per class as a value dependency (`Hierarchy\ClassHierarchyValueExtension`), handed to the workers in a snapshot
+  named by its inputs and kept while they do not change; the decision whether a class, a method
   or a constant is effectively final (`Hierarchy\Finality`, service `orisai.trace.finality`): by keyword, or in a
   closed project no scanned subclass (overriding the method, redeclaring the constant; for an abstract class its
-  subclasses, for an interface its implementations) and, when test doubles count, no test double; what the
+  subclasses, for an interface its implementations) and, when test doubles count, no test double; evidence of a
+  subclass answers the same in an open project, whose absence of evidence is read as written
+  (`Finality::isClosedProject()`); what the
   dependents read of a class's subclasses (`Finality::hierarchyOf()`, `writersOf()`): the concrete ones with their
   files, the methods and constants each declares, whether constructing one runs the class's constructor, which may
   write a property, each with a per-class value dependency; the scope tier binds the

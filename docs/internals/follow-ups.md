@@ -137,6 +137,16 @@ T4 and T5):
   hierarchy, phpstan-nette's N10 for public members); a trait's `m as protected;` (a visibility change without an
   alias) is not read, the method keeps the trait's visibility.
 
+- **The warm cost of the index in an open project** (measured 2026-12-08, [class-hierarchy.md](class-hierarchy.md#invalidation)):
+  ~47 ms and +38 MB per warm run of phpstan-nette-benchmark, the same a closed project pays. The snapshot rewrite
+  (~12 ms) is skipped since the snapshot is named by its inputs; the remaining ~30 ms are listing the scanned directories
+  (~9 ms) and hashing the files, reading their facts and assembling the index (~20 ms). Cheaper: one facts-store file
+  for the whole set instead of one per file (a format change, not done: the coordinator kept the facts-store format), or
+  the assembled index cached under the inputs digest beside the snapshot (the main process would then load instead of
+  assembling).
+- **T1 in an open project** stays keyword-only: `ScopeFeed::boundByCall()` binds a listed side effect where the absence
+  of an override is proven, which an open project never proves (decided 2026-12-08).
+
 ## Deduplication with the dependents
 
 - **One runner, salt and store** (step 8 of phpstan-nette's `trace-extraction.md`): the core's `ForkedRunner`,
