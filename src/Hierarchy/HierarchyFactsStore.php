@@ -105,6 +105,12 @@ final class HierarchyFactsStore
 		return $facts;
 	}
 
+	// What a build reading the file depends on: its content hash under this store's format, code and PHP version.
+	public function versionedHash(string $file): string
+	{
+		return $this->path() . "\0" . $this->fileHashes->of($file);
+	}
+
 	public function hashedFiles(): int
 	{
 		return $this->hashedFiles;

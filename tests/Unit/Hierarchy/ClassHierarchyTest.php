@@ -15,10 +15,13 @@ use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
 use function array_column;
+use function getenv;
 use function getmypid;
 use function ksort;
 use function putenv;
 use function realpath;
+use function strpos;
+use function substr;
 use function symlink;
 use function sys_get_temp_dir;
 use function uniqid;
@@ -244,7 +247,7 @@ final class ClassHierarchyTest extends BaseTestCase
 		$warm = $this->hierarchy($excludePaths);
 		$warm->answer('App\Plain', false);
 		self::assertSame(
-			['files' => 17, 'directories' => 3, 'hashed' => 17, 'tokenised' => 0, 'snapshot' => false],
+			['files' => 17, 'directories' => 3, 'hashed' => 17, 'tokenised' => 0, 'snapshot' => false, 'snapshotWritten' => false],
 			$warm->stats(),
 		);
 		self::assertSame($included, $this->digests());
@@ -470,14 +473,14 @@ final class ClassHierarchyTest extends BaseTestCase
 		$cold = $this->hierarchy();
 		$cold->answer('App\Base', false);
 		self::assertSame(
-			['files' => 17, 'directories' => 2, 'hashed' => 17, 'tokenised' => 17, 'snapshot' => false],
+			['files' => 17, 'directories' => 2, 'hashed' => 17, 'tokenised' => 17, 'snapshot' => false, 'snapshotWritten' => false],
 			$cold->stats(),
 		);
 
 		$warm = $this->hierarchy();
 		$warm->answer('App\Base', false);
 		self::assertSame(
-			['files' => 17, 'directories' => 2, 'hashed' => 17, 'tokenised' => 0, 'snapshot' => false],
+			['files' => 17, 'directories' => 2, 'hashed' => 17, 'tokenised' => 0, 'snapshot' => false, 'snapshotWritten' => false],
 			$warm->stats(),
 		);
 	}
@@ -489,16 +492,44 @@ final class ClassHierarchyTest extends BaseTestCase
 		$own = $this->hierarchy();
 		self::assertFalse($own->stats()['snapshot']);
 
-		putenv(ClassHierarchy::ENVIRONMENT . '=1:' . $this->dir . '/var/hierarchy/snapshot-' . getmypid() . '.ser');
+		$environment = (string) getenv(ClassHierarchy::ENVIRONMENT);
+		self::assertStringStartsWith(getmypid() . ':', $environment);
+		putenv(ClassHierarchy::ENVIRONMENT . '=1:' . substr($environment, strpos($environment, ':') + 1));
 		$worker = $this->hierarchy();
 		self::assertSame(
-			['files' => 17, 'directories' => 0, 'hashed' => 0, 'tokenised' => 0, 'snapshot' => true],
+			[
+				'files' => 17,
+				'directories' => 0,
+				'hashed' => 0,
+				'tokenised' => 0,
+				'snapshot' => true,
+				'snapshotWritten' => false,
+			],
 			$worker->stats(),
 		);
 		self::assertSame(
 			$hierarchy->answer('App\Base', false)->getDigest(),
 			$worker->answer('App\Base', false)->getDigest(),
 		);
+	}
+
+	public function testARunWithTheSameInputsReusesTheSnapshot(): void
+	{
+		$first = $this->hierarchy();
+		$first->prepare();
+		$path = (string) getenv(ClassHierarchy::ENVIRONMENT);
+		self::assertTrue($first->stats()['snapshotWritten']);
+
+		$second = $this->hierarchy();
+		$second->prepare();
+		self::assertFalse($second->stats()['snapshotWritten']);
+		self::assertSame($path, (string) getenv(ClassHierarchy::ENVIRONMENT));
+
+		$this->write('src/Added.php', 'class Added extends Base {}');
+		$changed = $this->hierarchy();
+		$changed->prepare();
+		self::assertTrue($changed->stats()['snapshotWritten']);
+		self::assertNotSame($path, (string) getenv(ClassHierarchy::ENVIRONMENT));
 	}
 
 	/**

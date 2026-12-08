@@ -10,10 +10,13 @@ use function bin2hex;
 use function count;
 use function file_get_contents;
 use function file_put_contents;
+use function filemtime;
 use function getenv;
 use function getmypid;
+use function glob;
 use function is_array;
 use function is_dir;
+use function is_file;
 use function is_string;
 use function ksort;
 use function mkdir;
@@ -26,6 +29,7 @@ use function sort;
 use function strpos;
 use function strtolower;
 use function substr;
+use function time;
 use function unlink;
 use function unserialize;
 use const SORT_STRING;
@@ -51,6 +55,10 @@ final class ClassHierarchy
 
 	public const ENVIRONMENT = 'ORISAI_TRACE_CLASS_HIERARCHY';
 
+	// How long another snapshot stays after a new one is written: a run started on the same tmpDir meanwhile still reads
+	// its own.
+	private const SNAPSHOT_KEPT_SECONDS = 3600;
+
 	private ScannedFiles $files;
 
 	private HierarchyFactsStore $store;
@@ -65,6 +73,10 @@ final class ClassHierarchy
 	private ?array $index = null;
 
 	private bool $fromSnapshot = false;
+
+	private ?string $inputs = null;
+
+	private bool $snapshotWritten = false;
 
 	/** @var array<string, HierarchyAnswer> */
 	private array $answers = [];
@@ -87,11 +99,13 @@ final class ClassHierarchy
 		$this->snapshotDirectory = $snapshotDirectory;
 	}
 
-	// Builds the index in this process and names its snapshot in the environment of the processes it starts.
+	// Builds the index in this process and names its snapshot in the environment of the processes it starts. The snapshot
+	// is named by the digest of what the build read (the scanned files, their content and whether each is test code), so
+	// a run whose inputs did not change reuses the file the previous one wrote.
 	public function prepare(): void
 	{
 		$index = $this->index();
-		if ($this->fromSnapshot || $this->snapshotDirectory === null) {
+		if ($this->fromSnapshot || $this->snapshotDirectory === null || $this->inputs === null) {
 			return;
 		}
 
@@ -99,12 +113,23 @@ final class ClassHierarchy
 			return;
 		}
 
-		$path = $this->snapshotDirectory . '/snapshot-' . getmypid() . '.ser';
-		$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
-		if (@file_put_contents($temporary, serialize($index)) === false || !@rename($temporary, $path)) {
-			@unlink($temporary);
+		$path = $this->snapshotDirectory . '/snapshot-' . $this->inputs . '.ser';
+		if (!is_file($path)) {
+			$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
+			if (@file_put_contents($temporary, serialize($index)) === false || !@rename($temporary, $path)) {
+				@unlink($temporary);
 
-			return;
+				return;
+			}
+
+			$this->snapshotWritten = true;
+			$snapshots = glob($this->snapshotDirectory . '/snapshot-*.ser');
+			foreach ($snapshots === false ? [] : $snapshots as $other) {
+				$modified = @filemtime($other);
+				if ($other !== $path && $modified !== false && $modified < time() - self::SNAPSHOT_KEPT_SECONDS) {
+					@unlink($other);
+				}
+			}
 		}
 
 		putenv(self::ENVIRONMENT . '=' . getmypid() . ':' . $path);
@@ -214,7 +239,7 @@ final class ClassHierarchy
 	// What the build read: the scanned files, the directories listed, the files hashed and the files tokenised.
 
 	/**
-	 * @return array{files: int, directories: int, hashed: int, tokenised: int, snapshot: bool}
+	 * @return array{files: int, directories: int, hashed: int, tokenised: int, snapshot: bool, snapshotWritten: bool}
 	 */
 	public function stats(): array
 	{
@@ -226,6 +251,7 @@ final class ClassHierarchy
 			'hashed' => $this->store->hashedFiles(),
 			'tokenised' => $this->store->tokenisedFiles(),
 			'snapshot' => $this->fromSnapshot,
+			'snapshotWritten' => $this->snapshotWritten,
 		];
 	}
 
@@ -256,6 +282,7 @@ final class ClassHierarchy
 			'unknownAliases' => [],
 			'files' => 0,
 		];
+		$inputs = [];
 		foreach ($this->files->files() as $file) {
 			$facts = $this->store->factsOf($file);
 			if ($facts === null) {
@@ -264,6 +291,7 @@ final class ClassHierarchy
 
 			$index['files']++;
 			$test = $this->testCode->isTest($file);
+			$inputs[] = [$file, $this->store->versionedHash($file), $test];
 			foreach ($facts['classes'] as $class) {
 				$id = count($index['declarations']);
 				$index['declarations'][] = ['file' => $file, 'test' => $test, 'class' => $class];
@@ -300,6 +328,7 @@ final class ClassHierarchy
 		}
 
 		$this->store->flush();
+		$this->inputs = sha1(serialize($inputs));
 		foreach ($index['declarations'] as $id => $declaration) {
 			$class = $declaration['class'];
 			$supertypes = $class['supertypes'];
