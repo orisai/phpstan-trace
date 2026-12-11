@@ -18,13 +18,16 @@ final class CallSite implements Node
 
 	private bool $iterated;
 
+	private bool $inSplitLeaf;
+
 	/**
 	 * @param MethodCall|NullsafeMethodCall|StaticCall|FuncCall|New_ $call
 	 */
-	public function __construct($call, bool $iterated = false)
+	public function __construct($call, bool $iterated = false, bool $inSplitLeaf = false)
 	{
 		$this->call = $call;
 		$this->iterated = $iterated;
+		$this->inSplitLeaf = $inSplitLeaf;
 	}
 
 	// The call's value is iterated where it is made (`foreach ($this->rows() as …)`, `yield from`,
@@ -32,6 +35,13 @@ final class CallSite implements Node
 	public function isIterated(): bool
 	{
 		return $this->iterated;
+	}
+
+	// The call is written in a statement whose leaf is split (Leaf::isSplit()), so its position is told to a domain
+	// reading the statement where it runs (PositionEffects::called()).
+	public function inSplitLeaf(): bool
+	{
+		return $this->inSplitLeaf;
 	}
 
 	/**

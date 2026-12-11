@@ -268,3 +268,12 @@ Changed 2026-12-11 (the catch variable bound, [general-semantics.md](general-sem
 internal `Ir\TryNode::getVariables()` and the constructor's fifth parameter. No public signature changes. Behaviour: a
 catch's variable holds `ValueId::UNKNOWN` on the paths entering the catch (was what it held before the try).
 
+Added 2026-12-11 (per-position domain hooks, [general-semantics.md](general-semantics.md#per-position-domain-hooks-2026-12-11)):
+`Compose\PositionEffects` (`assigned(Expr $assignment, Frame, PathState): PathState`, `called(CallLike $call, Frame,
+PathState): PathState`, `splitLeaf(Ir\Leaf $leaf, Frame, PathState): PathState`, optional on a domain's `TraceHooks`,
+as `ConditionOutcomes` is), `Ir\CallSite::inSplitLeaf()` and the constructor's third parameter. Behaviour: hooks not
+implementing the interface see no change; one implementing it is told a split statement's calls and assignments where
+they run and the statement at its end in `splitLeaf()` instead of `leaf()`, left only `Leaf::getCompleted()`, and the
+assignments of a `for` loop's step and a `switch` case's condition in `assigned()`. A dependent's `TracingApiTest`
+lists `PositionEffects` when it implements it.
+

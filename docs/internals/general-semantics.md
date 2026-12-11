@@ -2290,7 +2290,8 @@ clone in an arm of `?:` that a path does not take was judged on that path too, w
 - **Splitting a leaf.** A statement holding an operation or an assignment followed by another position, or inside an
   arm of an expression branch, is a split leaf (`Ir\Leaf::isSplit()`): its assignments are applied at their positions
   and the leaf applies only an assignment that is the statement's root (`Ir\Leaf::getCompleted()`), the domain's
-  `TraceHooks::leaf()` still sees the statement once, at its end. A statement whose operation or assignment comes last
+  `TraceHooks::leaf()` still sees the statement once, at its end (a domain implementing `Compose\PositionEffects` is
+  told its calls and assignments where they run since [per-position domain hooks](#per-position-domain-hooks-2026-12-11)). A statement whose operation or assignment comes last
   (the common `$x = f()`, `return clone $this`) is not split and runs as before, so the cost is bounded by the
   statements that need the order.
 - **Sound where the order is not established.** What the IR does not order stays joined as before: the domain's
@@ -2497,3 +2498,41 @@ not known. Tested: `SoundnessTest::testAThrowNoCatchProvablyTakesLeavesTheTry` (
 composer enters 1,101 catch paths, 1,094 with a variable, which held nothing traced on 1,009 and `@unknown` on 85: no
 answer moves. phpstan-spaghetti runs no composer.
 
+### Per-position domain hooks (2026-12-11)
+
+The composer applied a split statement's assignments where they run, but asked the domain only at the statement's end
+(`TraceHooks::leaf()`) and nowhere at an assignment, so a domain reading the statement's assignments or calls off its
+syntax in `leaf()` could not follow the order: phpstan-nette's Latte domain left a template variable assigned before a
+render in the same statement out of the render's context (`$this->seen($this->template->a = 1, $this->template->
+render())` rendered without `$a`), and its attachment domain answered a `getForm()` later in the statement less
+precisely than the separate statements (`$this->seen($i = new TextInput(), $i->getForm())`).
+
+- **The hook** (`Compose\PositionEffects`, optional on a domain's `TraceHooks`, as `ConditionOutcomes`): on the paths
+  running each position of a split statement (`Ir\Leaf::isSplit()`), `assigned()` is told each `Ir\Assignment` where
+  it completes (after its value and the fetches of its place, on the state before the core writes the place, as
+  `leaf()` sees the assignments it completes), `called()` each call written in the statement where it is made (after
+  its operands and `beforeCall()`, before the call runs; `Ir\CallSite::inSplitLeaf()`, set by `SummaryBuilder` for the
+  calls of a split statement, its arms included), and at the end `splitLeaf(Ir\Leaf)` instead of `leaf()`. An
+  assignment with no leaf (a `for` loop's step, a `switch` case's condition) goes to `assigned()` only; no domain saw
+  it before.
+- **No double application.** A split leaf leaves to the domain exactly `Leaf::getCompleted()` (the statement's root
+  assignment, if any); every other assignment of the statement was told to `assigned()` on the paths that ran it and
+  never comes again. What a domain takes at `called()` (an effect read off the call's syntax) it does not read again
+  in `splitLeaf()`, a choice the domain makes: the core hands every call. Calls PHP makes by itself (`offsetGet()`,
+  `__toString()`, a magic accessor) and those of a closure the statement creates are not told.
+- **Unchanged**: an unsplit statement goes to `leaf()` for every domain, every assignment in `Leaf::getAssignments()`;
+  a domain without the interface sees no change (spaghetti and phpstan-nette's component tree and forms shapes need
+  none); the paths into a catch before and after a position (the one after carrying what the domain made of it) and
+  the positions of a callee entered inside a try are as before. The cost for a domain without it is an `instanceof` at
+  construction and a null check per position.
+- **Tests**: `PositionEffectsTest` with a toy domain marking each assignment where it is applied and the marks the path
+  held then, counting the hook calls (`PositionAssignmentHooks`, against `LeafAssignmentHooks` reading them in `leaf()`;
+  `Fixtures/Soundness/PositionedAssignments.php`): a statement's own assignment and nested ones the leaf completes go
+  to `leaf()`; a local or a property assigned before a later call is told before it (the leaf-only domain reads it after
+  the call); the root of a split statement is left to `splitLeaf()`, nested ones are told inner first; one in an arm
+  only on the paths taking it (the leaf-only domain on every path); a loop condition's on each run, a `for` step's
+  (which the leaf-only domain never sees); a call to `called()` before or after an assignment as written, a call of a
+  statement that is not split never; inside a try with a throwing position between two assignments, the catch sees the
+  first taken and not the second (the leaf-only domain neither). No mark `again:` (an assignment told twice) anywhere.
+
+Measured in [statement-order-differential.md](statement-order-differential.md#5-per-position-domain-hooks).

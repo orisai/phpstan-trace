@@ -472,7 +472,7 @@ final class SummaryBuilder
 			}
 
 			if ($placed || ($node instanceof Branch && self::holdsPlaced($node->getArms()))) {
-				return [$program, true];
+				return [self::inSplitLeaf($program), true];
 			}
 		}
 
@@ -488,6 +488,36 @@ final class SummaryBuilder
 		}
 
 		return [$kept, false];
+	}
+
+	// The calls of a split statement, those in its arms included.
+
+	/**
+	 * @param list<Node> $program
+	 * @return list<Node>
+	 */
+	private static function inSplitLeaf(array $program): array
+	{
+		foreach ($program as $index => $node) {
+			if ($node instanceof CallSite) {
+				$program[$index] = new CallSite($node->getCall(), $node->isIterated(), true);
+			} elseif ($node instanceof Branch) {
+				$arms = [];
+				foreach ($node->getArms() as $arm) {
+					$arms[] = new Arm(
+						$arm->getCondition(),
+						self::inSplitLeaf($arm->getBody()),
+						$arm->fallsThrough(),
+						self::inSplitLeaf($arm->getTest()),
+						$arm->getAssumed(),
+					);
+				}
+
+				$program[$index] = new Branch($node->getKind(), $arms);
+			}
+		}
+
+		return $program;
 	}
 
 	/**

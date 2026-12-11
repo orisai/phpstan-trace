@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   a catch is entered from the paths before and after each position of its try that may throw, those of the bodies
   entered from the try included, with its variable bound) with the
   hooks through which an extension says what matters for its domain (`Compose\TraceHooks`; what it learns from the
-  outcome a condition had where code is entered on it, `Compose\ConditionOutcomes`), summaries per body
+  outcome a condition had where code is entered on it, `Compose\ConditionOutcomes`; the calls and assignments of a
+  statement where they run, `Compose\PositionEffects`), summaries per body
   (`Summary\MethodSummaries`), one rich parse per file shared by the extensions (`Parse\SharedRichParser`), body
   models replacing the trace of a body (`Model\BodyModels`, `OriPhpstan\Trace\Model\{maybe, anyName, unread}`),
   include resolvers (`Includes\IncludeResolver`), the debugging function `OriPhpstan\Trace\Testing\dumpTrace()` (rule

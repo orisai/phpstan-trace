@@ -155,6 +155,8 @@ final class Composer
 
 	private ?AssumedOutcomes $outcomes;
 
+	private ?PositionEffects $positions;
+
 	private ClassReflection $entryClass;
 
 	/** @var list<string> */
@@ -251,6 +253,7 @@ final class Composer
 		$this->boundary = $boundary;
 		$this->hooks = $hooks;
 		$this->outcomes = $hooks instanceof ConditionOutcomes ? new AssumedOutcomes($hooks) : null;
+		$this->positions = $hooks instanceof PositionEffects ? $hooks : null;
 		$this->entryClass = $entryClass;
 	}
 
@@ -635,7 +638,9 @@ final class Composer
 					$assigned = Values::assigned(
 						$node,
 						$frame,
-						$this->hooks->leaf($stmt, $frame, $state),
+						$this->positions !== null && $node->isSplit()
+							? $this->positions->splitLeaf($node, $frame, $state)
+							: $this->hooks->leaf($stmt, $frame, $state),
 						$this->hooks,
 					);
 					foreach ($this->storedCallables($stmt, $node, $frame, [$assigned]) as $ran) {
@@ -760,7 +765,8 @@ final class Composer
 		return $running;
 	}
 
-	// An assignment nested in a split statement where it completes: the operands after it read what it wrote.
+	// An assignment nested in a split statement where it completes, told to the hooks (PositionEffects): the operands
+	// after it read what it wrote.
 
 	/**
 	 * @param list<PathState> $states
@@ -768,9 +774,14 @@ final class Composer
 	 */
 	private function assignment(Assignment $node, Frame $frame, array $states): array
 	{
+		$assignment = $node->getAssignment();
 		$assigned = [];
 		foreach ($states as $state) {
-			$assigned[] = Values::assignment($node->getAssignment(), $frame, $state, $this->hooks);
+			if ($this->positions !== null) {
+				$state = $this->positions->assigned($assignment, $frame, $state);
+			}
+
+			$assigned[] = Values::assignment($assignment, $frame, $state, $this->hooks);
 		}
 
 		return $assigned;
@@ -857,7 +868,12 @@ final class Composer
 
 		$reached = [];
 		foreach ($states as $state) {
-			$reached[] = $state = $this->hooks->beforeCall($call, $frame, $state);
+			$state = $this->hooks->beforeCall($call, $frame, $state);
+			if ($this->positions !== null && $node->inSplitLeaf()) {
+				$state = $this->positions->called($call, $frame, $state);
+			}
+
+			$reached[] = $state;
 			if ($this->observer !== null) {
 				$this->observer->reached($call, $frame, $state);
 			}

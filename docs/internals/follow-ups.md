@@ -84,8 +84,10 @@ core side.
 ## Composer
 
 - **What a statement exposes, after its operands.** The order within a statement is the composer's
-  ([general-semantics.md](general-semantics.md#the-order-of-effects-within-a-statement-2026-12-11)); still once per
-  statement, at its end: `TraceHooks::leaf()`, the exposure of a scope to an include, `eval()` or `extract()`, the
+  ([general-semantics.md](general-semantics.md#the-order-of-effects-within-a-statement-2026-12-11)), and a domain
+  implementing `PositionEffects` is told a split statement's calls and assignments where they run
+  ([per-position domain hooks](general-semantics.md#per-position-domain-hooks-2026-12-11)); still once per
+  statement, at its end: `TraceHooks::leaf()` of an unsplit statement or `PositionEffects::splitLeaf()`, the exposure of a scope to an include, `eval()` or `extract()`, the
   callables a statement creates, the observer. Counted 2026-12-11 over phpstan-nette's `tests/Unit` (3,268 tests):
   191,229 statements run, 165 of them split (the only ones where the end differs from a position), none of the 165
   exposing a scope or creating a callable, 12 with an observer (which is told each call at its own position
