@@ -19,7 +19,6 @@ use function token_get_all;
 use const T_COMMENT;
 use const T_DOC_COMMENT;
 use const T_FUNCTION;
-use const T_STRING;
 use const T_USE;
 use const T_WHITESPACE;
 
@@ -95,7 +94,7 @@ final class ObjectIdentityTest extends TestCase
 					is_array($token)
 					&& $token[0] === T_FUNCTION
 					&& is_array($after)
-					&& $after[0] === T_STRING
+					&& preg_match('~^\w+$~', $after[1]) === 1
 					&& !(is_array($previous) && $previous[0] === T_USE)
 				) {
 					$method = $after[1];
@@ -219,14 +218,14 @@ final class ObjectIdentityTest extends TestCase
 				'enterStatement' => 'bbbb',
 				'expressionOf' => 'b',
 				'label' => 'b',
-				'leaveTry' => 'b',
+				'switch' => 'b',
 				'note' => 'b',
 				'part' => 'b',
 				'point' => 'b',
 				'readChain' => 'bbb',
 				'statement' => 'bbbb',
 				'step' => 'bb',
-				'subject' => 'b',
+				'match' => 'b',
 				'tryCatch' => 'b',
 				'walk' => 'b',
 			],
