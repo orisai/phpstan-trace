@@ -156,7 +156,10 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'objects',
 				],
 				'per body: what a PHPStan walk fed for the body, joined order-independently, released with its syntax tree',
-			),
+			) + [
+				'contexts' => 'per body: what the walks in one class using a trait fed for its method, joined'
+					. ' order-independently, released with its syntax tree',
+			],
 			'Facts/ScopeFeed.php' => ['extensions' => self::INPUT_ONLY],
 			'Facts/Structure.php' => ['chains' => self::PER_BODY],
 			'Facts/VariableEffects.php' => [
