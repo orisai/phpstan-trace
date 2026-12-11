@@ -2,28 +2,197 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 # Object identity
 
-`spl_object_id()` names an object only while it is alive: PHP gives a freed object's id to an object created later, so
-a map keyed by the id of an object that was freed answers for whichever object takes the id next — rare, dependent on
-the order of allocations, and wrong. (`MethodSummaries::of()` cached a summary by its node's id without keeping the node;
-a short-lived node was freed and a node created later got its summary: fixed 2026-12-08, `MethodSummariesIdentityTest`.)
+`spl_object_id()` is used about 270 times across the core and its dependents: to remember a fact about a node, a
+context or a value object without a lookup by content. This guide says when that is safe, how to write it, how to test
+it, and how the convention test keeps it so; the tables below classify every call of the core.
 
-The rule: an object's id is used only within one process run and only while the object is provably alive. Each use is
-one of
+## Why an id is not a name
+
+An object's id is its slot in PHP's object store. When the object is freed, the slot is free, and the next object
+created takes it — the most recently freed slot first:
+
+```php
+$a = new stdClass();
+$id = spl_object_id($a);
+unset($a);
+$b = new stdClass();
+spl_object_id($b) === $id; // true
+```
+
+So a map keyed by the id of an object that is gone answers for whichever object takes the id next. Nothing fails: the
+answer is simply another object's — rare, dependent on the order of allocations, and wrong.
+
+The worked example (fixed 2026-12-08, core 52c745d, `MethodSummariesIdentityTest`): `MethodSummaries::of()` was
+
+```php
+return $this->summaries[spl_object_id($node)] ??= SummaryBuilder::build($node);
+```
+
+A consumer handed it a short-lived node (a construction script made for one trace); after the trace the node was freed,
+a node created later — another body — took its id, and `of()` gave it the script's summary. Which body was hit, and
+whether any was, depended on what the process allocated in between.
+
+`spl_object_hash()` is no way out: it is derived from the same slot, so it is reused exactly the same way (checked on
+PHP 7.4.33 and 8.4.27: freeing an object and creating another gives the new one both the old id and the old hash). It
+is the same identity as a 32-character string — a larger key and more memory — so the code uses one form only,
+`spl_object_id()`.
+
+## The rule
+
+An object's id is used only within one process run and only while the object is provably alive: something holds it
+for as long as an entry keyed by its id can be read, or the entry checks it is still the same object. Every use is one
+of these:
 
 - **a** — the entry keeps the object (strongly, or a `WeakReference`) and compares it with `===` on read, or keeps a
   digest of everything the answer depends on and compares that;
-- **b** — the map's owner holds the objects for the map's lifetime (the holder is named below);
-- **c** — the map lives within a call that holds the objects, or is only looked up by objects alive when every entry
-  was made.
+- **b** — the map's owner holds the objects for the map's lifetime and releases both together;
+- **c** — the map lives within a call that holds the objects, or is looked up only by objects alive when every entry
+  was made (an id of a dead object can only be taken by an object created after it).
 
-Never allowed: **d** — nothing keeps the object alive while its id keys an entry; **e** — the id leaves the process (a
-persisted cache, a stored answer, a message) or orders output. `spl_object_hash()` is not used: its value is the id.
-`WeakMap` would key by the object itself, but it is PHP 8 only and `src/` runs on PHP 7.4.
+Forbidden:
 
-`Unit\Architecture\ObjectIdentityTest` lists every `spl_object_id()` call of `src/` by file and method with its class
-and fails on a call not listed (or listed and gone) and on any `spl_object_hash()`. A new call is classified here first.
+- **d** — an id of an object nobody holds, kept beyond the call (a memo outliving its objects);
+- **e** — an id leaving the process or the run: anything persisted (a result cache, a stored answer), a cache key or a
+  salt, a message, the output or its order (sorting or numbering by id makes two runs differ).
 
-The dependents keep their own tables: orisai/phpstan-nette `docs/internals/object-identity.md`, orisai/phpstan-spaghetti
+## The allowed patterns
+
+**The entry keeps the object and checks it** (a) — safe whatever the map's lifetime; the map keeps the objects alive
+while it lives:
+
+```php
+$id = spl_object_id($node);
+$known = $this->answers[$id] ?? null;
+if ($known !== null && $known[0] === $node) {
+	return $known[1];
+}
+
+$answer = $this->compute($node);
+$this->answers[$id] = [$node, $answer];
+
+return $answer;
+```
+
+**The owner holds the objects for the map's lifetime** (b) — the map and the holder are emptied together:
+
+```php
+public function of(Node $node): Summary
+{
+	$id = spl_object_id($node);
+	$this->summarised[$id] = $node;
+
+	return $this->summaries[$id] ??= Summary::build($node);
+}
+
+public function release(): void
+{
+	$this->summaries = [];
+	$this->summarised = [];
+}
+```
+
+The holder may be another structure that provably outlives the map: the syntax tree whose attribute the map is
+(`VariableEffects` keys the nodes of its own body), a memo of the same owner (`Composer::$synthesized`).
+
+**A map local to a call** (c) — dedup or membership within one call, while the objects are in hand:
+
+```php
+$seen = [];
+foreach ($effects as $effect) {
+	$seen[spl_object_id($effect->getVariable())] = $effect->getVariable();
+}
+```
+
+Iterate it in insertion order, never sorted by its keys.
+
+**A weak reference** (a) — for a map that lives longer than the objects should (the process), where holding them
+would keep released syntax trees in memory:
+
+```php
+$known = $this->entries[$key] ?? null;
+if ($known !== null && $known[0]->get() === $body) {
+	return $known[1];
+}
+
+$this->entries[$key] = [WeakReference::create($body), $answer];
+```
+
+A stale entry stays until its key is written again; that costs its slot, never a wrong answer.
+
+**A `WeakMap`** — keys by the object itself and drops the entry with it; native on PHP 8, on PHP 7.4 only through a
+polyfill (`benmorel/weakmap-polyfill`). Not used by these packages: see [WeakMap](#weakmap).
+
+```php
+$this->answers ??= new WeakMap();
+return $this->answers[$node] ??= $this->compute($node);
+```
+
+## WeakMap
+
+Evaluated 2026-12-11 for the core and its dependents (the owner asked, since `orisai/object-mapper` uses the polyfill).
+
+**How the polyfill works.** On PHP 7 it declares a global `WeakMap` class (on PHP 8 the file declares nothing and the
+native class is used): two arrays keyed by `spl_object_id()`, a `WeakReference` per key and the value, every
+`offset*()` checking the reference (a dead one is dropped on access) and sweeping all entries every 100 accesses or
+every tenth of the map's size, plus a sweep after each GC run.
+
+**Cost per access** (2 000 000 reads over 1 000 live objects, best of 3, CPU time, load below 4; the bare loop
+subtracted):
+
+| | PHP 7.4.33 | PHP 8.4.27 |
+|---|---|---|
+| `$map[spl_object_id($o)]` (b, c) | 12 ns | 13 ns |
+| entry `[$o, $value]`, `===` (a) | 45 ns | 48 ns |
+| entry `[WeakReference, $value]`, `->get() ===` (a) | 56 ns | 56 ns |
+| `$weakMap[$o] ?? null` | 887 ns (polyfill) | 11 ns (native) |
+
+On PHP 7.4 the polyfill is about 70 times an int-keyed array: `??` is `offsetExists()` and `offsetGet()`, two method
+calls with the housekeeping counter each. The core's hot maps (the facts of a body, the composer's memos) are hit
+millions of times a run; the polyfill there would cost seconds on PHP 7.4.
+
+**Values referencing their key leak with the polyfill.** A map of a body to its summary keeps the summary, which keeps
+the body: the polyfill holds the value strongly, so the key never dies and the entry is never dropped (checked: on
+7.4.33 the key stays alive after `gc_collect_cycles()`; on 8.4.27 the native map frees it). That is the shape of
+`MethodSummaries`, the one large process-long map.
+
+**In PHPStan's process.** PHPStan's phar prefixes its own vendor, so it does not ship a `WeakMap` class; the polyfill
+would come from the analysed project's vendor (one copy, through Composer) and only on PHP 7. Another extension bundling
+its own unscoped copy would make the first loaded win — the same API, so no break, but nothing guarantees which.
+On PHP 8 the dependency is dead weight.
+
+**Decision, per lifetime class.**
+
+- Within a call, a trace, a body's facts (b, c): int-keyed arrays. The holder is there anyway, a `WeakMap` frees
+  nothing earlier, and on PHP 7.4 it costs 70 times as much.
+- Process-long, keyed by nodes the map itself must keep (`MethodSummaries`: a summary is reused because the node
+  stays): holding (b). A `WeakMap` would drop the summaries of every vendor body only the summaries hold, and on PHP 7.4
+  it leaks them anyway.
+- Process-long, keyed by nodes others hold (`SharedRichParser::$owners`, `DeclarationMemo`, nette's
+  `AssignedValueTyper`): a `WeakReference` with `===` (a). A `WeakMap` would also drop the dead entries' slots, but
+  these maps are small, a stale slot is overwritten by its key's next write, and `AssignedValueTyper`'s are released
+  with the summaries; not worth a dependency for three packages.
+
+Revisit when PHP 7.4 support is dropped: then the native `WeakMap` is the right tool for the process-long maps keyed by
+nodes others hold, at the cost of an int-keyed array.
+
+## Testing it
+
+A fix comes with a deterministic test (`MethodSummariesIdentityTest`, `ComposerIdentityTest`,
+`DeclaredClassesIdentityTest`): free the object, create probes until one takes its id or every freed id is taken again
+(`Tests\…\FreedIds::takenBy()`, a run of 1000 new ids), then assert either that no probe takes the id (the object is
+held: patterns a, b) or that the probe taking it gets its own answer (a weak reference). Counts, never time. Make the
+probes' closure and their shared sub-nodes before freeing the object — the most recently freed slot is taken first, by
+whatever is created next — and confirm the test fails without the fix.
+
+## The convention test
+
+`Unit\Architecture\ObjectIdentityTest` (one in each package) lists every `spl_object_id()` call of `src/` by file and
+method with its class, one letter per call in order (`'runTarget' => 'bbbb'`), and fails on a call not listed, a call
+listed and gone, a class other than a, b or c, and any `spl_object_hash()` call. Adding a call: decide its class with
+the holder or the check that makes it so, add the row to the package's table here (or in the dependent's
+`docs/internals/object-identity.md`), and add the letter to the test. A d or e has no letter: it is fixed instead.
+
+The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-spaghetti
 `docs/internals/object-identity.md`.
 
 ## Lifetimes and holders

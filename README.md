@@ -88,3 +88,6 @@ make tests                        # tests, make tests PROFILE=<name> with a prof
 make tests-profiles               # tests with every profile
 make gates && make gates-check    # run and record every gate on HEAD, see docs/internals/gates.md
 ```
+
+Before keying anything by `spl_object_id()`, read [docs/internals/object-identity.md](docs/internals/object-identity.md):
+when an object id is safe, the allowed patterns, how to test them and the convention test that lists every call.
