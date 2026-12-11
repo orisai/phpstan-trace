@@ -3561,7 +3561,8 @@ final class Composer
 	}
 
 	// A catch is entered from the paths leaving the try by a throw it may take: a throw of the code, and every position
-	// of the try that may throw (throwingAt()), those of the bodies entered from it included. A finally block runs on
+	// of the try that may throw (throwingAt()), those of the bodies entered from it included, its variable holding an
+	// object the trace has no identity for. A finally block runs on
 	// every way out of the try and its catches but exit; one it leaves by itself replaces the pending one. A throw of a
 	// position leaving the outermost try open in any activation is dropped.
 
@@ -3594,6 +3595,7 @@ final class Composer
 
 		if ($catches !== []) {
 			$types = $node->getTypes();
+			$variables = $node->getVariables();
 			$uncaught = $body->states(Flow::THROW);
 			$this->catchingIn($activation, $outer + ($finally !== null ? 1 : 0));
 			try {
@@ -3603,9 +3605,13 @@ final class Composer
 					foreach ($uncaught as $state) {
 						$matches = $this->catches($types[$index] ?? [], $state->getVar(self::THROWN));
 						if ($matches !== false) {
+							$entering = $state->withoutVar(self::THROWN)->withoutVar(self::IMPLICIT);
+							$variable = $variables[$index] ?? null;
 							$caught->add(
 								Flow::NEXT,
-								$state->withoutVar(self::THROWN)->withoutVar(self::IMPLICIT),
+								$variable === null
+									? $entering
+									: $entering->withLocal($activation, $variable, [ValueId::UNKNOWN => true]),
 								$reason,
 							);
 						}

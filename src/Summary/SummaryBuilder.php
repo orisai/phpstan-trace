@@ -304,7 +304,9 @@ final class SummaryBuilder
 		if ($stmt instanceof TryCatch) {
 			$catches = [];
 			$types = [];
+			$variables = [];
 			foreach ($stmt->catches as $catch) {
+				$variables[] = $catch->var !== null && is_string($catch->var->name) ? $catch->var->name : null;
 				$catches[] = self::statements($catch->stmts, $closures, $owner);
 				$names = [];
 				foreach ($catch->types as $type) {
@@ -320,6 +322,7 @@ final class SummaryBuilder
 					$catches,
 					$stmt->finally === null ? null : self::statements($stmt->finally->stmts, $closures, $owner),
 					$types,
+					$variables,
 				),
 			];
 		}

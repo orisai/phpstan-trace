@@ -458,6 +458,11 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['throw' => '', 'next' => 'afterTry, caught'], $this->trace($class, 'unknownClass'));
 		self::assertSame(['next' => 'afterTry, caught'], $this->trace($class, 'throwableCatchesAll'));
 		self::assertSame(['throw' => '', 'next' => 'afterTry, caught'], $this->trace($class, 'thrownByACallee'));
+		self::assertSame(
+			['throw' => '', 'next' => 'afterTry:@unknown, caught:@unknown'],
+			$this->trace($class, 'catchVariableRebound'),
+			'the catch assigns its variable the caught object (was afterTry:T, caught:T)',
+		);
 	}
 
 	public function testAReboundClosureIsNotRunOnTheLexicalThis(): void

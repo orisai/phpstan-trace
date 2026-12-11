@@ -647,7 +647,8 @@ domain's terminating call (`abort:<kind>`):
   (`Loop::getCondition()`) and the paths skipping or leaving the loop on the other outcome;
 - the paths after an `assert()` statement are refined by its condition (`Leaf::getAsserted()`), as PHPStan narrows
   after it (with assertions off the code after it runs whatever the condition);
-- a `TryNode` runs the body, then each `catch` from the paths thrown in it that it may take: the throws of the code,
+- a `TryNode` runs the body, then each `catch` (its variable bound to an object of no known identity) from the paths
+  thrown in it that it may take: the throws of the code,
   and each position of the try's body (in the same body, nested branches, loops and tries included) that may throw —
   a call, a property access, a method PHP calls by itself, a statement `VariableEffectsBuilder::cannotThrow()` does
   not take — with the paths before it and after it, as a throw of an unknown class (`Composer::throwingAt()`, the

@@ -2485,3 +2485,15 @@ possible); a `do` loop left on its condition false (no `impossible`); `BranchOut
 testLoopsRunZeroOrMoreTimesAndDoAtLeastOnce` pins the step programs. Measured in
 [composer-flow-differential.md](composer-flow-differential.md#3-a-loops-condition-after-each-run).
 
+### The catch variable bound (2026-12-11)
+
+`catch (E $e)` assigns `$e` the caught object; the composer entered the catch with `$e` still holding what it held
+before the try (`$e = new Traced(); try { … } catch (LogicException $e) { mark('caught', $e); }` marked `caught:T`).
+Now each catch entered binds its variable (`Ir\TryNode::getVariables()`, internal; null for PHP 8's catch without a
+variable) to an object the trace has no identity for (`ValueId::UNKNOWN`, as a `foreach` over what the trace does not
+know binds its value): a thrown object carries only its class on the path (`\0thrown`), so which object was thrown is
+not known. Tested: `SoundnessTest::testAThrowNoCatchProvablyTakesLeavesTheTry` (`Catches::catchVariableRebound`:
+`afterTry:@unknown, caught:@unknown`, was `afterTry:T, caught:T`). Over phpstan-nette's `tests/Unit` (3,268 tests) the
+composer enters 1,101 catch paths, 1,094 with a variable, which held nothing traced on 1,009 and `@unknown` on 85: no
+answer moves. phpstan-spaghetti runs no composer.
+

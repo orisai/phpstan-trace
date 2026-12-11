@@ -22,8 +22,8 @@ The migration order is [general-semantics.md](general-semantics.md#5-migration-o
 core side.
 
 - **The composer on the scope tier (step 5's composer half).** The composer still runs an arm PHPStan proves dead
-  (`Arm` is not asked before `TraceHooks::condition()`) and binds no catch variable (`Composer::tryNode()`): the facts
-  answer these. A loop's condition is evaluated after each run since 2026-12-11. An answer change, reviewed as "at least as
+  (`Arm` is not asked before `TraceHooks::condition()`): the facts answer it. A loop's condition is evaluated after each
+  run and the catch variable is bound since 2026-12-11. An answer change, reviewed as "at least as
   precise" (owner, 2026-11-30). Design:
   [step 5](general-semantics.md#step-5-the-core-side-phpstan-decides-what-the-syntax-cannot-2026-11-30), "What remains
   for steps 6 and later".

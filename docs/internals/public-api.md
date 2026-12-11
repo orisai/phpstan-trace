@@ -264,3 +264,7 @@ the paths reaching the loop and on each path ending a run; `ConditionOutcomes::a
 paths leaving after a run (and a `do` loop's); the condition's calls, and a `for` loop's step expressions, run after
 each run, a `continue` included.
 
+Changed 2026-12-11 (the catch variable bound, [general-semantics.md](general-semantics.md#the-catch-variable-bound-2026-12-11)):
+internal `Ir\TryNode::getVariables()` and the constructor's fifth parameter. No public signature changes. Behaviour: a
+catch's variable holds `ValueId::UNKNOWN` on the paths entering the catch (was what it held before the try).
+

@@ -68,6 +68,18 @@ final class Catches
 		mark('afterTry');
 	}
 
+	public function catchVariableRebound(): void
+	{
+		$e = new Traced();
+		try {
+			$this->fail();
+		} catch (LogicException $e) {
+			mark('caught', $e);
+		}
+
+		mark('afterTry', $e);
+	}
+
 	public function thrownByACallee(): void
 	{
 		try {
