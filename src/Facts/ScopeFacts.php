@@ -76,6 +76,9 @@ final class ScopeFacts
 	/** @var array<string, array{string, ObjectFacts}> by the assumptions and whether PHPDoc types are taken as certain */
 	private array $objects = [];
 
+	/** @var array<string, self> a trait method's scope tier per class using it, what that class's walks fed alone */
+	private array $contexts = [];
+
 	public function __construct(VariableEffects $facts)
 	{
 		$this->facts = $facts;
@@ -152,6 +155,8 @@ final class ScopeFacts
 		if ($staged->phpDocTypesAsCertain) {
 			$this->phpDocTypesAsCertain = true;
 		}
+
+		$this->catches ??= $staged->catches;
 
 		foreach ($staged->writeBacks as $id => $positions) {
 			$node = $staged->calls[$id][0] ?? $staged->writeBackNodes[$id];
@@ -324,6 +329,30 @@ final class ScopeFacts
 	public function isComplete(?string $context = null): bool
 	{
 		return $context === null ? $this->complete : isset($this->completed[$context]);
+	}
+
+	// The scope tier of one context once a walk completed the body in it: a trait method's as the class using it
+	// walked it, apart from the other classes' walks (this tier joins them all, in whatever order they came), the body's
+	// own ('') for any other body; null before.
+	public function inContext(string $context): ?self
+	{
+		if ($context === '') {
+			return isset($this->completed['']) ? $this : null;
+		}
+
+		$view = $this->contexts[$context] ?? null;
+
+		return $view !== null && $view->isComplete($context) ? $view : null;
+	}
+
+	// The tier a walk in a class using the trait feeds besides this one.
+
+	/**
+	 * @internal
+	 */
+	public function ofContext(string $context): self
+	{
+		return $context === '' ? $this : $this->contexts[$context] ??= new self($this->facts);
 	}
 
 	/**

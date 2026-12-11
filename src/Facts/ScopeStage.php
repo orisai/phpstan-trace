@@ -2,7 +2,8 @@
 
 namespace OriPhpstan\Trace\Facts;
 
-// A walk of a body ScopePass::stage() ran: what it fed, held apart from the facts until the caller keeps it.
+// A walk of a body ScopePass::stage() ran: what it fed, held apart from the facts until the caller keeps it; kept, it
+// joins the body's scope tier and, for a trait method, makes the tier of the class it was walked for.
 final class ScopeStage
 {
 
@@ -52,9 +53,13 @@ final class ScopeStage
 	{
 		if (!$this->kept && $this->staged !== []) {
 			foreach ($this->staged as [$body, $scope]) {
-				$body->scope()->adopt($scope);
-				$body->scope()->complete($this->context);
-				$body->scope()->dependOn($this->dependencies);
+				$main = $body->scope();
+				$view = $main->ofContext($this->context);
+				foreach ($view === $main ? [$main] : [$main, $view] as $kept) {
+					$kept->adopt($scope);
+					$kept->complete($this->context);
+					$kept->dependOn($this->dependencies);
+				}
 			}
 		}
 

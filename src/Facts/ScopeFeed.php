@@ -118,10 +118,19 @@ final class ScopeFeed
 		$this->catches = new PhpstanCatchResolver($reflectionProvider);
 	}
 
-	// $into: the scope tier fed instead of the facts' own (a ScopePass staging a walk it may not keep).
+	// $into: the scope tier fed instead of the facts' own (a ScopePass staging a walk it may not keep). A trait method's
+	// walk in a class using it feeds the tier of that class too (ScopeFacts::inContext()).
 	public function feed(Node $node, Scope $scope, VariableEffects $facts, ?ScopeFacts $into = null): void
 	{
-		$scoped = $into ?? $facts->scope();
+		$class = $scope->isInTrait() ? $scope->getClassReflection() : null;
+		$this->feedInto($into ?? $facts->scope(), $node, $scope, $facts);
+		if ($into === null && $class !== null) {
+			$this->feedInto($facts->scope()->ofContext($class->getName()), $node, $scope, $facts);
+		}
+	}
+
+	private function feedInto(ScopeFacts $scoped, Node $node, Scope $scope, VariableEffects $facts): void
+	{
 		$scoped->followPhpDocTypes($this->treatPhpDocTypesAsCertain);
 		$scoped->resolveCatchesWith($this->catches);
 		if ($this->ends($node, $facts->getNode())) {

@@ -235,3 +235,9 @@ reaching it; an assignment changes the locals and fields where it runs; a `throw
 ends the paths taking it. `TraceHooks::leaf()` is still asked once per statement, at its end. A consumer reading the
 IR sees the new nodes in `Leaf`-free positions of a program (`SummaryBuilder` output) and must skip what it does not
 know.
+
+Added 2026-12-11 (the scope pass's leftovers, [general-semantics.md](general-semantics.md#the-scope-passs-leftovers-trait-contexts-a-files-top-level-the-body-holding-a-position-2026-12-11)):
+`ScopeFacts::inContext(string $context): ?ScopeFacts`, `VariableEffects::ofStatements(array $stmts, ?int
+$phpVersionId = null)`, `VariableEffects::STATEMENTS_NAME`, `VariableEffects::declarationsAt(int $start, int $end):
+list<Declaration>`; internal `ScopeFacts::ofContext()`. Behaviour: a trait method's walk fed through `ScopeFeed::feed()`
+or kept from a `ScopeStage` also fills the tier of the class it was walked for; the joined tier answers as before.

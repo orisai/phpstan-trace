@@ -8,8 +8,7 @@ the owner's decisions are in [design-rulings.md](design-rulings.md). Open work o
 core's API is in their own follow-ups (orisai/phpstan-nette and orisai/phpstan-spaghetti `docs/internals/follow-ups.md`).
 
 - [The core plan](#the-core-plan): the composer on the facts, steps 7–10, the consumers still to move
-- [Scope tier and scope pass](#scope-tier-and-scope-pass): trait methods per using class, a file's top level, the
-  typer's syntax lookups
+- [Scope tier and scope pass](#scope-tier-and-scope-pass): the expressions a body keeps
 - [Composer](#composer): positions inside an entered body, a loop condition evaluated after a run, what a statement
   exposes after its operands, later-invoked callables, a project-wide call index, the parent of the traced object, `goto`,
   generators, values carrying per-field presence
@@ -53,18 +52,10 @@ core side.
 
 ## Scope tier and scope pass
 
-From [the scope pass moved for the template value typer](general-semantics.md#the-scope-pass-moved-for-the-template-value-typer-2026-12-05);
-phpstan-nette's read point and typer are the askers.
-
-- **A trait method per using class.** The scope tier of a trait method joins the using classes walked so far, so a
-  consumer asking mid-run sees an order-dependent join; phpstan-nette's read point takes the syntax tier there. A view
-  per completed context (`ScopeFacts` per context) makes it order-independent.
-- **A file's top level.** No shared `{main}` facts: phpstan-nette's typer walks a script observing only (its top level
-  is not fed) and its read point keeps facts of its own. `VariableEffects::ofStatements()` would let both share one.
-- **The typer's syntax lookups.** The facts do not answer which function-like of a file holds a position, nor list
-  array items and method receivers among the expressions a body keeps, so phpstan-nette's `ScopeValueTyper` keeps
-  `locate()`, `wanted()` and `context()` as `NodeFinder` selections (its `variable-effects-inventory.md`, "The template
-  value typer on the core's scope pass").
+- **The expressions a body keeps.** phpstan-nette's `ScopeValueTyper::wanted()` selects the expressions whose type a
+  template sees (assigned values, array items, arguments, method receivers) with `NodeFinder`; the facts list
+  assignments and calls but not array items or receivers. The typer's choice, so the core lists them only if a second
+  asker appears ([general-semantics.md](general-semantics.md#the-scope-passs-leftovers-trait-contexts-a-files-top-level-the-body-holding-a-position-2026-12-11)).
 
 ## Composer
 

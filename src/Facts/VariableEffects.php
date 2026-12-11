@@ -6,6 +6,7 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Stmt;
@@ -15,6 +16,7 @@ use PhpParser\Node\Stmt\TryCatch;
 use function array_key_first;
 use function array_key_last;
 use function array_slice;
+use function array_values;
 use function in_array;
 use function is_array;
 use function ltrim;
@@ -32,6 +34,10 @@ final class VariableEffects
 	private const ATTRIBUTE = 'orisaiTraceVariableEffects';
 
 	private const BODY_ATTRIBUTE = 'orisaiTraceBodyEffects';
+
+	private const STATEMENTS_ATTRIBUTE = 'orisaiTraceStatementsBody';
+
+	public const STATEMENTS_NAME = '{main}';
 
 	private static int $computed = 0;
 
@@ -202,6 +208,33 @@ final class VariableEffects
 		}
 
 		return $effects;
+	}
+
+	// The facts of statements no function-like holds (a file's top level), the body of a function named `{main}` holding
+	// exactly them: one per list and PHP version, kept on its first statement, so the consumers of one parsed file share
+	// them (ScopeFeed::completeFile(), a ScopePass over ScopeWalks::ofFile()).
+
+	/**
+	 * @param array<Stmt> $stmts
+	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format), null when unknown
+	 */
+	public static function ofStatements(array $stmts, ?int $phpVersionId = null): self
+	{
+		$stmts = array_values($stmts);
+		$first = $stmts[0] ?? null;
+		$known = $first !== null ? $first->getAttribute(self::STATEMENTS_ATTRIBUTE) : null;
+		foreach (is_array($known) ? $known : [] as $main) {
+			if ($main instanceof Function_ && $main->stmts === $stmts) {
+				return self::of($main, $phpVersionId);
+			}
+		}
+
+		$main = new Function_(new Identifier(self::STATEMENTS_NAME), ['stmts' => $stmts]);
+		if ($first !== null) {
+			$first->setAttribute(self::STATEMENTS_ATTRIBUTE, [...(is_array($known) ? $known : []), $main]);
+		}
+
+		return self::of($main, $phpVersionId);
 	}
 
 	// Whether two function-like nodes are one body: the same node, or a shallow clone of a method sharing its statements.
@@ -687,6 +720,25 @@ final class VariableEffects
 	public function declarations(): array
 	{
 		return $this->declarations;
+	}
+
+	// The function-likes of the body holding the span of file positions, outermost first, through the declarations of
+	// each (a method of a class the body declares, then a closure of the method): what a position of a file's top level
+	// belongs to. Computes the facts of each declaration holding it.
+
+	/**
+	 * @return list<Declaration>
+	 */
+	public function declarationsAt(int $start, int $end): array
+	{
+		foreach ($this->declarations as $declaration) {
+			$node = $declaration->getNode();
+			if ($node->getStartFilePos() <= $start && $node->getEndFilePos() >= $end) {
+				return [$declaration, ...$declaration->effects()->declarationsAt($start, $end)];
+			}
+		}
+
+		return [];
 	}
 
 	// The call sites of the body (functions, methods, static methods, `new`), in the order the calls run; those of the

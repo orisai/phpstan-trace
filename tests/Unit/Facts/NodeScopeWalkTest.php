@@ -2,6 +2,9 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Facts;
 
+use OriPhpstan\Trace\Facts\Declaration;
+use OriPhpstan\Trace\Facts\ScopeFacts;
+use OriPhpstan\Trace\Facts\ScopeFeed;
 use OriPhpstan\Trace\Facts\ScopePass;
 use OriPhpstan\Trace\Facts\ScopeWalks;
 use OriPhpstan\Trace\Facts\Tier;
@@ -9,9 +12,12 @@ use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Echo_;
 use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Trait_;
@@ -23,6 +29,7 @@ use PHPStan\Testing\PHPStanTestCase;
 use function array_map;
 use function basename;
 use function get_class;
+use function implode;
 
 final class NodeScopeWalkTest extends PHPStanTestCase
 {
@@ -158,6 +165,102 @@ final class NodeScopeWalkTest extends PHPStanTestCase
 		self::assertArrayHasKey(If_::class, $nodes);
 	}
 
+	public function testATraitMethodKeepsTheScopeTierOfEachUsingClassApart(): void
+	{
+		$file = __DIR__ . '/Fixtures/ScopeFeed/Traits/UsersA.php';
+		require_once $file;
+		$stmts = $this->parseFile($file);
+		$trait = self::classLike($stmts, Trait_::class, 'Runs');
+		$method = $trait->getMethod('run');
+		self::assertNotNull($method);
+		$facts = VariableEffects::of($method);
+		$echo = (new NodeFinder())->findFirstInstanceOf($method->stmts ?? [], Echo_::class);
+		self::assertNotNull($echo);
+		self::assertInstanceOf(Variable::class, $echo->exprs[0]);
+		$echoed = $echo->exprs[0];
+		$writes = static function (?ScopeFacts $scope) use ($echoed): string {
+			if ($scope === null) {
+				return 'none';
+			}
+
+			$writes = [];
+			foreach ($scope->flow(false)->reachingWrites($echoed, 'x')->getWrites() as $write) {
+				$effect = $write->getEffect();
+				$writes[] = ($effect !== null ? $effect->getKind() . '@' . $effect->getPoint()->getLine() : 'undefined')
+					. ($write->getTier() === Tier::CERTAIN ? '' : ' (maybe)');
+			}
+
+			return implode(', ', $writes);
+		};
+		$stage = function (string $class) use ($file, $method, $trait, $facts): void {
+			$staged = $this->pass()->stage($facts, $this->walks()->ofBody($file, $method, $trait, $class), $class);
+			self::assertNotNull($staged);
+			$staged->keep();
+		};
+
+		self::assertNotNull($this->pass()->stage(
+			$facts,
+			$this->walks()->ofBody($file, $method, $trait, 'TraitContextsA\Ending'),
+			'TraitContextsA\Ending',
+		));
+		self::assertSame('none', $writes($facts->scope()->inContext('TraitContextsA\Ending')), 'a stage not kept');
+
+		$stage('TraitContextsA\Ending');
+		self::assertSame('write@11', $writes($facts->scope()->inContext('TraitContextsA\Ending')));
+		self::assertSame('write@11', $writes($facts->scope()), 'the join of the classes walked so far: one');
+		self::assertSame('none', $writes($facts->scope()->inContext('TraitContextsA\Returning')));
+
+		$stage('TraitContextsA\Returning');
+		self::assertSame('write@10', $writes($facts->scope()->inContext('TraitContextsA\Returning')));
+		self::assertSame('write@11', $writes($facts->scope()->inContext('TraitContextsA\Ending')), 'unchanged');
+		self::assertSame('write@10 (maybe), mayWrite@11 (maybe)', $writes($facts->scope()));
+		self::assertSame(['TraitContextsA\Ending', 'TraitContextsA\Returning'], $facts->scope()->completedContexts());
+		self::assertNull($facts->scope()->inContext(''), 'a trait method has no context of its own');
+	}
+
+	public function testAFileTopLevelSharesItsFactsAndIsStagedAsABody(): void
+	{
+		$stmts = $this->parse('script.php');
+		$facts = VariableEffects::ofStatements($stmts);
+		self::assertSame($facts, VariableEffects::ofStatements($stmts), 'one set of facts per list');
+		self::assertNotSame($facts, VariableEffects::ofStatements($this->parse('script.php')), 'another parse');
+
+		$stage = $this->pass()->stage($facts, $this->walks()->ofFile(self::DIR . '/script.php', $stmts));
+		self::assertNotNull($stage);
+		self::assertFalse($facts->scope()->isComplete());
+		$stage->keep();
+		self::assertTrue($facts->scope()->isComplete(''));
+		self::assertSame($facts->scope(), $facts->scope()->inContext(''));
+		$if = (new NodeFinder())->findFirstInstanceOf($stmts, If_::class);
+		self::assertNotNull($if);
+		self::assertSame(Tier::NEVER, $facts->scope()->conditionAt($if->cond));
+		self::assertTrue(self::getContainer()->getByType(ScopeFeed::class)->completeFile($stmts, $facts));
+	}
+
+	public function testThePositionsOfAFileBelongToTheFunctionLikesDeclaredAroundThem(): void
+	{
+		$stmts = $this->parse('walked.php');
+		$facts = VariableEffects::ofStatements($stmts);
+		$closure = (new NodeFinder())->findFirstInstanceOf($stmts, Closure::class);
+		self::assertNotNull($closure);
+		$inner = (new NodeFinder())->findFirstInstanceOf($closure->stmts, MethodCall::class);
+		self::assertNotNull($inner);
+
+		self::assertSame(
+			['method run of Walked', 'closure'],
+			array_map(
+				static fn (Declaration $declaration): string => $declaration->getKind() === Declaration::METHOD
+					&& $declaration->getClass() !== null
+					&& $declaration->getClass()->name !== null
+					&& $declaration->getNode() instanceof ClassMethod
+					? 'method ' . $declaration->getNode()->name->toString() . ' of ' . $declaration->getClass()->name->toString()
+					: $declaration->getKind(),
+				$facts->declarationsAt($inner->getStartFilePos(), $inner->getEndFilePos()),
+			),
+		);
+		self::assertSame([], $facts->declarationsAt(0, 1), 'the top level itself');
+	}
+
 	public function testAWalkPhpstanCannotRunWalksNothingWhole(): void
 	{
 		$stmts = $this->parse('walked.php');
@@ -189,10 +292,18 @@ final class NodeScopeWalkTest extends PHPStanTestCase
 	 */
 	private function parse(string $file): array
 	{
+		return $this->parseFile(self::DIR . '/' . $file);
+	}
+
+	/**
+	 * @return array<Node\Stmt>
+	 */
+	private function parseFile(string $file): array
+	{
 		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
 		self::assertInstanceOf(Parser::class, $parser);
 
-		return $parser->parseFile(self::DIR . '/' . $file);
+		return $parser->parseFile($file);
 	}
 
 	/**

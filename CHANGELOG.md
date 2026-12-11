@@ -63,7 +63,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   scope tier, its closures included, from a walk its caller provides and completing it, or staging what the walk fed
   until the caller keeps it while the caller observes the same walk; the walk of a method, function or file top level
   PHPStan is not analysing, a trait's method for a class using it (`Facts\ScopeWalks`, service
-  `orisai.trace.scopeWalks`), handing back the files and classes it depended on
+  `orisai.trace.scopeWalks`), handing back the files and classes it depended on; a trait method's tier per using class
+  besides their join (`ScopeFacts::inContext()`); a file's top level as one set of facts its consumers share
+  (`VariableEffects::ofStatements()`) and the function-likes holding a position of it (`declarationsAt()`)
 - The statements holding a node of a body (`Facts\Structure`: the statement lists and indexes from the body to it,
   earlier siblings, the loop, try and closure around it) and the closures of constant expressions as declarations
 - The objects a body names (`Facts\ObjectFacts`): which objects each variable, property and array element may hold at a

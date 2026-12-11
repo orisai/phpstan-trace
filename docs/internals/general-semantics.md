@@ -1932,7 +1932,8 @@ would not share them). Its forms read point completes the body holding a read th
 **Open.** The scope tier of a trait method joins the using classes walked so far, so a consumer asking mid-run sees an
 order-dependent join (phpstan-nette's read point takes the syntax tier for a trait's method); a per-context view
 (`ScopeFacts` per completed context) would make it order-independent. A file's top level has no shared `{main}` facts
-(`VariableEffects::ofStatements()` would let the typer and the read point share them).
+(`VariableEffects::ofStatements()` would let the typer and the read point share them). Both closed on 2026-12-11
+([the scope pass's leftovers](#the-scope-passs-leftovers-trait-contexts-a-files-top-level-the-body-holding-a-position-2026-12-11)).
 
 ### A thrown class is exact unless stated with its subclasses (2026-12-06)
 
@@ -2298,3 +2299,40 @@ clone in an arm of `?:` that a path does not take was judged on that path too, w
   `switch` case condition is now applied where it runs (they have no leaf).
 
 Measured in [statement-order-differential.md](statement-order-differential.md).
+
+### The scope pass's leftovers: trait contexts, a file's top level, the body holding a position (2026-12-11)
+
+The open items of [the scope pass moved for the template value typer](#the-scope-pass-moved-for-the-template-value-typer-2026-12-05).
+
+- **A trait method per using class.** What is fed today: one `VariableEffects` per trait method (a shallow clone of
+  it per using class shares the facts, `VariableEffects::of()`), its scope tier the join of every class whose walk fed
+  it, in the order they came (`TraitContextsTest`: after `Returning` alone `$x` is written for certain, after
+  `Ending` too it may be). PHPStan does analyse the method once per using class, so the stage does run per using class
+  already (`ScopeWalks::ofBody(…, $usingClass)`, `ScopePass::stage(…, $context)`); what was missing was keeping each
+  class's walk apart. Now `ScopeFacts::inContext($class)` is the tier one class's walks fed alone, null until a walk
+  completed the body in that class (the joined tier is unchanged, it is what an asker not knowing the class reads);
+  `inContext('')` is the tier itself for a body completed in its own context. Both feeding routes fill it:
+  `ScopeFeed::feed()` in a trait scope (PHPStan's own walk, through a rule) and `ScopeStage::keep()` (internal
+  `ScopeFacts::ofContext()`). Tested with a toy stage: `NodeScopeWalkTest::testATraitMethodKeepsTheScopeTierOfEachUsingClassApart`
+  (the two classes of `TraitContextsA`, staged in turn: each class's view answers its own write, unchanged by the
+  other's, the joined tier both as possible) and the `TraitContextsTest` probe through `ScopeFeed` in both orders.
+- **A file's top level.** `VariableEffects::ofStatements($stmts, ?$phpVersionId)`: the facts of statements no
+  function-like holds, one `{main}` function per list (and PHP version) kept on its first statement, so every consumer of
+  one parse shares them; `VariableEffects::STATEMENTS_NAME` is `{main}`. A `ScopePass` over `ScopeWalks::ofFile()` stages
+  and keeps them (completing them in `''`), `ScopeFeed::completeFile()` accepts them. Tested:
+  `NodeScopeWalkTest::testAFileTopLevelSharesItsFactsAndIsStagedAsABody` (`if (false)` decided NEVER after the keep).
+- **The typer's syntax lookups.** `VariableEffects::declarationsAt($start, $end)`: the function-likes of a body holding
+  a span of file positions, outermost first through the declarations of each (a method of a class the top level
+  declares, then a closure of the method), what phpstan-nette's `ScopeValueTyper::locate()` searches with `NodeFinder`
+  (tested: `testThePositionsOfAFileBelongToTheFunctionLikesDeclaredAroundThem`). Its other two selections stay its
+  own: `context()` hashes the source outside the other bodies' statements (a cache key over text, not a question of the
+  facts), and `wanted()` selects the expressions whose PHPStan type the template sees (assigned values, array items,
+  arguments, method receivers), a choice of the typer's, not of the core.
+
+**What the dependents gain** (patches in [statement-order-differential.md](statement-order-differential.md#2-the-scope-passs-leftovers)):
+phpstan-nette's forms read point can answer a trait method's read in the class the trace is in
+(`inContext($class)`) instead of falling back to the syntax tier, and complete a script's `{main}` through a pass over
+`ofFile()`; its typer can feed the script's top level instead of only observing it, share the read point's `{main}`
+facts and drop `locate()`. phpstan-spaghetti's `FileFlow` and `FileVariables` build two `{main}` facts per file today;
+`ofStatements()` makes them one. Nothing changes for a dependent not adopting them: the joined tier, `of()` and
+`completeFile()` answer as before.
