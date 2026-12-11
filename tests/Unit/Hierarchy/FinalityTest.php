@@ -433,6 +433,8 @@ final class FinalityTest extends PHPStanTestCase
 
 		self::assertSame(Renamed::class, $finality->canonicalName(RenamedOld::class));
 		self::assertSame(Plain::class, $finality->canonicalName(Plain::class));
+		self::assertSame(Renamed::class, $finality->canonicalClass($old)->getName());
+		self::assertSame(Plain::class, $finality->canonicalClass($reflection->getClass(Plain::class))->getName());
 		self::assertSame(
 			'Closed project: no subclass of ' . Renamed::class . ' overrides helper().',
 			$finality->ofMethod($old, 'helper', $consumer)->getTip(),

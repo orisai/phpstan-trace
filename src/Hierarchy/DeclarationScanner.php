@@ -1033,6 +1033,12 @@ final class DeclarationScanner
 
 		$literal = $this->skip($open + 1);
 		$token = $this->tokens[$literal] ?? null;
+		// Before PHP 8 `\false` is a separator and the name.
+		if (is_array($token) && $token[0] === T_NS_SEPARATOR) {
+			$literal = $this->skip($literal + 1);
+			$token = $this->tokens[$literal] ?? null;
+		}
+
 		$never = is_array($token) && (
 			($token[0] === T_LNUMBER && $token[1] === '0')
 			|| (

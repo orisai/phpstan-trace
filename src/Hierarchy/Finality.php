@@ -135,7 +135,7 @@ final class Finality
 	public function dependency(ClassReflection $class, ?string $consumerFile, bool $writes = false): ?array
 	{
 		$asked = $class;
-		$class = $this->canonical($class);
+		$class = $this->canonicalClass($class);
 		if ($class->isFinalByKeyword() || $class->isEnum() || $class->isTrait()) {
 			return null;
 		}
@@ -167,7 +167,7 @@ final class Finality
 	): FinalityAnswer
 	{
 		$asked = $class->getName();
-		$class = $this->canonical($class);
+		$class = $this->canonicalClass($class);
 		$name = $class->getName();
 		$interface = $class->isInterface();
 		if ($class->isFinalByKeyword() || $class->isEnum() || $class->isAnonymous()) {
@@ -298,12 +298,12 @@ final class Finality
 
 		$answer = $this->hierarchy->answer($class->getName(), $this->withTests($consumerFile));
 
-		return $this->declaredAt($answer, $this->canonical($class)) ? $answer : null;
+		return $this->declaredAt($answer, $this->canonicalClass($class)) ? $answer : null;
 	}
 
-	// The reflection of the class an alias stands for; PHPStan may reflect a declaration of the alias's name that never
-	// runs (`if (false) { class Old extends New {} }` beside `class_alias(New::class, Old::class)`).
-	private function canonical(ClassReflection $class): ClassReflection
+	// The reflection of the class an alias stands for (canonicalName()); PHPStan may reflect a declaration of the alias's
+	// name that never runs (`if (false) { class Old extends New {} }` beside `class_alias(New::class, Old::class)`).
+	public function canonicalClass(ClassReflection $class): ClassReflection
 	{
 		if ($class->isAnonymous()) {
 			return $class;
