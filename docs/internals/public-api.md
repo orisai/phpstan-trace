@@ -241,3 +241,8 @@ Added 2026-12-11 (the scope pass's leftovers, [general-semantics.md](general-sem
 $phpVersionId = null)`, `VariableEffects::STATEMENTS_NAME`, `VariableEffects::declarationsAt(int $start, int $end):
 list<Declaration>`; internal `ScopeFacts::ofContext()`. Behaviour: a trait method's walk fed through `ScopeFeed::feed()`
 or kept from a `ScopeStage` also fills the tier of the class it was walked for; the joined tier answers as before.
+
+Changed 2026-12-11 (the positions of a body entered inside a try, [general-semantics.md](general-semantics.md#the-positions-of-a-body-entered-inside-a-try-2026-12-11)):
+no signature changes. Behaviour: a position that may throw in a body the composer enters while a try is open in a
+caller leads into that try's catches and `finally` (was only the tries of its own body); a domain sees more paths
+entering such a catch.

@@ -192,6 +192,9 @@ final class Composer
 	/** @var array<string, int> */
 	private array $catching = [];
 
+	/** @var int the tries and finally blocks open in every activation: a position of a body entered inside a caller's try throws to it */
+	private int $open = 0;
+
 	/** @var array<string, MethodCall> */
 	private array $hookCalls = [];
 
@@ -570,7 +573,7 @@ final class Composer
 		$reason = self::reasonFor($frame);
 		$out = new Flow();
 		$entered = $states !== [];
-		$throwing = ($this->catching[$frame->activation()] ?? 0) > 0;
+		$throwing = $this->open > 0;
 		$recorded = false;
 		foreach ($program as $index => $node) {
 			if ($states === []) {
@@ -3481,9 +3484,9 @@ final class Composer
 	}
 
 	// A catch is entered from the paths leaving the try by a throw it may take: a throw of the code, and every position
-	// of the try that may throw (throwingAt()). A finally block runs on every way out of the try and its catches but
-	// exit; one it leaves by itself replaces the pending one. A position throws to the tries around it in its own body
-	// only, so a throw of a position leaving the body's outermost try is dropped.
+	// of the try that may throw (throwingAt()), those of the bodies entered from it included. A finally block runs on
+	// every way out of the try and its catches but exit; one it leaves by itself replaces the pending one. A throw of a
+	// position leaving the outermost try open in any activation is dropped.
 
 	/**
 	 * @param list<PathState> $states
@@ -3496,11 +3499,11 @@ final class Composer
 		$catches = $node->getCatches();
 		$finally = $node->getFinally();
 
-		$this->catching[$activation] = $outer + 1;
+		$this->catchingIn($activation, $outer + 1);
 		try {
 			$body = $this->program($node->getBody(), $frame, $states);
 		} finally {
-			$this->catching[$activation] = $outer;
+			$this->catchingIn($activation, $outer);
 		}
 
 		$out = new Flow();
@@ -3515,7 +3518,7 @@ final class Composer
 		if ($catches !== []) {
 			$types = $node->getTypes();
 			$uncaught = $body->states(Flow::THROW);
-			$this->catching[$activation] = $outer + ($finally !== null ? 1 : 0);
+			$this->catchingIn($activation, $outer + ($finally !== null ? 1 : 0));
 			try {
 				foreach ($catches as $index => $catch) {
 					$caught = new Flow();
@@ -3542,14 +3545,14 @@ final class Composer
 					}
 				}
 			} finally {
-				$this->catching[$activation] = $outer;
+				$this->catchingIn($activation, $outer);
 			}
 
 			$out->addAll(Flow::THROW, $uncaught, $reason);
 		}
 
 		$left = $finally === null ? $out : $this->finallyRun($finally, $out, $frame, $reason);
-		if ($outer > 0) {
+		if ($this->open > 0) {
 			return $left;
 		}
 
@@ -3562,6 +3565,12 @@ final class Composer
 		}
 
 		return $left;
+	}
+
+	private function catchingIn(string $activation, int $count): void
+	{
+		$this->open += $count - ($this->catching[$activation] ?? 0);
+		$this->catching[$activation] = $count;
 	}
 
 	// A path leaving by a throw runs the finally block without its class or mark; running on, it throws on as before.

@@ -195,6 +195,30 @@ final class CatchEntries
 		}
 	}
 
+	public function aCalleesPositions(): void
+	{
+		try {
+			$this->threeMarks();
+		} catch (Throwable $e) {
+			$this->handled();
+		}
+	}
+
+	public function aCalleesPositionsPastItsOwnTry(): void
+	{
+		try {
+			$this->threeMarksInATry();
+		} catch (Throwable $e) {
+			$this->handled();
+		}
+	}
+
+	public function aCalleesPositionsWithNoTryOpen(): void
+	{
+		$this->threeMarksInATry();
+		$this->handled();
+	}
+
 	private function first(): void
 	{
 		mark('first');
@@ -203,6 +227,22 @@ final class CatchEntries
 	private function second(): void
 	{
 		mark('second');
+	}
+
+	private function threeMarks(): void
+	{
+		mark('m1');
+		mark('m2');
+		mark('m3');
+	}
+
+	private function threeMarksInATry(): void
+	{
+		try {
+			$this->threeMarks();
+		} finally {
+			mark('finally');
+		}
 	}
 
 	private function handled(): void

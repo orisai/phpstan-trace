@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The tracing core extracted from orisai/phpstan-nette with its history: a path-sensitive, interprocedural walk over
   method bodies, functions and file-level scripts (`Compose\Composer`; a clone is an object of its own with its
   fields copied; the effects within a statement run in PHP's order, a clone, include, assignment, `throw` or `exit`
-  where it is evaluated; a catch is entered from the paths before and after each position of its try that may throw) with the
+  where it is evaluated; a catch is entered from the paths before and after each position of its try that may throw, those of the bodies
+  entered from the try included) with the
   hooks through which an extension says what matters for its domain (`Compose\TraceHooks`; what it learns from the
   outcome a condition had where code is entered on it, `Compose\ConditionOutcomes`), summaries per body
   (`Summary\MethodSummaries`), one rich parse per file shared by the extensions (`Parse\SharedRichParser`), body

@@ -2336,3 +2336,23 @@ phpstan-nette's forms read point can answer a trait method's read in the class t
 facts and drop `locate()`. phpstan-spaghetti's `FileFlow` and `FileVariables` build two `{main}` facts per file today;
 `ofStatements()` makes them one. Nothing changes for a dependent not adopting them: the joined tier, `of()` and
 `completeFile()` answer as before.
+
+### The positions of a body entered inside a try (2026-12-11)
+
+A call the composer enters was one position of the caller's try: the catch saw the paths before and after the call
+and what the body threw by itself, not the paths at the body's own positions that may throw, so a callee undoing an
+effect it made before a throw was not seen half-way (`$this->open(); include $file; $this->close();` in the callee,
+the caller's catch never saw it open). Now a position throws to every try open in any activation, not only in its own
+body (`Composer::$open`, the count of the tries and `finally` blocks open across activations, kept with the per-activation
+`catching`): inside a body entered from a try, each position that may throw adds its paths to the body's throw
+bucket, which leaves through the call (`leaving()`, the callee's locals dropped) to the caller's try, through any
+intermediate body and its own `finally`. A throw of a position is dropped only past the outermost try open in any
+activation, so a body entered with no try open anywhere composes as before. Nothing else changes: the call stays a
+position of its own (a call may fail before the body runs), a body's explicit throws and the class they carry are as
+before, and an implicit throw still carries no class (every catch may take it).
+
+Tested (`SoundnessTest`, `CatchEntries`): with `PartitionedMarkState` the catch around a call of a body marking `m1`,
+`m2`, `m3` is entered by four paths (before the call, after each mark), two before; past the callee's own `try …
+finally` by eight (each mark with and without the finally's, whose own call may throw); a body with a try entered
+with none open drops them as before. The cost is more paths entering a catch of a try that calls into bodies, joined
+per partition as before; measured in [statement-order-differential.md](statement-order-differential.md#3-the-positions-of-a-body-entered-inside-a-try).

@@ -9,7 +9,7 @@ core's API is in their own follow-ups (orisai/phpstan-nette and orisai/phpstan-s
 
 - [The core plan](#the-core-plan): the composer on the facts, steps 7–10, the consumers still to move
 - [Scope tier and scope pass](#scope-tier-and-scope-pass): the expressions a body keeps
-- [Composer](#composer): positions inside an entered body, a loop condition evaluated after a run, what a statement
+- [Composer](#composer): a loop condition evaluated after a run, what a statement
   exposes after its operands, later-invoked callables, a project-wide call index, the parent of the traced object, `goto`,
   generators, values carrying per-field presence
 - [Class hierarchy](#class-hierarchy): properties and abstract methods of the core
@@ -59,12 +59,6 @@ core side.
 
 ## Composer
 
-- **Positions inside an entered body.** A call the composer enters is one position of the caller's try: its catch
-  sees the paths before and after the call and what the body throws by itself, not the paths at the body's own
-  positions that may throw, so a callee undoing an effect it made before a throw is not seen half-way
-  ([general-semantics.md](general-semantics.md#the-composer-enters-a-catch-from-the-positions-of-its-try-2026-12-06)).
-  Exact would be a position throw of the callee's own positions leaving the body while a try of a caller is open
-  (a count of open tries across activations instead of per activation), dropped past the outermost one.
 - **A loop condition evaluated after a run.** `ConditionOutcomes` enters a while or for loop's body on its condition
   and the paths skipping the loop on it false; the paths leaving after a run of the body assume nothing, because the
   composer evaluates the condition once, before the loop (its calls are not repeated per run either). Exact would be

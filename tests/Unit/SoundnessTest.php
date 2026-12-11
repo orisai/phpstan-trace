@@ -284,6 +284,19 @@ final class SoundnessTest extends PHPStanTestCase
 			$this->traceCounting($class, 'manyPartitions', new PartitionedMarkState([]))[1],
 			'thirteen partitions joined past ' . Flow::MAX_PARTITIONS,
 		);
+		self::assertSame(
+			1 + 1 + 4,
+			$this->traceCounting($class, 'aCalleesPositions', new PartitionedMarkState([]))[1],
+			'handled() by the paths before the call and after each mark in the callee',
+		);
+		self::assertSame(
+			[1 + 1 + 1 + 8, 1 + 1 + 1 + 1],
+			[
+				$this->traceCounting($class, 'aCalleesPositionsPastItsOwnTry', new PartitionedMarkState([]))[1],
+				$this->traceCounting($class, 'aCalleesPositionsWithNoTryOpen', new PartitionedMarkState([]))[1],
+			],
+			'each mark with and without the callee\'s finally (its own call may throw too); with no try open, nowhere',
+		);
 	}
 
 	// TracedValueHooks marks a condition naming known() with the outcome it is entered on and enters no code on the
