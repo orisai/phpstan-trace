@@ -168,7 +168,7 @@ Settled:
 5. not declared exactly once, at the file PHPStan reflects, in the scanned set (vendor, two declarations): OPEN
    (`NOT_SCANNED`).
 6. (removed 2026-12-11: an index made incomplete by an `eval` or an unreadable `class_alias()` answered OPEN
-   (`INCOMPLETE`) for every class; [below](#what-the-index-does-not-read-2026-12-11).)
+   (`INCOMPLETE`) for every class; [above](#what-the-index-does-not-read-2026-12-11).)
 7. a counted subclass overrides the method (redeclares the constant; for a class, extends it): OPEN (`EXTENDED`).
 8. test doubles counted: an unknown double OPEN (`UNKNOWN_DOUBLES`), a generated double OPEN (`DOUBLED`), else CLOSED;
    for a constant the generated doubles do not count (a generated double redeclares no constant).
