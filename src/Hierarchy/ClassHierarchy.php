@@ -22,6 +22,7 @@ use function ksort;
 use function mkdir;
 use function putenv;
 use function random_bytes;
+use function realpath;
 use function rename;
 use function serialize;
 use function sha1;
@@ -43,7 +44,7 @@ use const SORT_STRING;
 // subclasses, as the generated doubles (DeclarationScanner::DOUBLES) are.
 /**
  * @phpstan-type Declaration array{file: string, test: bool, class: ClassLike}
- * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, children: array<string, list<int>>, aliases: array<string, string>, aliasNames: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
+ * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, byFile: array<string, array<string, true>>, children: array<string, list<int>>, aliases: array<string, string>, aliasNames: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
  * @phpstan-type TraitMembers array{methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, foreign: list<string>}
  * @phpstan-import-type ClassLike from DeclarationScanner
  * @phpstan-import-type Method from DeclarationScanner
@@ -193,6 +194,21 @@ final class ClassHierarchy
 		return sha1(serialize([$chain, $this->aliasesOf[$lower] ?? []]));
 	}
 
+	// The named class-likes the file declares in code that may run (lowercase), null where the index did not read the
+	// file (not scanned, unreadable): a declaration under `if (false)` or after a top-level `return` is none.
+
+	/**
+	 * @return list<string>|null
+	 */
+	public function declaredIn(string $file): ?array
+	{
+		$index = $this->index();
+		$real = realpath($file);
+		$names = $index['byFile'][$real === false ? $file : $real] ?? null;
+
+		return $names === null ? null : self::keys($names);
+	}
+
 	// The members a trait declared in the scanned files provides (its own methods, aliases and constants, the properties
 	// its body writes, and those of the traits it uses), and the traits it uses the index does not know; null when the
 	// trait is not declared exactly once.
@@ -325,6 +341,7 @@ final class ClassHierarchy
 		$index = [
 			'declarations' => [],
 			'byName' => [],
+			'byFile' => [],
 			'children' => [],
 			'aliases' => [],
 			'aliasNames' => [],
@@ -342,11 +359,13 @@ final class ClassHierarchy
 			$index['files']++;
 			$test = $this->testCode->isTest($file);
 			$inputs[] = [$file, $this->store->versionedHash($file), $test];
+			$index['byFile'][$file] = [];
 			foreach ($facts['classes'] as $class) {
 				$id = count($index['declarations']);
 				$index['declarations'][] = ['file' => $file, 'test' => $test, 'class' => $class];
 				if ($class['name'] !== null) {
 					$index['byName'][strtolower($class['name'])][] = $id;
+					$index['byFile'][$file][strtolower($class['name'])] = true;
 				}
 			}
 
@@ -405,7 +424,7 @@ final class ClassHierarchy
 		$contents = @file_get_contents(substr($environment, $separator + 1));
 		$index = $contents === false ? false : @unserialize($contents, ['allowed_classes' => false]);
 
-		return is_array($index) && isset($index['declarations'], $index['byName'], $index['children'])
+		return is_array($index) && isset($index['declarations'], $index['byName'], $index['byFile'], $index['children'])
 			? self::trusted($index)
 			: null;
 	}

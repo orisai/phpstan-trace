@@ -317,6 +317,17 @@ final class Finality
 		return $this->declaredAt($answer, $this->resolved($class)) ? $answer : null;
 	}
 
+	// The named class-likes the file declares in code that may run (ClassHierarchy::declaredIn()), null where the index
+	// did not read the file. A file's own content decides it.
+
+	/**
+	 * @return list<string>|null
+	 */
+	public function declaredIn(string $file): ?array
+	{
+		return $this->hierarchy->declaredIn($file);
+	}
+
 	// The reflection of the class an alias stands for (canonicalName()); PHPStan may reflect a declaration of the alias's
 	// name that never runs (`if (false) { class Old extends New {} }` beside `class_alias(New::class, Old::class)`).
 	public function canonicalClass(ClassReflection $class, ?Scope $scope = null): ClassReflection

@@ -218,8 +218,9 @@ removed `HierarchyAnswer::isComplete()` and `FinalityAnswer::INCOMPLETE`; added 
 $class): string`, `Finality::canonicalClass(ClassReflection $class): ClassReflection` and
 `ClassHierarchy::canonicalName()` (the original of a literal `class_alias()`); later the same day
 `Finality::canonicalName(…, ?Scope $scope = null)`, `canonicalClass(…, ?Scope $scope = null)` (tracking the
-resolution on the scope), `Finality::aliasDependency(string $class)`, `Finality::ALIASES` and
-`ClassHierarchy::aliasDigest()`. Behaviour: an `eval`, an unreadable `class_alias()` and code that cannot run are not
+resolution on the scope), `Finality::aliasDependency(string $class)`, `Finality::ALIASES`,
+`ClassHierarchy::aliasDigest()`, and `Finality::declaredIn(string $file)` / `ClassHierarchy::declaredIn()` (the named
+class-likes a file declares in code that may run). Behaviour: an `eval`, an unreadable `class_alias()` and code that cannot run are not
 read; every `Finality` answer about an alias is its original's, the dependency staying on the asked name;
 `ClassHierarchyValueExtension` answers a key ending in `Finality::ALIASES` with the alias digest of the name; the
 hierarchy facts store's format is 5.

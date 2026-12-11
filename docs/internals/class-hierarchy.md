@@ -115,7 +115,10 @@ Now:
   `die` that starts a statement at the top level of the file (of a namespace block too: it ends the file). Nothing in
   it counts: no class, alias or double. A conditional `exit` (`$ok or exit;`, `if ($x) return;`) is not such a stop.
 - **A dead declaration without an alias is no class** (the coordinator's recommendation): it never exists at runtime;
-  a class only it declares is not declared in the scanned set (`NOT_SCANNED`).
+  a class only it declares is not declared in the scanned set (`NOT_SCANNED`). `Finality::declaredIn($file)` lists the
+  named class-likes a file declares in code that may run (null for a file the index did not read), so a dependent
+  reading declarations from the syntax tree (phpstan-nette's `DeclaredHierarchy`) drops the others; the file's own
+  content decides it, so it needs no dependency beyond the file.
 - **An alias is its original everywhere**: a class extending `OldName` is a subclass of `NewName`, the answers about
   `OldName` are `NewName`'s (`HierarchyAnswer` of either name; the dead declaration's methods, constants, constructor
   and writes count nowhere). `ClassHierarchy::canonicalName()` / `Finality::canonicalName()` resolve a name to the

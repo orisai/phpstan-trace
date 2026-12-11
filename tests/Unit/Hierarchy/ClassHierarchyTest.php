@@ -333,10 +333,14 @@ final class ClassHierarchyTest extends BaseTestCase
 	public function testADeclarationThatNeverRunsIsNoClass(): void
 	{
 		$this->write('src/Dead.php', 'if (false) { class Dead extends Plain {} } return; class Late extends Plain {}');
+		$this->write('src/Live.php', 'class Live {} if (false) { class LiveDead {} } interface LiveContract {}');
 		$hierarchy = $this->hierarchy();
 		self::assertSame([], $hierarchy->answer('App\Dead', false)->getFiles());
 		self::assertSame([], $hierarchy->answer('App\Late', false)->getFiles());
 		self::assertSame([], $hierarchy->answer('App\Plain', false)->getSubclasses());
+		self::assertSame([], $hierarchy->declaredIn($this->dir . '/src/Dead.php'));
+		self::assertSame(['app\live', 'app\livecontract'], $hierarchy->declaredIn($this->dir . '/src/Live.php'));
+		self::assertNull($hierarchy->declaredIn($this->dir . '/vendor/acme/VendorChild.php'));
 	}
 
 	public function testAnUnreadableDoubleIsReported(): void
