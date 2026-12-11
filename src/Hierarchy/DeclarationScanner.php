@@ -43,7 +43,6 @@ use const T_DOLLAR_OPEN_CURLY_BRACES;
 use const T_DOUBLE_ARROW;
 use const T_DOUBLE_COLON;
 use const T_ENUM;
-use const T_EVAL;
 use const T_EXTENDS;
 use const T_FINAL;
 use const T_FUNCTION;
@@ -82,13 +81,13 @@ use const T_XOR_EQUAL;
 
 // What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
 // classes included) with its parent, interfaces, used traits, declared methods and constants, the properties its body
-// writes (WRITES), modifiers and whether it is declared conditionally; the literal class_alias() pairs; eval and non-literal class_alias() calls; the classes test-double APIs
-// are handed by name.
+// writes (WRITES), modifiers and whether it is declared conditionally; the literal class_alias() pairs (one with an
+// argument it cannot read is not read, as an eval is not); the classes test-double APIs are handed by name.
 /**
  * @phpstan-type Method array{string, string, bool, bool, bool}
  * @phpstan-type Constant array{string, bool}
  * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
- * @phpstan-type Facts array{classes: list<ClassLike>, aliases: list<array{string, string}>, unknownAliases: list<int>, evals: list<int>, doubles: list<array{string, string, int}>, unknownDoubles: list<array{string, int}>}
+ * @phpstan-type Facts array{classes: list<ClassLike>, aliases: list<array{string, string}>, doubles: list<array{string, string, int}>, unknownDoubles: list<array{string, int}>}
  *
  * @internal
  */
@@ -176,12 +175,6 @@ final class DeclarationScanner
 	/** @var list<array{string, string}> */
 	private array $aliases = [];
 
-	/** @var list<int> */
-	private array $unknownAliases = [];
-
-	/** @var list<int> */
-	private array $evals = [];
-
 	/** @var list<array{string, string, int}> */
 	private array $doubles = [];
 
@@ -209,8 +202,6 @@ final class DeclarationScanner
 		return [
 			'classes' => $scanner->classes,
 			'aliases' => $scanner->aliases,
-			'unknownAliases' => $scanner->unknownAliases,
-			'evals' => $scanner->evals,
 			'doubles' => $scanner->doubles,
 			'unknownDoubles' => $scanner->unknownDoubles,
 		];
@@ -285,12 +276,6 @@ final class DeclarationScanner
 				continue;
 			}
 
-			if ($id === T_EVAL) {
-				$this->evals[] = $token[2];
-
-				continue;
-			}
-
 			$name = $this->nameText($token);
 			if ($name === null) {
 				continue;
@@ -298,7 +283,7 @@ final class DeclarationScanner
 
 			$lower = strtolower(ltrim($name, '\\'));
 			if ($lower === 'class_alias' && $this->isFunctionCall($i)) {
-				$this->classAlias($i, $token[2]);
+				$this->classAlias($i);
 			} elseif (isset(self::DOUBLES[$lower]) && $this->isCall($i)) {
 				$this->double($i, $lower, 0, $token[2]);
 			} elseif (isset(self::SECOND_ARGUMENT_DOUBLES[$lower]) && $this->isCall($i)) {
@@ -818,20 +803,18 @@ final class DeclarationScanner
 		}
 	}
 
-	private function classAlias(int $i, int $line): void
+	private function classAlias(int $i): void
 	{
 		$arguments = $this->arguments($this->skip($i + 1));
-		if (count($arguments) >= 2) {
-			$original = $this->literalClass($arguments[0][0], $arguments[0][1]);
-			$alias = $this->literalClass($arguments[1][0], $arguments[1][1]);
-			if ($original !== null && $alias !== null && count($original) === 1 && count($alias) === 1) {
-				$this->aliases[] = [$original[0], $alias[0]];
-
-				return;
-			}
+		if (count($arguments) < 2) {
+			return;
 		}
 
-		$this->unknownAliases[] = $line;
+		$original = $this->literalClass($arguments[0][0], $arguments[0][1]);
+		$alias = $this->literalClass($arguments[1][0], $arguments[1][1]);
+		if ($original !== null && $alias !== null && count($original) === 1 && count($alias) === 1) {
+			$this->aliases[] = [$original[0], $alias[0]];
+		}
 	}
 
 	private function double(int $i, string $api, int $position, int $line): void

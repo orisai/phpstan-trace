@@ -43,7 +43,7 @@ use const SORT_STRING;
 // subclasses, as the generated doubles (DeclarationScanner::DOUBLES) are.
 /**
  * @phpstan-type Declaration array{file: string, test: bool, class: ClassLike}
- * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, children: array<string, list<int>>, aliases: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, evals: list<array{string, int}>, unknownAliases: list<array{string, int}>, files: int}
+ * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, children: array<string, list<int>>, aliases: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
  * @phpstan-type TraitMembers array{methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, foreign: list<string>}
  * @phpstan-import-type ClassLike from DeclarationScanner
  * @phpstan-import-type Method from DeclarationScanner
@@ -278,8 +278,6 @@ final class ClassHierarchy
 			'aliases' => [],
 			'doubles' => [],
 			'unknownDoubles' => [],
-			'evals' => [],
-			'unknownAliases' => [],
 			'files' => 0,
 		];
 		$inputs = [];
@@ -310,14 +308,6 @@ final class ClassHierarchy
 
 			foreach ($facts['unknownDoubles'] as [$api, $line]) {
 				$index['unknownDoubles'][] = [$file, $api, $line];
-			}
-
-			foreach ($facts['evals'] as $line) {
-				$index['evals'][] = [$file, $line];
-			}
-
-			foreach ($facts['unknownAliases'] as $line) {
-				$index['unknownAliases'][] = [$file, $line];
 			}
 		}
 
@@ -453,8 +443,6 @@ final class ClassHierarchy
 			$withTests ? self::withoutWrites($tests) : [],
 			$withTests ? $doubled : [],
 			$withTests ? $unknownDoubles : [],
-			$index['evals'],
-			$index['unknownAliases'],
 		];
 		$writes = [];
 		foreach ($withTests ? [$production, $tests] : [$production] as $subclasses) {
@@ -470,8 +458,6 @@ final class ClassHierarchy
 			$tests,
 			$doubled,
 			$unknownDoubles,
-			$index['evals'],
-			$index['unknownAliases'],
 			$withTests,
 			sha1(serialize($parts)),
 			sha1(serialize([$parts, $writes])),

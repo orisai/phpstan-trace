@@ -27,21 +27,22 @@ name), the declared constants (name, visibility, `final`; since 2026-12-07), the
 2026-12-07, below), `final`, `abstract`, whether the declaration is conditional (inside a function, an `if` or any other block but a
 namespace), its line, and for a class with a constructor whether it calls `parent::__construct()`.
 
-Per file besides: the literal `class_alias('A', 'B')` / `class_alias(A::class, B::class)` pairs, the `class_alias()`
-calls with an argument it cannot read, the `eval` sites, and the test doubles (below).
+Per file besides: the literal `class_alias('A', 'B')` / `class_alias(A::class, B::class)` pairs and the test doubles
+(below). An `eval` and a `class_alias()` with an argument it cannot read are not read
+([below](#what-the-index-does-not-read-2026-12-11)).
 
 `Hierarchy\ClassHierarchy` joins the files: for a class, its production subclasses and its test-declared subclasses,
 direct and transitive (through aliases, anonymous classes included), the generated doubles of it or of a subclass, the
 unknown doubles. `Hierarchy\HierarchyAnswer` answers "is X extended", "the subclasses of X", "does a subclass override
 m" (`getOverriders(m)`: the subclasses declaring m, or using a trait the index does not know), "does a subclass
 redeclare constant c" (`getRedeclarers(c)`, the same with constants, a trait's constants included), "is X declared
-once" and "is the index complete" (no `eval`, no unreadable `class_alias()`).
+once".
 
 ### What the dependents read (2026-12-07)
 
 `Finality::hierarchyOf($class, $consumerFile, $scope)` hands a dependent the `HierarchyAnswer` of a class in either
-project type (null for a final class, an enum, a trait, a class not declared once in the scanned set, an
-incomplete index), its dependency tracked on the scope:
+project type (null for a final class, an enum, a trait, a class not declared once in the scanned set), its dependency
+tracked on the scope:
 - **the subclasses with their files**: `getSubclasses()` (counted ones), `getConcreteSubclasses()` (no abstract class,
   interface or trait: those of which an object exists, anonymous classes and enums included); each entry's `file`,
   `line`, `kind`, `abstract`, `parent`;
@@ -62,6 +63,27 @@ incomplete index), its dependency tracked on the scope:
   `->{...}`) writes `*`, which counts for every property; a trait the index does not know may write anything.
   Not seen: a write through a reference taken elsewhere, `Closure::bind()`, reflection; a property written by a
   `__set()` is not a declared property's write.
+
+### What the index does not read (2026-12-11)
+
+The owner's ruling: "I'd just ignore eval because it is almost never used and frowned upon and I doubt it would be used
+for components. Unreadable class_alias can be ignored as well." An `eval` and a `class_alias()` with an argument the
+scan cannot read (not a string literal or `X::class`, or naming more than one class) are skipped by
+`DeclarationScanner`, in every project type: a class declared through either is not in the index, as one in an
+excluded file is not, and every class keeps its answer. Until then either made the index incomplete for every class
+(`Finality` answered OPEN, `INCOMPLETE`; `hierarchyOf()` null), so one `eval` anywhere in the scanned code, a test's
+included, turned every closed project's widening off. A readable `class_alias('A', 'B')` keeps doing what it did: `B`
+names `A`, so a class extending `B` is a subclass of `A` (and of `B`), the answers about either name are the same.
+
+Nothing makes the index incomplete for every class any more (`HierarchyAnswer::isComplete()` and the reason
+`INCOMPLETE` are gone, the facts store format is 4). What is still not known, per class, and answered as before:
+- a class not declared exactly once, at the file PHPStan reflects, in the scanned set (vendor, two declarations, a
+  class only an `eval` or an excluded file declares): OPEN (`NOT_SCANNED`), `hierarchyOf()` null;
+- a trait the index does not know, used by a subclass: the subclass may declare any method or constant and write any
+  property (`foreignTraits`);
+- a test double of a class the scan cannot read, when doubles count: every class OPEN (`UNKNOWN_DOUBLES`);
+- code outside the scanned set (vendor, an excluded file, tests outside the test paths): not seen, the user's to answer
+  for ([below](#excludepaths)).
 
 ## The scanned set (`Hierarchy\ScannedFiles`)
 
@@ -145,7 +167,8 @@ Settled:
 4. here the value dependency is recorded on `$scope`;
 5. not declared exactly once, at the file PHPStan reflects, in the scanned set (vendor, two declarations): OPEN
    (`NOT_SCANNED`).
-6. the index is incomplete (`eval`, an unreadable `class_alias()`): OPEN (`INCOMPLETE`).
+6. (removed 2026-12-11: an index made incomplete by an `eval` or an unreadable `class_alias()` answered OPEN
+   (`INCOMPLETE`) for every class; [below](#what-the-index-does-not-read-2026-12-11).)
 7. a counted subclass overrides the method (redeclares the constant; for a class, extends it): OPEN (`EXTENDED`).
 8. test doubles counted: an unknown double OPEN (`UNKNOWN_DOUBLES`), a generated double OPEN (`DOUBLED`), else CLOSED;
    for a constant the generated doubles do not count (a generated double redeclares no constant).
@@ -196,7 +219,7 @@ snapshot (5.7 MB) ~12 ms; the last is now skipped when the inputs did not change
 The answer is a per-class value dependency (`ClassHierarchyValueExtension`, a PHPStan 2.4 `ResultCacheValueExtension`):
 `Finality` calls `$scope->trackValueDependency()` with the key `lowercase class name` (`"\0tests"` appended when the
 answer counts test code). The value is a digest of what the answer reads: the subclasses with their methods, constants and traits,
-the doubles when counted, the `eval` sites and unreadable aliases. A new subclass in a new file moves the digest of its
+the doubles when counted. A new subclass in a new file moves the digest of its
 parents only; PHPStan re-analyses exactly the files that asked about them. An edit inside a method body moves nothing.
 A dependent's persisted store records the same dependency with `Finality::dependency()`.
 
@@ -233,9 +256,9 @@ possible, removing it turns it back, an unrelated edit re-analyses that file alo
 
 | Trap | Handling |
 |---|---|
-| `class_alias()` with literals | the alias joins the parent's subclasses |
-| `class_alias()` otherwise | the index is incomplete: every answer OPEN (`INCOMPLETE`) |
-| `eval` | incomplete, as above |
+| `class_alias()` with literals | the alias names the original class: a class extending the alias joins the original's subclasses |
+| `class_alias()` otherwise | not read (2026-12-11) |
+| `eval` | not read (2026-12-11) |
 | anonymous class | a subclass without a name; it overrides like any other |
 | abstract classes, interfaces | answered from their subclasses / implementations |
 | traits | never widened (`NOT_A_CLASS`): asked through the using class |

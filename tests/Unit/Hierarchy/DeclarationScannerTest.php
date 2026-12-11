@@ -187,7 +187,7 @@ PHP);
 		self::assertTrue($facts['classes'][2]['conditional']);
 	}
 
-	public function testAliasesEvalAndTheirUnreadableForms(): void
+	public function testOnlyLiteralAliasesAreReadAndEvalIsNot(): void
 	{
 		$facts = self::scan(<<<'PHP'
 <?php
@@ -200,8 +200,8 @@ eval('class Z {}');
 PHP);
 
 		self::assertSame([['App\A', 'App\B'], ['App\A', 'App\C']], $facts['aliases']);
-		self::assertSame([5], $facts['unknownAliases']);
-		self::assertSame([7], $facts['evals']);
+		self::assertSame([], $facts['classes']);
+		self::assertSame(['classes', 'aliases', 'doubles', 'unknownDoubles'], array_keys($facts));
 	}
 
 	public function testTestDoubles(): void

@@ -28,8 +28,6 @@ final class FinalityAnswer
 
 	public const NOT_A_CLASS = 'notAClass';
 
-	public const INCOMPLETE = 'incomplete';
-
 	public const EXTENDED = 'extended';
 
 	public const DOUBLED = 'doubled';

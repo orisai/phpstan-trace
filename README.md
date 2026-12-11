@@ -67,7 +67,8 @@ In a `closed` project, a non-final class no class of your `paths`, `scanFiles`, 
 (no subclass overriding the method, for a method; redeclaring it, for a constant) is read as final, an abstract class
 too (its code runs in its subclasses, which decide), and an interface no class implements; vendor never counts, nor does a file `excludePaths`
 excludes from scanning (`analyseAndScan`, or the flat list): a subclass you keep there is yours to answer for. A file
-excluded from analysis only (`analyse`) still counts, as PHPStan still knows its classes. `countTestDoubles` (default `true`)
+excluded from analysis only (`analyse`) still counts, as PHPStan still knows its classes. A class declared by `eval()`
+or named by a `class_alias()` whose arguments are not literal is not read either. `countTestDoubles` (default `true`)
 decides whether your test doubles count as subclasses, one switch for both kinds: those your tests create (PHPUnit,
 Mockery, Prophecy; such a double may override any method that is not final and skip the constructor) and those your
 tests declare (a class of your test paths extending yours, counted by the methods it declares). With `true` a class

@@ -202,7 +202,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			),
 			'Hierarchy/ClassHierarchy.php' => array_fill_keys(['answers', 'traitMembers'], self::INPUT_ONLY),
 			'Hierarchy/DeclarationScanner.php' => array_fill_keys(
-				['uses', 'classes', 'bodies', 'open', 'aliases', 'unknownAliases', 'evals', 'doubles', 'unknownDoubles'],
+				['uses', 'classes', 'bodies', 'open', 'aliases', 'doubles', 'unknownDoubles'],
 				'per file: the scanner object lives for the token scan of one file',
 			),
 			'Hierarchy/HierarchyFactsStore.php' => ['computed' => self::INPUT_ONLY],

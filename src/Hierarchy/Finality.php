@@ -89,9 +89,9 @@ final class Finality
 
 	// What the index knows of the class's subclasses, asked from the file (its test code counted as for the other
 	// answers), in either project type: their declarations, the concrete ones, their constructors, their doubles; null
-	// where the index does not answer (a final class, an enum, a trait, a class not declared once in the scanned set, an
-	// incomplete index). The answer's dependency (dependency()) is tracked on the scope; the properties the subclasses
-	// write are not covered by it, ask writersOf().
+	// where the index does not answer (a final class, an enum, a trait, a class not declared once in the scanned set). The
+	// answer's dependency (dependency()) is tracked on the scope; the properties the subclasses write are not covered by
+	// it, ask writersOf().
 	public function hierarchyOf(
 		ClassReflection $class,
 		?string $consumerFile = null,
@@ -205,17 +205,6 @@ final class Finality
 			);
 		}
 
-		if (!$answer->isComplete()) {
-			return new FinalityAnswer(
-				FinalityAnswer::OPEN,
-				FinalityAnswer::INCOMPLETE,
-				$name,
-				$method,
-				$constant,
-				$interface,
-			);
-		}
-
 		if ($this->replacing($answer->getSubclasses(), $interface, $method, $constant) !== []) {
 			return new FinalityAnswer(
 				FinalityAnswer::OPEN,
@@ -298,7 +287,7 @@ final class Finality
 
 		$answer = $this->hierarchy->answer($class->getName(), $this->withTests($consumerFile));
 
-		return $this->declaredAt($answer, $class) && $answer->isComplete() ? $answer : null;
+		return $this->declaredAt($answer, $class) ? $answer : null;
 	}
 
 	private function declaredAt(HierarchyAnswer $answer, ClassReflection $class): bool

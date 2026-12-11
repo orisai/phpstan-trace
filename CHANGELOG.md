@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The class hierarchy of the scanned code, built in every project type (`Hierarchy\ClassHierarchy`): every class-like of the configured paths,
   `scanFiles`, `scanDirectories` and the test paths but the files PHPStan excludes from scanning (`excludePaths`
   `analyseAndScan` or the flat list; a file excluded from analysis only stays), anonymous classes included, with its
-  parent, interfaces, traits, declared methods and constants, the literal `class_alias()` pairs, and the test doubles test code
+  parent, interfaces, traits, declared methods and constants, the literal `class_alias()` pairs (an `eval()` and a
+  `class_alias()` of names it cannot read are not read), and the test doubles test code
   creates (PHPUnit, Mockery, Prophecy) or declares; built before analysis, cached per file by content hash, tracked
   per class as a value dependency (`Hierarchy\ClassHierarchyValueExtension`), handed to the workers in a snapshot
   named by its inputs and kept while they do not change; the decision whether a class, a method

@@ -16,6 +16,7 @@ use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\AbstractBase;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\AbstractOne;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\AliasedBase;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Base;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Concrete;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Contract;
@@ -57,7 +58,18 @@ final class FinalityTest extends PHPStanTestCase
 		foreach ([true, false] as $counted) {
 			$label = $counted ? 'counted' : 'not counted';
 
+			// An eval and a class_alias() of a name it cannot read (Evaluated.php) are not read.
 			yield "closed, $label: a class nothing extends" => ['closed', $counted, Plain::class, 'helper', FinalityAnswer::CLOSED, null];
+
+			yield "closed, $label: a method a subclass of a literal class_alias() overrides" => [
+				'closed',
+				$counted,
+				AliasedBase::class,
+				'helper',
+				FinalityAnswer::OPEN,
+				FinalityAnswer::EXTENDED,
+			];
+
 			yield "closed, $label: a class a production subclass extends" => [
 				'closed',
 				$counted,

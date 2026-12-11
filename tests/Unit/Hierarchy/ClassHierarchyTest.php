@@ -112,7 +112,6 @@ final class ClassHierarchyTest extends BaseTestCase
 		);
 		self::assertFalse($hierarchy->answer('App\Twice', false)->isDeclaredOnce());
 		self::assertSame([], $hierarchy->answer('App\Unknown', false)->getFiles());
-		self::assertTrue($base->isComplete());
 	}
 
 	public function testAnUnknownTraitMayDeclareAnyMethod(): void
@@ -253,10 +252,18 @@ final class ClassHierarchyTest extends BaseTestCase
 		self::assertSame($included, $this->digests());
 	}
 
-	public function testEvalAndAnUnreadableAliasMakeTheIndexIncomplete(): void
+	public function testEvalAndAnUnreadableAliasAreNotRead(): void
 	{
-		$this->write('src/Evil.php', 'eval("class X extends Plain {}");');
-		self::assertFalse($this->hierarchy()->answer('App\Plain', false)->isComplete());
+		$before = $this->digests();
+
+		$this->write('src/Evil.php', 'eval("class X extends Plain {}"); class_alias($name, \'App\Other\');');
+		$hierarchy = $this->hierarchy();
+		self::assertSame([], $hierarchy->answer('App\Plain', false)->getSubclasses());
+		self::assertSame(
+			['App\Child', 'App\GrandChild'],
+			array_column($hierarchy->answer('App\Base', false)->getSubclasses(), 'name'),
+		);
+		self::assertSame($before, $this->digests());
 	}
 
 	public function testAnUnreadableDoubleIsReported(): void

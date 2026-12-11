@@ -7,8 +7,8 @@ use function in_array;
 use function strtolower;
 
 // What the class hierarchy index knows of one class: where it is declared and what it declares, the classes declared to
-// extend it (production code and test code apart) with what each declares, its test doubles, and what makes the index
-// incomplete for every class (eval, a class_alias() of names it cannot read, a test double of a class it cannot read).
+// extend it (production code and test code apart) with what each declares, its test doubles and the test doubles of a
+// class it cannot read.
 // A subclass entry: its kind (DeclarationScanner::CLASS_, ...), `abstract`, its parent as written, where it is declared,
 // its methods (lowercase name => [name, visibility, final, abstract, static]) and constants (name => [visibility,
 // final]) with those of the traits it uses, the properties it may write (DeclarationScanner::WRITES; `*` a dynamic
@@ -42,12 +42,6 @@ final class HierarchyAnswer
 	/** @var list<array{string, string, int}> */
 	private array $unknownDoubles;
 
-	/** @var list<array{string, int}> */
-	private array $evals;
-
-	/** @var list<array{string, int}> */
-	private array $unknownAliases;
-
 	private bool $withTests;
 
 	private string $digest;
@@ -61,8 +55,6 @@ final class HierarchyAnswer
 	 * @param list<Subclass> $tests
 	 * @param list<array{string, string, int, bool}> $doubles
 	 * @param list<array{string, string, int}> $unknownDoubles
-	 * @param list<array{string, int}> $evals
-	 * @param list<array{string, int}> $unknownAliases
 	 */
 	public function __construct(
 		array $files,
@@ -71,8 +63,6 @@ final class HierarchyAnswer
 		array $tests,
 		array $doubles,
 		array $unknownDoubles,
-		array $evals,
-		array $unknownAliases,
 		bool $withTests,
 		string $digest,
 		string $writesDigest
@@ -84,8 +74,6 @@ final class HierarchyAnswer
 		$this->tests = $tests;
 		$this->doubles = $doubles;
 		$this->unknownDoubles = $unknownDoubles;
-		$this->evals = $evals;
-		$this->unknownAliases = $unknownAliases;
 		$this->withTests = $withTests;
 		$this->digest = $digest;
 		$this->writesDigest = $writesDigest;
@@ -110,12 +98,6 @@ final class HierarchyAnswer
 	public function getDeclaration(): ?array
 	{
 		return $this->declaration;
-	}
-
-	// Whether the index is complete for any class: no eval and no class_alias() of names it cannot read.
-	public function isComplete(): bool
-	{
-		return $this->evals === [] && $this->unknownAliases === [];
 	}
 
 	/**
