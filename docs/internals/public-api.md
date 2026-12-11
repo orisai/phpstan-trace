@@ -205,11 +205,12 @@ its subclasses and an interface from its implementations (were `NOT_A_CLASS`), a
 hierarchy facts store's format is 2.
 
 Added 2026-12-07 (what the dependents read of the hierarchy, [class-hierarchy.md](class-hierarchy.md#what-the-dependents-read-2026-12-07)):
-`Finality::hierarchyOf()`, `writersOf()`, `Finality::WRITES`, `dependency(…, bool $writes = false)`;
-`HierarchyAnswer::getDeclaration()`, `getConcreteSubclasses()`, `getConstructorSkippers()`,
-`getConstructorSkippingDoubles()`, `getWriters()`, `getWritesDigest()`; a subclass entry's `methods` and `constants`
-are maps with the modifiers (were lists of names), with `parent`, `writes` and `runsConstructor` added;
-`ClassHierarchy::traitMembers()` returns the members by kind. Internal: `DeclarationScanner::WRITES`. Behaviour:
+`Finality::hierarchyOf()`, `writersOf()`, `accessorsOf()` (2026-12-11), `Finality::WRITES`, `dependency(…, bool
+$writes = false)`; `HierarchyAnswer::getDeclaration()`, `getConcreteSubclasses()`, `getConstructorSkippers()`,
+`getConstructorSkippingDoubles()`, `getWriters()`, `getAccessors()` (2026-12-11), `getWritesDigest()`; a subclass
+entry's `methods` and `constants` are maps with the modifiers (were lists of names), with `parent`, `writes`,
+`accesses` (2026-12-11) and `runsConstructor` added;
+`ClassHierarchy::traitMembers()` returns the members by kind. Internal: `DeclarationScanner::WRITES`, `DeclarationScanner::ACCESSES`. Behaviour:
 `ClassHierarchyValueExtension` answers a key ending in `Finality::WRITES` with the writes digest; the hierarchy facts
 store's format is 3.
 
@@ -223,4 +224,4 @@ resolution on the scope), `Finality::aliasDependency(string $class)`, `Finality:
 class-likes a file declares in code that may run). Behaviour: an `eval`, an unreadable `class_alias()` and code that cannot run are not
 read; every `Finality` answer about an alias is its original's, the dependency staying on the asked name;
 `ClassHierarchyValueExtension` answers a key ending in `Finality::ALIASES` with the alias digest of the name; the
-hierarchy facts store's format is 5.
+hierarchy facts store's format is 5 (6 since the accesses).

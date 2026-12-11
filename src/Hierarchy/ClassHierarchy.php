@@ -45,7 +45,7 @@ use const SORT_STRING;
 /**
  * @phpstan-type Declaration array{file: string, test: bool, class: ClassLike}
  * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, byFile: array<string, array<string, true>>, children: array<string, list<int>>, aliases: array<string, string>, aliasNames: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
- * @phpstan-type TraitMembers array{methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, foreign: list<string>}
+ * @phpstan-type TraitMembers array{methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, accesses: list<string>, foreign: list<string>}
  * @phpstan-import-type ClassLike from DeclarationScanner
  * @phpstan-import-type Method from DeclarationScanner
  * @phpstan-import-type Constant from DeclarationScanner
@@ -244,6 +244,7 @@ final class ClassHierarchy
 		$methods = [];
 		$constants = [];
 		$writes = [];
+		$accesses = [];
 		$foreign = [];
 		foreach ($class['traits'] as $used) {
 			$usedMembers = $this->traitMembers($used);
@@ -257,6 +258,10 @@ final class ClassHierarchy
 			$constants = $usedMembers['constants'] + $constants;
 			foreach ($usedMembers['writes'] as $property) {
 				$writes[$property] = true;
+			}
+
+			foreach ($usedMembers['accesses'] as $property) {
+				$accesses[$property] = true;
 			}
 
 			foreach ($usedMembers['foreign'] as $name) {
@@ -276,6 +281,10 @@ final class ClassHierarchy
 			$writes[$property] = true;
 		}
 
+		foreach ($class['accesses'] as $property) {
+			$accesses[$property] = true;
+		}
+
 		ksort($methods, SORT_STRING);
 		ksort($constants, SORT_STRING);
 
@@ -283,6 +292,7 @@ final class ClassHierarchy
 			'methods' => $methods,
 			'constants' => $constants,
 			'writes' => self::keys($writes),
+			'accesses' => self::keys($accesses),
 			'foreign' => self::keys($foreign),
 		];
 	}
@@ -519,7 +529,7 @@ final class ClassHierarchy
 		$writes = [];
 		foreach ($withTests ? [$production, $tests] : [$production] as $subclasses) {
 			foreach ($subclasses as $subclass) {
-				$writes[] = [$subclass['name'], $subclass['writes'], $subclass['foreignTraits']];
+				$writes[] = [$subclass['name'], $subclass['writes'], $subclass['accesses'], $subclass['foreignTraits']];
 			}
 		}
 
@@ -545,6 +555,7 @@ final class ClassHierarchy
 		$without = [];
 		foreach ($subclasses as $subclass) {
 			$subclass['writes'] = [];
+			$subclass['accesses'] = [];
 			$without[] = $subclass;
 		}
 
@@ -577,6 +588,7 @@ final class ClassHierarchy
 			'methods' => $members['methods'],
 			'constants' => $members['constants'],
 			'writes' => $members['writes'],
+			'accesses' => $members['accesses'],
 			'foreignTraits' => $members['foreign'],
 			'constructor' => $constructor,
 			'runsConstructor' => $runs,

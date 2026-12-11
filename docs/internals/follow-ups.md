@@ -133,7 +133,7 @@ T4 and T5):
   optimistic); with the index it is the join of the known implementations.
 - What the dependents read of the hierarchy (2026-12-07, [class-hierarchy.md](class-hierarchy.md#what-the-dependents-read-2026-12-07)):
   the concrete subclasses, what each declares, whether constructing one runs the class's constructor, which may write a
-  property. Not offered: a call index (who calls a public method or writes a public property from outside the class's
+  property, which access it at all (2026-12-11). Not offered: a call index (who calls a public method or writes a public property from outside the class's
   hierarchy, phpstan-nette's N10 for public members); a trait's `m as protected;` (a visibility change without an
   alias) is not read, the method keeps the trait's visibility.
 

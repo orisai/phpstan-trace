@@ -63,6 +63,13 @@ tracked on the scope:
   `->{...}`) writes `*`, which counts for every property; a trait the index does not know may write anything.
   Not seen: a write through a reference taken elsewhere, `Closure::bind()`, reflection; a property written by a
   `__set()` is not a declared property's write.
+- **property accesses** (2026-12-11): `Finality::accessorsOf($class, $property, $consumerFile, $scope)`
+  (`HierarchyAnswer::getAccessors()`): the counted subclasses whose body accesses the property at all, read or
+  written: every `->p`, `?->p` or `::$p` that is no method call (`->p(`), a write included. A subclass may change what
+  a property holds without writing it (`$this->form->addText('x')` reads `form`). `*` (a dynamic name) and a trait the
+  index does not know count for every property, as for the writes; a generated double has no code of the project and
+  accesses nothing. Tracked under the writes key (`dependency($class, $file, true)`), so a body edit adding an access
+  moves only that digest. The facts store format is 6.
 
 ### What the index does not read (2026-12-11)
 
@@ -136,7 +143,7 @@ Now:
   `ClassHierarchyTest::testTheAliasDigestMovesWhenAnAliasForOrOfTheNameAppearsOrGoes`; phpstan-nette's
   `AliasResolutionInvalidationTest`.
 
-The facts store format is 5. Pinned: `DeclarationScannerTest::testCodeThatCannotRunIsNotRead`,
+The facts store format was 5 (6 since the properties a body accesses, below). Pinned: `DeclarationScannerTest::testCodeThatCannotRunIsNotRead`,
 `testABracedNamespaceEndsAtItsTopLevelExit`, `ClassHierarchyTest::testADeclarationThatNeverRunsBesideAnAliasIsTheOriginal`
 (alias and dead declaration in the original's file and in another), `testADeclarationThatNeverRunsIsNoClass`,
 `FinalityTest` (`Renamed` / `RenamedOld`).
@@ -279,10 +286,11 @@ the doubles when counted. A new subclass in a new file moves the digest of its
 parents only; PHPStan re-analyses exactly the files that asked about them. An edit inside a method body moves nothing.
 A dependent's persisted store records the same dependency with `Finality::dependency()`.
 
-The properties the subclasses write are kept out of that digest, so a body edit adding a write moves nothing for the
-finality answers: `HierarchyAnswer::getWritesDigest()` covers them too, under the key with `Finality::WRITES` appended
-(`writersOf()` tracks it, `dependency($class, $file, true)` names it). Pinned by
-`ClassHierarchyTest::testThePropertiesSubclassesWriteMoveOnlyTheWritesDigest`.
+The properties the subclasses write or access are kept out of that digest, so a body edit adding a write or an access
+moves nothing for the finality answers: `HierarchyAnswer::getWritesDigest()` covers them too, under the key with
+`Finality::WRITES` appended (`writersOf()` and `accessorsOf()` track it, `dependency($class, $file, true)` names it).
+Pinned by `ClassHierarchyTest::testThePropertiesSubclassesWriteMoveOnlyTheWritesDigest` and
+`testThePropertiesSubclassesAccessMoveOnlyTheWritesDigest`.
 
 A config change moving a file in or out of the scanned set (`excludePaths`, `paths`, `scanDirectories`, the test
 paths) cannot serve a stale membership. PHPStan's result cache meta holds the project config (`excludePaths` is not

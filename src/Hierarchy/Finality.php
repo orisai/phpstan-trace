@@ -125,7 +125,7 @@ final class Finality
 	}
 
 	// The counted subclasses that may write the property (HierarchyAnswer::getWriters()); null as for hierarchyOf(). The
-	// dependency tracked on the scope is dependency(…, true).
+	// dependency tracked on the scope is dependency(…, true), as for accessorsOf().
 
 	/**
 	 * @return list<Subclass>|null
@@ -140,6 +140,25 @@ final class Finality
 		$answer = $this->index($class, $consumerFile, $scope, true);
 
 		return $answer === null ? null : $answer->getWriters($property);
+	}
+
+	// The counted subclasses whose code accesses the property at all, read or written (HierarchyAnswer::getAccessors()):
+	// one may change what the property holds without writing it. Null as for hierarchyOf(); the dependency tracked on the
+	// scope is dependency(…, true), so a body edit moves only that one.
+
+	/**
+	 * @return list<Subclass>|null
+	 */
+	public function accessorsOf(
+		ClassReflection $class,
+		string $property,
+		?string $consumerFile = null,
+		?Scope $scope = null
+	): ?array
+	{
+		$answer = $this->index($class, $consumerFile, $scope, true);
+
+		return $answer === null ? null : $answer->getAccessors($property);
 	}
 
 	// The value dependency an answer about the class asked from the file rests on (with $writes, one reading the

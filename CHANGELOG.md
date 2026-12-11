@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (`Finality::isClosedProject()`); what the
   dependents read of a class's subclasses (`Finality::hierarchyOf()`, `writersOf()`): the concrete ones with their
   files, the methods and constants each declares, whether constructing one runs the class's constructor, which may
-  write a property, each with a per-class value dependency; the scope tier binds the
+  write a property and which access it at all (`accessorsOf()`), each with a per-class value dependency; the scope tier binds the
   listed side effects of a method no subclass of a closed project overrides (reason `sideEffectsClosedProject`)
 - The effects of a body on its local variables (`Facts\VariableEffects`): per point in evaluation order, each read,
   guarded read, write, update, unset, reference bind, write through an offset or property, may-write and exposure with a

@@ -164,6 +164,58 @@ PHP);
 			],
 			$facts['classes'][0]['writes'],
 		);
+		self::assertSame(
+			[
+				'*',
+				'alsoRead',
+				'appended',
+				'argument',
+				'arrow',
+				'assigned',
+				'chain',
+				'checked',
+				'counter',
+				'deep',
+				'down',
+				'first',
+				'inForeach',
+				'keyed',
+				'listed',
+				'literal',
+				'nested',
+				'object',
+				'other',
+				'read',
+				'read2',
+				'referenced',
+				'static',
+				'target',
+				'unset',
+			],
+			$facts['classes'][0]['accesses'],
+		);
+	}
+
+	public function testThePropertiesABodyAccessesAreNoMethodCalls(): void
+	{
+		$facts = self::scan(<<<'PHP'
+<?php
+class A {
+	public function m() {
+		$this->form->addText('x');
+		$this?->nullsafe->getName();
+		$this->method();
+		$this->{$name}();
+		self::staticCall();
+		static::$held['k'] = 1;
+		$this->items[0]();
+		return $this->kept;
+	}
+}
+PHP);
+
+		self::assertSame(['form', 'held', 'items', 'kept', 'nullsafe'], $facts['classes'][0]['accesses']);
+		self::assertSame(['held'], $facts['classes'][0]['writes']);
 	}
 
 	public function testBracedNamespacesAndGlobalCode(): void

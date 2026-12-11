@@ -531,6 +531,39 @@ final class ClassHierarchyTest extends BaseTestCase
 		);
 	}
 
+	public function testThePropertiesSubclassesAccessMoveOnlyTheWritesDigest(): void
+	{
+		$this->write(
+			'src/Child.php',
+			'class Child extends Base { public function helper() { $this->form->addText(); } }',
+		);
+		$this->write('src/Helping.php', 'trait Helping { use Deep; public function trait() { return $this->held; } }');
+		$before = $this->hierarchy()->answer('App\Base', false);
+		self::assertSame([], $before->getWriters('form'));
+		self::assertSame(['App\Child'], array_column($before->getAccessors('form'), 'name'));
+		self::assertSame(['App\GrandChild'], array_column($before->getAccessors('held'), 'name'));
+		self::assertSame([], $before->getAccessors('addText'));
+		self::assertSame(
+			['App\ForeignUser'],
+			array_column($this->hierarchy()->answer('App\ForeignBase', false)->getAccessors('x'), 'name'),
+		);
+
+		$this->write(
+			'src/Child.php',
+			'class Child extends Base { public function helper() { $this->form->addText(); return $this->other; } }',
+		);
+		$after = $this->hierarchy()->answer('App\Base', false);
+		self::assertSame($before->getDigest(), $after->getDigest());
+		self::assertNotSame($before->getWritesDigest(), $after->getWritesDigest());
+		self::assertSame(['App\Child'], array_column($after->getAccessors('other'), 'name'));
+
+		$this->write(
+			'src/Child.php',
+			'class Child extends Base { public function helper() { $this->form->addText(); } }',
+		);
+		self::assertSame($before->getWritesDigest(), $this->hierarchy()->answer('App\Base', false)->getWritesDigest());
+	}
+
 	/**
 	 * @param array<string, bool> $map
 	 * @return array<string, bool>

@@ -86,14 +86,14 @@ use const T_XOR_EQUAL;
 
 // What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
 // classes included) with its parent, interfaces, used traits, declared methods and constants, the properties its body
-// writes (WRITES), modifiers and whether it is declared conditionally; the literal class_alias() pairs (one with an
+// writes (WRITES) and accesses (ACCESSES), modifiers and whether it is declared conditionally; the literal class_alias() pairs (one with an
 // argument it cannot read is not read, as an eval is not); the classes test-double APIs are handed by name. Code that
 // cannot run is not read: the block of an `if (false)` / `if (0)`, and what follows an unconditional return or exit at
 // the top level of the file.
 /**
  * @phpstan-type Method array{string, string, bool, bool, bool}
  * @phpstan-type Constant array{string, bool}
- * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
+ * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, accesses: list<string>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
  * @phpstan-type Facts array{classes: list<ClassLike>, aliases: list<array{string, string}>, doubles: list<array{string, string, int}>, unknownDoubles: list<array{string, int}>}
  *
  * @internal
@@ -138,6 +138,10 @@ final class DeclarationScanner
 	// through offsets too), incremented or decremented, taken by reference (`&`), a `foreach` target, an element of a
 	// destructuring (`[...] =`, `list(...)`) or a bare call argument (it may be passed by reference; `unset()` included).
 	public const WRITES = 'writes';
+
+	// The property a body accesses at all, by name (`*` for a dynamic name): every `->p`, `?->p` or `::$p` that is no
+	// method call, read or written; a write (WRITES) is an access.
+	public const ACCESSES = 'accesses';
 
 	private const ASSIGNMENTS = [
 		T_AND_EQUAL,
@@ -405,6 +409,7 @@ final class DeclarationScanner
 		}
 
 		$this->bodies[$j] = count($this->classes);
+		[$writes, $accesses] = $this->propertyAccesses($j, $this->closing($j));
 		$this->classes[] = [
 			'kind' => $kind,
 			'name' => $name,
@@ -413,7 +418,8 @@ final class DeclarationScanner
 			'traits' => [],
 			'methods' => [],
 			'constants' => [],
-			'writes' => $this->propertyWrites($j, $this->closing($j)),
+			'writes' => $writes,
+			'accesses' => $accesses,
 			'final' => $this->hasModifier($i - 1, T_FINAL),
 			'abstract' => $this->hasModifier($i - 1, T_ABSTRACT),
 			'conditional' => $conditional && !$anonymous,
@@ -514,14 +520,16 @@ final class DeclarationScanner
 		$this->classes[$class] = $entry;
 	}
 
-	// The properties the body between the braces may write (WRITES), sorted; a class declared inside counts too.
+	// The properties the body between the braces may write (WRITES) and those it accesses (ACCESSES), each sorted; a class
+	// declared inside counts too.
 
 	/**
-	 * @return list<string>
+	 * @return array{list<string>, list<string>}
 	 */
-	private function propertyWrites(int $open, int $close): array
+	private function propertyAccesses(int $open, int $close): array
 	{
 		$writes = [];
+		$accesses = [];
 		/** @var list<array{string, int}|null> $brackets */
 		$brackets = [null];
 		/** @var list<list<string>> $accessed */
@@ -597,6 +605,10 @@ final class DeclarationScanner
 			}
 
 			$after = $this->skip($end + 1);
+			if (($this->tokens[$after] ?? null) !== '(') {
+				$accesses[] = $name;
+			}
+
 			while (($this->tokens[$after] ?? null) === '[' || ($this->tokens[$after] ?? null) === '{') {
 				$after = $this->skip($this->closing($after) + 1);
 			}
@@ -637,8 +649,10 @@ final class DeclarationScanner
 
 		$writes = array_values(array_unique($writes));
 		sort($writes, SORT_STRING);
+		$accesses = array_values(array_unique([...$accesses, ...$writes]));
+		sort($accesses, SORT_STRING);
 
-		return $writes;
+		return [$writes, $accesses];
 	}
 
 	// Whether the `[...]` or `(...)` closed at $close is a destructuring target: `[...] =`, `list(...) =`, `as [...]`.

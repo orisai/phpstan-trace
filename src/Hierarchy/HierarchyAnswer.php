@@ -12,12 +12,12 @@ use function strtolower;
 // A subclass entry: its kind (DeclarationScanner::CLASS_, ...), `abstract`, its parent as written, where it is declared,
 // its methods (lowercase name => [name, visibility, final, abstract, static]) and constants (name => [visibility,
 // final]) with those of the traits it uses, the properties it may write (DeclarationScanner::WRITES; `*` a dynamic
-// name), the traits the index does not know (which may declare or write anything), whether it declares a constructor
+// name) and those it accesses (DeclarationScanner::ACCESSES), the traits the index does not know (which may declare or write anything), whether it declares a constructor
 // calling parent::__construct() (null: none declared) and whether constructing it runs the asked class's constructor
 // (every constructor between calls its parent's; an inherited one counts as calling, one from a trait as not).
-// The digest covers everything but the writes; the writes digest covers them too.
+// The digest covers everything but the writes and accesses; the writes digest covers them too.
 /**
- * @phpstan-type Subclass array{name: string, kind: string, abstract: bool, parent: string|null, file: string, line: int, conditional: bool, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, foreignTraits: list<string>, constructor: bool|null, runsConstructor: bool}
+ * @phpstan-type Subclass array{name: string, kind: string, abstract: bool, parent: string|null, file: string, line: int, conditional: bool, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, accesses: list<string>, foreignTraits: list<string>, constructor: bool|null, runsConstructor: bool}
  * @phpstan-import-type Method from DeclarationScanner
  * @phpstan-import-type Constant from DeclarationScanner
  */
@@ -268,6 +268,29 @@ final class HierarchyAnswer
 		return $writers;
 	}
 
+	// The counted subclasses whose code accesses the property at all (by name, case-sensitive; read or written): naming it
+	// or a dynamic name, or using a trait the index does not know. A subclass may change the object a property holds
+	// without writing the property (`$this->form->addText('x')`). Covered by the writes digest only.
+
+	/**
+	 * @return list<Subclass>
+	 */
+	public function getAccessors(string $property): array
+	{
+		$accessors = [];
+		foreach ($this->getSubclasses() as $subclass) {
+			if (
+				in_array($property, $subclass['accesses'], true)
+				|| in_array('*', $subclass['accesses'], true)
+				|| $subclass['foreignTraits'] !== []
+			) {
+				$accessors[] = $subclass;
+			}
+		}
+
+		return $accessors;
+	}
+
 	// Whether the answer counts test code: test-declared subclasses and generated doubles.
 	public function countsTests(): bool
 	{
@@ -279,13 +302,13 @@ final class HierarchyAnswer
 		return count($this->files) === 1;
 	}
 
-	// Changes whenever anything the answer reports changes, but the properties the subclasses write.
+	// Changes whenever anything the answer reports changes, but the properties the subclasses write and access.
 	public function getDigest(): string
 	{
 		return $this->digest;
 	}
 
-	// Changes whenever anything the answer reports changes, the properties the subclasses write included.
+	// Changes whenever anything the answer reports changes, the properties the subclasses write and access included.
 	public function getWritesDigest(): string
 	{
 		return $this->writesDigest;
