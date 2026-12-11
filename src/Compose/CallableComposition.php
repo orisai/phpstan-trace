@@ -29,6 +29,8 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\NodeFinder;
 use PHPStan\Reflection\ClassReflection;
@@ -70,7 +72,7 @@ trait CallableComposition
 	/** @var array<string, CallLike> */
 	private array $synthesized = [];
 
-	/** @var array<string, bool> */
+	/** @var array<string, array{ClassMethod|Function_|Closure|ArrowFunction, bool}> */
 	private array $assignedOnce = [];
 
 	/** @var array<string, FuncCall> */
@@ -277,11 +279,15 @@ trait CallableComposition
 	{
 		$node = $frame->getNode();
 		$key = spl_object_id($node) . "\0" . $name;
+		$known = $this->assignedOnce[$key] ?? null;
+		if ($known !== null && $known[0] === $node) {
+			return $known[1];
+		}
 
-		return $this->assignedOnce[$key] ??= Selection::assignedOnceAsCallableComposition(
-			VariableEffects::of($node),
-			$name,
-		);
+		$assigned = Selection::assignedOnceAsCallableComposition(VariableEffects::of($node), $name);
+		$this->assignedOnce[$key] = [$node, $assigned];
+
+		return $assigned;
 	}
 
 	// A closure handed where its `$this` may be bound to another object (`Closure::bind()` to anything but `$this`, a

@@ -211,6 +211,10 @@ final class Composer
 	/** @var array<string, ReflectionMethod|null> */
 	private array $hookMethods = [];
 
+	// The nodes made for the driver's calls, kept for the trace: frames and memos know a call or a body by its identity.
+	/** @var list<AstNode> */
+	private array $driven = [];
+
 	private ?PathObserver $observer = null;
 
 	private ?TraceRecorder $recorder = null;
@@ -380,12 +384,31 @@ final class Composer
 			$args[] = new Arg($argument);
 		}
 
-		$caller = new Frame($this->entryClass, $this->entryClass, 'entry', '', 'entry', new ClassMethod('entry'));
-		$call = new MethodCall(new Variable('this'), new Identifier($target->getName()), $args);
+		$caller = new Frame(
+			$this->entryClass,
+			$this->entryClass,
+			'entry',
+			'',
+			'entry',
+			$this->driven(new ClassMethod('entry')),
+		);
+		$call = $this->driven(new MethodCall(new Variable('this'), new Identifier($target->getName()), $args));
 		$refusal = null;
 
 		return $this->enter($target, $file, $states, $caller, $call, $this->entryClass, false, null, $refusal)
 			?? $this->invoke($target, $states);
+	}
+
+	/**
+	 * @template T of AstNode
+	 * @param T $node
+	 * @return T
+	 */
+	private function driven(AstNode $node): AstNode
+	{
+		$this->driven[] = $node;
+
+		return $node;
 	}
 
 	// A first-party method run by the driver of the trace with its parameters bound to objects, by position, as a
@@ -435,7 +458,7 @@ final class Composer
 				$target->getName(),
 				'',
 				'entry',
-				new ClassMethod($target->getName()),
+				$this->driven(new ClassMethod($target->getName())),
 			);
 			if ($this->hooks->models($target, $this->entryClass, $frame)) {
 				return $this->runOn($target, $states);
@@ -450,14 +473,14 @@ final class Composer
 			return $flow;
 		}
 
-		$call = new MethodCall(new Variable('this'), new Identifier($target->getName()));
+		$call = $this->driven(new MethodCall(new Variable('this'), new Identifier($target->getName())));
 		$frame = new Frame(
 			$this->entryClass,
 			$this->entryClass,
 			$target->getName(),
 			$file === false ? '' : $file,
 			'entry',
-			new ClassMethod($target->getName()),
+			$this->driven(new ClassMethod($target->getName())),
 		);
 
 		return $this->opaque(
@@ -1232,8 +1255,15 @@ final class Composer
 			$args[] = new Arg($argument);
 		}
 
-		$frame = new Frame($this->entryClass, $this->entryClass, $event, '', 'entry', new ClassMethod($event));
-		$call = new MethodCall(new Variable('this'), new Identifier($event), $args);
+		$frame = new Frame(
+			$this->entryClass,
+			$this->entryClass,
+			$event,
+			'',
+			'entry',
+			$this->driven(new ClassMethod($event)),
+		);
+		$call = $this->driven(new MethodCall(new Variable('this'), new Identifier($event), $args));
 		$handlers = $this->hooks->eventHandlers($call, $this->entryClass, $frame);
 
 		return Flow::of(

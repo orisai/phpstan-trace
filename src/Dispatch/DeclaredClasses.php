@@ -29,7 +29,6 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
-use function array_key_exists;
 use function array_keys;
 use function count;
 use function is_string;
@@ -50,7 +49,7 @@ final class DeclaredClasses
 	/** @var array<string, true> */
 	private array $readFiles = [];
 
-	/** @var array<string, Expr|false|null> */
+	/** @var array<string, array{ClassMethod|Function_|Closure|ArrowFunction, Expr|false|null}> */
 	private array $assigned = [];
 
 	/** @var array<int, array<string, true>> */
@@ -77,19 +76,24 @@ final class DeclaredClasses
 
 	public function classOf(Expr $expr, Frame $frame, int $depth = 0): ?ClassReflection
 	{
-		$key = 'class' . "\0" . self::frameKey($frame) . "\0" . spl_object_id($expr) . "\0" . $depth;
-
 		return self::classIn(
-			$this->remembered($key, $expr, fn (): ?ClassReflection => $this->resolved($expr, $frame, $depth)),
+			$this->remembered(
+				'class' . "\0" . $depth,
+				$expr,
+				$frame,
+				fn (): ?ClassReflection => $this->resolved($expr, $frame, $depth),
+			),
 		);
 	}
+
+	// An answer of the kind about the node in the frame's body, computed once.
 
 	/**
 	 * @param callable(): ?string $compute
 	 */
-	public function rememberedName(string $key, Node $node, callable $compute): ?string
+	public function rememberedName(string $kind, Node $node, Frame $frame, callable $compute): ?string
 	{
-		$name = $this->remembered($key, $node, $compute);
+		$name = $this->remembered($kind, $node, $frame, $compute);
 
 		return is_string($name) ? $name : null;
 	}
@@ -102,15 +106,32 @@ final class DeclaredClasses
 		return $value === null || is_string($value) ? null : $value;
 	}
 
-	// What the compute reads is recorded with its answer and read again where the answer is taken from the memo.
+	// What the compute reads is recorded with its answer and read again where the answer is taken from the memo. What an
+	// answer depends on is the frame's class and body, not the path reaching it.
 
 	/**
 	 * @param callable(): (ClassReflection|string|null) $compute
 	 * @return ClassReflection|string|null
 	 */
-	private function remembered(string $key, ?Node $node, callable $compute)
+	private function remembered(string $kind, Node $node, Frame $frame, callable $compute)
 	{
-		$known = $this->memo->get($key, $node);
+		$body = $frame->getNode();
+		$key = $kind . "\0" . ($frame->isFree()
+			? ''
+			: $frame->getEntryClass()->getName() . "\0" . $frame->getLexicalClass()->getName())
+			. "\0" . spl_object_id($body) . "\0" . spl_object_id($node);
+
+		return $this->memoized($key, [$node, $body], $compute);
+	}
+
+	/**
+	 * @param array{Node, Node}|null $nodes
+	 * @param callable(): (ClassReflection|string|null) $compute
+	 * @return ClassReflection|string|null
+	 */
+	private function memoized(string $key, ?array $nodes, callable $compute)
+	{
+		$known = $this->memo->get($key, $nodes);
 		if ($known !== null) {
 			foreach ($known[1] as $file) {
 				$this->readFile($file);
@@ -128,18 +149,9 @@ final class DeclaredClasses
 			unset($this->recordings[$recording]);
 		}
 
-		$this->memo->set($key, $node, $value, $files);
+		$this->memo->set($key, $nodes, $value, $files);
 
 		return $value;
-	}
-
-	// What an answer depends on is the frame's class and body, not the path reaching it.
-	public static function frameKey(Frame $frame): string
-	{
-		return $frame->isFree()
-			? "\0" . spl_object_id($frame->getNode())
-			: $frame->getEntryClass()->getName() . "\0" . $frame->getLexicalClass()->getName() . "\0"
-				. spl_object_id($frame->getNode());
 	}
 
 	private function resolved(Expr $expr, Frame $frame, int $depth): ?ClassReflection
@@ -216,7 +228,7 @@ final class DeclaredClasses
 			return null;
 		}
 
-		return self::classIn($this->remembered(
+		return self::classIn($this->memoized(
 			'returned' . "\0" . $owner->getName() . "\0" . strtolower($name),
 			null,
 			fn (): ?ClassReflection => $this->returnedBy($owner, $name),
@@ -287,11 +299,15 @@ final class DeclaredClasses
 	private function assignedOnce($node, string $name)
 	{
 		$key = spl_object_id($node) . "\0" . $name;
-		if (!array_key_exists($key, $this->assigned)) {
-			$this->assigned[$key] = Selection::assignedOnceAsDeclaredClasses(VariableEffects::of($node), $name);
+		$known = $this->assigned[$key] ?? null;
+		if ($known !== null && $known[0] === $node) {
+			return $known[1];
 		}
 
-		return $this->assigned[$key];
+		$assigned = Selection::assignedOnceAsDeclaredClasses(VariableEffects::of($node), $name);
+		$this->assigned[$key] = [$node, $assigned];
+
+		return $assigned;
 	}
 
 	// `$this->x` in a body of a class declaring a private `x` is that property, whichever subclass runs the body.

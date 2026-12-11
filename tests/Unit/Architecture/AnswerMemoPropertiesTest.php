@@ -96,6 +96,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'includeReaches',
 					'magicAccesses',
 					'hookMethods',
+					'driven',
 				],
 				self::PER_TRACE,
 			),
