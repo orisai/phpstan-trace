@@ -123,6 +123,15 @@ Now:
   answers a reflection of the alias (PHPStan may reflect the dead declaration) by the original's reflection, while the
   value dependency stays on the asked name (its digest moves with the original's and when the alias appears or goes).
   Editing the dead body moves no digest.
+- **The resolution is a dependency of its own** (2026-12-11, later): a dependent keying its own answers by the
+  resolved name (phpstan-nette's class-keyed lookups) reads the alias table, not a class's hierarchy, so
+  `Finality::canonicalName($name, $scope)` and `canonicalClass($class, $scope)` track the key `lowercase name` +
+  `Finality::ALIASES` on the scope, and `Finality::aliasDependency($name)` names it for a store without one. Its value
+  (`ClassHierarchy::aliasDigest()`) is the chain of names the asked one resolves through, as spelled, and the aliases
+  of the original it ends at: it moves when an alias for or of the name appears or goes, in any scanned file, and
+  nowhere else (a dead declaration's body, an unrelated alias, a subclass). Pinned:
+  `ClassHierarchyTest::testTheAliasDigestMovesWhenAnAliasForOrOfTheNameAppearsOrGoes`; phpstan-nette's
+  `AliasResolutionInvalidationTest`.
 
 The facts store format is 5. Pinned: `DeclarationScannerTest::testCodeThatCannotRunIsNotRead`,
 `testABracedNamespaceEndsAtItsTopLevelExit`, `ClassHierarchyTest::testADeclarationThatNeverRunsBesideAnAliasIsTheOriginal`
@@ -300,7 +309,7 @@ possible, removing it turns it back, an unrelated edit re-analyses that file alo
 
 | Trap | Handling |
 |---|---|
-| `class_alias()` with literals | the alias names the original class: a class extending the alias joins the original's subclasses; `canonicalName()` resolves it |
+| `class_alias()` with literals | the alias names the original class: a class extending the alias joins the original's subclasses; `canonicalName()` resolves it, `aliasDependency()` is what the resolution rests on |
 | a declaration under `if (false)` / `if (0)`, or after a top-level `return`/`exit` | not read (2026-12-11) |
 | `class_alias()` otherwise | not read (2026-12-11) |
 | `eval` | not read (2026-12-11) |

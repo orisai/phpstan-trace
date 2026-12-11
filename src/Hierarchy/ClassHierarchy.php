@@ -84,6 +84,9 @@ final class ClassHierarchy
 	/** @var array<string, TraitMembers|null> */
 	private array $traitMembers = [];
 
+	/** @var array<string, list<string>>|null */
+	private ?array $aliasesOf = null;
+
 	public function __construct(
 		ScannedFiles $files,
 		HierarchyFactsStore $store,
@@ -157,6 +160,37 @@ final class ClassHierarchy
 		}
 
 		return $name;
+	}
+
+	// What resolving the name reads: the names it resolves through to its original, as spelled, and the aliases of that
+	// original. It moves when an alias for or of the name appears or goes.
+	public function aliasDigest(string $class): string
+	{
+		$index = $this->index();
+		$lower = strtolower($class);
+		$chain = [$lower];
+		$seen = [];
+		while (isset($index['aliasNames'][$lower]) && !isset($seen[$lower])) {
+			$seen[$lower] = true;
+			$chain[] = $index['aliasNames'][$lower];
+			$lower = strtolower($index['aliasNames'][$lower]);
+		}
+
+		if ($this->aliasesOf === null) {
+			$aliasesOf = [];
+			foreach ($index['aliases'] as $alias => $_) {
+				$aliasesOf[self::canonicalOf($alias, $index['aliases'])][] = $alias;
+			}
+
+			foreach ($aliasesOf as $original => $aliases) {
+				sort($aliases, SORT_STRING);
+				$aliasesOf[$original] = $aliases;
+			}
+
+			$this->aliasesOf = $aliasesOf;
+		}
+
+		return sha1(serialize([$chain, $this->aliasesOf[$lower] ?? []]));
 	}
 
 	// The members a trait declared in the scanned files provides (its own methods, aliases and constants, the properties

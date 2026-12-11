@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `analyseAndScan` or the flat list; a file excluded from analysis only stays), anonymous classes included, with its
   parent, interfaces, traits, declared methods and constants, the literal `class_alias()` pairs (an `eval()`, a
   `class_alias()` of names it cannot read and code that cannot run, `if (false)` or after a top-level `return`, are not
-  read; an alias answers as its original, `Finality::canonicalName()`), and the test doubles test code
+  read; an alias answers as its original, `Finality::canonicalName()`, the resolution of a name a value dependency of
+  its own, `Finality::aliasDependency()`), and the test doubles test code
   creates (PHPUnit, Mockery, Prophecy) or declares; built before analysis, cached per file by content hash, tracked
   per class as a value dependency (`Hierarchy\ClassHierarchyValueExtension`), handed to the workers in a snapshot
   named by its inputs and kept while they do not change; the decision whether a class, a method

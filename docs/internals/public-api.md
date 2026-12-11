@@ -216,6 +216,10 @@ store's format is 3.
 Changed 2026-12-11 (what the index does not read, [class-hierarchy.md](class-hierarchy.md#what-the-index-does-not-read-2026-12-11)):
 removed `HierarchyAnswer::isComplete()` and `FinalityAnswer::INCOMPLETE`; added `Finality::canonicalName(string
 $class): string`, `Finality::canonicalClass(ClassReflection $class): ClassReflection` and
-`ClassHierarchy::canonicalName()` (the original of a literal `class_alias()`). Behaviour: an `eval`, an unreadable
-`class_alias()` and code that cannot run are not read; every `Finality` answer about an alias is its original's, the
-dependency staying on the asked name; the hierarchy facts store's format is 5.
+`ClassHierarchy::canonicalName()` (the original of a literal `class_alias()`); later the same day
+`Finality::canonicalName(…, ?Scope $scope = null)`, `canonicalClass(…, ?Scope $scope = null)` (tracking the
+resolution on the scope), `Finality::aliasDependency(string $class)`, `Finality::ALIASES` and
+`ClassHierarchy::aliasDigest()`. Behaviour: an `eval`, an unreadable `class_alias()` and code that cannot run are not
+read; every `Finality` answer about an alias is its original's, the dependency staying on the asked name;
+`ClassHierarchyValueExtension` answers a key ending in `Finality::ALIASES` with the alias digest of the name; the
+hierarchy facts store's format is 5.

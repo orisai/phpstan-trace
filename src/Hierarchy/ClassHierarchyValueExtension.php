@@ -9,7 +9,8 @@ use function substr;
 // What the class hierarchy index says of a class, for the files whose analysis read it (Finality): a subclass added in
 // any scanned file, a new file included, changes the value, so a "no subclass" answer is re-asked. The key is the
 // lowercase class name, with Finality::TESTS appended for an answer counting test code and then Finality::WRITES for one
-// reading the properties the subclasses write (HierarchyAnswer::getWritesDigest()).
+// reading the properties the subclasses write (HierarchyAnswer::getWritesDigest()). A key ending in Finality::ALIASES is
+// the resolution of a name (ClassHierarchy::aliasDigest()).
 final class ClassHierarchyValueExtension implements ResultCacheValueExtension
 {
 
@@ -22,6 +23,10 @@ final class ClassHierarchyValueExtension implements ResultCacheValueExtension
 
 	public function getValue(string $key): string
 	{
+		if (substr($key, -strlen(Finality::ALIASES)) === Finality::ALIASES) {
+			return $this->hierarchy->aliasDigest(substr($key, 0, -strlen(Finality::ALIASES)));
+		}
+
 		$writes = substr($key, -strlen(Finality::WRITES)) === Finality::WRITES;
 		if ($writes) {
 			$key = substr($key, 0, -strlen(Finality::WRITES));

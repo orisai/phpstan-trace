@@ -299,6 +299,37 @@ final class ClassHierarchyTest extends BaseTestCase
 		);
 	}
 
+	public function testTheAliasDigestMovesWhenAnAliasForOrOfTheNameAppearsOrGoes(): void
+	{
+		$names = ['App\Plain', 'App\OldPlain', 'app\oldplain', 'App\Base', 'App\Aliased', 'App\AliasName'];
+		$before = $this->aliasDigests($names);
+		self::assertSame($before['App\OldPlain'], $before['app\oldplain']);
+
+		$this->write('src/Compat.php', 'class_alias(Plain::class, OldPlain::class);');
+		$added = $this->aliasDigests($names);
+		self::assertNotSame($before['App\Plain'], $added['App\Plain']);
+		self::assertNotSame($before['App\OldPlain'], $added['App\OldPlain']);
+		self::assertSame($before['App\Base'], $added['App\Base']);
+		self::assertSame($before['App\Aliased'], $added['App\Aliased']);
+		self::assertSame($before['App\AliasName'], $added['App\AliasName']);
+
+		$this->write('src/Compat2.php', 'class_alias(OldPlain::class, Older::class);');
+		$chained = $this->aliasDigests([...$names, 'App\Older']);
+		self::assertNotSame($added['App\Plain'], $chained['App\Plain']);
+		self::assertNotSame($added['App\OldPlain'], $chained['App\OldPlain']);
+		self::assertSame('App\Plain', $this->hierarchy()->canonicalName('App\Older'));
+		FileSystem::delete($this->dir . '/src/Compat2.php');
+
+		$this->write('src/Unrelated.php', 'class Unrelated { public function m() { return 1; } }');
+		self::assertSame($added, $this->aliasDigests($names));
+
+		FileSystem::delete($this->dir . '/src/Compat.php');
+		self::assertSame($before, $this->aliasDigests($names));
+
+		$extension = new ClassHierarchyValueExtension($this->hierarchy());
+		self::assertSame($before['App\OldPlain'], $extension->getValue('app\oldplain' . Finality::ALIASES));
+	}
+
 	public function testADeclarationThatNeverRunsIsNoClass(): void
 	{
 		$this->write('src/Dead.php', 'if (false) { class Dead extends Plain {} } return; class Late extends Plain {}');
@@ -579,6 +610,21 @@ final class ClassHierarchyTest extends BaseTestCase
 		$changed->prepare();
 		self::assertTrue($changed->stats()['snapshotWritten']);
 		self::assertNotSame($path, (string) getenv(ClassHierarchy::ENVIRONMENT));
+	}
+
+	/**
+	 * @param list<string> $names
+	 * @return array<string, string>
+	 */
+	private function aliasDigests(array $names): array
+	{
+		$hierarchy = $this->hierarchy();
+		$digests = [];
+		foreach ($names as $name) {
+			$digests[$name] = $hierarchy->aliasDigest($name);
+		}
+
+		return $digests;
 	}
 
 	/**

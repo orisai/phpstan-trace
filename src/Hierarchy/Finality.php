@@ -36,6 +36,8 @@ final class Finality
 
 	public const WRITES = "\0writes";
 
+	public const ALIASES = "\0aliases";
+
 	private PackageType $packageType;
 
 	private ClassHierarchy $hierarchy;
@@ -62,10 +64,24 @@ final class Finality
 	}
 
 	// The class a name stands for in the scanned code: the original of a literal class_alias() (ClassHierarchy), so an
-	// alias and its original are answered as one class whichever declaration PHPStan reflects for the alias.
-	public function canonicalName(string $class): string
+	// alias and its original are answered as one class whichever declaration PHPStan reflects for the alias. The
+	// resolution's dependency (aliasDependency()) is tracked on the scope.
+	public function canonicalName(string $class, ?Scope $scope = null): string
 	{
+		$this->trackAliases($class, $scope);
+
 		return $this->hierarchy->canonicalName($class);
+	}
+
+	// The value dependency of resolving the name (canonicalName(), canonicalClass()): it moves when an alias for or of the
+	// name appears or goes, in any scanned file.
+
+	/**
+	 * @return array{class-string<ClassHierarchyValueExtension>, string}
+	 */
+	public function aliasDependency(string $class): array
+	{
+		return [ClassHierarchyValueExtension::class, strtolower($class) . self::ALIASES];
 	}
 
 	public function ofClass(ClassReflection $class, ?string $consumerFile = null, ?Scope $scope = null): FinalityAnswer
@@ -135,7 +151,7 @@ final class Finality
 	public function dependency(ClassReflection $class, ?string $consumerFile, bool $writes = false): ?array
 	{
 		$asked = $class;
-		$class = $this->canonicalClass($class);
+		$class = $this->resolved($class);
 		if ($class->isFinalByKeyword() || $class->isEnum() || $class->isTrait()) {
 			return null;
 		}
@@ -167,7 +183,7 @@ final class Finality
 	): FinalityAnswer
 	{
 		$asked = $class->getName();
-		$class = $this->canonicalClass($class);
+		$class = $this->resolved($class);
 		$name = $class->getName();
 		$interface = $class->isInterface();
 		if ($class->isFinalByKeyword() || $class->isEnum() || $class->isAnonymous()) {
@@ -298,12 +314,32 @@ final class Finality
 
 		$answer = $this->hierarchy->answer($class->getName(), $this->withTests($consumerFile));
 
-		return $this->declaredAt($answer, $this->canonicalClass($class)) ? $answer : null;
+		return $this->declaredAt($answer, $this->resolved($class)) ? $answer : null;
 	}
 
 	// The reflection of the class an alias stands for (canonicalName()); PHPStan may reflect a declaration of the alias's
 	// name that never runs (`if (false) { class Old extends New {} }` beside `class_alias(New::class, Old::class)`).
-	public function canonicalClass(ClassReflection $class): ClassReflection
+	public function canonicalClass(ClassReflection $class, ?Scope $scope = null): ClassReflection
+	{
+		if ($class->isAnonymous()) {
+			return $class;
+		}
+
+		$this->trackAliases($class->getName(), $scope);
+
+		return $this->resolved($class);
+	}
+
+	private function trackAliases(string $class, ?Scope $scope): void
+	{
+		if ($scope instanceof DependencyTracker) {
+			$dependency = $this->aliasDependency($class);
+			$scope->trackValueDependency($dependency[0], $dependency[1]);
+		}
+	}
+
+	// An answer's own dependency is on the asked name, whose digest moves with the original's and with the alias.
+	private function resolved(ClassReflection $class): ClassReflection
 	{
 		if ($class->isAnonymous()) {
 			return $class;

@@ -447,6 +447,10 @@ final class FinalityTest extends PHPStanTestCase
 			[ClassHierarchyValueExtension::class, 'tests\oriphpstan\trace\unit\hierarchy\fixtures\finality\app\renamedold' . Finality::TESTS],
 			$finality->dependency($old, $consumer),
 		);
+		self::assertSame(
+			[ClassHierarchyValueExtension::class, 'tests\oriphpstan\trace\unit\hierarchy\fixtures\finality\app\renamedold' . Finality::ALIASES],
+			$finality->aliasDependency(RenamedOld::class),
+		);
 	}
 
 	public function testTheTipsSayWhatTheyAssume(): void
