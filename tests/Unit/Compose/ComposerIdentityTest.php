@@ -21,6 +21,7 @@ use PhpParser\Node\Stmt\Expression;
 use PHPStan\Parser\Parser;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerBase;
+use Tests\OriPhpstan\Trace\Unit\FreedIds;
 use Tests\OriPhpstan\Trace\Unit\MarkState;
 use Tests\OriPhpstan\Trace\Unit\TracedValueHooks;
 use function assert;
@@ -64,6 +65,9 @@ final class ComposerIdentityTest extends PHPStanTestCase
 		};
 		$composer->record($recorder);
 
+		$receiver = new Variable('this');
+		$name = new Identifier('probe');
+		$probe = static fn (): MethodCall => new MethodCall($receiver, $name);
 		$composer->invokeWith(
 			$class->getNativeReflection()->getMethod('exits'),
 			[],
@@ -71,20 +75,8 @@ final class ComposerIdentityTest extends PHPStanTestCase
 		);
 		gc_collect_cycles();
 		self::assertCount(1, $recorder->calls);
-		$id = $recorder->calls[0];
 
-		$taken = 0;
-		$probes = [];
-		for ($i = 0; $i < 100; $i++) {
-			$probe = new MethodCall(new Variable('this'), new Identifier('probe'));
-			$probes[] = $probe;
-			if (spl_object_id($probe) === $id) {
-				$taken++;
-			}
-		}
-
-		self::assertCount(100, $probes);
-		self::assertSame(0, $taken);
+		self::assertNull(FreedIds::takenBy($recorder->calls[0], $probe));
 	}
 
 	// Within one trace a body asked whether it assigns a local once stays alive, so none created later takes its identity
@@ -99,22 +91,12 @@ final class ComposerIdentityTest extends PHPStanTestCase
 		$id = spl_object_id($body);
 		$frame = new Frame($class, $class, 'body', '', 'body', $body);
 		self::assertTrue((fn (): bool => $this->isAssignedOnce($frame, 'x'))->call($composer));
+		$name = new Identifier('probe');
+		$probe = static fn (): ClassMethod => new ClassMethod($name);
 		unset($body, $frame);
 		gc_collect_cycles();
 
-		$name = new Identifier('probe');
-		$taken = 0;
-		$probes = [];
-		for ($i = 0; $i < 1_000; $i++) {
-			$probe = new ClassMethod($name);
-			$probes[] = $probe;
-			if (spl_object_id($probe) === $id) {
-				$taken++;
-			}
-		}
-
-		self::assertCount(1_000, $probes);
-		self::assertSame(0, $taken);
+		self::assertNull(FreedIds::takenBy($id, $probe));
 	}
 
 	private static function composer(): Composer

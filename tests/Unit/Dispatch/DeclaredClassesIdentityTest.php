@@ -17,6 +17,7 @@ use PHPStan\Testing\PHPStanTestCase;
 use stdClass;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\DeclaredReceivers;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\DeclaredTarget;
+use Tests\OriPhpstan\Trace\Unit\FreedIds;
 use function gc_collect_cycles;
 use function spl_object_id;
 
@@ -32,6 +33,8 @@ final class DeclaredClassesIdentityTest extends PHPStanTestCase
 		$memo = new DeclarationMemo();
 		$read = new Variable('x');
 
+		$name = new Identifier('body');
+		$probe = static fn (): ClassMethod => new ClassMethod($name);
 		$freed = self::body(DeclaredTarget::class, $read);
 		$id = spl_object_id($freed);
 		self::assertSame(
@@ -41,16 +44,7 @@ final class DeclaredClassesIdentityTest extends PHPStanTestCase
 		unset($freed);
 		gc_collect_cycles();
 
-		$name = new Identifier('body');
-		$taken = null;
-		$bodies = [];
-		for ($i = 0; $i < 1_000 && $taken === null; $i++) {
-			$body = new ClassMethod($name);
-			$bodies[] = $body;
-			$taken = spl_object_id($body) === $id ? $body : null;
-		}
-
-		self::assertNotSame([], $bodies);
+		$taken = FreedIds::takenBy($id, $probe);
 		self::assertNotNull($taken);
 		$taken->stmts = self::body(stdClass::class, $read)->stmts;
 		self::assertSame(
@@ -70,22 +64,12 @@ final class DeclaredClassesIdentityTest extends PHPStanTestCase
 		$body = self::body(DeclaredTarget::class, $read);
 		$id = spl_object_id($body);
 		self::assertSame(DeclaredTarget::class, self::name($declared->classOf($read, self::frame($class, $body))));
+		$name = new Identifier('probe');
+		$probe = static fn (): ClassMethod => new ClassMethod($name);
 		unset($body);
 		gc_collect_cycles();
 
-		$name = new Identifier('probe');
-		$taken = 0;
-		$probes = [];
-		for ($i = 0; $i < 1_000; $i++) {
-			$probe = new ClassMethod($name);
-			$probes[] = $probe;
-			if (spl_object_id($probe) === $id) {
-				$taken++;
-			}
-		}
-
-		self::assertCount(1_000, $probes);
-		self::assertSame(0, $taken);
+		self::assertNull(FreedIds::takenBy($id, $probe));
 	}
 
 	/**
