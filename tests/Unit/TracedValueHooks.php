@@ -16,10 +16,12 @@ use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
+use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
@@ -48,8 +50,9 @@ use function substr;
 
 // A domain tracing `new Traced()` objects: `mark('name', $value)` records the mark with the objects the value may be,
 // a call handed a traced value (as its receiver or an argument) is followed, and what an unread call is handed or what
-// leaves the trace's sight is recorded as a mark too. A condition naming `known()` or `->known` entered on an outcome is a mark
-// `<condition>=<outcome>`; a path already holding the other outcome surely does not enter.
+// leaves the trace's sight is recorded as a mark too. `clone $unclonable` always throws, `clone $afterFirst` once the
+// path surely marked `first`, an include of `throwing.php` always. A condition naming `known()` or `->known` entered on
+// an outcome is a mark `<condition>=<outcome>`; a path already holding the other outcome surely does not enter.
 final class TracedValueHooks implements TraceHooks, TerminatingOperations, ConditionOutcomes
 {
 
@@ -195,8 +198,24 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 	 */
 	public function throwsAt(Expr $operation, Frame $frame, PathState $state): ?array
 	{
+		if (
+			$operation instanceof Include_
+			&& $operation->expr instanceof Concat
+			&& $operation->expr->right instanceof String_
+			&& $operation->expr->right->value === '/throwing.php'
+		) {
+			return [LogicException::class];
+		}
+
 		if (!$operation instanceof Clone_ || !$operation->expr instanceof Variable) {
 			return null;
+		}
+
+		if ($operation->expr->name === 'afterFirst') {
+			$domain = $state->getDomain();
+			assert($domain instanceof MarkState);
+
+			return ($domain->getMarks()['first'] ?? null) === 'always' ? [LogicException::class] : null;
 		}
 
 		if ($operation->expr->name === 'twoWays') {

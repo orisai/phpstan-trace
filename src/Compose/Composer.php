@@ -8,6 +8,7 @@ use OriPhpstan\Trace\Facts\ThrownClass;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Includes\IncludeAnswer;
 use OriPhpstan\Trace\Includes\IncludeReach;
+use OriPhpstan\Trace\Ir\Assignment;
 use OriPhpstan\Trace\Ir\Branch;
 use OriPhpstan\Trace\Ir\CallSite;
 use OriPhpstan\Trace\Ir\Jump;
@@ -15,6 +16,7 @@ use OriPhpstan\Trace\Ir\Leaf;
 use OriPhpstan\Trace\Ir\Loop;
 use OriPhpstan\Trace\Ir\MagicCall;
 use OriPhpstan\Trace\Ir\Node;
+use OriPhpstan\Trace\Ir\Operation;
 use OriPhpstan\Trace\Ir\PropertyAccess;
 use OriPhpstan\Trace\Ir\TryNode;
 use OriPhpstan\Trace\Model\ModelVocabulary;
@@ -585,7 +587,7 @@ final class Composer
 				$stmt = $node->getStmt();
 				$created = $node->getCreated();
 				$access = $this->scopeAccess[spl_object_id($stmt)] ??= ScopeAccess::of($stmt);
-				$terminable = $this->hooks instanceof TerminatingOperations
+				$terminable = $this->hooks instanceof TerminatingOperations && !$node->isSplit()
 					? $this->terminable[spl_object_id($stmt)] ??= self::terminable($stmt)
 					: [];
 				foreach ($states as $state) {
@@ -644,6 +646,24 @@ final class Composer
 				continue;
 			}
 
+			if ($node instanceof Operation || $node instanceof Assignment) {
+				$mayThrow = $throwing && $node->mayThrow();
+				if ($mayThrow && !$recorded) {
+					self::throwingAt($out, $states, $reason);
+				}
+
+				$states = $node instanceof Operation
+					? $this->operation($node, $frame, $states, $out, $reason)
+					: $this->assignment($node, $frame, $states);
+				if ($mayThrow) {
+					self::throwingAt($out, $states, $reason);
+				}
+
+				$recorded = $mayThrow;
+
+				continue;
+			}
+
 			if ($node instanceof Jump) {
 				if ($node->getKind() === Jump::THROW) {
 					$thrown = [];
@@ -696,6 +716,52 @@ final class Composer
 		$out->addAll(Flow::NEXT, $states, $reason);
 
 		return $out;
+	}
+
+	// A clone or include of a split statement where it runs: a path the hooks say it always throws on leaves by the
+	// throw, a catch of the class continuing.
+
+	/**
+	 * @param list<PathState> $states
+	 * @return list<PathState>
+	 */
+	private function operation(Operation $node, Frame $frame, array $states, Flow $out, string $reason): array
+	{
+		if (!$this->hooks instanceof TerminatingOperations) {
+			return $states;
+		}
+
+		$running = [];
+		foreach ($states as $state) {
+			$thrown = $this->thrownAt([$node->getOperation()], $frame, $state);
+			if ($thrown === null) {
+				$running[] = $state;
+
+				continue;
+			}
+
+			foreach ($thrown as $class) {
+				$out->add(Flow::THROW, $state->withVar(self::THROWN, ThrownClass::of($class)->key()), $reason);
+			}
+		}
+
+		return $running;
+	}
+
+	// An assignment nested in a split statement where it completes: the operands after it read what it wrote.
+
+	/**
+	 * @param list<PathState> $states
+	 * @return list<PathState>
+	 */
+	private function assignment(Assignment $node, Frame $frame, array $states): array
+	{
+		$assigned = [];
+		foreach ($states as $state) {
+			$assigned[] = Values::assignment($node->getAssignment(), $frame, $state, $this->hooks);
+		}
+
+		return $assigned;
 	}
 
 	// Paths of any way out of a body that may not run, running on: none carries a class thrown any more.

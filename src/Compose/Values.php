@@ -339,7 +339,7 @@ final class Values
 		$stmt = $leaf->getStmt();
 		$activation = $frame->activation();
 		if ($stmt instanceof Expression || $stmt instanceof Return_) {
-			foreach ($leaf->getAssignments() as $assignment) {
+			foreach ($leaf->getCompleted() as $assignment) {
 				$state = self::assignment($assignment, $frame, $state, $hooks);
 			}
 
@@ -385,10 +385,14 @@ final class Values
 		return $state;
 	}
 
+	// What one assignment writes, read when it completes.
+
 	/**
 	 * @param Assign|AssignRef|AssignOp $node
+	 *
+	 * @internal
 	 */
-	private static function assignment(Expr $node, Frame $frame, PathState $state, TraceHooks $hooks): PathState
+	public static function assignment(Expr $node, Frame $frame, PathState $state, TraceHooks $hooks): PathState
 	{
 		if ($node instanceof Assign && $node->expr instanceof Expr\Clone_) {
 			$state = self::copied($node->expr, $node->expr->expr, $frame, $state, $hooks);

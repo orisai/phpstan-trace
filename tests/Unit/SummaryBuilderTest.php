@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Trace\Unit;
 
+use OriPhpstan\Trace\Ir\Assignment;
 use OriPhpstan\Trace\Ir\Branch;
 use OriPhpstan\Trace\Ir\CallSite;
 use OriPhpstan\Trace\Ir\Jump;
@@ -9,6 +10,8 @@ use OriPhpstan\Trace\Ir\Leaf;
 use OriPhpstan\Trace\Ir\Loop;
 use OriPhpstan\Trace\Ir\MagicCall;
 use OriPhpstan\Trace\Ir\Node;
+use OriPhpstan\Trace\Ir\Operation;
+use OriPhpstan\Trace\Ir\PropertyAccess;
 use OriPhpstan\Trace\Ir\TryNode;
 use OriPhpstan\Trace\Summary\MethodSummary;
 use OriPhpstan\Trace\Summary\SummaryBuilder;
@@ -197,6 +200,7 @@ final class SummaryBuilderTest extends BaseTestCase
 				'    call $this->a()?->c($this->b())',
 				'  arm else',
 				'leaf $this->a()?->c($this->b());',
+				'read $p?->q',
 				'branch expression',
 				'  arm else',
 				'    call $p?->q->d()',
@@ -233,6 +237,143 @@ final class SummaryBuilderTest extends BaseTestCase
 		self::assertSame(
 			['call $this->inside()', 'leaf $this->inside();'],
 			self::render(SummaryBuilder::build($summary->getClosures()[0])->getProgram(), 0),
+		);
+	}
+
+	public function testTheEffectsOfAStatementRunInPhpsOrder(): void
+	{
+		self::assertSame(
+			[
+				'operation clone $this',
+				'call $this->detach()',
+				'leaf split [clone $this, $this->detach()];',
+				'operation clone $this',
+				'call $this->keep(clone $this)',
+				'leaf split $this->keep(clone $this);',
+				'call $this->make()',
+				'assign $a = $this->make()',
+				'call $a->run()',
+				'call $this->pair($a = $this->make(), $a->run())',
+				'leaf split $this->pair($a = $this->make(), $a->run());',
+			],
+			self::program(
+				'[clone $this, $this->detach()]; $this->keep(clone $this); $this->pair($a = $this->make(), $a->run());',
+			),
+		);
+	}
+
+	public function testAStatementWhoseEffectsComeLastIsNotSplit(): void
+	{
+		self::assertSame(
+			[
+				'read $this->form',
+				'leaf $x = clone $this->form;',
+				'call $this->make()',
+				'leaf $a = $b = $this->make();',
+				'call $this->a()',
+				'leaf $this->a() + include \'a.php\';',
+			],
+			self::program('$x = clone $this->form; $a = $b = $this->make(); $this->a() + include \'a.php\';'),
+		);
+	}
+
+	public function testAnOperationOrAnAssignmentInAnArmRunsOnlyThere(): void
+	{
+		self::assertSame(
+			[
+				'leaf $c;',
+				'branch if',
+				'  arm $c',
+				'  arm else',
+				'branch expression',
+				'  arm else',
+				'    operation include \'a.php\'',
+				'  arm else',
+				'leaf split $x = $c ? include \'a.php\' : null;',
+				'call $this->find()',
+				'assign $f = $this->find()',
+				'branch expression',
+				'  arm else',
+				'    call $f->ok()',
+				'  arm else',
+				'leaf split ($f = $this->find()) && $f->ok();',
+				'branch if',
+				'  arm ($f = $this->find()) && $f->ok()',
+				'  arm else',
+			],
+			self::program('if ($c) {} $x = $c ? include \'a.php\' : null; if (($f = $this->find()) && $f->ok()) {}'),
+		);
+	}
+
+	public function testAThrowOrExitInsideAnExpressionEndsItsPath(): void
+	{
+		self::assertSame(
+			[
+				'branch expression',
+				'  arm else',
+				'    call new \\LogicException()',
+				'    jump throw 1',
+				'  arm else',
+				'leaf $y = $x ?? throw new \\LogicException();',
+				'call $this->ok()',
+				'branch expression',
+				'  arm else',
+				'    jump exit 1',
+				'  arm else',
+				'leaf $this->ok() or exit;',
+				'call new \\LogicException()',
+				'leaf throw new \\LogicException();',
+				'jump throw 1',
+			],
+			self::program(
+				'$y = $x ?? throw new \\LogicException(); $this->ok() or exit; throw new \\LogicException();',
+			),
+		);
+	}
+
+	public function testAWrittenContainerIsFetchedAfterTheAssignedValue(): void
+	{
+		self::assertSame(
+			[
+				'call $this->i()',
+				'call $this->k()',
+				'call $this->j()',
+				'magic $o->offsetGet($this->i())',
+				'magic $o[$this->i()]->offsetSet($this->k(), $this->j())',
+				'leaf $o[$this->i()][$this->k()] = $this->j();',
+				'call $this->j()',
+				'read $o->a',
+				'write $o->a->b',
+				'leaf $o->a->b = $this->j();',
+				'call $this->i()',
+				'call $this->j()',
+				'magic $o->offsetGet($this->i())',
+				'magic $this->j()->__toString()',
+				'magic $o->offsetSet($this->i(), null)',
+				'leaf $o[$this->i()] .= $this->j();',
+				'call $this->rhs()',
+				'call $this->i()',
+				'magic $o->offsetSet($this->i(), null)',
+				'write $this->p',
+				'leaf [$o[$this->i()], $this->p] = $this->rhs();',
+			],
+			self::program(
+				'$o[$this->i()][$this->k()] = $this->j(); $o->a->b = $this->j(); $o[$this->i()] .= $this->j();'
+				. ' [$o[$this->i()], $this->p] = $this->rhs();',
+			),
+		);
+	}
+
+	public function testEachPartOfAnInterpolatedStringIsConvertedBeforeTheNext(): void
+	{
+		self::assertSame(
+			[
+				'magic $a->__toString()',
+				'call $this->m()',
+				'magic $this->m()->__toString()',
+				'leaf "{$a}{$this->m()}";',
+			],
+			self::program('"{$a}{$this->m()}";'),
 		);
 	}
 
@@ -295,7 +436,17 @@ final class SummaryBuilderTest extends BaseTestCase
 		$lines = [];
 		foreach ($program as $node) {
 			if ($node instanceof Leaf) {
-				$lines[] = $indent . 'leaf ' . $printer->prettyPrint([$node->getStmt()]);
+				$lines[] = $indent . 'leaf ' . ($node->isSplit() ? 'split ' : '') . $printer->prettyPrint(
+					[$node->getStmt()],
+				);
+			} elseif ($node instanceof Operation) {
+				$lines[] = $indent . 'operation ' . $printer->prettyPrintExpr($node->getOperation());
+			} elseif ($node instanceof Assignment) {
+				$lines[] = $indent . 'assign ' . $printer->prettyPrintExpr($node->getAssignment());
+			} elseif ($node instanceof PropertyAccess) {
+				$lines[] = $indent . ($node->isWrite() ? 'write ' : 'read ') . $printer->prettyPrintExpr(
+					$node->getFetch(),
+				);
 			} elseif ($node instanceof CallSite) {
 				$lines[] = $indent . 'call ' . $printer->prettyPrintExpr($node->getCall());
 			} elseif ($node instanceof MagicCall) {

@@ -19,11 +19,15 @@ use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Return_;
 use function is_array;
 
-// A statement a domain recognizer may read an effect off; the calls it contains precede it in the program.
+// A statement a domain recognizer may read an effect off; the calls it contains precede it in the program. A split
+// statement has its clones, includes and nested assignments placed among its calls in the order PHP evaluates them
+// (Operation, Assignment): the leaf no longer asks for them.
 final class Leaf implements Node
 {
 
 	private Stmt $stmt;
+
+	private bool $split;
 
 	/** @var list<Assign|AssignRef|AssignOp>|null */
 	private ?array $assignments = null;
@@ -37,14 +41,37 @@ final class Leaf implements Node
 
 	private bool $assertedRead = false;
 
-	public function __construct(Stmt $stmt)
+	public function __construct(Stmt $stmt, bool $split = false)
 	{
 		$this->stmt = $stmt;
+		$this->split = $split;
 	}
 
 	public function getStmt(): Stmt
 	{
 		return $this->stmt;
+	}
+
+	// Whether the statement's clones, includes and nested assignments are positions of the program before the leaf.
+	public function isSplit(): bool
+	{
+		return $this->split;
+	}
+
+	// The assignments the leaf completes: every one, or for a split statement only the statement's own expression.
+
+	/**
+	 * @return list<Assign|AssignRef|AssignOp>
+	 */
+	public function getCompleted(): array
+	{
+		if (!$this->split) {
+			return $this->getAssignments();
+		}
+
+		$expr = $this->stmt instanceof Expression || $this->stmt instanceof Return_ ? $this->stmt->expr : null;
+
+		return $expr instanceof Assign || $expr instanceof AssignRef || $expr instanceof AssignOp ? [$expr] : [];
 	}
 
 	// Whether the statement itself may throw, its calls aside (VariableEffectsBuilder::cannotThrow()).

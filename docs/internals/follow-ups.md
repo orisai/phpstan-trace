@@ -10,8 +10,8 @@ core's API is in their own follow-ups (orisai/phpstan-nette and orisai/phpstan-s
 - [The core plan](#the-core-plan): the composer on the facts, steps 7–10, the consumers still to move
 - [Scope tier and scope pass](#scope-tier-and-scope-pass): trait methods per using class, a file's top level, the
   typer's syntax lookups
-- [Composer](#composer): positions inside an entered body, a loop condition evaluated after a run, the order within
-  a statement, later-invoked callables, a project-wide call index, the parent of the traced object, `goto`,
+- [Composer](#composer): positions inside an entered body, a loop condition evaluated after a run, what a statement
+  exposes after its operands, later-invoked callables, a project-wide call index, the parent of the traced object, `goto`,
   generators, values carrying per-field presence
 - [Class hierarchy](#class-hierarchy): properties and abstract methods of the core
 - [Deduplication with the dependents](#deduplication-with-the-dependents)
@@ -24,10 +24,9 @@ The migration order is [general-semantics.md](general-semantics.md#5-migration-o
 core side.
 
 - **The composer on the scope tier (step 5's composer half).** The composer still runs an arm PHPStan proves dead
-  (`Arm` is not asked before `TraceHooks::condition()`), evaluates a loop condition once before the loop, ends no path
-  at a `throw` or `exit` nested in an expression, does not see an assignment outside an expression statement or a
-  `return` (`Ir\Leaf::getAssignments()`), and binds no catch variable (`Composer::tryNode()`): the facts answer all of
-  these. An answer change, reviewed as "at least as precise" (owner, 2026-11-30). Design:
+  (`Arm` is not asked before `TraceHooks::condition()`), evaluates a loop condition once before the loop, and binds
+  no catch variable (`Composer::tryNode()`): the facts answer all of these. An answer change, reviewed as "at least as
+  precise" (owner, 2026-11-30). Design:
   [step 5](general-semantics.md#step-5-the-core-side-phpstan-decides-what-the-syntax-cannot-2026-11-30), "What remains
   for steps 6 and later".
 - **Steps 7–9** ([what remains](general-semantics.md#step-6-the-core-side-object-identity-2026-11-30), "What remains
@@ -82,9 +81,11 @@ phpstan-nette's read point and typer are the askers.
   out), which `ConvergingState` domains would see as one more way into the fixpoint; a `do` loop's condition
   likewise. `assert()` is assumed true as PHPStan narrows, with no switch for production (`zend.assertions` off):
   the owner's ruling of 2026-12-07, "Keep it matching" ([general-semantics.md](general-semantics.md#the-outcome-a-branch-is-entered-on-2026-12-06)).
-- **The order within a statement.** A domain's `TerminatingOperations::throwsAt()` answers for the clones and includes
-  of a statement before the statement runs, so a clone inside another expression (`[clone $this]`,
-  `$this->keep(clone $this)`) is judged at the statement's start, not after the parts evaluated before it.
+- **What a statement exposes, after its operands.** The order within a statement is the composer's
+  ([general-semantics.md](general-semantics.md#the-order-of-effects-within-a-statement-2026-12-11)); still once per
+  statement, at its end: `TraceHooks::leaf()`, the exposure of a scope to an include, `eval()` or `extract()`, the
+  callables a statement creates, the observer. `empty($o[i])` and `$o[i] ?? x` call `offsetExists()` then
+  `offsetGet()`, which the IR does not hold.
 - **Callables invoked later.** A callable handed to a call, or stored where the trace does not follow it, runs there
   once, as an arm; "at any later point" would run it before every later observation of the path, or as a deferred arm
   the domains join where the path ends (`isImmediatelyInvokedCallable()` already tells the two apart,

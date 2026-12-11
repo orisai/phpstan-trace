@@ -19,6 +19,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PropertyHooks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Rebinding;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\References;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\ScopeReach;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StatementOrder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StoredCallables;
 
 // Every construct the core reads, each method's whole result: the marks every way out of it carries, by how it leaves.
@@ -398,13 +399,13 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['next' => 'plain:T (maybe)'], $this->trace($class, 'plain'));
 	}
 
-	// A throw or exit nested in an expression runs on as the paths that do not take it; a method PHP calls by itself
+	// A throw or exit nested in an expression ends the paths taking it, the others run on; a method PHP calls by itself
 	// runs on an object the trace keeps.
 	public function testBailOutsAndMagicMethods(): void
 	{
 		$class = BailOuts::class;
-		self::assertSame(['next' => 'afterThrow'], $this->trace($class, 'nestedThrow'));
-		self::assertSame(['next' => 'afterExit'], $this->trace($class, 'nestedExit'));
+		self::assertSame(['throw' => '', 'next' => 'afterThrow'], $this->trace($class, 'nestedThrow'));
+		self::assertSame(['exit' => '', 'next' => 'afterExit'], $this->trace($class, 'nestedExit'));
 		self::assertSame(['next' => 'toString:T'], $this->trace($class, 'stringConversion'));
 		self::assertSame(['next' => 'count:T'], $this->trace($class, 'counted'));
 		self::assertSame(['next' => 'iterator:T'], $this->trace($class, 'iterated'));
@@ -439,6 +440,35 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['next' => 'byReference:T (maybe)'], $this->trace($class, 'byReference'));
 		self::assertSame(['next' => ''], $this->trace($class, 'unreadable'));
 		self::assertSame(['next' => ''], $this->trace($class, 'ownProperty'));
+	}
+
+	public function testTheEffectsOfAStatementRunInPhpsOrder(): void
+	{
+		$class = StatementOrder::class;
+		self::assertSame(['throw' => 'first'], $this->trace($class, 'aCloneAfterAnEarlierCall'));
+		self::assertSame(
+			['next' => 'after, first'],
+			$this->trace($class, 'aCloneBeforeALaterCall'),
+			'the clone runs before the call after it',
+		);
+		self::assertSame(['next' => 'after, first'], $this->trace($class, 'aCloneHandedToTheCall'));
+		self::assertSame(
+			['throw' => '', 'next' => 'after'],
+			$this->trace($class, 'aCloneInAnArmNotTaken'),
+			'the other arm runs on',
+		);
+		self::assertSame(['throw' => ''], $this->trace($class, 'anIncludeBeforeALaterCall'));
+		self::assertSame(
+			['next' => 'seen:T'],
+			$this->trace($class, 'anAssignmentSeenByALaterOperand'),
+			'a later operand reads what an earlier one assigned',
+		);
+		self::assertSame(
+			['next' => 'seen:T'],
+			$this->trace($class, 'anAssignmentInTheTakenArmOnly'),
+		);
+		self::assertSame(['throw' => '', 'next' => 'after'], $this->trace($class, 'aThrowInsideAnExpression'));
+		self::assertSame(['exit' => '', 'next' => 'after'], $this->trace($class, 'anExitInsideAnExpression'));
 	}
 
 	public function testAFinallyBlockRunsOnEveryWayOutButExit(): void

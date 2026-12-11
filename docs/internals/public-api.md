@@ -225,3 +225,13 @@ class-likes a file declares in code that may run). Behaviour: an `eval`, an unre
 read; every `Finality` answer about an alias is its original's, the dependency staying on the asked name;
 `ClassHierarchyValueExtension` answers a key ending in `Finality::ALIASES` with the alias digest of the name; the
 hierarchy facts store's format is 5 (6 since the accesses).
+
+Changed 2026-12-11 (the order of effects within a statement, [general-semantics.md](general-semantics.md#the-order-of-effects-within-a-statement-2026-12-11)):
+added `Ir\Leaf::isSplit()`, `Ir\Leaf::getCompleted()` (the assignments the leaf applies: all of them, or for a split
+leaf only the statement's root assignment) and the constructor's `bool $split = false`; internal `Ir\Operation`,
+`Ir\Assignment`, `Values::assignment()` is public. Behaviour: `TerminatingOperations::throwsAt()` is asked for a clone
+or include where it runs within its statement, on the state after the operands before it, and only on the paths
+reaching it; an assignment changes the locals and fields where it runs; a `throw` or `exit` nested in an expression
+ends the paths taking it. `TraceHooks::leaf()` is still asked once per statement, at its end. A consumer reading the
+IR sees the new nodes in `Leaf`-free positions of a program (`SummaryBuilder` output) and must skip what it does not
+know.

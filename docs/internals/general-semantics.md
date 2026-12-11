@@ -2251,3 +2251,50 @@ true arm is proven when every add held a form. `$form->lookup(X::class, false) =
 the children between unknown). The names are phpstan-nette's at 51925ca6 (`ComponentTreeModel::withTree()` is private
 there and would be made public; `Certainty` is `Component\Shape\Certainty`); the shape is what matters: refine the tree
 by the outcome, null where the tree proves the other one.
+
+### The order of effects within a statement (2026-12-11)
+
+A domain's `TerminatingOperations::throwsAt()` was asked for the clones and includes of a statement before the
+statement ran, and an assignment was applied after it, so `[$this->first(), clone $afterFirst]` judged the clone on the
+state before `first()` ran, `$this->seen($a = new T(), $a)` handed the call the `$a` of before the statement, and a
+clone in an arm of `?:` that a path does not take was judged on that path too, which ended paths PHP runs on.
+
+- **Positions within a statement.** `SummaryBuilder::calls()` lowers the effect-bearing subexpressions of a statement
+  in PHP's order, as the IR already held its calls: besides `CallSite`, `PropertyAccess`, `MagicCall` and the
+  expression `Branch`, an `Ir\Operation` (a clone or include, after its operand) and an `Ir\Assignment` (an `=`, `=&`
+  or compound assignment, after its value and the fetches of its place, before the call that writes an `ArrayAccess`
+  offset or a property returns), and a `Jump` for a `throw` or `exit` nested in an expression. Each is a position where
+  the composer asks the domain (`throwsAt()` for an operation, `Values::assignment()` for an assignment) and, inside a
+  try, where a throw may leave into its catches (an include always may, an assignment when
+  `VariableEffectsBuilder::cannotThrow()` does not rule it out, a clone never: the ruling of 2026-12-04).
+- **The order is PHP's**, checked on PHP 7.4 and 8.4 (the same apart from 8-only syntax):
+  - operands and arguments left to right, then the operation or call; array items key then value; `yield k => v` key
+    then value; a named argument where it is written;
+  - `new C(f())`: the class is looked up (and autoloaded) before the arguments, the constructor runs after them;
+  - an interpolated string converts each part (`__toString`) before evaluating the next; a `.` converts both operands
+    after both are evaluated; `echo a, b` evaluates and prints each in turn;
+  - an assignment to a nested place evaluates the place's dimensions and the value first and fetches the containers
+    after them: `$o[i][k] = v` runs i, k, v, `offsetGet(i)`, `offsetSet(k)`; `$o->a->b = f()` runs f, then reads `a`;
+    `$o->a[i] = v` runs i, v, then reads `a`; a compound assignment reads the place after the value
+    (`$o[i] .= v`: i, v, `offsetGet`, `offsetSet`; `$o->p .= f()`: f, read, write);
+  - a list assignment evaluates its value first, then the targets left to right (each key, its place, `offsetSet`);
+  - `$a[$i] = ++$i` takes the key after the increment (a plain variable is read when it is used, not where it is
+    written), `t($a = x, ...$a)` sees the new `$a`;
+  - a static property's class is autoloaded after the value; a dynamic class expression is evaluated before it;
+  - a nullsafe call skips its arguments; a null receiver or an undefined function fails before the arguments are
+    evaluated; a clone or a nested `throw` that throws stops the rest of the statement.
+- **Splitting a leaf.** A statement holding an operation or an assignment followed by another position, or inside an
+  arm of an expression branch, is a split leaf (`Ir\Leaf::isSplit()`): its assignments are applied at their positions
+  and the leaf applies only an assignment that is the statement's root (`Ir\Leaf::getCompleted()`), the domain's
+  `TraceHooks::leaf()` still sees the statement once, at its end. A statement whose operation or assignment comes last
+  (the common `$x = f()`, `return clone $this`) is not split and runs as before, so the cost is bounded by the
+  statements that need the order.
+- **Sound where the order is not established.** What the IR does not order stays joined as before: the domain's
+  `leaf()`, the exposure of a scope to an include, `eval()` or `extract()`, the callables a statement creates, and the
+  observer run once per statement; `empty($o[i])` and `$o[i] ?? x` call `offsetExists()` then `offsetGet()`, which the
+  IR does not model (no `MagicCall` for either).
+- **A `throw` or `exit` nested in an expression** ends the paths taking it (`$x ?: throw …`, `$a ?? exit()`), the other
+  arm runs on; a `match` arm's `throw` is the same jump. A nested assignment in a `for` loop's expressions or a
+  `switch` case condition is now applied where it runs (they have no leaf).
+
+Measured in [statement-order-differential.md](statement-order-differential.md).

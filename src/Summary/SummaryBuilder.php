@@ -5,6 +5,7 @@ namespace OriPhpstan\Trace\Summary;
 use OriPhpstan\Trace\Facts\Selection;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Ir\Arm;
+use OriPhpstan\Trace\Ir\Assignment;
 use OriPhpstan\Trace\Ir\Branch;
 use OriPhpstan\Trace\Ir\CallSite;
 use OriPhpstan\Trace\Ir\Jump;
@@ -12,6 +13,7 @@ use OriPhpstan\Trace\Ir\Leaf;
 use OriPhpstan\Trace\Ir\Loop;
 use OriPhpstan\Trace\Ir\MagicCall;
 use OriPhpstan\Trace\Ir\Node;
+use OriPhpstan\Trace\Ir\Operation;
 use OriPhpstan\Trace\Ir\PropertyAccess;
 use OriPhpstan\Trace\Ir\TryNode;
 use PhpParser\Node as AstNode;
@@ -22,6 +24,7 @@ use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignOp\Coalesce as AssignCoalesce;
+use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\BinaryOp\BooleanAnd;
 use PhpParser\Node\Expr\BinaryOp\BooleanOr;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
@@ -31,10 +34,12 @@ use PhpParser\Node\Expr\BinaryOp\LogicalAnd;
 use PhpParser\Node\Expr\BinaryOp\LogicalOr;
 use PhpParser\Node\Expr\BinaryOp\NotIdentical;
 use PhpParser\Node\Expr\BinaryOp\Pipe;
+use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\Exit_;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\List_;
 use PhpParser\Node\Expr\Match_;
 use PhpParser\Node\Expr\MethodCall;
@@ -213,7 +218,7 @@ final class SummaryBuilder
 		}
 
 		if ($stmt instanceof Foreach_) {
-			$program = self::iterated(self::calls($stmt->expr, $closures), $stmt->expr);
+			$program = self::iterated(self::rootCalls($stmt->expr, $closures), $stmt->expr);
 			$program[] = self::magic($stmt->expr, 'getIterator');
 			$program[] = self::magic($stmt->expr, 'rewind');
 			$program[] = self::magic($stmt->expr, 'valid');
@@ -226,7 +231,8 @@ final class SummaryBuilder
 				$program[] = self::mayStop();
 			}
 
-			$program[] = new Leaf(new Expression($stmt->expr, $stmt->expr->getAttributes()));
+			[$program, $split] = self::placed($program);
+			$program[] = new Leaf(new Expression($stmt->expr, $stmt->expr->getAttributes()), $split);
 			$program[] = new Loop(
 				self::statements($stmt->stmts, $closures, $owner),
 				false,
@@ -315,6 +321,7 @@ final class SummaryBuilder
 		}
 
 		$program = [];
+		$rooted = $stmt instanceof Expression || $stmt instanceof Return_;
 		foreach (self::expressionsOf($stmt) as $expr) {
 			// unset() of an element calls offsetUnset() alone, it does not read the element.
 			if ($stmt instanceof Unset_ && $expr instanceof Expr\ArrayDimFetch) {
@@ -328,7 +335,10 @@ final class SummaryBuilder
 				continue;
 			}
 
-			$program = array_merge($program, self::calls($expr, $closures));
+			$program = array_merge(
+				$program,
+				$rooted ? self::rootCalls($expr, $closures) : self::calls($expr, $closures),
+			);
 			if ($stmt instanceof Echo_) {
 				$program[] = self::magic($expr, '__toString');
 			}
@@ -338,7 +348,8 @@ final class SummaryBuilder
 			$program[] = self::mayStop();
 		}
 
-		$program[] = new Leaf($stmt);
+		[$program, $split] = self::placed($program);
+		$program[] = new Leaf($stmt, $split);
 
 		if ($stmt instanceof Return_) {
 			$program[] = new Jump(Jump::RETURN);
@@ -383,14 +394,91 @@ final class SummaryBuilder
 	 */
 	private static function evaluated(Expr $expr, array &$closures): array
 	{
-		$program = self::calls($expr, $closures);
+		$program = self::rootCalls($expr, $closures);
 		if (self::yields($expr)) {
 			$program[] = self::mayStop();
 		}
 
-		$program[] = new Leaf(new Expression($expr, $expr->getAttributes()));
+		[$program, $split] = self::placed($program);
+		$program[] = new Leaf(new Expression($expr, $expr->getAttributes()), $split);
 
 		return $program;
+	}
+
+	// The calls of a statement's own expression: an assignment it is completes at the leaf.
+
+	/**
+	 * @param list<Closure|ArrowFunction> $closures
+	 * @return list<Node>
+	 */
+	private static function rootCalls(Expr $expr, array &$closures): array
+	{
+		$program = self::calls($expr, $closures);
+		$last = $program[count($program) - 1] ?? null;
+		if ($last instanceof Assignment && $last->getAssignment() === $expr) {
+			array_pop($program);
+		}
+
+		return $program;
+	}
+
+	// A statement's clones, includes and nested assignments stay positions of its program where a later position or an
+	// arm would otherwise see them done too early or on a path that does not run them; otherwise the leaf, which comes
+	// right after them, completes them itself.
+
+	/**
+	 * @param list<Node> $program
+	 * @return array{list<Node>, bool}
+	 */
+	private static function placed(array $program): array
+	{
+		$placed = false;
+		foreach ($program as $node) {
+			if ($node instanceof Operation || $node instanceof Assignment) {
+				$placed = true;
+
+				continue;
+			}
+
+			if ($placed || ($node instanceof Branch && self::holdsPlaced($node->getArms()))) {
+				return [$program, true];
+			}
+		}
+
+		if (!$placed) {
+			return [$program, false];
+		}
+
+		$kept = [];
+		foreach ($program as $node) {
+			if (!$node instanceof Operation && !$node instanceof Assignment) {
+				$kept[] = $node;
+			}
+		}
+
+		return [$kept, false];
+	}
+
+	/**
+	 * @param list<Arm> $arms
+	 */
+	private static function holdsPlaced(array $arms): bool
+	{
+		foreach ($arms as $arm) {
+			foreach ([$arm->getTest(), $arm->getBody()] as $program) {
+				foreach ($program as $node) {
+					if (
+						$node instanceof Operation
+						|| $node instanceof Assignment
+						|| ($node instanceof Branch && self::holdsPlaced($node->getArms()))
+					) {
+						return true;
+					}
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -412,6 +500,14 @@ final class SummaryBuilder
 	private static function expressionsOf(Stmt $stmt): array
 	{
 		if ($stmt instanceof Expression) {
+			if ($stmt->expr instanceof Throw_) {
+				return [$stmt->expr->expr];
+			}
+
+			if ($stmt->expr instanceof Exit_) {
+				return $stmt->expr->expr === null ? [] : [$stmt->expr->expr];
+			}
+
 			return [$stmt->expr];
 		}
 
@@ -457,6 +553,27 @@ final class SummaryBuilder
 			$closures[] = $expr;
 
 			return [];
+		}
+
+		if ($expr instanceof Throw_) {
+			$program = self::calls($expr->expr, $closures);
+			$program[] = new Jump(Jump::THROW, 1, self::thrownClass($expr));
+
+			return $program;
+		}
+
+		if ($expr instanceof Exit_) {
+			$program = self::calls($expr->expr, $closures);
+			$program[] = new Jump(Jump::EXIT);
+
+			return $program;
+		}
+
+		if ($expr instanceof Clone_ || $expr instanceof Include_) {
+			$program = self::calls($expr->expr, $closures);
+			$program[] = new Operation($expr);
+
+			return $program;
 		}
 
 		if ($expr instanceof New_ && $expr->class instanceof ClassLike) {
@@ -508,6 +625,7 @@ final class SummaryBuilder
 				new Expr\Isset_([$expr->var], $expr->var->getAttributes()),
 				false,
 			);
+			$program[] = new Assignment($expr);
 
 			return $program;
 		}
@@ -518,9 +636,6 @@ final class SummaryBuilder
 			$default = null;
 			foreach ($expr->arms as $arm) {
 				$body = self::calls($arm->body, $closures);
-				if ($arm->body instanceof Throw_) {
-					$body[] = new Jump(Jump::THROW, 1, self::thrownClass($arm->body));
-				}
 
 				if ($arm->conds === null) {
 					$default = new Arm(null, $body);
@@ -544,17 +659,20 @@ final class SummaryBuilder
 			return $program;
 		}
 
+		// PHP evaluates a written container's operands, then the value, then fetches the container for writing.
 		if (
 			($expr instanceof Assign || $expr instanceof AssignOp)
 			&& $expr->var instanceof PropertyFetch
 			&& $expr->var->name instanceof Identifier
 		) {
-			$program = array_merge(self::calls($expr->var->var, $closures), self::calls($expr->expr, $closures));
+			[$program, $fetches] = self::written($expr->var->var, $closures);
+			$program = array_merge($program, self::calls($expr->expr, $closures), $fetches);
 			if ($expr instanceof AssignOp) {
 				$program[] = new PropertyAccess($expr->var, false);
 			}
 
 			$program[] = new PropertyAccess($expr->var, true, $expr instanceof Assign ? $expr->expr : null);
+			$program[] = new Assignment($expr);
 
 			return $program;
 		}
@@ -592,13 +710,35 @@ final class SummaryBuilder
 			return $program;
 		}
 
-		if ($expr instanceof Assign && $expr->var instanceof Expr\ArrayDimFetch) {
+		if (($expr instanceof Assign || $expr instanceof AssignOp) && $expr->var instanceof Expr\ArrayDimFetch) {
+			[$program, $fetches] = self::written($expr->var->var, $closures);
 			$program = array_merge(
-				self::calls($expr->var->var, $closures),
+				$program,
 				self::calls($expr->var->dim, $closures),
 				self::calls($expr->expr, $closures),
+				$fetches,
 			);
-			$program[] = self::magic($expr->var->var, 'offsetSet', [$expr->var->dim, $expr->expr]);
+			if ($expr instanceof AssignOp) {
+				$program[] = self::magic($expr->var->var, 'offsetGet', [$expr->var->dim]);
+				if ($expr instanceof Expr\AssignOp\Concat) {
+					$program[] = self::magic($expr->expr, '__toString');
+				}
+			}
+
+			$program[] = self::magic(
+				$expr->var->var,
+				'offsetSet',
+				[$expr->var->dim, $expr instanceof Assign ? $expr->expr : null],
+			);
+			$program[] = new Assignment($expr);
+
+			return $program;
+		}
+
+		// A list is assigned after its value is evaluated, its targets one by one.
+		if ($expr instanceof Assign && ($expr->var instanceof List_ || $expr->var instanceof Array_)) {
+			$program = array_merge(self::calls($expr->expr, $closures), self::listed($expr->var, $closures));
+			$program[] = new Assignment($expr);
 
 			return $program;
 		}
@@ -642,6 +782,19 @@ final class SummaryBuilder
 			return $program;
 		}
 
+		// Each part of an interpolated string is converted before the next one is evaluated.
+		if ($expr instanceof AstNode\Scalar\InterpolatedString) {
+			$program = [];
+			foreach ($expr->parts as $part) {
+				if ($part instanceof Expr) {
+					$program = array_merge($program, self::calls($part, $closures));
+					$program[] = self::magic($part, '__toString');
+				}
+			}
+
+			return $program;
+		}
+
 		$program = [];
 		foreach ($expr->getSubNodeNames() as $name) {
 			// @phpstan-ignore property.dynamicName
@@ -660,6 +813,15 @@ final class SummaryBuilder
 			)
 			|| $expr instanceof New_
 		) {
+			if (
+				$expr instanceof FuncCall
+				&& $expr->name instanceof Name
+				&& $expr->name->toLowerString() === 'clone'
+				&& !$expr->isFirstClassCallable()
+			) {
+				$program[] = new Operation($expr);
+			}
+
 			$program[] = new CallSite($expr);
 		} elseif (
 			($expr instanceof PropertyFetch || $expr instanceof Expr\NullsafePropertyFetch)
@@ -675,12 +837,10 @@ final class SummaryBuilder
 			$program[] = self::magic($expr->right, '__toString');
 		} elseif ($expr instanceof Expr\AssignOp\Concat) {
 			$program[] = self::magic($expr->expr, '__toString');
-		} elseif ($expr instanceof AstNode\Scalar\InterpolatedString) {
-			foreach ($expr->parts as $part) {
-				if ($part instanceof Expr) {
-					$program[] = self::magic($part, '__toString');
-				}
-			}
+		}
+
+		if ($expr instanceof Assign || $expr instanceof AssignRef || $expr instanceof AssignOp) {
+			$program[] = new Assignment($expr);
 		}
 
 		if (
@@ -691,6 +851,71 @@ final class SummaryBuilder
 			&& isset($expr->getArgs()[0])
 		) {
 			array_splice($program, count($program) - 1, 0, [self::magic($expr->getArgs()[0]->value, 'count')]);
+		}
+
+		return $program;
+	}
+
+	// A container written through (`$c->a['k'] = …`): the program evaluating its operands, which runs before the assigned
+	// value, and the fetches of the containers on the way, which PHP makes after it, outermost first.
+
+	/**
+	 * @param list<Closure|ArrowFunction> $closures
+	 * @return array{list<Node>, list<Node>}
+	 */
+	private static function written(Expr $container, array &$closures): array
+	{
+		if ($container instanceof Expr\ArrayDimFetch) {
+			[$program, $fetches] = self::written($container->var, $closures);
+			$fetches[] = self::magic($container->var, 'offsetGet', [$container->dim]);
+
+			return [array_merge($program, self::calls($container->dim, $closures)), $fetches];
+		}
+
+		if ($container instanceof PropertyFetch) {
+			[$program, $fetches] = self::written($container->var, $closures);
+			if ($container->name instanceof Identifier) {
+				$fetches[] = new PropertyAccess($container, false);
+			} else {
+				$program = array_merge($program, self::calls($container->name, $closures));
+			}
+
+			return [$program, $fetches];
+		}
+
+		return [self::calls($container, $closures), []];
+	}
+
+	// The targets of a list assignment in their order: each one's key, operands, fetches and write.
+
+	/**
+	 * @param List_|Array_ $list
+	 * @param list<Closure|ArrowFunction> $closures
+	 * @return list<Node>
+	 */
+	private static function listed(Expr $list, array &$closures): array
+	{
+		$program = [];
+		foreach ($list->items as $item) {
+			if ($item === null) {
+				continue;
+			}
+
+			$program = array_merge($program, self::calls($item->key, $closures));
+			$target = $item->value;
+			if ($target instanceof List_ || $target instanceof Array_) {
+				$program = array_merge($program, self::listed($target, $closures));
+			} elseif ($target instanceof Expr\ArrayDimFetch) {
+				[$operands, $fetches] = self::written($target->var, $closures);
+				$program = array_merge($program, $operands, self::calls($target->dim, $closures), $fetches);
+				$program[] = self::magic($target->var, 'offsetSet', [$target->dim, null]);
+			} elseif ($target instanceof PropertyFetch && $target->name instanceof Identifier) {
+				[$operands, $fetches] = self::written($target->var, $closures);
+				$program = array_merge($program, $operands, $fetches);
+				$program[] = new PropertyAccess($target, true);
+			} else {
+				$program = array_merge($program, self::calls($target, $closures));
+			}
 		}
 
 		return $program;
