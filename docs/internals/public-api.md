@@ -246,3 +246,13 @@ Changed 2026-12-11 (the positions of a body entered inside a try, [general-seman
 no signature changes. Behaviour: a position that may throw in a body the composer enters while a try is open in a
 caller leads into that try's catches and `finally` (was only the tries of its own body); a domain sees more paths
 entering such a catch.
+
+Changed 2026-12-11 (the protocol of a presence test, [general-semantics.md](general-semantics.md#the-protocol-of-a-presence-test-2026-12-11)):
+internal `Ir\PropertyAccess::__construct($fetch, string $kind, ?Expr $value = null)` (was `bool $write`), `getKind()`
+and the kinds `READ`, `WRITE`, `ISSET`, `READ_SET`, `UNSET`. No public signature changes. Behaviour: a domain's
+`ConditionOutcomes::assume()` is also asked for the test of each element or property `isset()`, `empty()`, `??` and
+`??=` reach through (`isset($container[$key])`, `isset($object->property)` true and false), the right operand of `??`
+and the write of `??=` are entered on `!isset($left)` true, or `!isset($left) || $left === null` true where the
+place's container may be an object (split by the core into two paths), the skipping arm on it false; `offsetGet()` and
+`__get()` of a tested place run only on the paths its test held on, `isset()` of a property runs `__isset()` (was
+`__get()`), `unset()` of a property `__unset()` (was `__get()`), `??=` of an element `offsetSet()`.

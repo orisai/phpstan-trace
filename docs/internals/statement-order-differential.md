@@ -2,7 +2,7 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 # The order within a statement, the scope pass's leftovers, a callee's positions: what they change
 
-Three changes, each measured against the code before it, as [composer-flow-differential.md](composer-flow-differential.md)
+Three changes (and a fourth in section 4), each measured against the code before it, as [composer-flow-differential.md](composer-flow-differential.md)
 measured the catches: the `src` of `fda5c86` (before), of `a782c50` (the order within a statement) and of the final
 commit copied to a scratch directory, instrumented to count the decisions the changes touch, and run over
 - the core's `tests/Unit` fixtures of the new tests, traced by all three (`TracesFixtures::traceCounting()`, with the
@@ -111,9 +111,61 @@ Commit `f33066f` ([general-semantics.md](general-semantics.md#the-positions-of-a
   throw); `aCalleesPositionsWithNoTryOpen` 4 → 4. The marks joined at the end are unchanged. Now correct: a catch sees
   the half-way states of the body it called.
 
+## 4. The protocol of a presence test
+
+The change of [general-semantics.md](general-semantics.md#the-protocol-of-a-presence-test-2026-12-11), measured the
+same way: the `src` of `2256fca` (before) and of the branch, instrumented alike, both dependents' `tests/Unit` at the
+same HEADs (cb6efb9, b9e3618e), run from scratch copies with the core in `vendor/orisai/phpstan-trace`, caches cleared
+before each run, 8 workers.
+
+| | phpstan-spaghetti | phpstan-nette |
+|---|---|---|
+| leaves built | 122 → 122 | 29,205 → 29,273 (worker split; 29,245 on another run before) |
+| leaves split (builds / distinct statements) | 0 / 0 → 0 / 0 | 26 / 15 → 26 / 15 |
+| expression branches built | 2 → 2 | 1,026 → 1,296 |
+| paths at an expression branch | 0 → 0 | 11,124 → 12,756 |
+| `assume()` calls / paths refused | 0 → 0 | 11,846 / 15 → 12,616 / 15 |
+| paths at an `offsetExists()` / runs of it on a traced object | 0 → 0 | 930 / 83 → 1,972 / 133 |
+| paths at an `offsetGet()` / runs | 0 → 0 | 6,028 / 2,077 → 6,028 / 2,077 |
+| bodies entered (paths) | 0 → 0 | 29,882 → 29,882 |
+| paths at a leaf | 0 → 0 | 122,651 → 122,651 |
+| test outcomes changed | none | none |
+| suite time (one run each) | 9.1 s → 8.2 s | 44.2 s → 44.6 s |
+
+- **phpstan-nette.** A quarter more expression branches are built (the tests of the containers isset(), empty() and
+  `??` reach through; a plain array or a declared property pays one such branch per level), the paths at them grow by
+  15 % and the hook is asked 6.5 % more often, but no path survives them that did not before: the paths at the leaves
+  and the bodies entered are the same, no leaf is split by them. Fifty more `offsetExists()` runs on traced containers
+  (the tests before the reads of `$this['x'] ?? …` and `empty()`), answered by its domain's own modelling. No
+  expectation moves; its `ComponentTreeModel::assumed()` already reads `isset($c['x'])` and `$c->offsetExists('x')`, so
+  the true arm holds the child present where it did after the old `isset()` arm of `??`, and the false arm absent.
+- **phpstan-spaghetti** composes no body; its summaries build the same leaves and branches.
+- **The core** (`PresenceTests`, `TracedValueHooks`, bodies entered with the plain domain), before → after:
+
+| method | before | after | bodies |
+|---|---|---|---|
+| `emptyOfAnElement` | `offsetGet:T` | `offsetExists:T, offsetGet:T (maybe)` | 3 → 4 |
+| `coalescedElement` | `fell (maybe), offsetGet:T` | `fell (maybe), offsetExists:T, offsetGet:T (maybe)` | 4 → 5 |
+| `coalesceAssignedElement` | `offsetGet:T` | `offsetExists:T, offsetGet:T (maybe), offsetSet:T (maybe)` | 3 → 5 |
+| `issetOfAProperty` | `get:T` | `isset:T` | 3 → 3 |
+| `emptyOfAProperty` | `get:T` | `get:T (maybe), isset:T` | 3 → 4 |
+| `coalescedProperty` | `fell (maybe), get:T` | `fell (maybe), get:T (maybe), isset:T` | 4 → 5 |
+| `unsetProperty` | `get:T` | `unset:T` | 3 → 3 |
+| `issetOfTwo` | `get:T, offsetExists:T` | `isset:T (maybe), offsetExists:T` | 4 → 4 |
+| `coalescedAfterASetTest` (next) | `isset=true, offsetExists, offsetGet` | the same, `fell (maybe)` with `$known['a'] === null=true` | 4 → 6 |
+| `coalescedAfterAnUnsetTest` (next) | `fell, isset=false, offsetExists, offsetGet:T` | `fell, isset=false, offsetExists:T` | 5 → 5 |
+| `issetOfAnElement` | `offsetExists:T` | unchanged | 3 → 3 |
+| `BailOuts::magicProperties` | `get, …, set` | `get, isset, …, set` | |
+
+  Every change is now correct: the reads run only where their test may hold (a guard holding the element unset leaves
+  no read), the tests run, the property twins call `__isset()` and `__unset()` instead of `__get()`, `??=` writes
+  the element, and the right operand of `??` runs where the test held but the read gave null, as PHP does. None is a
+  regression.
+
 ## What breaks if only the core is merged
 
-Nothing in either dependent: both suites pass over the core alone. phpstan-nette's `AttachmentTraceHooks` reads
+Nothing in either dependent: both suites pass over the core alone, the presence protocol of section 4 included (no
+dependent constructs `Ir\PropertyAccess` or reads its `isWrite()`). phpstan-nette's `AttachmentTraceHooks` reads
 `Leaf::getAssignments()` of a `new Leaf($stmt)` it builds itself, unchanged; its trace domains see the same
 `TraceHooks::leaf()` calls. Its stores key on the core's code version, so a merged core invalidates them once, as any
 core change does.

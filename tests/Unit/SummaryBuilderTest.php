@@ -22,6 +22,7 @@ use PhpParser\ParserFactory;
 use PhpParser\PrettyPrinter\Standard;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use function array_map;
+use function implode;
 use function str_repeat;
 use function strlen;
 use function substr;
@@ -377,6 +378,96 @@ final class SummaryBuilderTest extends BaseTestCase
 		);
 	}
 
+	// The operands of a tested place first, then each container's test (offsetExists(), a property's isset test) and,
+	// on the arm where it holds, the read of the element; isset() does not read its place, empty() and `??` do.
+	public function testAPresenceTestReadsOnlyOnTheArmItsTestHolds(): void
+	{
+		self::assertSame(
+			[
+				'call $this->i()',
+				'call $this->k()',
+				'magic $o->offsetExists($this->i())',
+				'branch expression',
+				'  arm else on isset($o[$this->i()]) true',
+				'    magic $o->offsetGet($this->i())',
+				'    magic $o[$this->i()]->offsetExists($this->k())',
+				'  arm else on isset($o[$this->i()]) false',
+				'leaf $x = isset($o[$this->i()][$this->k()]);',
+				'isset $o->p',
+				'branch expression',
+				'  arm else on isset($o->p) true',
+				'    readSet $o->p',
+				'  arm else on isset($o->p) false',
+				'leaf $y = empty($o->p);',
+				'magic $o->offsetExists($i)',
+				'branch expression',
+				'  arm else on isset($o[$i]) true',
+				'    magic $o->offsetGet($i)',
+				'  arm else on isset($o[$i]) false',
+				'branch expression',
+				'  arm else on !isset($o[$i]) || $o[$i] === null true',
+				'    call $this->x()',
+				'  arm else on !isset($o[$i]) || $o[$i] === null false',
+				'leaf $z = $o[$i] ?? $this->x();',
+				'branch expression',
+				'  arm else on !isset($v) true',
+				'    call $this->x()',
+				'  arm else on !isset($v) false',
+				'leaf $w = $v ?? $this->x();',
+			],
+			self::program(
+				'$x = isset($o[$this->i()][$this->k()]); $y = empty($o->p); $z = $o[$i] ?? $this->x();'
+				. ' $w = $v ?? $this->x();',
+				true,
+			),
+		);
+	}
+
+	public function testIssetOfSeveralCoalesceAssignmentAndUnsetRunInPhpsOrder(): void
+	{
+		self::assertSame(
+			[
+				'branch expression',
+				'  arm else on isset($a) true',
+				'    magic $b->offsetExists($i)',
+				'  arm else on isset($a) false',
+				'leaf isset($a, $b[$i]);',
+				'magic $o->offsetExists($i)',
+				'branch expression',
+				'  arm else on isset($o[$i]) true',
+				'    magic $o->offsetGet($i)',
+				'    magic $o[$i]->offsetExists($k)',
+				'    branch expression',
+				'      arm else on isset($o[$i][$k]) true',
+				'        magic $o[$i]->offsetGet($k)',
+				'      arm else on isset($o[$i][$k]) false',
+				'  arm else on isset($o[$i]) false',
+				'branch expression',
+				'  arm else on !isset($o[$i][$k]) || $o[$i][$k] === null true',
+				'    call $this->x()',
+				'    magic $o->offsetGet($i)',
+				'    magic $o[$i]->offsetSet($k, $this->x())',
+				'  arm else on !isset($o[$i][$k]) || $o[$i][$k] === null false',
+				'leaf $o[$i][$k] ??= $this->x();',
+				'read $o->a',
+				'unset $o->a->b',
+				'call $this->k()',
+				'magic $o->offsetGet($i)',
+				'magic $o[$i]->offsetUnset($this->k())',
+				'leaf unset($o->a->b, $o[$i][$this->k()]);',
+				'branch expression',
+				'  arm else on !isset($_GET[\'a\'][\'b\']) true',
+				'  arm else on !isset($_GET[\'a\'][\'b\']) false',
+				'leaf $_GET[\'a\'][\'b\'] ?? 1;',
+			],
+			self::program(
+				'isset($a, $b[$i]); $o[$i][$k] ??= $this->x(); unset($o->a->b, $o[$i][$this->k()]);'
+				. ' $_GET[\'a\'][\'b\'] ?? 1;',
+				true,
+			),
+		);
+	}
+
 	public function testLeavesFlattenWithTheirConditionality(): void
 	{
 		$leaves = self::summary(
@@ -408,9 +499,9 @@ final class SummaryBuilderTest extends BaseTestCase
 	/**
 	 * @return list<string>
 	 */
-	private static function program(string $body): array
+	private static function program(string $body, bool $outcomes = false): array
 	{
-		return self::render(self::summary($body)->getProgram(), 0);
+		return self::render(self::summary($body)->getProgram(), 0, $outcomes);
 	}
 
 	private static function summary(string $body): MethodSummary
@@ -429,7 +520,7 @@ final class SummaryBuilderTest extends BaseTestCase
 	 * @param list<Node> $program
 	 * @return list<string>
 	 */
-	private static function render(array $program, int $depth): array
+	private static function render(array $program, int $depth, bool $outcomes = false): array
 	{
 		$printer = new Standard();
 		$indent = str_repeat('  ', $depth);
@@ -444,9 +535,7 @@ final class SummaryBuilderTest extends BaseTestCase
 			} elseif ($node instanceof Assignment) {
 				$lines[] = $indent . 'assign ' . $printer->prettyPrintExpr($node->getAssignment());
 			} elseif ($node instanceof PropertyAccess) {
-				$lines[] = $indent . ($node->isWrite() ? 'write ' : 'read ') . $printer->prettyPrintExpr(
-					$node->getFetch(),
-				);
+				$lines[] = $indent . $node->getKind() . ' ' . $printer->prettyPrintExpr($node->getFetch());
 			} elseif ($node instanceof CallSite) {
 				$lines[] = $indent . 'call ' . $printer->prettyPrintExpr($node->getCall());
 			} elseif ($node instanceof MagicCall) {
@@ -457,32 +546,38 @@ final class SummaryBuilderTest extends BaseTestCase
 				$lines[] = $indent . 'branch ' . $node->getKind();
 				foreach ($node->getArms() as $arm) {
 					$condition = $arm->getCondition();
+					$assumed = [];
+					foreach ($outcomes ? $arm->getAssumed() : [] as [$expr, $outcome]) {
+						$assumed[] = $printer->prettyPrintExpr($expr) . ($outcome ? ' true' : ' false');
+					}
+
 					$lines[] = $indent . '  arm ' . ($condition === null ? 'else' : $printer->prettyPrintExpr(
 						$condition,
 					))
-						. ($arm->fallsThrough() ? ' (falls through)' : '');
-					foreach (self::render($arm->getTest(), $depth + 2) as $line) {
+						. ($arm->fallsThrough() ? ' (falls through)' : '')
+						. ($assumed === [] ? '' : ' on ' . implode(', ', $assumed));
+					foreach (self::render($arm->getTest(), $depth + 2, $outcomes) as $line) {
 						$lines[] = $indent . '    test ' . substr($line, strlen($indent) + 4);
 					}
 
-					foreach (self::render($arm->getBody(), $depth + 2) as $line) {
+					foreach (self::render($arm->getBody(), $depth + 2, $outcomes) as $line) {
 						$lines[] = $line;
 					}
 				}
 			} elseif ($node instanceof Loop) {
 				$lines[] = $indent . 'loop' . ($node->runsAtLeastOnce() ? ' at least once' : '');
-				foreach (self::render($node->getBody(), $depth + 1) as $line) {
+				foreach (self::render($node->getBody(), $depth + 1, $outcomes) as $line) {
 					$lines[] = $line;
 				}
 			} elseif ($node instanceof TryNode) {
 				$lines[] = $indent . 'try';
-				foreach (self::render($node->getBody(), $depth + 1) as $line) {
+				foreach (self::render($node->getBody(), $depth + 1, $outcomes) as $line) {
 					$lines[] = $line;
 				}
 
 				foreach ($node->getCatches() as $catch) {
 					$lines[] = $indent . 'catch';
-					foreach (self::render($catch, $depth + 1) as $line) {
+					foreach (self::render($catch, $depth + 1, $outcomes) as $line) {
 						$lines[] = $line;
 					}
 				}
@@ -490,7 +585,7 @@ final class SummaryBuilderTest extends BaseTestCase
 				$finally = $node->getFinally();
 				if ($finally !== null) {
 					$lines[] = $indent . 'finally';
-					foreach (self::render($finally, $depth + 1) as $line) {
+					foreach (self::render($finally, $depth + 1, $outcomes) as $line) {
 						$lines[] = $line;
 					}
 				}

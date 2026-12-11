@@ -51,7 +51,7 @@ use function substr;
 // A domain tracing `new Traced()` objects: `mark('name', $value)` records the mark with the objects the value may be,
 // a call handed a traced value (as its receiver or an argument) is followed, and what an unread call is handed or what
 // leaves the trace's sight is recorded as a mark too. `clone $unclonable` always throws, `clone $afterFirst` once the
-// path surely marked `first`, an include of `throwing.php` always. A condition naming `known()` or `->known` entered on
+// path surely marked `first`, an include of `throwing.php` always. A condition naming `known()`, `->known` or `$known` entered on
 // an outcome is a mark `<condition>=<outcome>`; a path already holding the other outcome surely does not enter.
 final class TracedValueHooks implements TraceHooks, TerminatingOperations, ConditionOutcomes
 {
@@ -241,7 +241,8 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 			static fn (Node $node): bool => ($node instanceof FuncCall
 					&& $node->name instanceof Name
 					&& $node->name->toString() === 'known')
-				|| ($node instanceof PropertyFetch && $node->name instanceof Identifier && $node->name->name === 'known'),
+				|| ($node instanceof PropertyFetch && $node->name instanceof Identifier && $node->name->name === 'known')
+				|| ($node instanceof Variable && $node->name === 'known'),
 		);
 		if ($known === null) {
 			return $state;

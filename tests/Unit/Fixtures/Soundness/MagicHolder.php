@@ -85,6 +85,11 @@ final class MagicHolder implements Countable, IteratorAggregate, ArrayAccess
 		return false;
 	}
 
+	public function __unset(string $name): void
+	{
+		mark('unset', $this->held);
+	}
+
 	public function __call(string $name, array $arguments): mixed
 	{
 		mark('call', $this->held);

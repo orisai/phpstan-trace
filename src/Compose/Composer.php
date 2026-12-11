@@ -129,6 +129,15 @@ final class Composer
 	// The class a path leaving by a throw throws, when it is known (ThrownClass::key()).
 	private const THROWN = "\0thrown";
 
+	// The magic method a property access runs where the class does not declare the property.
+	private const MAGIC_ACCESSES = [
+		PropertyAccess::READ => '__get',
+		PropertyAccess::WRITE => '__set',
+		PropertyAccess::ISSET => '__isset',
+		PropertyAccess::READ_SET => '__get',
+		PropertyAccess::UNSET => '__unset',
+	];
+
 	// A path leaving by a throw of a position that may throw, not by a throw of the code (throwingAt()).
 	private const IMPLICIT = "\0implicit";
 
@@ -1535,6 +1544,8 @@ final class Composer
 		}
 
 		$kind = $node->isWrite() ? 'set' : 'get';
+		// a hook ran at the isset test before the read of a set property, and unsetting a hooked property fails
+		$hooked = $node->getKind() !== PropertyAccess::READ_SET && $node->getKind() !== PropertyAccess::UNSET;
 		$name = $fetch->name->toString();
 		$onThis = $fetch->var instanceof Variable && $fetch->var->name === 'this' && !$frame->isFree();
 		$key = spl_object_id($fetch) . "\0" . $kind;
@@ -1549,7 +1560,7 @@ final class Composer
 		$out = new Flow();
 		foreach ($states as $state) {
 			$class = $onThis ? $frame->getEntryClass() : $this->receiverClass($fetch->var, $frame, $state);
-			$hook = $class === null ? null : $this->hook($class, $name, $kind);
+			$hook = $class === null || !$hooked ? null : $this->hook($class, $name, $kind);
 			if ($hook === null) {
 				$magic = $class === null ? null : $this->magicAccess($class, $node, $name, $frame);
 				if ($magic !== null) {
@@ -1613,11 +1624,12 @@ final class Composer
 		return $out;
 	}
 
-	// A property the class does not declare, read or written on an object of a class declaring `__get()` or
-	// `__set()`, runs it; a property the domain names the getter or setter of (`TraceHooks::magicAccessor()`) runs that method.
+	// A property the class does not declare, accessed on an object of a class declaring the magic method of the access
+	// (`__get()`, `__set()`, `__isset()`, `__unset()`), runs it; a property the domain names the getter or setter of
+	// (`TraceHooks::magicAccessor()`) runs that method where it is read or written.
 	private function magicAccess(ClassReflection $class, PropertyAccess $node, string $name, Frame $frame): ?MagicCall
 	{
-		$method = $node->isWrite() ? '__set' : '__get';
+		$method = self::MAGIC_ACCESSES[$node->getKind()];
 		if (!$class->getNativeReflection()->hasMethod($method)) {
 			return null;
 		}
@@ -1639,7 +1651,9 @@ final class Composer
 		}
 
 		$fetch = $node->getFetch();
-		$accessor = $this->hooks->magicAccessor($class, $name, $node->isWrite());
+		$accessor = $method === '__get' || $method === '__set'
+			? $this->hooks->magicAccessor($class, $name, $node->isWrite())
+			: null;
 		if ($accessor !== null && $class->getNativeReflection()->hasMethod($accessor)) {
 			$value = $node->getValue();
 

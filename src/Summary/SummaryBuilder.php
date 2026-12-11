@@ -82,6 +82,8 @@ use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeFinder;
 use function array_merge;
 use function array_pop;
+use function array_reverse;
+use function array_shift;
 use function array_slice;
 use function array_splice;
 use function count;
@@ -100,6 +102,14 @@ final class SummaryBuilder
 
 	// The most items of an array literal a foreach is unrolled over.
 	private const UNROLLED_ITEMS = 8;
+
+	// isset() tests its place; empty() and `??` read it where the test holds.
+	private const TEST_ONLY = 'test';
+
+	private const TEST_AND_READ = 'read';
+
+	// Arrays of strings and arrays PHP fills, never objects.
+	private const REQUEST_SUPERGLOBALS = ['_GET', '_POST', '_COOKIE', '_FILES', '_SERVER', '_ENV', '_REQUEST'];
 
 	/**
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
@@ -323,14 +333,15 @@ final class SummaryBuilder
 		$program = [];
 		$rooted = $stmt instanceof Expression || $stmt instanceof Return_;
 		foreach (self::expressionsOf($stmt) as $expr) {
-			// unset() of an element calls offsetUnset() alone, it does not read the element.
-			if ($stmt instanceof Unset_ && $expr instanceof Expr\ArrayDimFetch) {
-				$program = array_merge(
-					$program,
-					self::calls($expr->var, $closures),
-					self::calls($expr->dim, $closures),
-				);
-				$program[] = self::magic($expr->var, 'offsetUnset', [$expr->dim]);
+			// unset() of an element or a property does not read it: the operands, the fetches of the containers, then
+			// offsetUnset() or __unset().
+			if ($stmt instanceof Unset_ && ($expr instanceof Expr\ArrayDimFetch || $expr instanceof PropertyFetch)) {
+				$program = array_merge($program, self::operandsOf($expr, $closures), self::fetchesOf($expr->var));
+				if ($expr instanceof Expr\ArrayDimFetch) {
+					$program[] = self::magic($expr->var, 'offsetUnset', [$expr->dim]);
+				} elseif ($expr->name instanceof Identifier) {
+					$program[] = new PropertyAccess($expr, PropertyAccess::UNSET);
+				}
 
 				continue;
 			}
@@ -594,9 +605,15 @@ final class SummaryBuilder
 			return $program;
 		}
 
+		if ($expr instanceof Coalesce) {
+			$program = self::tested($expr->left, self::TEST_AND_READ, $closures);
+			$program[] = self::maybe(self::calls($expr->right, $closures), [], self::fellThrough($expr->left), true);
+
+			return $program;
+		}
+
 		if (
-			$expr instanceof Coalesce
-			|| $expr instanceof BooleanAnd
+			$expr instanceof BooleanAnd
 			|| $expr instanceof BooleanOr
 			|| $expr instanceof LogicalAnd
 			|| $expr instanceof LogicalOr
@@ -605,29 +622,35 @@ final class SummaryBuilder
 			$program[] = self::maybe(
 				self::calls($expr->right, $closures),
 				[],
-				$expr instanceof Coalesce ? new Expr\Isset_([$expr->left], $expr->left->getAttributes()) : $expr->left,
+				$expr->left,
 				$expr instanceof BooleanAnd || $expr instanceof LogicalAnd,
 			);
 
 			return $program;
 		}
 
+		// `$place ??= v`: the place tested as `??` tests it, then where it fell through the value, the fetches of its
+		// containers for writing and the write.
 		if ($expr instanceof AssignCoalesce) {
-			$program = self::calls($expr->var, $closures);
+			$program = self::tested($expr->var, self::TEST_AND_READ, $closures);
 			$assigned = self::calls($expr->expr, $closures);
-			if ($expr->var instanceof PropertyFetch && $expr->var->name instanceof Identifier) {
-				$assigned[] = new PropertyAccess($expr->var, true, $expr->expr);
+			$var = $expr->var;
+			if ($var instanceof PropertyFetch && $var->name instanceof Identifier) {
+				$assigned = array_merge($assigned, self::fetchesOf($var->var));
+				$assigned[] = new PropertyAccess($var, PropertyAccess::WRITE, $expr->expr);
+			} elseif ($var instanceof Expr\ArrayDimFetch) {
+				$assigned = array_merge($assigned, self::fetchesOf($var->var));
+				$assigned[] = self::magic($var->var, 'offsetSet', [$var->dim, $expr->expr]);
 			}
 
-			$program[] = self::maybe(
-				$assigned,
-				[],
-				new Expr\Isset_([$expr->var], $expr->var->getAttributes()),
-				false,
-			);
+			$program[] = self::maybe($assigned, [], self::fellThrough($var), true);
 			$program[] = new Assignment($expr);
 
 			return $program;
+		}
+
+		if ($expr instanceof Expr\Empty_) {
+			return self::tested($expr->expr, self::TEST_AND_READ, $closures);
 		}
 
 		if ($expr instanceof Match_) {
@@ -668,10 +691,14 @@ final class SummaryBuilder
 			[$program, $fetches] = self::written($expr->var->var, $closures);
 			$program = array_merge($program, self::calls($expr->expr, $closures), $fetches);
 			if ($expr instanceof AssignOp) {
-				$program[] = new PropertyAccess($expr->var, false);
+				$program[] = new PropertyAccess($expr->var, PropertyAccess::READ);
 			}
 
-			$program[] = new PropertyAccess($expr->var, true, $expr instanceof Assign ? $expr->expr : null);
+			$program[] = new PropertyAccess(
+				$expr->var,
+				PropertyAccess::WRITE,
+				$expr instanceof Assign ? $expr->expr : null,
+			);
 			$program[] = new Assignment($expr);
 
 			return $program;
@@ -744,21 +771,7 @@ final class SummaryBuilder
 		}
 
 		if ($expr instanceof Expr\Isset_) {
-			$program = [];
-			foreach ($expr->vars as $var) {
-				if ($var instanceof Expr\ArrayDimFetch) {
-					$program = array_merge(
-						$program,
-						self::calls($var->var, $closures),
-						self::calls($var->dim, $closures),
-					);
-					$program[] = self::magic($var->var, 'offsetExists', [$var->dim]);
-				} else {
-					$program = array_merge($program, self::calls($var, $closures));
-				}
-			}
-
-			return $program;
+			return self::issetOf($expr->vars, $closures);
 		}
 
 		if ($expr instanceof NullsafeMethodCall || (($expr instanceof MethodCall) && self::shortCircuits($expr->var))) {
@@ -827,7 +840,7 @@ final class SummaryBuilder
 			($expr instanceof PropertyFetch || $expr instanceof Expr\NullsafePropertyFetch)
 			&& $expr->name instanceof Identifier
 		) {
-			$program[] = new PropertyAccess($expr, false);
+			$program[] = new PropertyAccess($expr, PropertyAccess::READ);
 		} elseif ($expr instanceof Expr\ArrayDimFetch) {
 			$program[] = self::magic($expr->var, 'offsetGet', [$expr->dim]);
 		} elseif ($expr instanceof Expr\Cast\String_ || $expr instanceof Expr\Print_) {
@@ -865,25 +878,185 @@ final class SummaryBuilder
 	 */
 	private static function written(Expr $container, array &$closures): array
 	{
+		return [self::operandsOf($container, $closures), self::fetchesOf($container)];
+	}
+
+	// The base of a place and the operands of its fetches (keys, dynamic property names), left to right.
+
+	/**
+	 * @param list<Closure|ArrowFunction> $closures
+	 * @return list<Node>
+	 */
+	private static function operandsOf(Expr $place, array &$closures): array
+	{
+		if ($place instanceof Expr\ArrayDimFetch) {
+			return array_merge(self::operandsOf($place->var, $closures), self::calls($place->dim, $closures));
+		}
+
+		if ($place instanceof PropertyFetch || $place instanceof Expr\NullsafePropertyFetch) {
+			return array_merge(
+				self::operandsOf($place->var, $closures),
+				$place->name instanceof Identifier ? [] : self::calls($place->name, $closures),
+			);
+		}
+
+		return self::calls($place, $closures);
+	}
+
+	// The fetches of the containers of a written place, outermost first.
+
+	/**
+	 * @return list<Node>
+	 */
+	private static function fetchesOf(Expr $container): array
+	{
 		if ($container instanceof Expr\ArrayDimFetch) {
-			[$program, $fetches] = self::written($container->var, $closures);
+			$fetches = self::fetchesOf($container->var);
 			$fetches[] = self::magic($container->var, 'offsetGet', [$container->dim]);
 
-			return [array_merge($program, self::calls($container->dim, $closures)), $fetches];
+			return $fetches;
 		}
 
 		if ($container instanceof PropertyFetch) {
-			[$program, $fetches] = self::written($container->var, $closures);
+			$fetches = self::fetchesOf($container->var);
 			if ($container->name instanceof Identifier) {
-				$fetches[] = new PropertyAccess($container, false);
-			} else {
-				$program = array_merge($program, self::calls($container->name, $closures));
+				$fetches[] = new PropertyAccess($container, PropertyAccess::READ);
 			}
 
-			return [$program, $fetches];
+			return $fetches;
 		}
 
-		return [self::calls($container, $closures), []];
+		return [];
+	}
+
+	// isset() of several places: each tested in turn, a later one only where the earlier ones are set.
+
+	/**
+	 * @param array<Expr> $vars
+	 * @param list<Closure|ArrowFunction> $closures
+	 * @return list<Node>
+	 */
+	private static function issetOf(array $vars, array &$closures): array
+	{
+		$var = array_shift($vars);
+		if ($var === null) {
+			return [];
+		}
+
+		$program = self::tested($var, self::TEST_ONLY, $closures);
+		if ($vars !== []) {
+			$program[] = self::maybe(
+				self::issetOf($vars, $closures),
+				[],
+				new Expr\Isset_([$var], $var->getAttributes()),
+			);
+		}
+
+		return $program;
+	}
+
+	// A place isset(), empty() or `??` tests: its base and the operands of its fetches evaluated first, then from the
+	// outermost container on each container's test of the element (offsetExists(), a property's isset test) and, where
+	// it holds, the read of the element (offsetGet(), `__get()`), which is the next container; the place itself is read
+	// only to be used (TEST_AND_READ).
+
+	/**
+	 * @param self::TEST_* $mode
+	 * @param list<Closure|ArrowFunction> $closures
+	 * @return list<Node>
+	 */
+	private static function tested(Expr $place, string $mode, array &$closures): array
+	{
+		$levels = [];
+		for (
+			$level = $place;
+			$level instanceof Expr\ArrayDimFetch
+			|| $level instanceof PropertyFetch
+			|| $level instanceof Expr\NullsafePropertyFetch;
+			$level = $level->var
+		) {
+			$levels[] = $level;
+		}
+
+		if ($levels === []) {
+			return self::calls($place, $closures);
+		}
+
+		return array_merge(self::operandsOf($place, $closures), self::presence(array_reverse($levels), 0, $mode));
+	}
+
+	/**
+	 * @param non-empty-list<Expr\ArrayDimFetch|PropertyFetch|Expr\NullsafePropertyFetch> $levels
+	 * @param self::TEST_* $mode
+	 * @return list<Node>
+	 */
+	private static function presence(array $levels, int $index, string $mode): array
+	{
+		$level = $levels[$index];
+		$last = $index === count($levels) - 1;
+		$object = self::mayBeObject($level->var);
+		$program = [];
+		$read = [];
+		if ($object && $level instanceof Expr\ArrayDimFetch) {
+			$program[] = self::magic($level->var, 'offsetExists', [$level->dim]);
+			$read[] = self::magic($level->var, 'offsetGet', [$level->dim]);
+		} elseif ($object && $level->name instanceof Identifier) {
+			$program[] = new PropertyAccess($level, PropertyAccess::ISSET);
+			$read[] = new PropertyAccess($level, PropertyAccess::READ_SET);
+		}
+
+		if ($last && $mode === self::TEST_ONLY) {
+			return $program;
+		}
+
+		if (!$last) {
+			$read = array_merge($read, self::presence($levels, $index + 1, $mode));
+		}
+
+		if ($read !== []) {
+			$program[] = self::maybe($read, [], new Expr\Isset_([$level], $level->getAttributes()));
+		}
+
+		return $program;
+	}
+
+	// Whether a container may be an object, whose element or property access PHP runs a method for: not an array
+	// literal, a scalar, a request superglobal or an element of one.
+	private static function mayBeObject(Expr $container): bool
+	{
+		if ($container instanceof Array_ || $container instanceof AstNode\Scalar) {
+			return false;
+		}
+
+		while ($container instanceof Expr\ArrayDimFetch) {
+			$container = $container->var;
+		}
+
+		return !$container instanceof Variable
+			|| !is_string($container->name)
+			|| !in_array($container->name, self::REQUEST_SUPERGLOBALS, true);
+	}
+
+	// The outcome the right operand of `??` and the write of `??=` run on: the place not set, or, where its container
+	// may be an object, set by its test but read as null (offsetExists() true, offsetGet() null).
+	private static function fellThrough(Expr $place): Expr
+	{
+		$attributes = $place->getAttributes();
+		$unset = new Expr\BooleanNot(new Expr\Isset_([$place], $attributes), $attributes);
+		if (
+			!($place instanceof Expr\ArrayDimFetch
+				|| $place instanceof PropertyFetch
+				|| $place instanceof Expr\NullsafePropertyFetch)
+			|| !self::mayBeObject($place->var)
+		) {
+			return $unset;
+		}
+
+		return new BooleanOr(
+			$unset,
+			new Identical($place, new ConstFetch(new Name('null'), $attributes), $attributes),
+			$attributes,
+		);
 	}
 
 	// The targets of a list assignment in their order: each one's key, operands, fetches and write.
@@ -912,7 +1085,7 @@ final class SummaryBuilder
 			} elseif ($target instanceof PropertyFetch && $target->name instanceof Identifier) {
 				[$operands, $fetches] = self::written($target->var, $closures);
 				$program = array_merge($program, $operands, $fetches);
-				$program[] = new PropertyAccess($target, true);
+				$program[] = new PropertyAccess($target, PropertyAccess::WRITE);
 			} else {
 				$program = array_merge($program, self::calls($target, $closures));
 			}

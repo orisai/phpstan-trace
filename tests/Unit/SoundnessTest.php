@@ -15,6 +15,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FinallyBlocks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FirstClassCallables;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Generators;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Jumps;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PresenceTests;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PropertyHooks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Rebinding;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\References;
@@ -111,6 +112,17 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['next' => 'shortSet:T'], $this->trace($class, 'shortSet'));
 		self::assertSame(['next' => 'promotedSet:T'], $this->trace($class, 'promoted'));
 		self::assertSame(['next' => 'held:T, holderGet:T'], $this->trace($class, 'onAnObject'));
+		self::assertSame([['next' => 'get'], 2], $this->traceCounting($class, 'plainRead'));
+		self::assertSame(
+			[['next' => 'get'], 2],
+			$this->traceCounting($class, 'issetOfAHookedProperty'),
+			'isset() runs the get hook',
+		);
+		self::assertSame(
+			[['next' => 'get'], 2],
+			$this->traceCounting($class, 'coalescedHookedProperty'),
+			'`??` runs the get hook once, at the test',
+		);
 	}
 
 	public function testALaterConditionRunsOnlyWhenTheEarlierOnesDidNotMatch(): void
@@ -373,8 +385,16 @@ final class SoundnessTest extends PHPStanTestCase
 			'a condition with side effects comes whole',
 		);
 		self::assertSame(
-			'isset($this->known[\'a\'])=true, isset($this->known[\'b\'])=true',
+			'isset($this->known)=false (maybe), isset($this->known)=true (maybe), isset($this->known[\'a\'])=false (maybe), '
+			. 'isset($this->known[\'a\'])=true, isset($this->known[\'b\'])=true',
 			$this->trace($class, 'issetOfTwo')['throw'],
+			'the tests of the containers and of the first place before the second are outcomes too, joined',
+		);
+		self::assertSame(
+			'isset($this->known)=false (maybe), isset($this->known)=true (maybe), isset($this->known[\'a\'])=true, '
+			. 'isset($this->known[\'b\'])=true',
+			$partitioned('issetOfTwo')['throw'],
+			'kept apart, the path on which the first place is not set does not enter',
 		);
 		self::assertStringStartsWith(
 			"known('a') || known('b') || known('c') || known('d') || known('e') || known('f') || known('g') || known('h') || known('i')=true, ",
@@ -427,7 +447,7 @@ final class SoundnessTest extends PHPStanTestCase
 			$this->trace($class, 'arrayAccess'),
 		);
 		self::assertSame(
-			['next' => 'get:T, opaque:unresolved:?:T,new:MagicHolder, set:T'],
+			['next' => 'get:T, isset:T, opaque:unresolved:?:T,new:MagicHolder, set:T'],
 			$this->trace($class, 'magicProperties'),
 		);
 	}
@@ -482,6 +502,55 @@ final class SoundnessTest extends PHPStanTestCase
 		);
 		self::assertSame(['throw' => '', 'next' => 'after'], $this->trace($class, 'aThrowInsideAnExpression'));
 		self::assertSame(['exit' => '', 'next' => 'after'], $this->trace($class, 'anExitInsideAnExpression'));
+	}
+
+	// isset() runs offsetExists() or __isset() alone; empty() and `??` read the element or property only on the paths
+	// its test held on, and the right operand of `??` runs where the test failed or the read gave null.
+	public function testAPresenceTestRunsTheProtocolInPhpsOrder(): void
+	{
+		$class = PresenceTests::class;
+		self::assertSame(['next' => 'offsetExists:T'], $this->trace($class, 'issetOfAnElement'));
+		self::assertSame(['next' => 'offsetExists:T, offsetGet:T (maybe)'], $this->trace($class, 'emptyOfAnElement'));
+		self::assertSame(
+			['next' => 'fell (maybe), offsetExists:T, offsetGet:T (maybe)'],
+			$this->trace($class, 'coalescedElement'),
+		);
+		self::assertSame(
+			['next' => 'offsetExists:T, offsetGet:T (maybe), offsetSet:T (maybe)'],
+			$this->trace($class, 'coalesceAssignedElement'),
+		);
+		self::assertSame(['next' => 'isset:T'], $this->trace($class, 'issetOfAProperty'));
+		self::assertSame(['next' => 'get:T (maybe), isset:T'], $this->trace($class, 'emptyOfAProperty'));
+		self::assertSame(['next' => 'fell (maybe), get:T (maybe), isset:T'], $this->trace($class, 'coalescedProperty'));
+		self::assertSame(['next' => 'unset:T'], $this->trace($class, 'unsetProperty'));
+		self::assertSame(
+			['next' => 'isset:T (maybe), offsetExists:T'],
+			$this->trace($class, 'issetOfTwo'),
+			'the second place is tested only where the first is set',
+		);
+		self::assertSame(
+			[
+				[
+					'throw' => "isset(\$known['a'])=false, offsetExists:T",
+					'next' => "\$known['a'] === null=false (maybe), \$known['a'] === null=true (maybe), fell (maybe), "
+						. "isset(\$known['a'])=true, offsetExists:T, offsetGet:T",
+				],
+				6,
+			],
+			$this->traceCounting($class, 'coalescedAfterASetTest'),
+			'set: read; the right operand where the read gave null',
+		);
+		self::assertSame(
+			[
+				[
+					'throw' => "isset(\$known['a'])=true, offsetExists:T",
+					'next' => "fell, isset(\$known['a'])=false, offsetExists:T",
+				],
+				5,
+			],
+			$this->traceCounting($class, 'coalescedAfterAnUnsetTest'),
+			'not set: no read, the right operand',
+		);
 	}
 
 	public function testAFinallyBlockRunsOnEveryWayOutButExit(): void

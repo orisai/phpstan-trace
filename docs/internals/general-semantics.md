@@ -2154,7 +2154,9 @@ facts' `ScopeFacts::conditionAt()` answers only what PHPStan's types decide, not
   - an arm of an expression branch on the outcome it is entered on (`Ir\Arm::getAssumed()`, built by
     `SummaryBuilder`): a ternary's arms on its condition, the right operand of `&&` on the left true and of `||` on it
     false, the right operand of `??` and the assignment of `??=` on `isset($left)` false, the skipping arms on the
-    other outcome;
+    other outcome (since 2026-12-11 `!isset($left)` true, and for an element or property of what may be an object
+    `!isset($left) || $left === null`, with the implicit tests of the place's containers as arms of their own:
+    [the protocol of a presence test](#the-protocol-of-a-presence-test-2026-12-11));
   - a `while` or `for` loop's body on its condition (`Ir\Loop::getCondition()`, a `for`'s last), the paths skipping the
     loop on it false; after a run of the body nothing is assumed (the composer evaluates the condition once, before
     the loop; a later evaluation is not on the path), a `do` loop assumes nothing;
@@ -2292,8 +2294,8 @@ clone in an arm of `?:` that a path does not take was judged on that path too, w
   statements that need the order.
 - **Sound where the order is not established.** What the IR does not order stays joined as before: the domain's
   `leaf()`, the exposure of a scope to an include, `eval()` or `extract()`, the callables a statement creates, and the
-  observer run once per statement; `empty($o[i])` and `$o[i] ?? x` call `offsetExists()` then `offsetGet()`, which the
-  IR does not model (no `MagicCall` for either).
+  observer run once per statement. (`empty($o[i])` and `$o[i] ?? x` calling `offsetExists()` then `offsetGet()` were
+  not modelled here; they are since [the protocol of a presence test](#the-protocol-of-a-presence-test-2026-12-11).)
 - **A `throw` or `exit` nested in an expression** ends the paths taking it (`$x ?: throw …`, `$a ?? exit()`), the other
   arm runs on; a `match` arm's `throw` is the same jump. A nested assignment in a `for` loop's expressions or a
   `switch` case condition is now applied where it runs (they have no leaf).
@@ -2356,3 +2358,83 @@ Tested (`SoundnessTest`, `CatchEntries`): with `PartitionedMarkState` the catch 
 finally` by eight (each mark with and without the finally's, whose own call may throw); a body with a try entered
 with none open drops them as before. The cost is more paths entering a catch of a try that calls into bodies, joined
 per partition as before; measured in [statement-order-differential.md](statement-order-differential.md#3-the-positions-of-a-body-entered-inside-a-try).
+
+### The protocol of a presence test (2026-12-11)
+
+`isset()`, `empty()`, `??` and `??=` do not read their place as an expression does: PHP tests each element or property
+on the way (`offsetExists()`, `__isset()`, a get hook) and reads it (`offsetGet()`, `__get()`) only where the test held.
+The IR had `isset($o[i])` as `offsetExists()` of the last element alone and every other construct as a plain read
+(`offsetGet()`, `__get()` unconditionally, `isset($o->p)` running `__get()`, `unset($o->p)` too), so a domain saw a
+read on paths that never make it and never saw the test. The owner ruled "I'd model it".
+
+**What PHP does**, checked on PHP 7.4.33 and 8.4 with an `ArrayAccess` class and a class with `__isset()`/`__get()`/
+`__set()`/`__unset()` logging their calls (the same on both, the hook rows 8.4 only; `i`, `k` stand for operand
+expressions, `x` for the right operand):
+
+| construct | calls in order | when the test holds and the read gives null |
+|---|---|---|
+| `isset($o[i])` | i, `offsetExists(i)` | true: no read (`isset()` is the test's truthiness, `"0"` false) |
+| `empty($o[i])` | i, `offsetExists(i)`, where true `offsetGet(i)` | true (empty) |
+| `$o[i] ?? x` | i, `offsetExists(i)`, where true `offsetGet(i)`; x where false or the read gave null | x runs |
+| `$o[i] ??= x` | as `??`, then where it fell through x, `offsetSet(i)` | x and `offsetSet()` run |
+| `isset($o[i][k])` | i, k, `offsetExists(i)`, where true `offsetGet(i)` and `offsetExists(k)` on the result | the inner test is false |
+| `empty($o[i][k])`, `$o[i][k] ?? x` | i, k, `offsetExists(i)`, `offsetGet(i)`, `offsetExists(k)`, `offsetGet(k)`, each read only where its test held | |
+| `$o[i][k] ??= x` | the above, then x, `offsetGet(i)` again (the fetch for writing), `offsetSet(k)` | |
+| `isset($m->p)`, `empty($m->p)`, `$m->p ?? x`, `??=` | `__isset(p)`, where true (not for `isset()`) `__get(p)`, `??=` then x and `__set(p)` | as for elements |
+| `isset($m->a[i])`, `$m->a[i] ?? x` | i, `__isset(a)`, `__get(a)`, `offsetExists(i)`, … | |
+| `isset($o[i]->{f()}[k])` | every operand first (i, f, k), then the tests and reads outermost first | |
+| `isset($a, $b[j])` | each place in turn; j is not evaluated where the first is not set | |
+| `isset(f()[i])`, `isset($m->p->get()[i])` | the base as an expression (`__get(p)`, `get()`), then i, then the tests | |
+| declared accessible property | no call (`isset($m->declared)`) | |
+| hooked property (8.4) | `isset()`, `empty()`, `??`: the get hook once, no magic; `unset()` fails (`Error`) | `??` runs x |
+| `unset($o[i][k])`, `unset($m->a->b)`, `unset($m->a[k])` | the operands, the fetch of the containers (`offsetGet(i)`, `__get(a)`), then `offsetUnset(k)` / `__unset(b)` | |
+| plain array of objects, `$arr[i][k] ?? x` | i, k, `in.offsetExists(k)`, `in.offsetGet(k)` | |
+
+**The IR** (`SummaryBuilder::tested()`): the base of the place as an expression, the operands of its fetches left to
+right (`operandsOf()`, shared with a written place), then from the outermost container in (`presence()`):
+- the container's test: a `MagicCall` `offsetExists(k)` for an element, a `PropertyAccess` of kind `ISSET` for a
+  property (the composer runs its get hook, else `__isset()` where the class does not declare the property, the same
+  decision as `__get()`'s);
+- an expression `Branch` whose arms are entered on `isset($container[k])` (or `isset($object->p)`, the original fetch
+  node wrapped) true and false: on the true arm the read of the element (`offsetGet(k)`, `PropertyAccess` `READ_SET`,
+  which runs `__get()` but no hook, the hook having run at the test) and the next level; the false arm empty;
+- `isset()` stops after the last test (no read, no branch: an enclosing condition already tells its outcome); several
+  places are each tested on the true arm of the previous one's `isset()`;
+- `??` and `??=` then the existing branch for the right operand, now on `!isset($left)` true, or where the last
+  container may be an object on `!isset($left) || $left === null` true (the core splits it: the test false, or the
+  test true and the read null), the skipping arm on that condition false; `??=`'s arm holds the value, the fetches of
+  the containers for writing (`fetchesOf()`) and the write (`offsetSet()` or a `PropertyAccess` write), which it did
+  not before for an element;
+- `unset()` of an element or a property: the operands, the fetches of the containers, then `offsetUnset()` or a
+  `PropertyAccess` of kind `UNSET` (`__unset()`; the read of the place is gone).
+
+`isset($left)` handed to `ConditionOutcomes::assume()` is PHP's `isset()` of that place for every receiver: the test's
+outcome for an object (`offsetExists()`, `__isset()`), "set and not null" for an array, a variable or a declared
+property. So on an array the arms say what `isset()` would, and a domain refusing an outcome contradicting one it holds
+drops exactly the impossible paths (the test false and the right operand skipped). The right operand's condition keeps
+the read apart from the test: a domain whose containers never answer null for a present element (a component
+container) may refuse `$c['x'] === null` true where it holds `x` present.
+
+**Where it is lowered.** The builder is syntactic: a container is taken to be an object unless it is an array literal,
+a scalar, or a request superglobal (`$_GET`, `$_POST`, `$_COOKIE`, `$_FILES`, `$_SERVER`, `$_ENV`, `$_REQUEST`) or an
+element of one (`mayBeObject()`); there it lowers no test, no read and no branch (`$_GET['a']['b'] ?? 1` is the
+`??` branch alone, as before). Everywhere else, a plain array included, each tested element costs one `MagicCall`
+and one two-arm branch per level; the composer runs a `MagicCall` only where a path holds an object of the trace whose
+class declares the method (one `Values::of()` per path), and a branch whose arms change nothing joins its paths back
+into one, so the paths of a domain that does not implement `ConditionOutcomes`, or learns nothing from the test, do
+not multiply. Leaves are not split by it (a presence branch holds no operation or assignment of its own).
+
+**Throwing.** Each test and read is a position that may throw inside a try (a `MagicCall`, a `PropertyAccess`), as
+any call; the test of a declared property runs nothing and its position is still a position.
+
+**Tests.** `SummaryBuilderTest::testAPresenceTestReadsOnlyOnTheArmItsTestHolds`,
+`testIssetOfSeveralCoalesceAssignmentAndUnsetRunInPhpsOrder` (the programs, arms with their outcomes);
+`SoundnessTest::testAPresenceTestRunsTheProtocolInPhpsOrder` (`Fixtures/Soundness/PresenceTests.php` over
+`MagicHolder`: `isset()` runs `offsetExists()` alone, `empty()`, `??`, `??=` read where it held, the property twins run
+`__isset()`, `__get()`, `__unset()`; after a guard holding the element set the read always runs and the right operand
+only where the read gave null; after a guard holding it unset no read runs and the right operand always does),
+`testAPropertyHookRunsWhereThePropertyIsAccessed` (`isset()` and `??` of a hooked property run its get hook once),
+`testBailOutsAndMagicMethods` (`isset($holder->other)` runs `__isset()`, was `__get()`),
+`testCodeIsEnteredOnTheOutcomeOfItsCondition` (`isset($this->known['a'], $this->known['b'])` also tells the tests of
+`$this->known` and of the first place). Measured in
+[statement-order-differential.md](statement-order-differential.md#4-the-protocol-of-a-presence-test).

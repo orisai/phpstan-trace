@@ -69,8 +69,7 @@ core side.
 - **What a statement exposes, after its operands.** The order within a statement is the composer's
   ([general-semantics.md](general-semantics.md#the-order-of-effects-within-a-statement-2026-12-11)); still once per
   statement, at its end: `TraceHooks::leaf()`, the exposure of a scope to an include, `eval()` or `extract()`, the
-  callables a statement creates, the observer. `empty($o[i])` and `$o[i] ?? x` call `offsetExists()` then
-  `offsetGet()`, which the IR does not hold.
+  callables a statement creates, the observer.
 - **Callables invoked later.** A callable handed to a call, or stored where the trace does not follow it, runs there
   once, as an arm; "at any later point" would run it before every later observation of the path, or as a deferred arm
   the domains join where the path ends (`isImmediatelyInvokedCallable()` already tells the two apart,

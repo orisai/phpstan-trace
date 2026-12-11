@@ -61,6 +61,21 @@ final class PropertyHooks extends PropertyHooksBase
 		mark('read', $this->held);
 	}
 
+	public function plainRead(): void
+	{
+		$value = $this->held;
+	}
+
+	public function issetOfAHookedProperty(): void
+	{
+		$set = isset($this->held);
+	}
+
+	public function coalescedHookedProperty(): void
+	{
+		$value = $this->held ?? null;
+	}
+
 	public function virtual(): void
 	{
 		mark('virtual', $this->virtual);
