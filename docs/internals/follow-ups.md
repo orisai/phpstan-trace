@@ -94,6 +94,13 @@ core side.
   already). Nothing to gain until an asker meets such a statement; the design stays: an `Ir\Operation` for an
   include or `eval()`, and an `Ir\CallSite` for `extract()`, exposing the scope where it runs, and the callables a
   statement creates (`Leaf::getCreated()`) each applied at a position of its own where it is evaluated.
+- **The calls of a statement that is not split.** `PositionEffects::called()` is asked only for a split statement's
+  calls, so a domain reading an effect off a call's syntax still reads it at the end of any other statement, after
+  the statement's other calls: phpstan-nette's Latte domain reads a `setFile()` only as a statement of its own, and
+  `$this->seen($this->template->setFile($f), $this->template->render())` renders without `$f` (no assignment, so
+  not split). Telling every call where it is made would let it read both there; its cost is a hook call per call per
+  path for a domain implementing the interface, and it moves when such a domain reads the renders of every statement
+  (an asker's decision, phpstan-nette's follow-ups).
 - **Callables invoked later.** A callable handed to a call, or stored where the trace does not follow it, runs there
   once, as an arm; "at any later point" would run it before every later observation of the path, or as a deferred arm
   the domains join where the path ends (`isImmediatelyInvokedCallable()` already tells the two apart,

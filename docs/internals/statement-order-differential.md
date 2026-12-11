@@ -2,7 +2,7 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 # The order within a statement, the scope pass's leftovers, a callee's positions: what they change
 
-Three changes (and a fourth in section 4), each measured against the code before it, as [composer-flow-differential.md](composer-flow-differential.md)
+Three changes (and a fourth and fifth in sections 4 and 5), each measured against the code before it, as [composer-flow-differential.md](composer-flow-differential.md)
 measured the catches: the `src` of `fda5c86` (before), of `a782c50` (the order within a statement) and of the final
 commit copied to a scratch directory, instrumented to count the decisions the changes touch, and run over
 - the core's `tests/Unit` fixtures of the new tests, traced by all three (`TracesFixtures::traceCounting()`, with the
@@ -162,10 +162,54 @@ before each run, 8 workers.
   the element, and the right operand of `??` runs where the test held but the read gave null, as PHP does. None is a
   regression.
 
+## 5. Per-position domain hooks
+
+The change of [general-semantics.md](general-semantics.md#per-position-domain-hooks-2026-12-11) (`8986771`): new API
+only, so a domain without `PositionEffects` runs exactly as before. Both dependents' full suites (`tests/Unit` and
+`tests/Integration`) at their v1.x HEADs (cb6efb9, 46e10243), run from scratch copies with the core in
+`vendor/orisai/phpstan-trace`, pass over the core alone: phpstan-spaghetti 2,089 tests, phpstan-nette 4,226 (786
+skipped by the runtime's versions); no expectation moves.
+
+With phpstan-nette's attachment and Latte domains implementing the hook (a patch of about 200 lines, not applied:
+`AttachmentTraceHooks` attaches by an element store and sets a local's exact object in `assigned()`, its `leaf()` and
+`splitLeaf()` share the statement's end, which skips what was told; `LatteTraceHooks` reads a template variable's
+assignment in `assigned()` and a render call in `called()`, and its split statement's end leaves the render calls out)
+its full suite passes with the two pinning tests moved, every moved row to the answer of the separate statements:
+
+| fixture row | before | after |
+|---|---|---|
+| `StatementOrderAttachment::attachedEarlierInTheStatement` (`$this->seen($this['a'] = $input, $input->getForm())`) | possibly (handed to code not read) | no finding |
+| `attachedInAnEarlierArrayItem` (`[$this['b'] = $input, $input->getForm()]`) | possibly (handed to code not read) | no finding |
+| `assignedEarlierInTheStatement` (`$this->seen($input = new TextInput(), $input->getForm())`) | possibly (another component) | certain |
+| `attachedThroughALocalAssignedEarlierInTheStatement` | possibly (handed to code not read) | no finding |
+| `StatementOrderControl::renderAssignedEarlier` | `t.latte: ` | `t.latte: early` |
+| `renderAssignedLater` (`$this->seen($this->template->render(…), $this->template->late = 1)`) | `t.latte: ` | `t.latte: ; late: late` |
+| `renderThroughALocal` | `t.latte: ; open: … unread call` | `t.latte: local` |
+| `renderFileSetEarlier` (a nested `setFile()`, no assignment: not split) | `: ` | unchanged |
+
+Counted over phpstan-nette's `tests/Unit` (3,279 tests) with the patch (paths, a hook asked once per path):
+
+| domain | paths at a split leaf | paths at an assignment position | `assigned()` | `called()` |
+|---|---|---|---|---|
+| attachment | 6 | 7 | 7 | 12 |
+| Latte | 139 | 357 | 357 | 279 |
+| component tree (no hook) | 44 | 36 | – | – |
+| forms shapes (no hook) | 100 | 77 | – | – |
+
+- **The drafted patch was wrong for Latte.** With `assigned()` and `splitLeaf()` alone the Latte domain applied a
+  template variable at its position but still read the statement's nested render at its end, after it:
+  `renderAssignedLater` answered `t.latte: late` (the variable in the render's context, where PHP renders before
+  assigning it). Reading the render where its call is made (`called()`) puts both in PHP's order.
+- **phpstan-spaghetti** composes no body; nothing to move.
+- **The core**: `PositionEffectsTest` (the toy domain's answers against a domain reading the assignments in `leaf()`,
+  listed in the general semantics).
+
 ## What breaks if only the core is merged
 
 Nothing in either dependent: both suites pass over the core alone, the presence protocol of section 4 included (no
-dependent constructs `Ir\PropertyAccess` or reads its `isWrite()`). phpstan-nette's `AttachmentTraceHooks` reads
+dependent constructs `Ir\PropertyAccess` or reads its `isWrite()`), and the per-position hooks of section 5 (no
+dependent implements `PositionEffects` or constructs `Ir\CallSite`; the full suites, `tests/Integration` included,
+pass over `8986771`). phpstan-nette's `AttachmentTraceHooks` reads
 `Leaf::getAssignments()` of a `new Leaf($stmt)` it builds itself, unchanged; its trace domains see the same
 `TraceHooks::leaf()` calls. Its stores key on the core's code version, so a merged core invalidates them once, as any
 core change does.
