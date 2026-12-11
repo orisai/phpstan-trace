@@ -20,6 +20,7 @@ use function getmypid;
 use function ksort;
 use function putenv;
 use function realpath;
+use function str_replace;
 use function strlen;
 use function substr;
 use function symlink;
@@ -264,6 +265,47 @@ final class ClassHierarchyTest extends BaseTestCase
 			array_column($hierarchy->answer('App\Base', false)->getSubclasses(), 'name'),
 		);
 		self::assertSame($before, $this->digests());
+	}
+
+	public function testADeclarationThatNeverRunsBesideAnAliasIsTheOriginal(): void
+	{
+		$before = $this->digests();
+		$compat = 'class_alias(Plain::class, OldPlain::class);'
+			. ' if (false) { class OldPlain extends Plain { public function helper() {} } }';
+		foreach (['src/Plain.php' => 'class Plain { public function helper() {} } ', 'src/Compat.php' => ''] as $file => $prefix) {
+			$this->write($file, $prefix . $compat);
+			$hierarchy = $this->hierarchy();
+			self::assertSame('App\Plain', $hierarchy->canonicalName('App\OldPlain'));
+			self::assertSame('App\Unknown', $hierarchy->canonicalName('App\Unknown'));
+			self::assertSame([], $hierarchy->answer('App\Plain', false)->getSubclasses());
+			self::assertSame([], $hierarchy->answer('App\Plain', false)->getOverriders('helper'));
+			$old = $hierarchy->answer('App\OldPlain', false);
+			self::assertSame([realpath($this->dir . '/src/Plain.php')], $old->getFiles());
+			self::assertSame('App\Plain', ($old->getDeclaration() ?? [])['name'] ?? null);
+		}
+
+		$digests = $this->digests();
+		$this->write(
+			'src/Compat.php',
+			str_replace('helper() {}', 'helper() { return 1; } public function more() {}', $compat),
+		);
+		self::assertSame($digests, $this->digests());
+		self::assertSame($before['App\Base'], $digests['App\Base']);
+
+		$this->write('src/Real.php', 'class Real extends OldPlain {}');
+		self::assertSame(
+			['App\Real'],
+			array_column($this->hierarchy()->answer('App\Plain', false)->getSubclasses(), 'name'),
+		);
+	}
+
+	public function testADeclarationThatNeverRunsIsNoClass(): void
+	{
+		$this->write('src/Dead.php', 'if (false) { class Dead extends Plain {} } return; class Late extends Plain {}');
+		$hierarchy = $this->hierarchy();
+		self::assertSame([], $hierarchy->answer('App\Dead', false)->getFiles());
+		self::assertSame([], $hierarchy->answer('App\Late', false)->getFiles());
+		self::assertSame([], $hierarchy->answer('App\Plain', false)->getSubclasses());
 	}
 
 	public function testAnUnreadableDoubleIsReported(): void

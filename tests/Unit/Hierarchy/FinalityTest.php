@@ -24,6 +24,8 @@ use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Faked;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Mixin;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Mocked;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Plain;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Renamed;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\RenamedOld;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Sealed;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Unimplemented;
 use function array_column;
@@ -68,6 +70,34 @@ final class FinalityTest extends PHPStanTestCase
 				'helper',
 				FinalityAnswer::OPEN,
 				FinalityAnswer::EXTENDED,
+			];
+
+			// RenamedOld is an alias of Renamed; its declaration under `if (false)` never runs.
+			yield "closed, $label: a method only a declaration that never runs overrides" => [
+				'closed',
+				$counted,
+				Renamed::class,
+				'helper',
+				FinalityAnswer::CLOSED,
+				null,
+			];
+
+			yield "closed, $label: a method asked through the alias of its class" => [
+				'closed',
+				$counted,
+				RenamedOld::class,
+				'helper',
+				FinalityAnswer::CLOSED,
+				null,
+			];
+
+			yield "closed, $label: the alias of a class nothing extends" => [
+				'closed',
+				$counted,
+				RenamedOld::class,
+				null,
+				FinalityAnswer::CLOSED,
+				null,
 			];
 
 			yield "closed, $label: a class a production subclass extends" => [
@@ -233,6 +263,15 @@ final class FinalityTest extends PHPStanTestCase
 			$label = $counted ? 'counted' : 'not counted';
 
 			yield "closed, $label: a constant no subclass redeclares" => ['closed', $counted, Plain::class, 'NAME', FinalityAnswer::CLOSED, null];
+			yield "closed, $label: a constant only a declaration that never runs redeclares" => [
+				'closed',
+				$counted,
+				RenamedOld::class,
+				'NAME',
+				FinalityAnswer::CLOSED,
+				null,
+			];
+
 			yield "closed, $label: a constant of an abstract class a subclass redeclares" => [
 				'closed',
 				$counted,
@@ -383,6 +422,29 @@ final class FinalityTest extends PHPStanTestCase
 			array_column($open->writersOf($base, 'written', $consumer) ?? [], 'name'),
 		);
 		self::assertSame($finality->dependency($base, $consumer), $open->dependency($base, $consumer));
+	}
+
+	public function testAnAliasIsAnsweredAsItsOriginal(): void
+	{
+		$reflection = $this->createReflectionProvider();
+		$finality = $this->finality('closed', true);
+		$old = $reflection->getClass(RenamedOld::class);
+		$consumer = self::FIXTURES . '/App/Consumer.php';
+
+		self::assertSame(Renamed::class, $finality->canonicalName(RenamedOld::class));
+		self::assertSame(Plain::class, $finality->canonicalName(Plain::class));
+		self::assertSame(
+			'Closed project: no subclass of ' . Renamed::class . ' overrides helper().',
+			$finality->ofMethod($old, 'helper', $consumer)->getTip(),
+		);
+		$answer = $finality->hierarchyOf($old, $consumer);
+		self::assertNotNull($answer);
+		self::assertSame(Renamed::class, ($answer->getDeclaration() ?? [])['name'] ?? null);
+		self::assertSame([], $answer->getSubclasses());
+		self::assertSame(
+			[ClassHierarchyValueExtension::class, 'tests\oriphpstan\trace\unit\hierarchy\fixtures\finality\app\renamedold' . Finality::TESTS],
+			$finality->dependency($old, $consumer),
+		);
 	}
 
 	public function testTheTipsSayWhatTheyAssume(): void

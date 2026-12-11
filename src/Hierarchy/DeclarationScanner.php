@@ -43,13 +43,16 @@ use const T_DOLLAR_OPEN_CURLY_BRACES;
 use const T_DOUBLE_ARROW;
 use const T_DOUBLE_COLON;
 use const T_ENUM;
+use const T_EXIT;
 use const T_EXTENDS;
 use const T_FINAL;
 use const T_FUNCTION;
+use const T_IF;
 use const T_IMPLEMENTS;
 use const T_INC;
 use const T_INTERFACE;
 use const T_LIST;
+use const T_LNUMBER;
 use const T_MINUS_EQUAL;
 use const T_MOD_EQUAL;
 use const T_MUL_EQUAL;
@@ -61,6 +64,7 @@ use const T_NEW;
 use const T_NS_SEPARATOR;
 use const T_NULLSAFE_OBJECT_OPERATOR;
 use const T_OBJECT_OPERATOR;
+use const T_OPEN_TAG;
 use const T_OR_EQUAL;
 use const T_PLUS_EQUAL;
 use const T_POW_EQUAL;
@@ -68,6 +72,7 @@ use const T_PRIVATE;
 use const T_PROTECTED;
 use const T_PUBLIC;
 use const T_READONLY;
+use const T_RETURN;
 use const T_SL_EQUAL;
 use const T_SR_EQUAL;
 use const T_STATIC;
@@ -82,7 +87,9 @@ use const T_XOR_EQUAL;
 // What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
 // classes included) with its parent, interfaces, used traits, declared methods and constants, the properties its body
 // writes (WRITES), modifiers and whether it is declared conditionally; the literal class_alias() pairs (one with an
-// argument it cannot read is not read, as an eval is not); the classes test-double APIs are handed by name.
+// argument it cannot read is not read, as an eval is not); the classes test-double APIs are handed by name. Code that
+// cannot run is not read: the block of an `if (false)` / `if (0)`, and what follows an unconditional return or exit at
+// the top level of the file.
 /**
  * @phpstan-type Method array{string, string, bool, bool, bool}
  * @phpstan-type Constant array{string, bool}
@@ -247,6 +254,24 @@ final class DeclarationScanner
 			}
 
 			$class = $this->open[count($this->open) - 1] ?? null;
+			if ($id === T_IF) {
+				$dead = $this->deadBlockEnd($i);
+				if ($dead !== null) {
+					$i = $dead;
+
+					continue;
+				}
+			}
+
+			if (
+				($id === T_RETURN || $id === T_EXIT)
+				&& $class === null
+				&& $depth === $namespaceDepth
+				&& $this->startsStatement($i)
+			) {
+				break;
+			}
+
 			$inClassBody = $class !== null && $class[1] === $depth;
 			if ($id === T_USE) {
 				if ($inClassBody) {
@@ -996,6 +1021,47 @@ final class DeclarationScanner
 		}
 
 		return $this->count;
+	}
+
+	// The closing brace of the block of `if (false)` or `if (0)` at $i; null for any other if.
+	private function deadBlockEnd(int $i): ?int
+	{
+		$open = $this->skip($i + 1);
+		if (($this->tokens[$open] ?? null) !== '(') {
+			return null;
+		}
+
+		$literal = $this->skip($open + 1);
+		$token = $this->tokens[$literal] ?? null;
+		$never = is_array($token) && (
+			($token[0] === T_LNUMBER && $token[1] === '0')
+			|| (
+				($token[0] === T_STRING || (defined('T_NAME_FULLY_QUALIFIED') && $token[0] === T_NAME_FULLY_QUALIFIED))
+				&& strtolower(ltrim($token[1], '\\')) === 'false'
+			)
+		);
+		if (!$never) {
+			return null;
+		}
+
+		$close = $this->skip($literal + 1);
+		$brace = $this->skip($close + 1);
+		if (($this->tokens[$close] ?? null) !== ')' || ($this->tokens[$brace] ?? null) !== '{') {
+			return null;
+		}
+
+		return $this->closing($brace);
+	}
+
+	private function startsStatement(int $i): bool
+	{
+		$previous = $this->previous($i - 1);
+
+		return $previous === null
+			|| $previous === ';'
+			|| $previous === '{'
+			|| $previous === '}'
+			|| (is_array($previous) && $previous[0] === T_OPEN_TAG);
 	}
 
 	private function isNamespaceDeclaration(int $i): bool

@@ -43,7 +43,7 @@ use const SORT_STRING;
 // subclasses, as the generated doubles (DeclarationScanner::DOUBLES) are.
 /**
  * @phpstan-type Declaration array{file: string, test: bool, class: ClassLike}
- * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, children: array<string, list<int>>, aliases: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
+ * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, children: array<string, list<int>>, aliases: array<string, string>, aliasNames: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
  * @phpstan-type TraitMembers array{methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, foreign: list<string>}
  * @phpstan-import-type ClassLike from DeclarationScanner
  * @phpstan-import-type Method from DeclarationScanner
@@ -140,6 +140,23 @@ final class ClassHierarchy
 		$key = strtolower($class) . ($withTests ? "\0tests" : '');
 
 		return $this->answers[$key] ??= $this->compute(strtolower($class), $withTests);
+	}
+
+	// The class a name stands for: the original of a literal class_alias() (followed through aliases of aliases), as its
+	// class_alias() spells it; the name itself otherwise.
+	public function canonicalName(string $class): string
+	{
+		$index = $this->index();
+		$name = $class;
+		$lower = strtolower($class);
+		$seen = [];
+		while (isset($index['aliasNames'][$lower]) && !isset($seen[$lower])) {
+			$seen[$lower] = true;
+			$name = $index['aliasNames'][$lower];
+			$lower = strtolower($name);
+		}
+
+		return $name;
 	}
 
 	// The members a trait declared in the scanned files provides (its own methods, aliases and constants, the properties
@@ -276,6 +293,7 @@ final class ClassHierarchy
 			'byName' => [],
 			'children' => [],
 			'aliases' => [],
+			'aliasNames' => [],
 			'doubles' => [],
 			'unknownDoubles' => [],
 			'files' => 0,
@@ -300,6 +318,7 @@ final class ClassHierarchy
 
 			foreach ($facts['aliases'] as [$original, $alias]) {
 				$index['aliases'][strtolower($alias)] = strtolower($original);
+				$index['aliasNames'][strtolower($alias)] = $original;
 			}
 
 			foreach ($facts['doubles'] as [$class, $api, $line]) {

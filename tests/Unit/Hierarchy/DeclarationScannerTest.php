@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Trace\Unit\Hierarchy;
 
 use OriPhpstan\Trace\Hierarchy\DeclarationScanner;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
+use function array_column;
 use function array_keys;
 use function token_get_all;
 
@@ -202,6 +203,46 @@ PHP);
 		self::assertSame([['App\A', 'App\B'], ['App\A', 'App\C']], $facts['aliases']);
 		self::assertSame([], $facts['classes']);
 		self::assertSame(['classes', 'aliases', 'doubles', 'unknownDoubles'], array_keys($facts));
+	}
+
+	public function testCodeThatCannotRunIsNotRead(): void
+	{
+		$facts = self::scan(<<<'PHP'
+<?php
+namespace App;
+class_alias(NewName::class, OldName::class);
+if (false) { class OldName extends NewName { public function m() {} } class_alias(A::class, B::class); }
+if (0) { interface OldContract extends Contract {} }
+if (FALSE) { trait OldTrait {} } elseif (!class_exists(Kept::class)) { class Kept {} }
+if (\false) { class Fq {} }
+if ($flag) { class Conditional {} }
+$ok or exit;
+if ($flag) return;
+class Before {}
+return;
+class After {}
+PHP);
+
+		self::assertSame(['App\Kept', 'App\Conditional', 'App\Before'], array_column($facts['classes'], 'name'));
+		self::assertSame([['App\NewName', 'App\OldName']], $facts['aliases']);
+	}
+
+	public function testABracedNamespaceEndsAtItsTopLevelExit(): void
+	{
+		$facts = self::scan(<<<'PHP'
+<?php
+namespace App {
+	function f() { return; }
+	class Kept {}
+	exit(0);
+	class Dead {}
+}
+namespace Other {
+	class AlsoDead {}
+}
+PHP);
+
+		self::assertSame(['App\Kept'], array_column($facts['classes'], 'name'));
 	}
 
 	public function testTestDoubles(): void

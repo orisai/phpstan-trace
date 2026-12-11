@@ -61,6 +61,13 @@ final class Finality
 		$this->countTestDoubles = $countTestDoubles;
 	}
 
+	// The class a name stands for in the scanned code: the original of a literal class_alias() (ClassHierarchy), so an
+	// alias and its original are answered as one class whichever declaration PHPStan reflects for the alias.
+	public function canonicalName(string $class): string
+	{
+		return $this->hierarchy->canonicalName($class);
+	}
+
 	public function ofClass(ClassReflection $class, ?string $consumerFile = null, ?Scope $scope = null): FinalityAnswer
 	{
 		return $this->answer($class, null, null, $consumerFile, $scope);
@@ -127,13 +134,15 @@ final class Finality
 	 */
 	public function dependency(ClassReflection $class, ?string $consumerFile, bool $writes = false): ?array
 	{
+		$asked = $class;
+		$class = $this->canonical($class);
 		if ($class->isFinalByKeyword() || $class->isEnum() || $class->isTrait()) {
 			return null;
 		}
 
 		return [
 			ClassHierarchyValueExtension::class,
-			$this->key($class->getName(), $consumerFile) . ($writes ? self::WRITES : ''),
+			$this->key($asked->getName(), $consumerFile) . ($writes ? self::WRITES : ''),
 		];
 	}
 
@@ -157,6 +166,8 @@ final class Finality
 		?Scope $scope
 	): FinalityAnswer
 	{
+		$asked = $class->getName();
+		$class = $this->canonical($class);
 		$name = $class->getName();
 		$interface = $class->isInterface();
 		if ($class->isFinalByKeyword() || $class->isEnum() || $class->isAnonymous()) {
@@ -190,10 +201,10 @@ final class Finality
 
 		$withTests = $this->withTests($consumerFile);
 		if ($scope instanceof DependencyTracker) {
-			$scope->trackValueDependency(ClassHierarchyValueExtension::class, $this->key($name, $consumerFile));
+			$scope->trackValueDependency(ClassHierarchyValueExtension::class, $this->key($asked, $consumerFile));
 		}
 
-		$answer = $this->hierarchy->answer($name, $withTests);
+		$answer = $this->hierarchy->answer($asked, $withTests);
 		if (!$this->declaredAt($answer, $class)) {
 			return new FinalityAnswer(
 				FinalityAnswer::OPEN,
@@ -287,7 +298,22 @@ final class Finality
 
 		$answer = $this->hierarchy->answer($class->getName(), $this->withTests($consumerFile));
 
-		return $this->declaredAt($answer, $class) ? $answer : null;
+		return $this->declaredAt($answer, $this->canonical($class)) ? $answer : null;
+	}
+
+	// The reflection of the class an alias stands for; PHPStan may reflect a declaration of the alias's name that never
+	// runs (`if (false) { class Old extends New {} }` beside `class_alias(New::class, Old::class)`).
+	private function canonical(ClassReflection $class): ClassReflection
+	{
+		if ($class->isAnonymous()) {
+			return $class;
+		}
+
+		$name = $this->hierarchy->canonicalName($class->getName());
+
+		return strtolower($name) !== strtolower($class->getName()) && $this->reflectionProvider->hasClass($name)
+			? $this->reflectionProvider->getClass($name)
+			: $class;
 	}
 
 	private function declaredAt(HierarchyAnswer $answer, ClassReflection $class): bool

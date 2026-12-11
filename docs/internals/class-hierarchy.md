@@ -76,7 +76,7 @@ included, turned every closed project's widening off. A readable `class_alias('A
 names `A`, so a class extending `B` is a subclass of `A` (and of `B`), the answers about either name are the same.
 
 Nothing makes the index incomplete for every class any more (`HierarchyAnswer::isComplete()` and the reason
-`INCOMPLETE` are gone, the facts store format is 4). What is still not known, per class, and answered as before:
+`INCOMPLETE` are gone; the facts store format was 4, 5 since the next section). What is still not known, per class, and answered as before:
 - a class not declared exactly once, at the file PHPStan reflects, in the scanned set (vendor, two declarations, a
   class only an `eval` or an excluded file declares): OPEN (`NOT_SCANNED`), `hierarchyOf()` null;
 - a trait the index does not know, used by a subclass: the subclass may declare any method or constant and write any
@@ -84,6 +84,50 @@ Nothing makes the index incomplete for every class any more (`HierarchyAnswer::i
 - a test double of a class the scan cannot read, when doubles count: every class OPEN (`UNKNOWN_DOUBLES`);
 - code outside the scanned set (vendor, an excluded file, tests outside the test paths): not seen, the user's to answer
   for ([below](#excludepaths)).
+
+### Declarations that never run, and aliases (2026-12-11)
+
+The pattern of nette's compatibility files (and of any library renaming a class):
+
+```php
+class_alias(NewName::class, OldName::class);
+if (false) {
+	/** @deprecated use NewName */
+	class OldName extends NewName {}
+}
+```
+
+At runtime `OldName` is `NewName`; the declaration never runs, it only tells IDEs and PHPStan the old name. The owner
+(2026-12-11): "the if(false) with class alias and dead class definition. phpstan races in that case but for our
+analysis it might create a lot of random positive reports so we might need our own wrapper for that. Nette packages
+use it." and "Technically alias is not extends and it might lead to different results but if it is the only option,
+then ok."
+
+Until then the index read the dead declaration as a subclass: `NewName` was extended (EXTENDED for the class; a body
+declaring a method made it an overrider, a constant a redeclarer), so a closed project never read `NewName` as final;
+`OldName`, resolved through the alias, answered `NewName`'s subclasses, the dead one among them, and where PHPStan
+reflected the dead declaration from another file than `NewName`'s, `OldName` was `NOT_SCANNED`. In the same file or
+not, alias before or after the declaration, `if (false)`, `if (0)` or after `return`, the answers were the same.
+
+Now:
+- **Code that cannot run is not read** (`DeclarationScanner`): the block of `if (false)` / `if (0)` (`FALSE`, `\false`;
+  the brace form, not `if (false):`; an `elseif`/`else` of it is read), and everything after a `return`, `exit` or
+  `die` that starts a statement at the top level of the file (of a namespace block too: it ends the file). Nothing in
+  it counts: no class, alias or double. A conditional `exit` (`$ok or exit;`, `if ($x) return;`) is not such a stop.
+- **A dead declaration without an alias is no class** (the coordinator's recommendation): it never exists at runtime;
+  a class only it declares is not declared in the scanned set (`NOT_SCANNED`).
+- **An alias is its original everywhere**: a class extending `OldName` is a subclass of `NewName`, the answers about
+  `OldName` are `NewName`'s (`HierarchyAnswer` of either name; the dead declaration's methods, constants, constructor
+  and writes count nowhere). `ClassHierarchy::canonicalName()` / `Finality::canonicalName()` resolve a name to the
+  original of its literal `class_alias()` (through aliases of aliases), spelled as the alias call spells it; `Finality`
+  answers a reflection of the alias (PHPStan may reflect the dead declaration) by the original's reflection, while the
+  value dependency stays on the asked name (its digest moves with the original's and when the alias appears or goes).
+  Editing the dead body moves no digest.
+
+The facts store format is 5. Pinned: `DeclarationScannerTest::testCodeThatCannotRunIsNotRead`,
+`testABracedNamespaceEndsAtItsTopLevelExit`, `ClassHierarchyTest::testADeclarationThatNeverRunsBesideAnAliasIsTheOriginal`
+(alias and dead declaration in the original's file and in another), `testADeclarationThatNeverRunsIsNoClass`,
+`FinalityTest` (`Renamed` / `RenamedOld`).
 
 ## The scanned set (`Hierarchy\ScannedFiles`)
 
@@ -256,7 +300,8 @@ possible, removing it turns it back, an unrelated edit re-analyses that file alo
 
 | Trap | Handling |
 |---|---|
-| `class_alias()` with literals | the alias names the original class: a class extending the alias joins the original's subclasses |
+| `class_alias()` with literals | the alias names the original class: a class extending the alias joins the original's subclasses; `canonicalName()` resolves it |
+| a declaration under `if (false)` / `if (0)`, or after a top-level `return`/`exit` | not read (2026-12-11) |
 | `class_alias()` otherwise | not read (2026-12-11) |
 | `eval` | not read (2026-12-11) |
 | anonymous class | a subclass without a name; it overrides like any other |

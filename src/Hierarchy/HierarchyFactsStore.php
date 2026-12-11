@@ -36,7 +36,7 @@ final class HierarchyFactsStore
 {
 
 	// Bumped whenever DeclarationScanner answers differently for the same tokens.
-	public const FORMAT_VERSION = 4;
+	public const FORMAT_VERSION = 5;
 
 	private ?string $directory;
 
