@@ -114,3 +114,15 @@ function forever(): void
 	}
 	echo $x;
 }
+
+/**
+ * @param array<string, int> $maybe
+ */
+function coalesceAssignUndecided(int $i, array $maybe): void
+{
+	$x = 0;
+	$y = 0;
+	$i ??= ($x = 1);
+	$maybe['k'] ??= ($y = 1);
+	echo $x, $y;
+}

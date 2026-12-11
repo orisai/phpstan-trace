@@ -144,6 +144,9 @@ final class ScopeFeedTest extends RuleTestCase
 				111,
 			],
 			['$x syntax write@108 write@110 possible, scope write@110 certain', 115],
+			['stops syntax end@121:certain, scope end@121:certain; scoped no', 121],
+			['$x syntax write@123 write@125 possible, scope write@123 write@125 possible', 127],
+			['$y syntax write@124 write@126 possible, scope write@124 write@126 possible', 127],
 		]);
 	}
 
@@ -157,6 +160,11 @@ final class ScopeFeedTest extends RuleTestCase
 			['$x syntax write@10 write@11 write@12 possible, scope write@10 certain', 14],
 			['stops syntax end@17:certain, scope end@17:certain; scoped yes', 17],
 			['$x syntax write@19 write@23 write@26 possible, scope write@23 certain', 29],
+			['stops syntax end@32:certain, scope end@32:certain; scoped yes', 32],
+			['call setTimestamp: resolved, returns (0 byValue read certain write never)', 36],
+			['call setTimestamp: resolved, returns (0 byValue read certain write never)', 37],
+			['$x syntax write@34 write@36 possible, scope write@34 write@36 possible', 38],
+			['$y syntax write@35 write@37 possible, scope write@35 write@37 possible', 38],
 		]);
 	}
 

@@ -26,7 +26,13 @@ core side.
   run and the catch variable is bound since 2026-12-11. An answer change, reviewed as "at least as
   precise" (owner, 2026-11-30). Design:
   [step 5](general-semantics.md#step-5-the-core-side-phpstan-decides-what-the-syntax-cannot-2026-11-30), "What remains
-  for steps 6 and later".
+  for steps 6 and later". What it takes (2026-12-11): the composer holds no scope tier of the bodies it enters; under
+  decision 6.4 (every first-party body, one scope pass per body per process) `Composer` would run a `ScopePass` over
+  `ScopeWalks::ofBody()` for each first-party body it enters (vendor bodies stay at the syntax tier), then skip an
+  arm whose condition `ScopeFacts::conditionAt()` answers with the other outcome, before `TraceHooks::condition()`.
+  That changes `Composer::__construct()` (the walks and the pass as arguments, every dependent constructing a
+  composer patches its call) and adds a PHPStan walk per entered body to every trace, a cost to count on the
+  generated application before it lands (the typer's passes, 108 on it, are the precedent).
 - **Steps 7–9** ([what remains](general-semantics.md#step-6-the-core-side-object-identity-2026-11-30), "What remains
   for steps 7–9"):
   - step 7, the consumers' clone models: a domain states what a clone copies (`CallEffect::cloned()`), such as a
@@ -47,7 +53,18 @@ core side.
 - **Step 10, keyed domain states and per-domain hooks**: the contracts of phpstan-nette's `trace-extraction.md`
   section 3 (keyed domain states, a hooks set, id namespaces such as `tree:cmp:`, an observer list, a budget per
   domain), a single-domain walk unchanged; the stores' format versions bump once.
-- **Undecided at the scope tier**: `??=`, nullsafe short-circuits and `assert()` decide nothing yet.
+- **Undecided at the scope tier**: `??=` and nullsafe short-circuits decide nothing; tried 2026-12-11 and stopped: in
+  PHPStan 2.4.0 every node a rule is handed for them answers the narrowed view. The place of `$maybe['k'] ??= …`
+  (`array<string, int>`), at its own node and at the assignment's, answers `isset()` true; a nullsafe receiver
+  (`?DateTime $n` in `$n?->setTimestamp(…)`), at its own node and at the nullsafe node, answers `DateTime` (the handlers
+  store the ensured result and the scope answers from it). Only PHPStan's internal virtual nodes
+  `NullsafeMethodCallExpressionNode`/`NullsafePropertyFetchExpressionNode` carry the receiver's real type
+  (`getCalledOnType()`, `getCalledOnNativeType()`), and nothing carries the place's of `??=`. Deciding them needs a
+  second internal adapter beside `Facts\WriteBackAdapter` (an owner decision) for the nullsafe operator, and an upstream
+  request for `??=`; the builder's labels are ready to add (the receiver as the condition, `CONDITION_NULLSAFE`; the
+  place for `??=`, `CONDITION_COALESCE`). `assert()` has nothing to decide: whether it runs is `zend.assertions`, a
+  runtime setting, and the code after it is entered on its condition true as PHPStan narrows (the ruling of
+  2026-12-07).
 
 ## Scope tier and scope pass
 
@@ -55,13 +72,26 @@ core side.
   template sees (assigned values, array items, arguments, method receivers) with `NodeFinder`; the facts list
   assignments and calls but not array items or receivers. The typer's choice, so the core lists them only if a second
   asker appears ([general-semantics.md](general-semantics.md#the-scope-passs-leftovers-trait-contexts-a-files-top-level-the-body-holding-a-position-2026-12-11)).
+  Re-checked 2026-12-11: phpstan-spaghetti selects no such expressions (its `NodeFinder` uses look for names, `goto`
+  and a script's first statement), so there is still one asker. The design, when a second comes:
+  `VariableEffects::values()`, the value expressions of the body in evaluation order, each with its role (`ASSIGNED`
+  the right side of `=`, `=&` and a compound assignment, `ITEM` an array item's value, `ARGUMENT` an argument's value,
+  `RECEIVER` a method call's object), recorded by the effects pass where it already visits them, the function-likes
+  the body declares excluded as `calls()` excludes them (the typer walks `declarations()` for those, as its
+  `NodeFinder` over the whole body reaches them). The typer's own filter (a receiver that is not `$this`) stays its
+  own. Its gain is one `NodeFinder` pass per typed body, whose result the typer's store keeps anyway.
 
 ## Composer
 
 - **What a statement exposes, after its operands.** The order within a statement is the composer's
   ([general-semantics.md](general-semantics.md#the-order-of-effects-within-a-statement-2026-12-11)); still once per
   statement, at its end: `TraceHooks::leaf()`, the exposure of a scope to an include, `eval()` or `extract()`, the
-  callables a statement creates, the observer.
+  callables a statement creates, the observer. Counted 2026-12-11 over phpstan-nette's `tests/Unit` (3,268 tests):
+  191,229 statements run, 165 of them split (the only ones where the end differs from a position), none of the 165
+  exposing a scope or creating a callable, 12 with an observer (which is told each call at its own position
+  already). Nothing to gain until an asker meets such a statement; the design stays: an `Ir\Operation` for an
+  include or `eval()`, and an `Ir\CallSite` for `extract()`, exposing the scope where it runs, and the callables a
+  statement creates (`Leaf::getCreated()`) each applied at a position of its own where it is evaluated.
 - **Callables invoked later.** A callable handed to a call, or stored where the trace does not follow it, runs there
   once, as an arm; "at any later point" would run it before every later observation of the path, or as a deferred arm
   the domains join where the path ends (`isImmediatelyInvokedCallable()` already tells the two apart,
@@ -107,7 +137,14 @@ T4 and T5):
 - **Properties of non-final classes**: `$this->x` is pinned to the lexical class's property only when it is private
   (`DeclaredClasses::ownPrivate()`); a protected or public one could be pinned when no subclass redeclares it.
 - **Abstract methods**: an abstract method on the trace's own abstract entry class runs nothing (`Composer::dispatch()`,
-  optimistic); with the index it is the join of the known implementations.
+  optimistic); with the index it is the join of the known implementations. Design (2026-12-11, not built): in a
+  closed project `Finality::hierarchyOf($entryClass)` lists the concrete subclasses; the call enters each one's
+  implementation (`findMethod()` from the subclass) with the frame's entry class the subclass, so `$this` calls inside
+  it dispatch as in that subclass, and joins the flows (a subclass not overriding it is impossible: the class is
+  concrete); none known runs nothing as today. In an open project the known ones join with the no-op (a subclass
+  outside the scanned code stays unread, as it is elsewhere in an open project). An answer change in
+  phpstan-nette (abstract presenters and controls calling their abstract factories), so it needs the owner's review
+  of a differential over its fixtures; the open-project rule is a decision of its own.
 - What the dependents read of the hierarchy (2026-12-07, [class-hierarchy.md](class-hierarchy.md#what-the-dependents-read-2026-12-07)):
   the concrete subclasses, what each declares, whether constructing one runs the class's constructor, which may write a
   property, which access it at all (2026-12-11). Not offered: a call index (who calls a public method or writes a public property from outside the class's
