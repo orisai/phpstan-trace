@@ -3300,6 +3300,11 @@ final class Composer
 		return self::outerJump($bucket);
 	}
 
+	// A while or for loop enters its body on the paths its condition may hold on, skips it on those it may fail on; each
+	// run, ended or continued, runs the step (a for loop's expressions, the condition again), and the condition decides
+	// again: a path it may hold on runs the body once more, one it may fail on leaves the loop on it false. A do loop
+	// runs its body first. A break leaves without the condition.
+
 	/**
 	 * @param list<PathState> $states
 	 */
@@ -3311,7 +3316,18 @@ final class Composer
 
 		$reason = self::reasonFor($frame);
 		$condition = $node->getCondition();
+		$step = $node->getStep();
+		$out = new Flow();
 		$entry = $states;
+		if (!$node->runsAtLeastOnce()) {
+			[$entry, $skipping] = $this->decidedLoop($node, $frame, $states);
+			$out->addAll(
+				Flow::NEXT,
+				$condition === null ? $skipping : $this->entering($condition, false, $frame, $skipping),
+				$reason,
+			);
+		}
+
 		$grew = false;
 		do {
 			$iterating = $this->iterating($node, $frame, $entry);
@@ -3322,26 +3338,75 @@ final class Composer
 			$body = $this->recorder !== null
 				? $this->recorded($node, null, $frame, $iterating, $node->getBody())
 				: $this->program($node->getBody(), $frame, $iterating);
-			$entry = self::carried($body, $frame, $entry, $node->getAssigned(), $grew);
+			$ran = $body->states(Flow::NEXT);
+			foreach ($body->states(self::CONTINUE_PREFIX . '1') as $state) {
+				$ran[] = $state;
+			}
+
+			$stepped = null;
+			$leaving = $ran;
+			$again = $ran;
+			if ($step !== null) {
+				$stepped = $this->program($step, $frame, $ran);
+				[$again, $leaving] = $this->decidedLoop($node, $frame, $stepped->states(Flow::NEXT));
+			}
+
+			$entry = self::carried($again, $frame, $entry, $node->getAssigned(), $grew);
 		} while ($grew);
 
-		$out = new Flow();
-		if (!$node->runsAtLeastOnce()) {
+		foreach ($body->buckets() as $bucket) {
+			if ($bucket === Flow::NEXT || $bucket === self::CONTINUE_PREFIX . '1') {
+				continue;
+			}
+
 			$out->addAll(
-				Flow::NEXT,
-				$condition === null ? $states : $this->entering($condition, false, $frame, $states),
+				$bucket === self::BREAK_PREFIX . '1' ? Flow::NEXT : self::outerJump($bucket),
+				$body->states($bucket),
 				$reason,
 			);
 		}
 
-		foreach ($body->buckets() as $bucket) {
-			$leaving = $bucket === self::BREAK_PREFIX . '1' || $bucket === self::CONTINUE_PREFIX . '1'
-				? Flow::NEXT
-				: self::outerJump($bucket);
-			$out->addAll($leaving, $body->states($bucket), $reason);
+		if ($stepped !== null) {
+			$out->absorbExits($stepped, $reason);
 		}
 
+		$out->addAll(
+			Flow::NEXT,
+			$condition === null ? $leaving : $this->entering($condition, false, $frame, $leaving),
+			$reason,
+		);
+
 		return $out;
+	}
+
+	// The paths a loop's condition may hold on and those it may fail on, as the hooks decide it (TraceHooks::condition());
+	// a foreach both, a for loop without a condition never fails.
+
+	/**
+	 * @param list<PathState> $states
+	 * @return array{list<PathState>, list<PathState>}
+	 */
+	private function decidedLoop(Loop $node, Frame $frame, array $states): array
+	{
+		$condition = $node->getCondition();
+		if ($condition === null) {
+			return [$states, $node->getStep() === null ? $states : []];
+		}
+
+		$holding = [];
+		$failing = [];
+		foreach ($states as $state) {
+			$holds = $this->hooks->condition($condition, $frame, $state);
+			if ($holds !== false) {
+				$holding[] = $state;
+			}
+
+			if ($holds !== true) {
+				$failing[] = $state;
+			}
+		}
+
+		return [$holding, $failing];
 	}
 
 	// A foreach over a few literal items whose body leaves early nowhere runs the body once per item in their order, each
@@ -3422,38 +3487,36 @@ final class Composer
 		return $iterating;
 	}
 
-	// The body runs once, so a value a run leaves in a local for the next one is added to what the locals hold entering
-	// it, and the body runs again, until no local gains a value. The variables the loop assigns start each run anew.
+	// The body runs once, so a value a run going on to the next one leaves in a local is added to what the locals hold
+	// entering it, and the body runs again, until no local gains a value. The variables the loop assigns start each run
+	// anew.
 
 	/**
+	 * @param list<PathState> $again
 	 * @param list<PathState> $entry
 	 * @param list<string> $assigned
 	 * @return list<PathState>
 	 */
-	private static function carried(Flow $body, Frame $frame, array $entry, array $assigned, bool &$grew): array
+	private static function carried(array $again, Frame $frame, array $entry, array $assigned, bool &$grew): array
 	{
 		$activation = $frame->activation();
 		$carried = [];
 		$heap = [];
-		foreach ([Flow::NEXT, self::CONTINUE_PREFIX . '1'] as $bucket) {
-			foreach ($body->states($bucket) as $state) {
-				foreach ($state->locals($activation) as $name => $ids) {
-					$carried[$name] = ($carried[$name] ?? []) + $ids;
-				}
-
-				foreach ($assigned as $name) {
-					unset($carried[$name]);
-				}
-
-				$heap = PathState::unionLocals($heap, $state->getHeap());
+		foreach ($again as $state) {
+			foreach ($state->locals($activation) as $name => $ids) {
+				$carried[$name] = ($carried[$name] ?? []) + $ids;
 			}
+
+			foreach ($assigned as $name) {
+				unset($carried[$name]);
+			}
+
+			$heap = PathState::unionLocals($heap, $state->getHeap());
 		}
 
 		$back = null;
-		foreach ([Flow::NEXT, self::CONTINUE_PREFIX . '1'] as $bucket) {
-			foreach ($body->states($bucket) as $state) {
-				$back = $back === null ? $state->getDomain() : $back->joinedWith($state->getDomain(), '');
-			}
+		foreach ($again as $state) {
+			$back = $back === null ? $state->getDomain() : $back->joinedWith($state->getDomain(), '');
 		}
 
 		$grew = false;

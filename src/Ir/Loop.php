@@ -28,11 +28,15 @@ final class Loop implements Node
 
 	private ?Expr $condition;
 
+	/** @var list<Node>|null */
+	private ?array $step;
+
 	/**
 	 * @param list<Node> $body
 	 * @param list<string> $assigned
 	 * @param array{string, Expr}|null $element
 	 * @param array{string, string|null, list<array{Expr, Expr}>}|null $unrolled
+	 * @param list<Node>|null $step
 	 */
 	public function __construct(
 		array $body,
@@ -41,7 +45,8 @@ final class Loop implements Node
 		?array $element = null,
 		?Expr $literal = null,
 		?array $unrolled = null,
-		?Expr $condition = null
+		?Expr $condition = null,
+		?array $step = null
 	)
 	{
 		$this->body = $body;
@@ -51,6 +56,7 @@ final class Loop implements Node
 		$this->literal = $literal;
 		$this->unrolled = $unrolled;
 		$this->condition = $condition;
+		$this->step = $step;
 	}
 
 	// The condition deciding whether the body runs: a while loop's, a for loop's last, a do loop's (checked after each
@@ -58,6 +64,18 @@ final class Loop implements Node
 	public function getCondition(): ?Expr
 	{
 		return $this->condition;
+	}
+
+	// What runs after each run of the body, continue included, before the condition decides on the next: a for loop's
+	// step expressions and conditions, a while or do loop's condition; null for a foreach. Without a condition (`for
+	// (;;)`) the loop is left only by a jump.
+
+	/**
+	 * @return list<Node>|null
+	 */
+	public function getStep(): ?array
+	{
+		return $this->step;
 	}
 
 	// A foreach over an array literal of a few items whose body leaves early nowhere and writes neither variable the

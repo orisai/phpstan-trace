@@ -114,21 +114,31 @@ final class SummaryBuilderTest extends BaseTestCase
 				'leaf $x;',
 				'loop',
 				'  leaf $b = 1;',
+				'  step leaf $x;',
 				'loop at least once',
 				'  leaf $c = 1;',
-				'  call $this->more()',
-				'  leaf $this->more();',
+				'  step call $this->more()',
+				'  step leaf $this->more();',
 				'call $this->init()',
 				'leaf $this->init();',
+				'call $this->check()',
+				'leaf $this->check();',
 				'leaf $i < 1;',
 				'loop',
 				'  leaf $d = 1;',
-				'  call $this->step()',
+				'  step call $this->step()',
+				'  step call $this->check()',
+				'  step leaf $this->check();',
+				'  step leaf $i < 1;',
+				'loop',
+				'  jump break 1',
 			],
 			self::program(
 				'foreach ($this->items() as $i) { $a = 1; continue 2; } while ($x) { $b = 1; }'
-				. ' do { $c = 1; } while ($this->more()); for ($this->init(); $i < 1; $this->step()) { $d = 1; }',
+				. ' do { $c = 1; } while ($this->more());'
+				. ' for ($this->init(); $this->check(), $i < 1; $this->step()) { $d = 1; } for (;;) { break; }',
 			),
+			'the condition is evaluated before a while or for loop and again after each run, a do loop\'s only after',
 		);
 	}
 
@@ -568,6 +578,10 @@ final class SummaryBuilderTest extends BaseTestCase
 				$lines[] = $indent . 'loop' . ($node->runsAtLeastOnce() ? ' at least once' : '');
 				foreach (self::render($node->getBody(), $depth + 1, $outcomes) as $line) {
 					$lines[] = $line;
+				}
+
+				foreach (self::render($node->getStep() ?? [], $depth + 1, $outcomes) as $line) {
+					$lines[] = $indent . '  step ' . substr($line, strlen($indent) + 2);
 				}
 			} elseif ($node instanceof TryNode) {
 				$lines[] = $indent . 'try';

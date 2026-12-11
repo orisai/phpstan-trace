@@ -1,6 +1,6 @@
 Maintainer documentation; the user-facing guide is ../../README.md.
 
-# The composer's catches and branch outcomes: what they change
+# The composer's catches, branch outcomes and loop conditions: what they change
 
 Two changes of the composer, each measured against the code before it, as
 [side-effects-differential.md](side-effects-differential.md) measured the side effects: the `src` of both commits
@@ -107,3 +107,32 @@ the outcome its condition rules out) or a fact the runtime establishes that the 
 with 598 skipped). Merging only the core breaks nothing; phpstan-nette's clone guards stay unproven until it
 implements the hook ([general-semantics.md](general-semantics.md#the-outcome-a-branch-is-entered-on-2026-12-06)
 holds the intended code).
+
+## 3. A loop's condition after each run
+
+Commit "Evaluate a loop's condition again after each run" against `671b76e`
+([general-semantics.md](general-semantics.md#a-loops-condition-after-each-run-2026-12-11)). Logged per loop the
+composer runs (`Composer::loop()`): the paths ending a run, those leaving by the condition, those left after
+`ConditionOutcomes`, the bodies the step enters; and every body entry. The dependents at `05c8f21b` (phpstan-nette,
+3,268 tests, 598 skipped) and `cb6efb9` (phpstan-spaghetti, 2,033 tests), the core's `src` linked in.
+
+| | core | phpstan-spaghetti | phpstan-nette |
+|---|---|---|---|
+| loops run (`foreach` / `while`, `for` / `do`) | 18 (8 / 7 / 3) | 0 (it runs no composer) | 3,926 (1,971 / 1,872 / 83) |
+| paths ending a run of a `while`, `for` or `do` loop | 9 | — | 1,998 |
+| of them leaving the loop (before: all) | 6 | — | 1,998 |
+| loops whose step holds a call | 7 | — | 1,799 |
+| bodies the steps entered | — | — | 54 |
+| bodies entered in total | — | — | 29,902 → 29,909 |
+
+No expectation of either dependent moves: phpstan-nette's loops are its models' `while (maybe())` and fixture loops
+whose condition no domain decides or refines (none of its domains holds a loop's condition for certain), so every path
+ending a run still leaves; the change adds the condition's calls on the way out (54 body entries, net +7 after the
+fixpoint's memoisation). The core's own fixtures show what it does where a domain knows more (section 2's toy domain):
+3 of the 9 run ends no longer leave (`while (true)`, `for (;;)`, `known('a')` held for good) and 1 more is left on
+the condition false (the `do` loop's `impossible` arm gone).
+
+**What breaks if only the core is merged.** Nothing: both `tests/Unit` pass unchanged; no dependent constructs
+`Ir\Loop` or reads it (phpstan-nette reads `Ir\Leaf`, `CallSite`, `CallableCreation` and `MethodSummary::getLeaves()`,
+which lists a `do` loop's condition once, as before).
+

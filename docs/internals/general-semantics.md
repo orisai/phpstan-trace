@@ -2158,8 +2158,9 @@ facts' `ScopeFacts::conditionAt()` answers only what PHPStan's types decide, not
     `!isset($left) || $left === null`, with the implicit tests of the place's containers as arms of their own:
     [the protocol of a presence test](#the-protocol-of-a-presence-test-2026-12-11));
   - a `while` or `for` loop's body on its condition (`Ir\Loop::getCondition()`, a `for`'s last), the paths skipping the
-    loop on it false; after a run of the body nothing is assumed (the composer evaluates the condition once, before
-    the loop; a later evaluation is not on the path), a `do` loop assumes nothing;
+    loop on it false; the paths leaving after a run on it false too, the condition evaluated again after each run
+    since 2026-12-11 ([a loop's condition after each run](#a-loops-condition-after-each-run-2026-12-11)), a `do`
+    loop's body on nothing (it runs before the condition), the paths leaving it on its condition false;
   - the paths after an `assert()` statement on its condition true (`Ir\Leaf::getAsserted()`), as PHPStan narrows
     (with `zend.assertions` off the code after it runs anyway: a domain wanting the production view ignores it);
     matching PHPStan is the owner's ruling of 2026-12-07).
@@ -2438,3 +2439,49 @@ only where the read gave null; after a guard holding it unset no read runs and t
 `testCodeIsEnteredOnTheOutcomeOfItsCondition` (`isset($this->known['a'], $this->known['b'])` also tells the tests of
 `$this->known` and of the first place). Measured in
 [statement-order-differential.md](statement-order-differential.md#4-the-protocol-of-a-presence-test).
+
+### A loop's condition after each run (2026-12-11)
+
+The composer evaluated a `while` or `for` loop's condition once, before the loop: the paths leaving after a run of the
+body assumed nothing, the condition's calls did not run again, a `for` loop's step expressions ran at the end of the
+body (a `continue` skipped them), a `do` loop's condition was the end of its body (a `continue` skipped it too), and
+`TraceHooks::condition()` was never asked for a loop, so `while (true)` and `for (;;)` were left after a run as if
+their condition could fail.
+
+**What PHP does**, checked on PHP 7.4.33 and 8.4 (the same): a `while` loop evaluates its condition before each run,
+and after a run ended or continued; a `for` loop runs its initialisation once, then its conditions (every one, the last
+decides) before each run, and after a run ended or continued its step expressions and then the conditions; `for (;;)`
+has no condition and is left only by a jump; a `do` loop runs its body first and its condition after each run, after a
+`continue` too; a `break` leaves without evaluating the condition; a `continue 2` from an inner loop evaluates the outer
+loop's condition; `while ($x = array_shift($q))` leaves with the falsy value assigned.
+
+**The model** (`Ir\Loop::getStep()`, internal: the program each run ends with, the same IR nodes as the evaluation
+before the loop for a `while` and a `for` condition, so each statement keeps one identity and `MethodSummary::
+getLeaves()` lists it once; null for a `foreach`):
+
+- before a `while` or `for` loop the condition is evaluated as before; the hooks decide it per path (`condition()`):
+  a path it holds on for certain does not skip the loop, one it fails on for certain does not enter the body; the
+  skipping paths are entered on it false, the body on it true (`ConditionOutcomes`);
+- each path ending a run (the body's end, `continue`) runs the step: a `for` loop's step expressions, then the
+  condition again; the hooks decide it on each path, a path it may hold on is a way into the next run (the locals and
+  fields it carries widen the entry, a `ConvergingState` joins its domain state, as before), one it may fail on leaves
+  the loop on it false; a throw or exit inside the step leaves as it does anywhere;
+- a `do` loop runs its body on the paths entering it, then the step as above (a `continue` included);
+- `for (;;)` (a step without a condition) is never skipped and never left by its condition;
+- a `break` leaves without the condition (nothing assumed), a deeper jump counts down as before.
+
+Sound: every path PHP takes out of a loop is still a path (a run's end leaves only where its condition may fail);
+"at least as precise" (the owner's ruling for step 5's composer half, 2026-11-30): what is dropped is a path the domain
+proves cannot leave (its condition held for certain), what is added is the condition's own effects on the way out, which
+PHP runs.
+
+**Tests.** `SoundnessTest::testALoopConditionIsEvaluatedAgainAfterEachRun` (`Fixtures/Soundness/LoopConditions.php`):
+the condition's call sees what a run left (`more:T` possible after the loop, was absent), after a `continue` too; a
+`for` loop's step after a `continue` (was skipped); a `do` loop's condition after a `continue` (was skipped); `while
+(true)` and `for (;;)` left only by their `break` (`after, known('a')=true`, was `known('a')=false` possible and `body`
+possible); a `do` loop left on its condition false (no `impossible`); `BranchOutcomes::whileLoop` (the toy domain holds
+`known('a')` for good: a run never leaves, only the paths skipping the loop do; was `afterLoop`, `body` possible) and
+`whileLoopLeftByABreak` (unchanged, a break assumes nothing). `SummaryBuilderTest::
+testLoopsRunZeroOrMoreTimesAndDoAtLeastOnce` pins the step programs. Measured in
+[composer-flow-differential.md](composer-flow-differential.md#3-a-loops-condition-after-each-run).
+

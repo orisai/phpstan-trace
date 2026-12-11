@@ -212,17 +212,33 @@ final class SummaryBuilder
 
 		if ($stmt instanceof For_) {
 			$program = [];
-			foreach (array_merge($stmt->init, $stmt->cond) as $expr) {
+			foreach ($stmt->init as $expr) {
 				$program = array_merge($program, self::evaluated($expr, $closures));
 			}
 
+			$evaluated = [];
+			foreach ($stmt->cond as $expr) {
+				$evaluated = array_merge($evaluated, self::evaluated($expr, $closures));
+			}
+
 			$body = self::statements($stmt->stmts, $closures, $owner);
+			$step = [];
 			foreach ($stmt->loop as $expr) {
-				$body = array_merge($body, self::calls($expr, $closures));
+				$step = array_merge($step, self::calls($expr, $closures));
 			}
 
 			$conditions = $stmt->cond;
-			$program[] = new Loop($body, false, [], null, null, null, array_pop($conditions));
+			$program = array_merge($program, $evaluated);
+			$program[] = new Loop(
+				$body,
+				false,
+				[],
+				null,
+				null,
+				null,
+				array_pop($conditions),
+				array_merge($step, $evaluated),
+			);
 
 			return $program;
 		}
@@ -262,6 +278,7 @@ final class SummaryBuilder
 
 		if ($stmt instanceof While_) {
 			$program = self::evaluated($stmt->cond, $closures);
+			$step = $program;
 			$program[] = new Loop(
 				self::statements($stmt->stmts, $closures, $owner),
 				false,
@@ -270,18 +287,18 @@ final class SummaryBuilder
 				null,
 				null,
 				$stmt->cond,
+				$step,
 			);
 
 			return $program;
 		}
 
 		if ($stmt instanceof Do_) {
-			$body = array_merge(
-				self::statements($stmt->stmts, $closures, $owner),
-				self::evaluated($stmt->cond, $closures),
-			);
+			$body = self::statements($stmt->stmts, $closures, $owner);
 
-			return [new Loop($body, true, [], null, null, null, $stmt->cond)];
+			return [
+				new Loop($body, true, [], null, null, null, $stmt->cond, self::evaluated($stmt->cond, $closures)),
+			];
 		}
 
 		if ($stmt instanceof TryCatch) {

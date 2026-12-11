@@ -141,6 +141,9 @@ final class MethodSummary
 				}
 			} elseif ($node instanceof Loop) {
 				self::collectLeaves($node->getBody(), true, $leaves);
+				if ($node->runsAtLeastOnce()) {
+					self::collectLeaves($node->getStep() ?? [], true, $leaves);
+				}
 			} elseif ($node instanceof TryNode) {
 				self::collectLeaves($node->getBody(), $conditional, $leaves);
 				foreach ($node->getCatches() as $catch) {

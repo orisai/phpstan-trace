@@ -256,3 +256,11 @@ and the write of `??=` are entered on `!isset($left)` true, or `!isset($left) ||
 place's container may be an object (split by the core into two paths), the skipping arm on it false; `offsetGet()` and
 `__get()` of a tested place run only on the paths its test held on, `isset()` of a property runs `__isset()` (was
 `__get()`), `unset()` of a property `__unset()` (was `__get()`), `??=` of an element `offsetSet()`.
+
+Changed 2026-12-11 (a loop's condition after each run, [general-semantics.md](general-semantics.md#a-loops-condition-after-each-run-2026-12-11)):
+internal `Ir\Loop::getStep()` and the constructor's eighth parameter; a `do` loop's body no longer holds its condition.
+No public signature changes. Behaviour: `TraceHooks::condition()` is asked for a `while` or `for` loop's condition on
+the paths reaching the loop and on each path ending a run; `ConditionOutcomes::assume()` with the condition false on the
+paths leaving after a run (and a `do` loop's); the condition's calls, and a `for` loop's step expressions, run after
+each run, a `continue` included.
+

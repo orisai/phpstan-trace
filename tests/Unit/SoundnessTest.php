@@ -15,6 +15,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FinallyBlocks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FirstClassCallables;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Generators;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Jumps;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\LoopConditions;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PresenceTests;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PropertyHooks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Rebinding;
@@ -369,11 +370,6 @@ final class SoundnessTest extends PHPStanTestCase
 			['next' => "isset(known('a'))=false (maybe), isset(known('a'))=true (maybe), ran (maybe)"],
 			$this->trace($class, 'rightOperandOfCoalesce'),
 		);
-		self::assertSame(
-			['next' => "afterLoop (maybe), body (maybe), known('a')=false (maybe), known('a')=true (maybe)"],
-			$this->trace($class, 'whileLoop'),
-			'the body on the condition, after a run of it nothing known',
-		);
 		self::assertSame(['next' => "known('a')=true"], $this->trace($class, 'asserted'));
 		self::assertSame(
 			['next' => "known('a')=true (maybe), ran (maybe), true === known('a')=false (maybe)"],
@@ -400,6 +396,53 @@ final class SoundnessTest extends PHPStanTestCase
 			"known('a') || known('b') || known('c') || known('d') || known('e') || known('f') || known('g') || known('h') || known('i')=true, ",
 			$this->trace($class, 'tooManyAlternatives')['throw'],
 			'more alternatives than ' . AssumedOutcomes::MAX_SPLIT . ' come whole',
+		);
+	}
+
+	public function testALoopConditionIsEvaluatedAgainAfterEachRun(): void
+	{
+		$class = LoopConditions::class;
+		self::assertSame(
+			[['next' => 'more:, more:T (maybe)'], 4],
+			$this->traceCounting($class, 'conditionAfterEachRun'),
+			'the condition sees what a run left (was more: alone, 2 bodies entered)',
+		);
+		self::assertSame(
+			[['next' => 'more:, more:T (maybe)'], 4],
+			$this->traceCounting($class, 'conditionAfterAContinue'),
+		);
+		self::assertSame(
+			[['next' => 'stepped:T (maybe)'], 3],
+			$this->traceCounting($class, 'forStepAfterAContinue'),
+			'a for loop\'s step runs after a continue too (was skipped)',
+		);
+		self::assertSame(
+			[['next' => 'more:T'], 3],
+			$this->traceCounting($class, 'doLoopConditionAfterAContinue'),
+			'a do loop\'s condition runs after a continue too (was skipped)',
+		);
+		foreach (['whileTrueLeftByABreakOnly', 'endlessForLeftByABreakOnly'] as $method) {
+			self::assertSame(
+				['next' => "after, known('a')=true"],
+				$this->trace($class, $method),
+				$method . ': a condition the hooks hold true, or none, is left only by the break',
+			);
+		}
+
+		self::assertSame(
+			['next' => "body, known('a')=false"],
+			$this->trace($class, 'doLoopLeftOnItsConditionFalse'),
+			'a do loop is left on its condition false: no impossible',
+		);
+		self::assertSame(
+			['next' => "known('a')=false"],
+			$this->trace(BranchOutcomes::class, 'whileLoop'),
+			'a run is followed by the condition again: where the path holds it true the loop goes on, never left by it',
+		);
+		self::assertSame(
+			['next' => "afterBreak (maybe), known('a')=false (maybe), known('a')=true (maybe)"],
+			$this->trace(BranchOutcomes::class, 'whileLoopLeftByABreak'),
+			'a break leaves without the condition false',
 		);
 	}
 

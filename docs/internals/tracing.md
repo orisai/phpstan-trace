@@ -639,10 +639,12 @@ domain's terminating call (`abort:<kind>`):
   condition true and the paths going on to the next arm by it false, and an arm of an expression branch by the
   outcomes it is known to be entered on (`Arm::getAssumed()`: a ternary's arms, the right operand of `&&`, `||`,
   `??`, `??=`);
-- a `Loop` joins the paths skipping it with those running the body once (a `do` loop runs it), a `break` or
-  `continue` leaves it, a deeper one counts down; with `ConditionOutcomes` a while or for loop's body is entered on
-  its condition (`Loop::getCondition()`) and the paths skipping it on the other outcome; after a run of the body
-  nothing is assumed (the condition is evaluated once, before the loop);
+- a `Loop` joins the paths skipping it with those running the body (a `do` loop runs it), the hooks deciding a while
+  or for loop's condition per path (`condition()`); each run, ended or continued, runs the loop's step
+  (`Loop::getStep()`: a for loop's step expressions, then the condition again), whose paths the condition may hold on
+  run the body again and whose paths it may fail on leave; `for (;;)` is left only by a jump; a `break` leaves without
+  the condition, a deeper jump counts down; with `ConditionOutcomes` the body is entered on the condition
+  (`Loop::getCondition()`) and the paths skipping or leaving the loop on the other outcome;
 - the paths after an `assert()` statement are refined by its condition (`Leaf::getAsserted()`), as PHPStan narrows
   after it (with assertions off the code after it runs whatever the condition);
 - a `TryNode` runs the body, then each `catch` from the paths thrown in it that it may take: the throws of the code,

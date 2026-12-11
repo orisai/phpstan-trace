@@ -9,8 +9,7 @@ core's API is in their own follow-ups (orisai/phpstan-nette and orisai/phpstan-s
 
 - [The core plan](#the-core-plan): the composer on the facts, steps 7–10, the consumers still to move
 - [Scope tier and scope pass](#scope-tier-and-scope-pass): the expressions a body keeps
-- [Composer](#composer): a loop condition evaluated after a run, what a statement
-  exposes after its operands, later-invoked callables, a project-wide call index, the parent of the traced object, `goto`,
+- [Composer](#composer): what a statement exposes after its operands, later-invoked callables, a project-wide call index, the parent of the traced object, `goto`,
   generators, values carrying per-field presence
 - [Class hierarchy](#class-hierarchy): properties and abstract methods of the core
 - [Deduplication with the dependents](#deduplication-with-the-dependents)
@@ -23,8 +22,8 @@ The migration order is [general-semantics.md](general-semantics.md#5-migration-o
 core side.
 
 - **The composer on the scope tier (step 5's composer half).** The composer still runs an arm PHPStan proves dead
-  (`Arm` is not asked before `TraceHooks::condition()`), evaluates a loop condition once before the loop, and binds
-  no catch variable (`Composer::tryNode()`): the facts answer all of these. An answer change, reviewed as "at least as
+  (`Arm` is not asked before `TraceHooks::condition()`) and binds no catch variable (`Composer::tryNode()`): the facts
+  answer these. A loop's condition is evaluated after each run since 2026-12-11. An answer change, reviewed as "at least as
   precise" (owner, 2026-11-30). Design:
   [step 5](general-semantics.md#step-5-the-core-side-phpstan-decides-what-the-syntax-cannot-2026-11-30), "What remains
   for steps 6 and later".
@@ -59,13 +58,6 @@ core side.
 
 ## Composer
 
-- **A loop condition evaluated after a run.** `ConditionOutcomes` enters a while or for loop's body on its condition
-  and the paths skipping the loop on it false; the paths leaving after a run of the body assume nothing, because the
-  composer evaluates the condition once, before the loop (its calls are not repeated per run either). Exact would be
-  the condition evaluated again on each path ending a run (its effects run, its false outcome assumed on the way
-  out), which `ConvergingState` domains would see as one more way into the fixpoint; a `do` loop's condition
-  likewise. `assert()` is assumed true as PHPStan narrows, with no switch for production (`zend.assertions` off):
-  the owner's ruling of 2026-12-07, "Keep it matching" ([general-semantics.md](general-semantics.md#the-outcome-a-branch-is-entered-on-2026-12-06)).
 - **What a statement exposes, after its operands.** The order within a statement is the composer's
   ([general-semantics.md](general-semantics.md#the-order-of-effects-within-a-statement-2026-12-11)); still once per
   statement, at its end: `TraceHooks::leaf()`, the exposure of a scope to an include, `eval()` or `extract()`, the
