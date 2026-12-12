@@ -43,8 +43,10 @@ core side.
     ([general-semantics.md](general-semantics.md#step-8-strong-updates-and-thiss-fields-2026-12-12)). Left weak, each
     by design until a consumer needs more: a field of a clone (one id for every clone a statement makes), of an
     allocation whose `new` ran again, of a domain's object, through `__set()` or a set hook; an element of a property;
-    a static property. Open for the owner: whether a driver entering a public method should hand the core the
-    fields its constructor wrote (today it hands what it holds, so a field read before a write is the domain's);
+    a static property. A field of `$this` the domain names is the domain's (2026-12-12, owner to confirm). Whether a
+    driver entering a public method should hand the core the fields its constructor wrote: answered no, the driver
+    runs the constructor on the path (phpstan-nette's evidence in
+    [general-semantics.md](general-semantics.md#step-8-strong-updates-and-thiss-fields-2026-12-12)), owner to confirm;
   - step 9, locals carrying shapes for properties and handler parameters (the owner's "local answers carry the shape"):
     needs steps 7 and 8, `CallEffect::creatingChild()` models for the adds and `ObjectFacts::modifiedBetween()` in place
     of phpstan-nette's `ReadPoint::holders()`/`aliasOf()`.

@@ -151,9 +151,11 @@ final class Values
 			)
 			&& $expr->name instanceof Identifier
 		) {
-			return self::field($expr, $frame, $state, $hooks)
+			$domain = $hooks->value($expr, $frame, $state, $assignedTo);
+
+			return self::field($expr, $frame, $state, $hooks, $domain !== [])
 				+ $state->local($frame->activation(), ValueId::result($expr))
-				+ $hooks->value($expr, $frame, $state, $assignedTo);
+				+ $domain;
 		}
 
 		if ($expr instanceof ArrayDimFetch) {
@@ -173,7 +175,7 @@ final class Values
 
 			return $value === [] && ($array instanceof PropertyFetch || $array instanceof NullsafePropertyFetch)
 				&& $array->name instanceof Identifier
-				? self::field($array, $frame, $state, $hooks)
+				? self::field($array, $frame, $state, $hooks, self::isNamed($array, $frame, $state, $hooks))
 				: $value;
 		}
 
@@ -248,7 +250,7 @@ final class Values
 	 * @param PropertyFetch|NullsafePropertyFetch $fetch
 	 * @return array<string, true>
 	 */
-	private static function field(Expr $fetch, Frame $frame, PathState $state, TraceHooks $hooks): array
+	private static function field(Expr $fetch, Frame $frame, PathState $state, TraceHooks $hooks, bool $named): array
 	{
 		if (!$fetch->name instanceof Identifier) {
 			return [];
@@ -256,10 +258,23 @@ final class Values
 
 		$held = [];
 		foreach (self::of($fetch->var, $frame, $state, $hooks) as $object => $_) {
-			$held += $state->field($object, $fetch->name->toString());
+			if (!$named || $object !== ValueId::ENTRY) {
+				$held += $state->field($object, $fetch->name->toString());
+			}
 		}
 
 		return $held;
+	}
+
+	// A field of the traced object the domain names the objects of (TraceHooks::value() answers its read, such as the
+	// renderer's own template) is the domain's: the core keeps nothing stored into it and its read answers the domain.
+
+	/**
+	 * @param PropertyFetch|NullsafePropertyFetch $fetch
+	 */
+	private static function isNamed(Expr $fetch, Frame $frame, PathState $state, TraceHooks $hooks): bool
+	{
+		return $hooks->value($fetch, $frame, $state, null) !== [];
 	}
 
 	// Every object the given ones reach through the fields of the objects holding a traced value, themselves included.
@@ -454,7 +469,8 @@ final class Values
 				$state = self::handedOut($objects, $state);
 			}
 
-			$replaced = $node instanceof Assign && $field === $target && $reflectionProvider !== null
+			$named = isset($objects[ValueId::ENTRY]) && self::isNamed($field, $frame, $state, $hooks);
+			$replaced = $node instanceof Assign && $field === $target && $reflectionProvider !== null && !$named
 				? self::replaced($objects, $name, $frame, $state, $reflectionProvider)
 				: null;
 			if ($replaced !== null) {
@@ -472,11 +488,12 @@ final class Values
 
 			$kept = true;
 			foreach ($objects as $object => $_) {
-				if (!self::keepsFields($object, $hooks) || self::isEscaped($object, $state)) {
+				$keeps = self::keepsFields($object, $hooks) && (!$named || $object !== ValueId::ENTRY);
+				if (!$keeps || self::isEscaped($object, $state)) {
 					$kept = false;
 				}
 
-				if (self::keepsFields($object, $hooks)) {
+				if ($keeps) {
 					$state = $state->withField($object, $name, $stored);
 				}
 			}

@@ -165,6 +165,16 @@ final class SoundnessTest extends PHPStanTestCase
 			'__set() runs instead',
 		);
 		self::assertSame(['next' => 'value:new:First'], $this->trace($class, 'unsetKeepsWhatItHeld'));
+		self::assertSame(
+			['next' => 'named:N'],
+			$this->trace($class, 'aFieldTheDomainNames'),
+			'the domain names what the field of $this holds, was named:N,new:First',
+		);
+		self::assertSame(
+			['next' => 'value:new:First,new:Second'],
+			$this->trace($class, 'storedIntoAFieldTheDomainNames'),
+			'held where the core keeps nothing, the object escaped',
+		);
 		self::assertSame(['next' => 'shared:'], $this->trace($class, 'aStaticProperty'), 'static fields are not kept');
 		self::assertSame(['next' => 'value:'], $this->trace($class, 'readBeforeAnyWrite'), 'what the driver says');
 		self::assertSame(

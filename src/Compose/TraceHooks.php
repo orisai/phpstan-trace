@@ -61,7 +61,8 @@ interface TraceHooks
 
 	// The objects of the domain an expression the core does not read may evaluate to on the path (`Values`): a
 	// property, a call nothing entered, an object created in place. A local it is assigned to is named. Never asked
-	// for a value that cannot be an object (a scalar, an array, an operation's result) or a closure.
+	// for a value that cannot be an object (a scalar, an array, an operation's result) or a closure. A field of the
+	// traced object it names objects for is the domain's on every path: the core keeps nothing stored into it.
 
 	/**
 	 * @return array<string, true>

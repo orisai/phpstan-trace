@@ -283,7 +283,8 @@ prefix joins intersect), `Compose\Values::OBJECTS` (the heap key of the object m
 `Values::handedOut()`, `Values::handedObjects()`, an optional `?ReflectionProvider` last parameter of
 `Values::assigned()` and `Values::assignment()` (without it every store adds, as before). Behaviour: a store into a
 declared plain property of one known, unescaped object replaces what the field held; the core keeps `$this`'s fields
-(`ValueId::ENTRY`); no store into an object handed to unread code replaces.
+(`ValueId::ENTRY`), but a field whose read the domain answers (`TraceHooks::value()`), which stays the domain's; no
+store into an object handed to unread code replaces.
 
 Added 2026-12-12 (an abstract method joins its implementations, [general-semantics.md](general-semantics.md#an-abstract-method-joins-its-implementations-2026-12-12)):
 `Compose\Composer::followImplementations(?Hierarchy\Finality $finality): void`, `Composer::getValueDependencies():

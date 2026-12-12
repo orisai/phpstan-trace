@@ -2609,6 +2609,26 @@ replaces only where it certainly writes the one place it names; every other stor
   from outside starts from the state its driver hands: the core adds nothing for fields not written on the path (a
   field read before any write is what the domain answers, `TraceHooks::value()`), so "a method entered from outside
   starts from no state" stays the driver's rule.
+- **A field the domain names** (2026-12-12, coordinator's default, owner to confirm): a field of the traced object
+  whose read the domain answers (`TraceHooks::value()` names objects for `$this->f`, such as phpstan-nette's renderer's
+  own template, `'own'`, and an engine property) is the domain's, as it was before step 8: the core keeps nothing
+  stored into it (the stored objects are handed out, `escaped`, as into any place it keeps nothing for) and its read
+  answers the domain's value alone (`Values::isNamed()`). Keeping both answered two names for one object at every
+  read, the domain's and the stored one, which phpstan-nette's Latte domain takes for either of two template objects:
+  every variable a constructor assigned through the property was possibly undefined at the render, and an engine held
+  in a property lost its filters and the variables of its renders. A domain names a field the same way on every path
+  (phpstan-nette's answers read the code, not the path), so the store and the read agree; a promoted constructor
+  parameter is still written into the field, which no read of a named field answers.
+- **Constructor-written fields at an entry** (the open question of 2026-12-12, answered with phpstan-nette's evidence):
+  the core hands a body entered from outside nothing; a driver wanting the constructor's fields runs the constructor
+  on the path first, as phpstan-nette's drivers do for every way in (`Lifecycle::constructed()`, before a control's
+  render methods, a presenter's lifecycle, every public method of another class). What other ways into the object may
+  have written in between (another public method, code the object was handed to) is the domain's to account for:
+  phpstan-nette's Latte domain joins what a method no lifecycle path calls registers on the renderer's template as
+  possible (`withExternal()`), and a template stored into a field the domain does not name is open from the store on
+  (`OPEN_STORED`); its component and forms domains answer no field read (their value() names children and rules only),
+  so a field there answers only what the path stored. Handing the constructor's fields to every entry without running
+  it would claim them where a path never ran the constructor's code the driver reads.
 - **Escape.** An object is marked `escaped` (`Values::handedOut()`), with every object it reaches through fields, when
   code the trace does not read may keep it: it is handed to an opaque call (`opaque()`: a call not read, an
   overridable method's arm, an unbound callable) or a closure that is not read, exposed to an included file's scope, a
@@ -2628,7 +2648,8 @@ replaces only where it certainly writes the one place it names; every other stor
 - **Marks.** The object marks live in the heap under `Values::OBJECTS` (a key no object has), so joins and the loop's
   carried state unite them like fields: a mark of one path survives the join, `once` beside `many` is `many`.
 - **Not changed.** Array elements (a literal key was already replaced, `ArrayLocals`), static properties, a domain's
-  value of a read (always united in), a dependent writing fields itself (`withField()` unites).
+  value of a read (always united in; of a field of the traced object the domain names, the only answer), a dependent
+  writing fields itself (`withField()` unites).
 
 Fixtures (`Fixtures/Soundness/Fields.php`, `AbstractFields.php`, `HookedFields.php`, `SoundnessTest`): each rule that
 replaces has one, and each place it must not replace has one whose old union is kept: two names for one object
@@ -2639,4 +2660,4 @@ without a read implementation, `array_map()` with a closure: the store adds, eac
 later store without the escape), a read before any write, a trait's method and a closure that runs
 (replaced), a clone, `__set()`, a set hook (PHP 8.4), `unset()`, a reference to the field, a static property, an
 object stored into a static property then a call the trace does not read, a reference certain, possible, or made in
-a loop. Measured in [composer-flow-differential.md](composer-flow-differential.md#5-strong-updates-and-thiss-fields).
+a loop, a field the domain names (its value alone; an object stored into it escapes). Measured in [composer-flow-differential.md](composer-flow-differential.md#5-strong-updates-and-thiss-fields).

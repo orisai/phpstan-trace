@@ -16,6 +16,9 @@ final class Fields
 	public $other;
 
 	/** @var mixed */
+	public $named;
+
+	/** @var mixed */
 	private static $shared;
 
 	/** @var list<mixed> */
@@ -102,6 +105,21 @@ final class Fields
 	public function readBeforeAnyWrite(): void
 	{
 		mark('value', $this->value);
+	}
+
+	public function aFieldTheDomainNames(): void
+	{
+		$this->named = new First(new Traced());
+		mark('named', $this->named);
+	}
+
+	public function storedIntoAFieldTheDomainNames(): void
+	{
+		$box = new Box(new Traced());
+		$this->named = $box;
+		$box->value = new First(new Traced());
+		$box->value = new Second(new Traced());
+		mark('value', $box->value);
 	}
 
 	public function thisReplaced(): void

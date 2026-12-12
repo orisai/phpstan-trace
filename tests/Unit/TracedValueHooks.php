@@ -108,6 +108,16 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 
 	public function value(Expr $expr, Frame $frame, PathState $state, ?string $assignedTo): array
 	{
+		if (
+			$expr instanceof PropertyFetch
+			&& $expr->var instanceof Variable
+			&& $expr->var->name === 'this'
+			&& $expr->name instanceof Identifier
+			&& $expr->name->toString() === 'named'
+		) {
+			return ['N' => true];
+		}
+
 		return $expr instanceof New_ && $expr->class instanceof Name && $expr->class->toString() === Traced::class
 			? ['T' => true]
 			: [];
