@@ -41,6 +41,27 @@ services:
 			label: orisai/phpstan-trace
 		autowired: false
 
+	# The subprocesses of the pre-analysis build where it cannot fork (Support\SpawnedRunner), and their entry point.
+	orisai.trace.spawnedRunner:
+		factory: OriPhpstan\Trace\Support\SpawnedRunner::create
+		arguments:
+			workers: @orisai.trace.configuration::buildWorkers()
+			maximumProcesses: %parallel.maximumNumberOfProcesses%
+			directory: %tmpDir%/orisai-trace/workers
+			label: orisai/phpstan-trace
+			singleReflectionFile: %singleReflectionFile%
+			analysedPaths: %analysedPaths%
+			analysedPathsFromConfig: %analysedPathsFromConfig%
+			generateBaselineFile: %generateBaselineFile%
+			hierarchy: @orisai.trace.classHierarchy
+		autowired: false
+
+	orisai.trace.spawnedJobs:
+		class: OriPhpstan\Trace\Support\SpawnedJobs
+		tags:
+			- phpstan.diagnoseExtension
+		autowired: false
+
 	# Feeds a body's scope tier (Facts\ScopeFacts) from a PHPStan walk a consumer runs (Facts\ScopeFeed::feed()); a
 	# dependent injects it by name (@orisai.trace.scopeFeed) or by type, so every consumer shares one feed.
 	orisai.trace.scopeFeed:

@@ -24,13 +24,11 @@ use function implode;
 use function in_array;
 use function ini_get;
 use function ini_set;
-use function intdiv;
 use function is_array;
 use function is_dir;
 use function is_file;
 use function is_int;
 use function is_string;
-use function max;
 use function min;
 use function mkdir;
 use function pcntl_fork;
@@ -60,9 +58,6 @@ use const STDERR;
 // failed is run again in this process. A job's result travels as a serialized scalar or array.
 final class ForkedRunner
 {
-
-	// PHPStan\Parallel\Scheduler's cap of maximumNumberOfProcesses: auto.
-	private const AUTO_PROCESSES_LIMIT = 20;
 
 	private ?int $workers;
 
@@ -116,27 +111,17 @@ final class ForkedRunner
 			return 1;
 		}
 
-		if ($this->resolvedWorkers !== null) {
-			return $this->resolvedWorkers;
-		}
-
-		if ($this->workers !== null) {
-			return $this->resolvedWorkers = max(1, $this->workers);
-		}
-
-		// 'auto' (PHPStan's default) is a string: min() of an int and 'auto' is 0 on PHP 7.4.
-		return $this->resolvedWorkers = max(1, min(
-			$this->cpuCoreCounter->getNumberOfCpuCores(), // @phpstan-ignore phpstanApi.method (the count PHPStan's own workers take)
-			is_int($this->maximumProcesses) ? $this->maximumProcesses : self::AUTO_PROCESSES_LIMIT,
-		));
+		return $this->resolvedWorkers ??= BuildProcesses::count(
+			$this->workers,
+			$this->maximumProcesses,
+			$this->cpuCoreCounter,
+		);
 	}
 
 	// The workers worth forking for a number of jobs: none below two, so the caller keeps its own serial path.
 	public function workersFor(int $jobs, int $jobsPerWorker = 1): int
 	{
-		$workers = min($this->getWorkers(), intdiv($jobs, max(1, $jobsPerWorker)));
-
-		return $workers < 2 ? 1 : $workers;
+		return BuildProcesses::worthFor($this->getWorkers(), $jobs, $jobsPerWorker);
 	}
 
 	public function getForks(): int

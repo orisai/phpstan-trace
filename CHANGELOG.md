@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   models replacing the trace of a body (`Model\BodyModels`, `OriPhpstan\Trace\Model\{maybe, anyName, unread}`),
   include resolvers (`Includes\IncludeResolver`), the debugging function `OriPhpstan\Trace\Testing\dumpTrace()` (rule
   identifier `orisai.trace.traceDump`), and the support of the stores: the configuration salt, file hashes, token
-  facts, open questions, a forked runner
+  facts, open questions, a forked runner and, where the process cannot fork, a spawned one
 - Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `buildWorkers`,
   `countTestDoubles` (test doubles, generated and hand-written, count as subclasses by default); whether the code is a project or a library is PHPStan's `projectType` (`closed` a project, `open`
   a library)

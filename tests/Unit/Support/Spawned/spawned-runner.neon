@@ -1,0 +1,12 @@
+includes:
+	- ../../../../extension.neon
+
+parameters:
+	level: 0
+
+services:
+	-
+		class: Tests\OriPhpstan\Trace\Unit\Support\Spawned\EchoJob
+		arguments:
+			tmpDir: %tmpDir%
+		autowired: false
