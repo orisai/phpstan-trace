@@ -43,6 +43,7 @@ use function array_unique;
 use function array_values;
 use function assert;
 use function implode;
+use function is_string;
 use function sort;
 use function strrpos;
 use function strtolower;
@@ -55,6 +56,19 @@ use function substr;
 // an outcome is a mark `<condition>=<outcome>`; a path already holding the other outcome surely does not enter.
 final class TracedValueHooks implements TraceHooks, TerminatingOperations, ConditionOutcomes
 {
+
+	/** @var array<string, ClassReflection> */
+	private array $receivers;
+
+	// A receiver named by a key (a local or a property of that name) is an object of the class.
+
+	/**
+	 * @param array<string, ClassReflection> $receivers
+	 */
+	public function __construct(array $receivers = [])
+	{
+		$this->receivers = $receivers;
+	}
 
 	public function leaf(Stmt $stmt, Frame $frame, PathState $state): PathState
 	{
@@ -165,7 +179,9 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 
 	public function receiverClass(Expr $receiver, Frame $frame): ?ClassReflection
 	{
-		return null;
+		$name = $receiver instanceof Variable || $receiver instanceof PropertyFetch ? $receiver->name : null;
+
+		return $name instanceof Identifier || is_string($name) ? $this->receivers[(string) $name] ?? null : null;
 	}
 
 	public function eventHandlers($call, ClassReflection $receiver, Frame $frame): ?array

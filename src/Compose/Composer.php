@@ -6,6 +6,8 @@ use OriPhpstan\Trace\Dispatch\CallResolver;
 use OriPhpstan\Trace\Facts\PhpstanCatchResolver;
 use OriPhpstan\Trace\Facts\ThrownClass;
 use OriPhpstan\Trace\Facts\Tier;
+use OriPhpstan\Trace\Hierarchy\ClassHierarchyValueExtension;
+use OriPhpstan\Trace\Hierarchy\Finality;
 use OriPhpstan\Trace\Includes\IncludeAnswer;
 use OriPhpstan\Trace\Includes\IncludeReach;
 use OriPhpstan\Trace\Ir\Assignment;
@@ -94,6 +96,9 @@ final class Composer
 	// The bodies one trace enters, closures included: past it the trace is spent, every further call is opaque and the
 	// hooks hear why (BudgetListener), so no runaway grows until the process dies.
 	public const MAX_BODY_ENTRIES = 4_096;
+
+	// The implementations of an abstract method a call joins in a closed project: past it the call is followed as before.
+	public const MAX_IMPLEMENTATIONS = 16;
 
 	private const REFLECTION_WRITES = [
 		'setvalue',
@@ -237,6 +242,17 @@ final class Composer
 
 	private ?HandlerArguments $handlerArguments = null;
 
+	private ?Finality $finality = null;
+
+	/** @var array<string, array{class-string<ClassHierarchyValueExtension>, string}> */
+	private array $valueDependencies = [];
+
+	/** @var array<string, array{list<array{ClassReflection, ReflectionMethod}>, bool}|null> */
+	private array $implementations = [];
+
+	/** @var array<string, true> */
+	private array $joinedCalls = [];
+
 	public function __construct(
 		ReflectionProvider $reflectionProvider,
 		MethodSummaries $summaries,
@@ -270,6 +286,28 @@ final class Composer
 	public function handArguments(?HandlerArguments $arguments): void
 	{
 		$this->handlerArguments = $arguments;
+	}
+
+	// In a closed project a call of an abstract method runs the implementation of each concrete class the class hierarchy
+	// knows, as that class; its answers become dependencies of the trace (getValueDependencies()).
+	public function followImplementations(?Finality $finality): void
+	{
+		$this->finality = $finality;
+	}
+
+	// The class hierarchy answers the trace rests on, for the dependent to record beside getReadFiles().
+
+	/**
+	 * @return list<array{class-string<ClassHierarchyValueExtension>, string}>
+	 */
+	public function getValueDependencies(): array
+	{
+		$dependencies = [];
+		foreach ($this->valueDependencies as $dependency) {
+			$dependencies[] = $dependency;
+		}
+
+		return $dependencies;
 	}
 
 	public function getEntryClass(): ClassReflection
@@ -914,7 +952,7 @@ final class Composer
 				$call instanceof StaticCall ? new Variable('this') : $call->var,
 			);
 
-			return self::isLateBound($call, $frame)
+			return self::isLateBound($call, $frame) && !$this->joinedAll($call, $frame->getEntryClass())
 				? $this->overridden($own, $frame->getEntryClass(), $call, $frame, $states, $flow)
 				: $flow;
 		}
@@ -1055,7 +1093,9 @@ final class Composer
 			$call instanceof StaticCall ? null : $call->var,
 		);
 
-		return !$call instanceof StaticCall && $this->typedByHooks($call->var, $frame, $states[0])
+		return !$call instanceof StaticCall
+			&& !$this->joinedAll($call, $receiver)
+			&& $this->typedByHooks($call->var, $frame, $states[0])
 			? $this->overridden($target, $receiver, $call, $frame, $states, $flow)
 			: $flow;
 	}
@@ -1434,7 +1474,10 @@ final class Composer
 		}
 
 		if ($target->isAbstract() && !$foreign && $entryClass->isAbstract()) {
-			return $this->runOn($target, $states);
+			return ($call instanceof New_
+				? null
+				: $this->implemented($target, $call, $frame, $states, $entryClass, $foreign, $receiver))
+				?? $this->runOn($target, $states);
 		}
 
 		$file = $target->getFileName();
@@ -1443,6 +1486,11 @@ final class Composer
 			$modelled = $this->hooks->models($target, $entryClass, $frame);
 			if ($modelled) {
 				return $this->modelled($target, $call, $frame, $states);
+			}
+
+			$joined = $this->implemented($target, $call, $frame, $states, $entryClass, $foreign, $receiver);
+			if ($joined !== null) {
+				return $joined;
 			}
 		}
 
@@ -1516,6 +1564,120 @@ final class Composer
 		return $this->declaresNever($target) || $this->hooks->terminates($target, $entryClass, $frame)
 			? self::ended($flow)
 			: $flow;
+	}
+
+	// An abstract method on a receiver of a class whose concrete subclasses a closed project's class hierarchy lists: the
+	// join of each one's implementation, entered as a call on an object of that class, and of the call not followed when
+	// a subclass's implementation cannot be told (an anonymous class, a class PHPStan does not reflect, a counted
+	// generated or unknown test double). Null where the hierarchy does not answer: the call is followed as before.
+
+	/**
+	 * @param MethodCall|NullsafeMethodCall|StaticCall $call
+	 * @param list<PathState> $states
+	 */
+	private function implemented(
+		ReflectionMethod $target,
+		CallLike $call,
+		Frame $frame,
+		array $states,
+		ClassReflection $receiver,
+		bool $foreign,
+		?Expr $receiverExpr
+	): ?Flow
+	{
+		$implementations = $this->implementations($target, $receiver);
+		if ($implementations === null) {
+			return null;
+		}
+
+		[$known, $opaque] = $implementations;
+		$out = new Flow();
+		$reason = self::reasonFor($frame);
+		foreach ($known as [$class, $method]) {
+			$out->absorb($this->dispatch($method, $call, $frame, $states, $class, $foreign, $receiverExpr), $reason);
+		}
+
+		if (!$opaque) {
+			$this->joinedCalls[spl_object_id($call) . "\0" . $receiver->getName()] = true;
+
+			return $out;
+		}
+
+		if (!$foreign && $receiver->isAbstract()) {
+			$out->absorb($this->runOn($target, $states), $reason);
+
+			return $out;
+		}
+
+		$out->absorb(
+			$this->opaque(
+				$call,
+				OpaqueCall::UNREADABLE,
+				self::methodLabel($target),
+				self::handedBy($call, $frame),
+				$frame,
+				$states,
+			),
+			$reason,
+		);
+
+		return $this->declaresNever($target) || $this->hooks->terminates($target, $receiver, $frame)
+			? self::ended($out)
+			: $out;
+	}
+
+	// Whether the call ran every implementation an object of the receiver's class can have, so no override is left out.
+	private function joinedAll(CallLike $call, ClassReflection $receiver): bool
+	{
+		return isset($this->joinedCalls[spl_object_id($call) . "\0" . $receiver->getName()]);
+	}
+
+	/**
+	 * @return array{list<array{ClassReflection, ReflectionMethod}>, bool}|null
+	 */
+	private function implementations(ReflectionMethod $target, ClassReflection $receiver): ?array
+	{
+		$finality = $this->finality;
+		if ($finality === null || !$finality->isClosedProject()) {
+			return null;
+		}
+
+		$name = $target->getName();
+		$key = $receiver->getName() . '::' . strtolower($name);
+		if (array_key_exists($key, $this->implementations)) {
+			return $this->implementations[$key];
+		}
+
+		$consumer = $this->entryClass->getFileName() ?? $receiver->getFileName();
+		$dependency = $finality->dependency($receiver, $consumer);
+		if ($dependency !== null) {
+			$this->valueDependencies[$dependency[0] . "\0" . $dependency[1]] = $dependency;
+		}
+
+		$answer = $finality->hierarchyOf($receiver, $consumer);
+		$concrete = $answer === null ? [] : $answer->getConcreteSubclasses();
+		if ($answer === null || $concrete === [] || count($concrete) > self::MAX_IMPLEMENTATIONS) {
+			return $this->implementations[$key] = null;
+		}
+
+		$opaque = $answer->countsTests() && ($answer->getDoubles() !== [] || $answer->getUnknownDoubles() !== []);
+		$known = [];
+		foreach ($concrete as $subclass) {
+			$class = $this->reflectionProvider->hasClass($subclass['name'])
+				? $this->reflectionProvider->getClass($subclass['name'])
+				: null;
+			$native = $class === null ? null : $class->getNativeReflection();
+			$method = $native !== null && $native->hasMethod($name) ? $native->getMethod($name) : null;
+			if ($class === null || $method === null || $method->isAbstract()) {
+				$opaque = true;
+
+				continue;
+			}
+
+			$known[] = [$class, $method];
+		}
+
+		return $this->implementations[$key] = [$known, $opaque];
 	}
 
 	/**

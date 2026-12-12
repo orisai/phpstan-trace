@@ -231,6 +231,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Compose/Composer::callSite`, `deferred`, `calledBack` | call | `$iterated`, `$callbackCalls` | trace | b: summaries / composer memos / `$driven` |
 | `Compose/Composer::escapingArguments` | argument value | local `$calledBack` | one call | c: looked up by the call's arguments, alive throughout |
 | `Compose/Composer::handedToModel` ×4 | call, callback receiver, made call | `$callbacks` key, `$callbackCalls`, local `$calledBack` | trace / one call | b, b, b: `$callbacks`; c |
+| `Compose/Composer::implemented`, `joinedAll` | call | `$joinedCalls` key | trace | b: summaries / composer memos / `$driven` |
 | `Compose/Composer::includeReach`, `program` ×2 | statement | `$includeReaches`, `$scopeAccess`, `$terminable` | trace | b: summaries (a summary's program) |
 | `Compose/Composer::invokeClosure` | closure from the driver | frame key `closure:<id>` | trace | b: `MethodSummaries::$summarised` (`of()` before the body runs) |
 | `Compose/Composer::magicAccess` ×2, `propertyAccess` | property fetch | `$magicAccesses`, `$hookCalls` | trace | b: summaries |

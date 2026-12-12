@@ -32,7 +32,8 @@ core side.
   arm whose condition `ScopeFacts::conditionAt()` answers with the other outcome, before `TraceHooks::condition()`.
   That changes `Composer::__construct()` (the walks and the pass as arguments, every dependent constructing a
   composer patches its call) and adds a PHPStan walk per entered body to every trace, a cost to count on the
-  generated application before it lands (the typer's passes, 108 on it, are the precedent).
+  generated application before it lands (the typer's passes, 108 on it, are the precedent). The owner (2026-12-12):
+  wait until a profile says it is affordable.
 - **Steps 7–9** ([what remains](general-semantics.md#step-6-the-core-side-object-identity-2026-11-30), "What remains
   for steps 7–9"):
   - step 7, the consumers' clone models: a domain states what a clone copies (`CallEffect::cloned()`), such as a
@@ -145,15 +146,13 @@ T4 and T5):
 
 - **Properties of non-final classes**: `$this->x` is pinned to the lexical class's property only when it is private
   (`DeclaredClasses::ownPrivate()`); a protected or public one could be pinned when no subclass redeclares it.
-- **Abstract methods**: an abstract method on the trace's own abstract entry class runs nothing (`Composer::dispatch()`,
-  optimistic); with the index it is the join of the known implementations. Design (2026-12-11, not built): in a
-  closed project `Finality::hierarchyOf($entryClass)` lists the concrete subclasses; the call enters each one's
-  implementation (`findMethod()` from the subclass) with the frame's entry class the subclass, so `$this` calls inside
-  it dispatch as in that subclass, and joins the flows (a subclass not overriding it is impossible: the class is
-  concrete); none known runs nothing as today. In an open project the known ones join with the no-op (a subclass
-  outside the scanned code stays unread, as it is elsewhere in an open project). An answer change in
-  phpstan-nette (abstract presenters and controls calling their abstract factories), so it needs the owner's review
-  of a differential over its fixtures; the open-project rule is a decision of its own.
+- **Abstract methods** (built 2026-12-12, owner: "I agree with you", yes for closed projects, no for open ones;
+  [general-semantics.md](general-semantics.md#an-abstract-method-joins-its-implementations-2026-12-12)): the join is
+  opt-in, `Composer::followImplementations()`. phpstan-nette's to adopt: call it where it constructs a composer with a
+  `Finality`, record `Composer::getValueDependencies()` beside `getReadFiles()`, and drop its own "an abstract
+  first-party method may always be overridden" arm (`HierarchyOverrides::mayOverride()`), which the composer no longer
+  asks once the join is complete; an answer change for its abstract presenters and controls calling their abstract
+  factories, reviewed then over its fixtures.
 - What the dependents read of the hierarchy (2026-12-07, [class-hierarchy.md](class-hierarchy.md#what-the-dependents-read-2026-12-07)):
   the concrete subclasses, what each declares, whether constructing one runs the class's constructor, which may write a
   property, which access it at all (2026-12-11). Not offered: a call index (who calls a public method or writes a public property from outside the class's

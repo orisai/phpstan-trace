@@ -2536,3 +2536,52 @@ precisely than the separate statements (`$this->seen($i = new TextInput(), $i->g
   first taken and not the second (the leaf-only domain neither). No mark `again:` (an assignment told twice) anywhere.
 
 Measured in [statement-order-differential.md](statement-order-differential.md#5-per-position-domain-hooks).
+
+### An abstract method joins its implementations (2026-12-12)
+
+T5 of phpstan-nette's `closed-project-audit.md`, the design of 2026-12-11 in [follow-ups.md](follow-ups.md); the
+owner's ruling (2026-12-12, "I agree with you"): yes for closed projects, no for open ones, as the subclass-evidence
+table for components rules (phpstan-nette's `design-rulings.md`, 2026-12-08: closed = lax, open = strict).
+
+- **What is followed.** A call the composer dispatches to an abstract method (of an abstract class or an interface) on
+  the traced object (`$this->m()`, `static::m()` of an abstract entry class) or on a receiver whose class it knows (an
+  interface or abstract class the domain types, `TraceHooks::receiverClass()`), in a `closed` project, runs the
+  implementation of each concrete subclass `Finality::hierarchyOf()` lists (`getConcreteSubclasses()`: production
+  subclasses, hand-written test doubles when test doubles count, anonymous classes and enums included), each
+  resolved by reflection from the subclass (`getNativeReflection()->getMethod()`: an inherited implementation, a
+  trait's, an override deeper down) and dispatched as on an object of that class (the frame's entry class is the
+  subclass: `$this->x()` and `static::` inside it dispatch as in that subclass; for the traced object `$this` stays
+  the traced object). The paths of the implementations join. Example (`Fixtures/Implementations/App/Shape.php`):
+  `Shape::run()` = `mark('start'); $this->draw(); mark('end');`, `draw()` abstract, `Circle`, `Square` and `Triangle`
+  (below the abstract `Polygon`) implement it: the trace marks `start, end` and `circle`, `circleDetail` (Circle's
+  `draw()` calls `$this->detail()`, resolved on Circle), `square`, `triangle`, each possible; before, `start, end`
+  only.
+- **What joins "opaque"** (the call as it was followed before: on the traced object running nothing, then the hooks'
+  `mayOverride()` arm; on another receiver an opaque call of reason `unreadable`, `declaresNever()`/`terminates()`
+  ending it as before): a concrete subclass PHPStan does not reflect or whose implementation is still abstract (an
+  anonymous class is never reflected by name), and, when test doubles count (`HierarchyAnswer::countsTests()`), a
+  generated double or an unknown double of the class (`getDoubles()`, `getUnknownDoubles()`: their implementation is
+  no code of the project). Without one, the call is not asked `mayOverride()` again: every object the receiver can be
+  runs one of the joined implementations.
+- **Followed as before**: in an `open` project (the strict reading: a subclass outside the scanned code is not read,
+  `Finality::isClosedProject()`), without a `Finality` (`Composer::followImplementations()` not called, the default),
+  where the hierarchy does not answer (`hierarchyOf()` null: a class not declared once in the scanned set, vendor),
+  where no concrete subclass is known, and past `Composer::MAX_IMPLEMENTATIONS` (16) concrete subclasses. A model of the
+  method (`TraceHooks::models()`) still wins on another receiver; on the traced object the order is as before (the
+  join replaces the run of nothing). A non-abstract method that a subclass may override is unchanged: it runs its own
+  body and `TraceHooks::mayOverride()` decides the override's arm (phpstan-nette's `HierarchyOverrides` from
+  `Finality::ofMethod()`).
+- **Dependencies.** The answer is asked from the trace's entry class's file (the receiver's for a free trace), so the
+  counting of test doubles follows the asking code as `Finality` does; its value dependency
+  (`Finality::dependency()`, key `lowercase class` + `Finality::TESTS` when test code counts) is recorded once per
+  class and handed by `Composer::getValueDependencies()`, beside `getReadFiles()` (which lists every implementation
+  entered). A dependent records both: adding or removing an implementation moves the hierarchy digest of the class
+  (and of its other ancestors), editing an implementation's body moves a read file.
+- **Opt-in.** A dependent calls `Composer::followImplementations($finality)` and records `getValueDependencies()`;
+  until it does, nothing changes for it.
+- **Tests**: `Compose\ImplementationsTest` (fixtures `Fixtures/Implementations`): the join with the marks, bodies
+  entered and dependency; open project and no hierarchy as before; a non-abstract overridden method keeps its body;
+  one implementation runs for certain, possibly only with a counted generated double; an interface-typed receiver
+  joins its implementations (the open project: one opaque call); past the cap as before; adding an implementation
+  (excluded from the scanned set, then included) moves the dependency's value and the join, removing it moves both
+  back. Measured in [composer-flow-differential.md](composer-flow-differential.md#4-an-abstract-method-joins-its-implementations).

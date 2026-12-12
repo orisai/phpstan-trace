@@ -1,8 +1,8 @@
 Maintainer documentation; the user-facing guide is ../../README.md.
 
-# The composer's catches, branch outcomes and loop conditions: what they change
+# The composer's catches, branch outcomes, loop conditions, abstract methods and fields: what they change
 
-Two changes of the composer, each measured against the code before it, as
+Changes of the composer, each measured against the code before it, as
 [side-effects-differential.md](side-effects-differential.md) measured the side effects: the `src` of both commits
 copied to a scratch directory, instrumented to log every decision the change touches, and run over
 - the core's `tests/Unit` (the fixtures of the new tests traced by both, so a record of a new fixture shows what it
@@ -136,3 +136,32 @@ the condition false (the `do` loop's `impossible` arm gone).
 `Ir\Loop` or reads it (phpstan-nette reads `Ir\Leaf`, `CallSite`, `CallableCreation` and `MethodSummary::getLeaves()`,
 which lists a `do` loop's condition once, as before).
 
+
+## 4. An abstract method joins its implementations
+
+Commit "Join the implementations of an abstract method a call dispatches to in a closed project" against `861e6e7`
+([general-semantics.md](general-semantics.md#an-abstract-method-joins-its-implementations-2026-12-12)). Before is the
+composer without a `Finality` (as before the commit, and as every composer a dependent constructs today); after is
+`followImplementations()` with the closed project of the fixtures (`Compose\ImplementationsTest`, toy domain
+`TracedValueHooks`):
+
+| Fixture | before: marks; bodies entered | after: marks; bodies entered |
+|---|---|---|
+| `Shape::run()` (`$this->draw()`, three implementations) | `end, start`; 1 | `circle (maybe), circleDetail (maybe), end, square (maybe), start, triangle (maybe)`; 5 |
+| the same, `Triangle.php` excluded from the scanned set | `end, start`; 1 | the same without `triangle`; 4 |
+| `Single::run()` (one implementation) | ``; 1 | `only`; 2 |
+| `Doubled::run()`, `createMock(Doubled::class)` in test code, doubles counted / not | ``; 1 | `only (maybe)` / `only`; 2 |
+| `Studio::work()` (`$this->painter->paint(new Traced())`, `Painter` an interface, two implementations) | `opaque:unreadable:…Painter::paint():T` | `brush:T (maybe), roller:T (maybe)` |
+| `Many::run()` (17 implementations, past the cap) | ``; 1 | unchanged |
+| `Shape::described()` (`$this->describe()`, a concrete method `Square` overrides) | `shapeDescribe`; 2 | unchanged |
+| any of them in an open project | — | unchanged |
+
+Every change is a state the runtime reaches that the old model did not give (an implementation's effects), or a call
+no longer handed to unknown code where the closed project lists every object it can run on.
+
+**What the dependents change.** Nothing: the join is opt-in (`Composer::followImplementations()`), no dependent calls
+it, no signature they use changed; both dependents' `tests/Unit` and `tests/Integration` pass unchanged over the commit
+(run with section 5's). Merging only the core breaks nothing. phpstan-nette adopts it by calling
+`followImplementations()` where it constructs a composer with a `Finality` (its `HierarchyOverrides` has one) and
+recording `getValueDependencies()` beside `getReadFiles()`; its `HierarchyOverrides::mayOverride()` answers true for
+every abstract first-party method, which the composer no longer asks once the join is complete.

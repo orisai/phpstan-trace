@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `unset()` of a property running `__unset()`; a loop's condition, decided by the hooks per path, is evaluated again
   after each run of its body, `continue` included, and leaves on it false, a `for` loop's step expressions before it;
   a catch is entered from the paths before and after each position of its try that may throw, those of the bodies
-  entered from the try included, with its variable bound) with the
+  entered from the try included, with its variable bound; in a closed project a call of an abstract method runs the
+  join of the implementations the class hierarchy knows, `Composer::followImplementations()`, its value dependencies
+  `Composer::getValueDependencies()`) with the
   hooks through which an extension says what matters for its domain (`Compose\TraceHooks`; what it learns from the
   outcome a condition had where code is entered on it, `Compose\ConditionOutcomes`; the calls and assignments of a
   statement where they run, `Compose\PositionEffects`), summaries per body

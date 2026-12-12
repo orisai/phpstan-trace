@@ -277,3 +277,9 @@ they run and the statement at its end in `splitLeaf()` instead of `leaf()`, left
 assignments of a `for` loop's step and a `switch` case's condition in `assigned()`. A dependent's `TracingApiTest`
 lists `PositionEffects` when it implements it.
 
+Added 2026-12-12 (an abstract method joins its implementations, [general-semantics.md](general-semantics.md#an-abstract-method-joins-its-implementations-2026-12-12)):
+`Compose\Composer::followImplementations(?Hierarchy\Finality $finality): void`, `Composer::getValueDependencies():
+list<array{class-string<Hierarchy\ClassHierarchyValueExtension>, string}>`, `Composer::MAX_IMPLEMENTATIONS`.
+Behaviour: none for a composer not handed a `Finality`; with one, in a closed project a call of an abstract method on
+the traced object or a receiver of a known class runs the join of the implementations the class hierarchy lists, and
+`TraceHooks::mayOverride()` is not asked for a call whose join is complete.

@@ -341,6 +341,10 @@ possible, removing it turns it back, an unrelated edit re-analyses that file alo
   under the same answer. Differential: [side-effects-differential.md](side-effects-differential.md#closed-project-2026-12-06).
 - The core's `ScopeFeed::boundByCall()` stays keyword-only in an open project (`closedFinal()` asks
   `isClosedProject()`): binding a listed side effect needs the absence of an override proven.
+- The core's composer, when handed a `Finality` (`Composer::followImplementations()`): in a closed project a call of an
+  abstract method runs the join of the implementations `hierarchyOf()` lists (`getConcreteSubclasses()`), its value
+  dependency handed by `Composer::getValueDependencies()`
+  ([general-semantics.md](general-semantics.md#an-abstract-method-joins-its-implementations-2026-12-12)).
 - phpstan-nette: `AttachmentTraceHooks::mayOverride()` (the attachment trace of the component rules); its other
   optimistic sites are listed in its `docs/internals/closed-project-combinations.md`; the factory join of its traces
   reads `HierarchyAnswer::getConcreteSubclasses()` in both project types.
