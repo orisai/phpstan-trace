@@ -26,6 +26,9 @@ use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\Static_;
 use PhpParser\Node\Stmt\Unset_;
+use PHPStan\Reflection\ReflectionProvider;
+use function array_key_first;
+use function count;
 use function is_string;
 use function strncmp;
 
@@ -43,8 +46,21 @@ final class Values
 
 	public const READABLE = "\0readable";
 
-	// The names a local is one variable with (`$a = &$b`), kept as a local of its own.
+	// The marks the core keeps of an object on a path, under a heap entry no object has: whether its `new` ran once or more
+	// (ONCE, MANY), whether code the trace does not read was handed it (ESCAPED).
+	public const OBJECTS = "\0objects";
+
+	private const ONCE = 'once';
+
+	private const MANY = 'many';
+
+	private const ESCAPED = 'escaped';
+
+	// The names a local is one variable with (`$a = &$b`), kept as a local of its own; those it is one variable with on
+	// every path joined (PathState::MUST).
 	private const REFERENCE = "\0ref:";
+
+	private const MUST_REFERENCE = PathState::MUST . 'ref:';
 
 	private const UNTRACKED = "\0untracked";
 
@@ -334,13 +350,19 @@ final class Values
 	// The locals a statement assigns, after the domain read it: an assignment replaces what a local held, a list,
 	// `unset`, `static` or `global` leave it holding nothing traced, and a `return` gives the body's returned value.
 	// The results of the statement's calls are consumed.
-	public static function assigned(Leaf $leaf, Frame $frame, PathState $state, TraceHooks $hooks): PathState
+	public static function assigned(
+		Leaf $leaf,
+		Frame $frame,
+		PathState $state,
+		TraceHooks $hooks,
+		?ReflectionProvider $reflectionProvider = null
+	): PathState
 	{
 		$stmt = $leaf->getStmt();
 		$activation = $frame->activation();
 		if ($stmt instanceof Expression || $stmt instanceof Return_) {
 			foreach ($leaf->getCompleted() as $assignment) {
-				$state = self::assignment($assignment, $frame, $state, $hooks);
+				$state = self::assignment($assignment, $frame, $state, $hooks, $reflectionProvider);
 			}
 
 			if ($stmt instanceof Return_) {
@@ -385,14 +407,21 @@ final class Values
 		return $state;
 	}
 
-	// What one assignment writes, read when it completes.
+	// What one assignment writes, read when it completes. A store into a property replaces what it held where the store
+	// certainly writes one object's own property (replaced()), with the reflection to tell; it adds to it otherwise.
 
 	/**
 	 * @param Assign|AssignRef|AssignOp $node
 	 *
 	 * @internal
 	 */
-	public static function assignment(Expr $node, Frame $frame, PathState $state, TraceHooks $hooks): PathState
+	public static function assignment(
+		Expr $node,
+		Frame $frame,
+		PathState $state,
+		TraceHooks $hooks,
+		?ReflectionProvider $reflectionProvider = null
+	): PathState
 	{
 		if ($node instanceof Assign && $node->expr instanceof Expr\Clone_) {
 			$state = self::copied($node->expr, $node->expr->expr, $frame, $state, $hooks);
@@ -419,22 +448,46 @@ final class Values
 		}
 
 		if ($field instanceof PropertyFetch && $field->name instanceof Identifier) {
+			$name = $field->name->toString();
+			$objects = self::of($field->var, $frame, $state, $hooks);
+			if ($node instanceof AssignRef) {
+				$state = self::handedOut($objects, $state);
+			}
+
+			$replaced = $node instanceof Assign && $field === $target && $reflectionProvider !== null
+				? self::replaced($objects, $name, $frame, $state, $reflectionProvider)
+				: null;
+			if ($replaced !== null) {
+				return $state->withFieldReplaced(
+					$replaced,
+					$name,
+					self::stored($node->expr, self::of($node, $frame, $state, $hooks)),
+				);
+			}
+
 			$stored = self::of($node, $frame, $state, $hooks);
 			if ($stored === []) {
 				return $state;
 			}
 
-			foreach (self::of($field->var, $frame, $state, $hooks) as $object => $_) {
-				if (self::holdsFields($object, $hooks)) {
-					$state = $state->withField($object, $field->name->toString(), $stored);
+			$kept = true;
+			foreach ($objects as $object => $_) {
+				if (!self::keepsFields($object, $hooks) || self::isEscaped($object, $state)) {
+					$kept = false;
+				}
+
+				if (self::keepsFields($object, $hooks)) {
+					$state = $state->withField($object, $name, $stored);
 				}
 			}
 
-			return $state;
+			return $kept ? $state : self::handedOut($stored, $state);
 		}
 
 		if (!$target instanceof Variable || !is_string($target->name)) {
-			return $state;
+			return $node instanceof AssignOp && !$node instanceof AssignOp\Coalesce
+				? $state
+				: self::handedOut(self::of($node, $frame, $state, $hooks), $state);
 		}
 
 		$activation = $frame->activation();
@@ -457,6 +510,119 @@ final class Values
 		return self::toLocal($target->name, $ids, $frame, $state, $hooks);
 	}
 
+	// The one object a store into its property certainly writes, whose earlier value the store replaces: the receiver is
+	// one object on the path - the traced object, or an object whose `new` ran once on the path - that no code the trace
+	// does not read was handed, and the property is its declared, non-static, unhooked property of a class with no
+	// `__set()` (which runs instead where the property is inaccessible or unset). Null where the store may write another
+	// object or another place: it adds to the field.
+
+	/**
+	 * @param array<string, true> $objects
+	 */
+	private static function replaced(
+		array $objects,
+		string $name,
+		Frame $frame,
+		PathState $state,
+		ReflectionProvider $reflectionProvider
+	): ?string
+	{
+		if (count($objects) !== 1) {
+			return null;
+		}
+
+		$object = array_key_first($objects);
+		$marks = $state->field(self::OBJECTS, $object);
+		if (isset($marks[self::ESCAPED])) {
+			return null;
+		}
+
+		if ($object === ValueId::ENTRY) {
+			$class = $frame->isFree() ? null : $frame->getEntryClass();
+		} elseif (ValueId::isAllocation($object) && !isset($marks[self::MANY]) && isset($marks[self::ONCE])) {
+			$allocated = ValueId::allocatedClass($object);
+			$class = $reflectionProvider->hasClass($allocated) ? $reflectionProvider->getClass($allocated) : null;
+		} else {
+			return null;
+		}
+
+		$native = $class === null ? null : $class->getNativeReflection();
+		if ($native === null || !$native->hasProperty($name) || $native->hasMethod('__set')) {
+			return null;
+		}
+
+		$property = $native->getProperty($name);
+
+		return $property->isStatic() || $property->hasHooks() ? null : $object;
+	}
+
+	// An object whose fields the core keeps: one of an allocation or a domain's (holdsFields()), and the traced object's.
+	private static function keepsFields(string $id, TraceHooks $hooks): bool
+	{
+		return $id === ValueId::ENTRY || self::holdsFields($id, $hooks);
+	}
+
+	// An object created by a `new` on the path: once, or again (a loop, a body entered again), so its id may be more than
+	// one object from there on.
+	public static function created(string $id, PathState $state): PathState
+	{
+		$marks = $state->field(self::OBJECTS, $id);
+
+		return $state->withField(
+			self::OBJECTS,
+			$id,
+			[isset($marks[self::ONCE]) || isset($marks[self::MANY]) ? self::MANY : self::ONCE => true],
+		);
+	}
+
+	// Objects handed to code the trace does not read, with every object they reach: the traced object and allocations
+	// are marked escaped. That code may keep them and store into them at any later point, so no later store into one
+	// replaces what it held (what that code stores is the domain's to say, TraceHooks::opaqueCall()).
+
+	/**
+	 * @param array<string, true> $ids
+	 */
+	public static function handedOut(array $ids, PathState $state): PathState
+	{
+		foreach (self::reachable($ids, $state) as $object => $_) {
+			if ($object === ValueId::ENTRY || ValueId::isAllocation($object)) {
+				$state = $state->withField(self::OBJECTS, $object, [self::ESCAPED => true]);
+			}
+		}
+
+		return $state;
+	}
+
+	// What expressions handed to code the trace does not read let it reach: the objects they may be and, for a property
+	// (or an element of one) handed as a place, the objects holding it.
+
+	/**
+	 * @param list<Expr> $handed
+	 * @return array<string, true>
+	 */
+	public static function handedObjects(array $handed, Frame $frame, PathState $state, TraceHooks $hooks): array
+	{
+		$ids = [];
+		foreach ($handed as $expr) {
+			$ids += self::of($expr, $frame, $state, $hooks);
+			$place = $expr;
+			while ($place instanceof ArrayDimFetch) {
+				$place = $place->var;
+			}
+
+			if ($place instanceof PropertyFetch || $place instanceof NullsafePropertyFetch) {
+				$ids += self::of($place->var, $frame, $state, $hooks);
+			}
+		}
+
+		return $ids;
+	}
+
+	private static function isEscaped(string $object, PathState $state): bool
+	{
+		return isset($state->field(self::OBJECTS, $object)[self::ESCAPED]);
+	}
+
 	/**
 	 * @param array<string, true> $ids
 	 */
@@ -470,14 +636,19 @@ final class Values
 	{
 		$activation = $frame->activation();
 		$state = $state->withLocal($activation, $name, $ids);
+		$must = $state->local($activation, self::MUST_REFERENCE . $name);
 		foreach ($state->local($activation, self::REFERENCE . $name) as $alias => $_) {
 			if ($alias === self::UNTRACKED) {
-				$state = $ids === [] ? $state : $hooks->escaped($ids, $frame, $state);
+				$state = $ids === [] ? $state : self::handedOut($ids, $hooks->escaped($ids, $frame, $state));
 
 				continue;
 			}
 
-			$state = $state->withLocal($activation, $alias, $state->local($activation, $alias) + $ids);
+			$state = $state->withLocal(
+				$activation,
+				$alias,
+				isset($must[$alias]) ? $ids : $state->local($activation, $alias) + $ids,
+			);
 		}
 
 		return $state;
@@ -600,10 +771,20 @@ final class Values
 		$state = self::unreferenced($name, $activation, $state)
 			->withLocal($activation, $name, self::of($referenced, $frame, $state, $hooks));
 		if (!$referenced instanceof Variable || !is_string($referenced->name) || $referenced->name === 'this') {
+			$place = $referenced;
+			while ($place instanceof ArrayDimFetch) {
+				$place = $place->var;
+			}
+
+			if ($place instanceof PropertyFetch || $place instanceof NullsafePropertyFetch) {
+				$state = self::handedOut(self::of($place->var, $frame, $state, $hooks), $state);
+			}
+
 			return $state->withLocal($activation, self::REFERENCE . $name, [self::UNTRACKED => true]);
 		}
 
 		$group = $state->local($activation, self::REFERENCE . $referenced->name) + [$referenced->name => true];
+		$must = $state->local($activation, self::MUST_REFERENCE . $referenced->name) + [$referenced->name => true];
 		foreach ($group as $member => $_) {
 			if ($member !== self::UNTRACKED) {
 				$state = $state->withLocal(
@@ -614,7 +795,16 @@ final class Values
 			}
 		}
 
-		return $state->withLocal($activation, self::REFERENCE . $name, $group);
+		foreach ($must as $member => $_) {
+			$state = $state->withLocal(
+				$activation,
+				self::MUST_REFERENCE . $member,
+				$state->local($activation, self::MUST_REFERENCE . $member) + [$name => true],
+			);
+		}
+
+		return $state->withLocal($activation, self::REFERENCE . $name, $group)
+			->withLocal($activation, self::MUST_REFERENCE . $name, isset($group[self::UNTRACKED]) ? [] : $must);
 	}
 
 	// A static or global variable is a reference to what outlives the body.
@@ -627,13 +817,17 @@ final class Values
 
 	private static function unreferenced(string $name, string $activation, PathState $state): PathState
 	{
-		foreach ($state->local($activation, self::REFERENCE . $name) as $member => $_) {
-			$others = $state->local($activation, self::REFERENCE . $member);
-			unset($others[$name]);
-			$state = $state->withLocal($activation, self::REFERENCE . $member, $others);
+		foreach ([self::REFERENCE, self::MUST_REFERENCE] as $prefix) {
+			foreach ($state->local($activation, $prefix . $name) as $member => $_) {
+				$others = $state->local($activation, $prefix . $member);
+				unset($others[$name]);
+				$state = $state->withLocal($activation, $prefix . $member, $others);
+			}
+
+			$state = $state->withLocal($activation, $prefix . $name, []);
 		}
 
-		return $state->withLocal($activation, self::REFERENCE . $name, []);
+		return $state;
 	}
 
 	private static function cleared(Node $target, string $activation, PathState $state): PathState

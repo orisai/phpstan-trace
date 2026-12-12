@@ -59,6 +59,7 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionUnionType;
 use stdClass;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_pop;
 use function array_slice;
@@ -680,6 +681,7 @@ final class Composer
 							? $this->positions->splitLeaf($node, $frame, $state)
 							: $this->hooks->leaf($stmt, $frame, $state),
 						$this->hooks,
+						$this->reflectionProvider,
 					);
 					foreach ($this->storedCallables($stmt, $node, $frame, [$assigned]) as $ran) {
 						$next[] = $ran;
@@ -819,7 +821,7 @@ final class Composer
 				$state = $this->positions->assigned($assignment, $frame, $state);
 			}
 
-			$assigned[] = Values::assignment($assignment, $frame, $state, $this->hooks);
+			$assigned[] = Values::assignment($assignment, $frame, $state, $this->hooks, $this->reflectionProvider);
 		}
 
 		return $assigned;
@@ -1477,7 +1479,7 @@ final class Composer
 			return ($call instanceof New_
 				? null
 				: $this->implemented($target, $call, $frame, $states, $entryClass, $foreign, $receiver))
-				?? $this->runOn($target, $states);
+				?? $this->unimplemented($target, $frame, $states);
 		}
 
 		$file = $target->getFileName();
@@ -1604,7 +1606,7 @@ final class Composer
 		}
 
 		if (!$foreign && $receiver->isAbstract()) {
-			$out->absorb($this->runOn($target, $states), $reason);
+			$out->absorb($this->unimplemented($target, $frame, $states), $reason);
 
 			return $out;
 		}
@@ -1913,7 +1915,7 @@ final class Composer
 				$ids += $held;
 			}
 
-			$out[] = $ids === [] ? $state : $this->hooks->escaped($ids, $frame, $state);
+			$out[] = $ids === [] ? $state : Values::handedOut($ids, $this->hooks->escaped($ids, $frame, $state));
 		}
 
 		return $out;
@@ -2051,7 +2053,7 @@ final class Composer
 			}
 		}
 
-		return $ids === [] ? $state : $this->hooks->exposed($ids, $stmt, $frame, $state);
+		return $ids === [] ? $state : Values::handedOut($ids, $this->hooks->exposed($ids, $stmt, $frame, $state));
 	}
 
 	// What the includes of the statement reach, whose dependencies the trace reads.
@@ -2251,6 +2253,22 @@ final class Composer
 		return $holders === [] ? $state : $this->hooks->escaped($holders, $frame, $state);
 	}
 
+	// An abstract method of the traced object whose implementation the trace does not read runs nothing it sees, but
+	// that implementation is handed $this: what the object's fields hold may have changed.
+
+	/**
+	 * @param list<PathState> $states
+	 */
+	private function unimplemented(ReflectionMethod $target, Frame $frame, array $states): Flow
+	{
+		$handed = [];
+		foreach ($states as $state) {
+			$handed[] = Values::handedOut(Values::thisOf($frame, $state), $state);
+		}
+
+		return $this->runOn($target, $handed);
+	}
+
 	/**
 	 * @param list<PathState> $states
 	 */
@@ -2312,7 +2330,8 @@ final class Composer
 			if ($domainObject === null) {
 				$untraced[] = $state;
 			} else {
-				$allocated[] = $domainObject->withLocal($frame->activation(), ValueId::result($call), $object);
+				$allocated[] = Values::created($id, $domainObject)
+					->withLocal($frame->activation(), ValueId::result($call), $object);
 			}
 		}
 
@@ -2327,7 +2346,11 @@ final class Composer
 		[$handing, $passing] = $this->handing($call, $frame, $untraced);
 		$out = Flow::of($passing);
 		foreach ($handing as $state) {
-			$allocated[] = $state->withLocal($frame->activation(), ValueId::result($call), $object);
+			$allocated[] = Values::created($id, $state)->withLocal(
+				$frame->activation(),
+				ValueId::result($call),
+				$object,
+			);
 		}
 
 		if ($allocated !== []) {
@@ -2404,12 +2427,13 @@ final class Composer
 				continue;
 			}
 
+			$reached = Values::handedObjects($handed, $frame, $state, $this->hooks);
 			[$released, $state, $hidden] = $this->releasedHanded($handed, $frame, $state);
-			$state = $this->hooks->opaqueCall(
+			$state = Values::handedOut($reached, $this->hooks->opaqueCall(
 				$hidden === [] ? $opaque : new OpaqueCall($call, $reason, $callee, $released),
 				$frame,
 				$state,
-			);
+			));
 			foreach ($hidden as $name) {
 				$state = $state->withLocal($frame->activation(), $name, []);
 			}
@@ -2685,7 +2709,7 @@ final class Composer
 				}
 
 				foreach (Values::thisOf($frame, $entering) as $object => $_) {
-					if (Values::holdsFields($object, $this->hooks)) {
+					if ($object === ValueId::ENTRY || Values::holdsFields($object, $this->hooks)) {
 						$entering = $entering->withField($object, $param->var->name, $ids);
 					}
 				}
@@ -3034,7 +3058,12 @@ final class Composer
 		$out = new Flow();
 		foreach ($flow->buckets() as $bucket) {
 			foreach ($flow->states($bucket) as $state) {
-				$out->add($bucket, $this->hooks->opaqueCall($opaque, $caller, $state), '');
+				$reached = Values::handedObjects($handed, $caller, $state, $this->hooks);
+				$out->add(
+					$bucket,
+					Values::handedOut($reached, $this->hooks->opaqueCall($opaque, $caller, $state)),
+					'',
+				);
 			}
 		}
 
@@ -3679,11 +3708,21 @@ final class Composer
 	{
 		$activation = $frame->activation();
 		$carried = [];
+		$must = null;
 		$heap = [];
 		foreach ($again as $state) {
+			$certain = [];
 			foreach ($state->locals($activation) as $name => $ids) {
-				$carried[$name] = ($carried[$name] ?? []) + $ids;
+				if (strncmp($name, PathState::MUST, 6) === 0) {
+					$certain[$name] = $ids;
+				} else {
+					$carried[$name] = ($carried[$name] ?? []) + $ids;
+				}
 			}
+
+			$must = $must === null
+				? $certain
+				: PathState::unionLocals([$activation => $must], [$activation => $certain])[$activation] ?? [];
 
 			foreach ($assigned as $name) {
 				unset($carried[$name]);
@@ -3706,7 +3745,7 @@ final class Composer
 				$grew = true;
 			}
 
-			$grown = $state->withHeap($heap);
+			$grown = $state->withHeap(PathState::unionLocals($state->getHeap(), $heap));
 			if ($grown !== $state && $grown->getHeap() !== $state->getHeap()) {
 				$state = $grown;
 				$grew = true;
@@ -3717,6 +3756,18 @@ final class Composer
 				$joined = $held + $ids;
 				if (count($joined) !== count($held)) {
 					$state = $state->withLocal($activation, $name, $joined);
+					$grew = true;
+				}
+			}
+
+			foreach ($state->locals($activation) as $name => $held) {
+				if ($must === null || strncmp($name, PathState::MUST, 6) !== 0) {
+					continue;
+				}
+
+				$kept = array_intersect_key($held, $must[$name] ?? []);
+				if (count($kept) !== count($held)) {
+					$state = $state->withLocal($activation, $name, $kept);
 					$grew = true;
 				}
 			}

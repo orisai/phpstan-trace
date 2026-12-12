@@ -277,6 +277,14 @@ they run and the statement at its end in `splitLeaf()` instead of `leaf()`, left
 assignments of a `for` loop's step and a `switch` case's condition in `assigned()`. A dependent's `TracingApiTest`
 lists `PositionEffects` when it implements it.
 
+Added 2026-12-12 (step 8, [general-semantics.md](general-semantics.md#step-8-strong-updates-and-thiss-fields-2026-12-12)):
+`Compose\PathState::withFieldReplaced(string $object, string $name, array $ids): self`, `PathState::MUST` (a local
+prefix joins intersect), `Compose\Values::OBJECTS` (the heap key of the object marks), `Values::created()`,
+`Values::handedOut()`, `Values::handedObjects()`, an optional `?ReflectionProvider` last parameter of
+`Values::assigned()` and `Values::assignment()` (without it every store adds, as before). Behaviour: a store into a
+declared plain property of one known, unescaped object replaces what the field held; the core keeps `$this`'s fields
+(`ValueId::ENTRY`); no store into an object handed to unread code replaces.
+
 Added 2026-12-12 (an abstract method joins its implementations, [general-semantics.md](general-semantics.md#an-abstract-method-joins-its-implementations-2026-12-12)):
 `Compose\Composer::followImplementations(?Hierarchy\Finality $finality): void`, `Composer::getValueDependencies():
 list<array{class-string<Hierarchy\ClassHierarchyValueExtension>, string}>`, `Composer::MAX_IMPLEMENTATIONS`.

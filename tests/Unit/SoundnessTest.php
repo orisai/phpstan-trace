@@ -5,15 +5,18 @@ namespace Tests\OriPhpstan\Trace\Unit;
 use OriPhpstan\Trace\Compose\AssumedOutcomes;
 use OriPhpstan\Trace\Compose\Flow;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\AbstractFields;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\BailOuts;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\BranchOutcomes;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\CallableValues;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\CatchEntries;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Catches;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Conditions;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Fields;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FinallyBlocks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FirstClassCallables;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Generators;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\HookedFields;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Jumps;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\LoopConditions;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PresenceTests;
@@ -100,6 +103,139 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['next' => 'escaped:fn, returned:T (maybe)'], $this->trace($class, 'returned'));
 	}
 
+	public function testAStoreReplacesWhatTheFieldOfOneKnownObjectHeld(): void
+	{
+		$class = Fields::class;
+		self::assertSame(
+			[['next' => 'value:new:Second'], 4],
+			$this->traceCounting($class, 'replacedOnOneObject'),
+			'was value:new:First,new:Second',
+		);
+		self::assertSame(
+			['next' => 'a:new:Second'],
+			$this->trace($class, 'twoNamesForOneObject'),
+			'both names are the one object, was a:new:First,new:Second',
+		);
+		self::assertSame(['next' => 'value:new:Second'], $this->trace($class, 'thisReplaced'), 'was value:');
+		self::assertSame(['next' => 'value:new:Second'], $this->trace($class, 'anotherNameForThis'), 'was value:');
+		self::assertSame(
+			['next' => 'value:new:First,new:Second'],
+			$this->trace($class, 'writtenOnOneBranch'),
+			'a join keeps both, was value:',
+		);
+		self::assertSame(
+			[['next' => 'rendered:new:First'], 4],
+			$this->traceCounting($class, 'writtenInOneMethodReadInAnother'),
+			'the core keeps the fields of $this, was rendered:',
+		);
+		self::assertSame(['next' => 'value:new:Second'], $this->trace($class, 'writtenByATraitMethod'), 'was value:');
+		self::assertSame(
+			['next' => 'value:new:Second'],
+			$this->trace($class, 'writtenByAClosureThatRuns'),
+			'was value:',
+		);
+	}
+
+	public function testAStoreAddsToAFieldItMayNotReplace(): void
+	{
+		$class = Fields::class;
+		self::assertSame(
+			[['next' => 'a:new:First,new:Second'], 5],
+			$this->traceCounting($class, 'mayBeEitherObject'),
+			'the receiver may be either object',
+		);
+		self::assertSame(
+			[['next' => 'kept:new:First,new:Second'], 10],
+			$this->traceCounting($class, 'aLoopCreatesManyObjects'),
+			'a new in a loop is more than one object (was 7 bodies entered)',
+		);
+		self::assertSame(
+			[['next' => 'a:new:First,new:Second, b:new:First,new:Second'], 8],
+			$this->traceCounting($class, 'aLoopWritesEachObject'),
+			'a loop variable is each object (was 7 bodies entered)',
+		);
+		self::assertSame(
+			['next' => 'copy:new:First,new:Second, original:new:First'],
+			$this->trace($class, 'aCloneIsAnotherObject'),
+			'a clone is one id for every clone the statement makes',
+		);
+		self::assertSame(
+			[['next' => 'value:new:First,new:Second'], 7],
+			$this->traceCounting($class, 'aMagicSetter'),
+			'__set() runs instead',
+		);
+		self::assertSame(['next' => 'value:new:First'], $this->trace($class, 'unsetKeepsWhatItHeld'));
+		self::assertSame(['next' => 'shared:'], $this->trace($class, 'aStaticProperty'), 'static fields are not kept');
+		self::assertSame(['next' => 'value:'], $this->trace($class, 'readBeforeAnyWrite'), 'what the driver says');
+		self::assertSame(
+			[['next' => 'other:new:First,new:Second, value:new:First,new:Second'], 3],
+			$this->traceCounting($class, 'aLoopSwapsTwoFields'),
+			'a loop joins the heap it enters with each run\'s, so it ends',
+		);
+	}
+
+	public function testNoStoreReplacesAFieldOfAnObjectCodeTheTraceDoesNotReadWasHanded(): void
+	{
+		$class = Fields::class;
+		self::assertSame(
+			['next' => 'later:new:First,new:Second, opaque:unresolved:?:@unknown,new:Box,new:First, value:new:First'],
+			$this->trace($class, 'writtenByAnUnreadCallee'),
+			'SplObjectStorage::attach() may keep it',
+		);
+		self::assertSame(
+			['next' => 'opaque:unreadable:' . Fields::class . '::unreadable():@this,new:First, value:new:First,new:Second'],
+			$this->trace($class, 'thisWrittenByAnUnreadMethod'),
+			'was value:',
+		);
+		self::assertSame(
+			['next' => 'value:new:First,new:Second'],
+			$this->trace(AbstractFields::class, 'abstractHookMayWrite'),
+			'an abstract method whose implementation is not read, was value:',
+		);
+		self::assertSame(
+			['next' => 'opaque:unreadable:array_map():, value:new:First,new:Second'],
+			$this->trace($class, 'writtenByAClosureThatMayRun'),
+			'the closure may run or not, was value:',
+		);
+		self::assertSame(
+			['next' => 'value:new:First,new:Second'],
+			$this->trace($class, 'aReferenceToTheProperty'),
+			'a reference to the field',
+		);
+		self::assertSame(
+			['next' => 'value:new:First,new:Second'],
+			$this->trace($class, 'storedWhereTheTraceKeepsNothing'),
+			'a static field reaches it',
+		);
+	}
+
+	public function testAReferenceOnEveryPathIsReplacedWithTheVariable(): void
+	{
+		$class = Fields::class;
+		self::assertSame(
+			['next' => 'a:new:Second'],
+			$this->trace($class, 'aCertainReference'),
+			'was a:new:First,new:Second',
+		);
+		self::assertSame(['next' => 'a:new:First,new:Second'], $this->trace($class, 'aPossibleReference'));
+		self::assertSame(
+			[['next' => 'a:new:First,new:Second'], 6],
+			$this->traceCounting($class, 'aReferenceInALoop'),
+			'was 5 bodies entered',
+		);
+	}
+
+	/**
+	 * @requires PHP >= 8.4
+	 */
+	public function testAStoreThroughASetHookAddsToTheField(): void
+	{
+		self::assertSame(
+			[['next' => 'value:new:First,new:Second'], 6],
+			$this->traceCounting(HookedFields::class, 'aHookedProperty'),
+		);
+	}
+
 	/**
 	 * @requires PHP >= 8.4
 	 */
@@ -165,7 +301,7 @@ final class SoundnessTest extends PHPStanTestCase
 		$class = References::class;
 		self::assertSame(['next' => 'out:T'], $this->trace($class, 'outParameter'));
 		self::assertSame(['next' => 'inKeep:T, kept:T'], $this->trace($class, 'inAndOutParameter'));
-		self::assertSame(['next' => 'alias:T, value:T'], $this->trace($class, 'alias'));
+		self::assertSame(['next' => 'alias:, value:T'], $this->trace($class, 'alias'), 'was alias:T, value:T');
 		self::assertSame(['next' => 'value:'], $this->trace($class, 'aliasBroken'));
 		self::assertSame(['next' => 'escaped:T'], $this->trace($class, 'referenceToAProperty'));
 		self::assertSame(['next' => 'escaped:T'], $this->trace($class, 'staticVariable'));

@@ -165,3 +165,50 @@ it, no signature they use changed; both dependents' `tests/Unit` and `tests/Inte
 `followImplementations()` where it constructs a composer with a `Finality` (its `HierarchyOverrides` has one) and
 recording `getValueDependencies()` beside `getReadFiles()`; its `HierarchyOverrides::mayOverride()` answers true for
 every abstract first-party method, which the composer no longer asks once the join is complete.
+
+## 5. Strong updates and `$this`'s fields
+
+Commit "Replace a field one known object holds and keep the traced object's fields" against the commit of section 4
+([general-semantics.md](general-semantics.md#step-8-strong-updates-and-thiss-fields-2026-12-12)). Toy domain
+`TracedValueHooks`, fixtures `Fixtures/Soundness/Fields.php` (`AbstractFields`, `HookedFields`, `References`); marks
+`name:ids`, bodies entered where counted (unchanged where not given).
+
+| Fixture | before | after | judged |
+|---|---|---|---|
+| `replacedOnOneObject` (`$box->value = A; $box->value = B`) | `A,B` | `B` | now correct |
+| `twoNamesForOneObject` (`$b = $a`, store through each) | `A,B` | `B` | now correct |
+| `thisReplaced`, `anotherNameForThis` (`$self = $this`) | `` | `B` | now correct (B6) |
+| `writtenInOneMethodReadInAnother` (`init()` then `render()`) | `` | `A` | now correct (B6) |
+| `writtenByATraitMethod`, `writtenByAClosureThatRuns` | `` | `B` | now correct (B6) |
+| `writtenOnOneBranch` | `` | `A,B` | more precise (B6), the join keeps both |
+| `aCertainReference` (`$a = &$b; $b = A; $b = B`) | `A,B` | `B` | now correct (B3) |
+| `References::alias` (`$value = null` after `$alias = &$value`) | `alias:T` | `alias:` | now correct (B3) |
+| `thisWrittenByAnUnreadMethod`, `abstractHookMayWrite` (A, unread call, B) | `` | `A,B` | more precise, not replaced after the escape |
+| `writtenByAnUnreadCallee` (`attach($box)`, then B) | `later:A,B` | `later:A,B` | unchanged: escaped, the store adds |
+| `writtenByAClosureThatMayRun` (`array_map()`) | `` | `A,B` | more precise (B6), the arm may not run |
+| `aReferenceToTheProperty`, `storedWhereTheTraceKeepsNothing` | `A,B` | `A,B` | unchanged: escaped |
+| `mayBeEitherObject`, `aLoopWritesEachObject` | `A,B` | `A,B` | unchanged: two objects; 7 → 8 bodies (each loop) |
+| `aLoopCreatesManyObjects` | `A,B` | `A,B` | unchanged: `many`; 7 → 10 bodies |
+| `aLoopSwapsTwoFields` | — | both `A,B`; 3 bodies | ends (the entry heap is joined, section rule) |
+| `aCloneIsAnotherObject`, `aMagicSetter`, `aHookedProperty`, `unsetKeepsWhatItHeld`, `aStaticProperty`, `readBeforeAnyWrite`, `aPossibleReference` | — | unchanged | weak by design |
+| `aReferenceInALoop` | `A,B`; 5 | `A,B`; 6 | unchanged answer, one more run |
+| `LoopConditions::conditionAfterEachRun` | 4 bodies | 4 bodies | unchanged (marks only for traced allocations) |
+
+**What the dependents change.** Both dependents' full suites (`tests/Unit` and `tests/Integration`) were run over
+scratch copies of their `v1.x` (phpstan-nette 37f77689, phpstan-spaghetti cb6efb9) with the core's `src` overlaid,
+before (section 4's commit: nette 4,240 tests, 786 skipped, green; spaghetti 2,089, green) and after:
+- phpstan-spaghetti: unchanged (it does not use the composer).
+- phpstan-nette: one expectation moves, `tests/Unit/Component/UnattachedParentAccessTracingRuleTest.php:94`,
+  fixture `tests/Doubles/Component/Tracing/UnattachedParentAccessTracingFixture.php:126`
+  (`aReferenceMayReplaceIt()`: `$alias = &$input; $alias = $this->other(); $input->getForm()`): "getForm() may throw
+  … handed to or reachable by code the analysis does not read; the receiver may be another component" → no finding.
+  Now correct: the reference is certain, `$input` is the attached child `other()` returns. Merging only the core fails
+  that one assertion; the patch deletes it.
+- phpstan-nette-benchmark `make check-findings` (nette + core): the findings match `expected/` before and after.
+
+A first version also answered `ValueId::UNKNOWN` for every read of an escaped object's field: 9 more phpstan-nette
+expectations moved (form shapes opened with `unfollowed_call` in `ComponentDumpTypeTest`, `InferenceTypeInferenceTest`,
+`InferenceIntegrationSnapshotTest`, `InferenceComponentPathRuleTest`, `MatrixAssertTest`, `ReadTypeAgreementSpawnTest`,
+`CertainMissingComponentGuardTest`), all less precise where the forms domain models the calls, so it was dropped
+(general-semantics.md, "Escape"). A first loop fixpoint that replaced the entry heap with the runs' heap never ended
+where a run moves values between fields (28 phpstan-nette spawned analyses timed out); the entry heap is joined now.

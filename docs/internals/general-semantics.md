@@ -794,7 +794,7 @@ one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` 
    **Clone as its own object** (deferred item; core change in `Values::of()` and `Composer::cloneWith()`): a new
    allocation at the clone site with the original's fields copied; drops `ComponentTreeTraceHooks::cloned()`. **Answer
    change** (B1) — ruled by the owner already.
-8. **Strong updates and `$this`'s fields** (B2, B3, B6): **answer change**, decision 6.6.
+8. **Strong updates and `$this`'s fields** (B2, B3, B6): **answer change**, decision 6.6. **Done 2026-12-12** ([its section](#step-8-strong-updates-and-thiss-fields-2026-12-12)).
 9. **Locals carrying shapes for properties and handler parameters** (the owner's "local answers carry the shape …
    referenced objects that are mutable and not cloned"): needs steps 6–8 (a property path is a `Place`, a handler
    parameter is bound to the fired object's id, `ObjectEvent::MODIFIED` carries the later modifications).
@@ -2585,3 +2585,58 @@ table for components rules (phpstan-nette's `design-rulings.md`, 2026-12-08: clo
   joins its implementations (the open project: one opaque call); past the cap as before; adding an implementation
   (excluded from the scanned set, then included) moves the dependency's value and the join, removing it moves both
   back. Measured in [composer-flow-differential.md](composer-flow-differential.md#4-an-abstract-method-joins-its-implementations).
+
+### Step 8: strong updates and `$this`'s fields (2026-12-12)
+
+Decision 6.6 (B2, B3, B6); the owner (2026-12-12): "Up to you, we might do it now". Soundness over precision: a store
+replaces only where it certainly writes the one place it names; every other store adds, as before.
+
+- **A field store replaces** (`$o->f = $v`, `Values::assignment()` with the composer's reflection,
+  `PathState::withFieldReplaced()`) when all hold: the assignment is a plain `=` of a property named by an identifier
+  (not `??=`, an operator assignment, `=&`, an element of the property, a dynamic name); the receiver is one id on the
+  path; that id is the traced object (`ValueId::ENTRY`, in a frame with `$this`) or an allocation whose `new` ran once
+  on the path (marked `once`, never `many`); no code the trace does not read was handed the object (not `escaped`);
+  and the property is declared on the object's class, non-static, without hooks, the class declaring no `__set()`.
+  What it stores is the value as an assignment stores it (`Values::stored()`: an object the trace does not know where
+  the value may be one; nothing traced where it can hold none).
+- **A field store adds** (as before) everywhere else: a receiver of two or more ids (two objects, or one `new` on two
+  paths joined), an allocation whose `new` ran again on the path (a loop, a body entered again: `many`), a clone (its
+  id is every clone the statement makes), a domain's object, a magic `__set()` class, a hooked or undeclared property,
+  an escaped object. A static property and `unset()` keep what they kept before (nothing, and what the field held).
+- **The traced object's fields are kept by the core** (B6): a store into `$this->f` and a promoted constructor
+  parameter write `ValueId::ENTRY`'s field, so a read later in the trace (in the same body, in another method of the
+  object it enters, in a trait's method, in a closure bound to it that runs) answers what was stored. A body entered
+  from outside starts from the state its driver hands: the core adds nothing for fields not written on the path (a
+  field read before any write is what the domain answers, `TraceHooks::value()`), so "a method entered from outside
+  starts from no state" stays the driver's rule.
+- **Escape.** An object is marked `escaped` (`Values::handedOut()`), with every object it reaches through fields, when
+  code the trace does not read may keep it: it is handed to an opaque call (`opaque()`: a call not read, an
+  overridable method's arm, an unbound callable) or a closure that is not read, exposed to an included file's scope, a
+  reference is taken to one of its fields (`$r = &$o->f`, `$o->f = &$x`), the traced object's abstract method runs an
+  implementation the trace does not read, or it is stored where the trace keeps nothing (a static property, a field of
+  an object whose fields are not kept or that escaped, a `global` or `static` variable). No later store into an
+  escaped object replaces what its field held: that code may keep the object and store into it at any later point.
+  What such code stores stays the domain's to say (`TraceHooks::opaqueCall()`), as before step 8: the core answers
+  for its fields what the trace saw stored, never fewer values than the union of before. A read of an escaped
+  object's field answering `ValueId::UNKNOWN` as well was tried and not kept: it opened 9 of phpstan-nette's form
+  shapes whose domain models every call that can add to them (its unread vendor calls on controls reach the whole
+  form through the parent links). A modelled call (`TraceHooks::models()`) is the domain's statement and does not
+  escape.
+- **Reference groups** (B3): beside the possible group (`"\0ref:"` locals, united at joins), a reference group certain
+  on every path is kept under a `PathState::MUST` local, which joins and a loop's fixpoint intersect; an assignment to
+  a variable replaces what its certain aliases hold and adds to its possible ones.
+- **Marks.** The object marks live in the heap under `Values::OBJECTS` (a key no object has), so joins and the loop's
+  carried state unite them like fields: a mark of one path survives the join, `once` beside `many` is `many`.
+- **Not changed.** Array elements (a literal key was already replaced, `ArrayLocals`), static properties, a domain's
+  value of a read (always united in), a dependent writing fields itself (`withField()` unites).
+
+Fixtures (`Fixtures/Soundness/Fields.php`, `AbstractFields.php`, `HookedFields.php`, `SoundnessTest`): each rule that
+replaces has one, and each place it must not replace has one whose old union is kept: two names for one object
+(replaced: one object), either of two objects, a loop creating objects, a loop writing each of two objects, a loop swapping two fields (the loop joins the heap it enters with each run's,
+so it ends), a callee
+the trace does not read, then a store (`SplObjectStorage::attach()`, a method it cannot read, an abstract method
+without a read implementation, `array_map()` with a closure: the store adds, each fixture checked to answer only the
+later store without the escape), a read before any write, a trait's method and a closure that runs
+(replaced), a clone, `__set()`, a set hook (PHP 8.4), `unset()`, a reference to the field, a static property, an
+object stored into a static property then a call the trace does not read, a reference certain, possible, or made in
+a loop. Measured in [composer-flow-differential.md](composer-flow-differential.md#5-strong-updates-and-thiss-fields).

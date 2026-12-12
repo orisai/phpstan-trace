@@ -2,16 +2,21 @@
 
 namespace OriPhpstan\Trace\Compose;
 
+use function array_intersect_key;
 use function array_key_exists;
 use function assert;
 use function count;
 use function serialize;
+use function strncmp;
 
 // One path through the traced code: the path variables an extension sets (a framework's request state), which keep
 // two paths apart, the values each live body's locals may hold, what the fields of the objects holding a traced value may
 // hold, and the domain's state; locals, fields and the domain join.
 final class PathState
 {
+
+	// A local of a name with this prefix holds what it holds on every path joined: a join keeps the ids both hold.
+	public const MUST = "\0must:";
 
 	/** @var array<string, string|null> */
 	private array $vars;
@@ -198,6 +203,31 @@ final class PathState
 		return new self($this->vars, $this->domain, $this->locals, $heap);
 	}
 
+	// The field holds exactly what is stored into it: the store replaced what it held (Values::assignment() decides when
+	// it may).
+
+	/**
+	 * @param array<string, true> $ids
+	 */
+	public function withFieldReplaced(string $object, string $name, array $ids): self
+	{
+		if (($this->heap[$object][$name] ?? []) === $ids) {
+			return $this;
+		}
+
+		$heap = $this->heap;
+		if ($ids === []) {
+			unset($heap[$object][$name]);
+			if ($heap[$object] === []) {
+				unset($heap[$object]);
+			}
+		} else {
+			$heap[$object][$name] = $ids;
+		}
+
+		return new self($this->vars, $this->domain, $this->locals, $heap);
+	}
+
 	/**
 	 * @param array<string, array<string, array<string, true>>> $heap
 	 */
@@ -241,9 +271,30 @@ final class PathState
 			return $left;
 		}
 
+		foreach ($left as $activation => $names) {
+			foreach ($names as $name => $ids) {
+				if (strncmp($name, self::MUST, 6) !== 0) {
+					continue;
+				}
+
+				$both = array_intersect_key($ids, $right[$activation][$name] ?? []);
+				if ($both === []) {
+					unset($left[$activation][$name]);
+				} else {
+					$left[$activation][$name] = $both;
+				}
+			}
+		}
+
 		foreach ($right as $activation => $names) {
 			foreach ($names as $name => $ids) {
-				$left[$activation][$name] = ($left[$activation][$name] ?? []) + $ids;
+				if (strncmp($name, self::MUST, 6) !== 0) {
+					$left[$activation][$name] = ($left[$activation][$name] ?? []) + $ids;
+				}
+			}
+
+			if (($left[$activation] ?? null) === []) {
+				unset($left[$activation]);
 			}
 		}
 

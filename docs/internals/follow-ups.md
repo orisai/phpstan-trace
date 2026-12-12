@@ -39,9 +39,12 @@ core side.
   - step 7, the consumers' clone models: a domain states what a clone copies (`CallEffect::cloned()`), such as a
     component-model container's deep clone of its children; the forms domain's clone is open today (question 4 of
     step 6, confirmed 2026-12-04; phpstan-nette's follow-ups, "Forms");
-  - step 8, strong updates and the traced object's own fields (B2, B3, B6, decision 6.6): field stores and reference
-    groups still unite (`PathState::withField()`, `Values::toLocal()`) and `$this`'s fields are not kept. An answer
-    change;
+  - step 8, strong updates and the traced object's own fields (B2, B3, B6, decision 6.6): built 2026-12-12
+    ([general-semantics.md](general-semantics.md#step-8-strong-updates-and-thiss-fields-2026-12-12)). Left weak, each
+    by design until a consumer needs more: a field of a clone (one id for every clone a statement makes), of an
+    allocation whose `new` ran again, of a domain's object, through `__set()` or a set hook; an element of a property;
+    a static property. Open for the owner: whether a driver entering a public method should hand the core the
+    fields its constructor wrote (today it hands what it holds, so a field read before a write is the domain's);
   - step 9, locals carrying shapes for properties and handler parameters (the owner's "local answers carry the shape"):
     needs steps 7 and 8, `CallEffect::creatingChild()` models for the adds and `ObjectFacts::modifiedBetween()` in place
     of phpstan-nette's `ReadPoint::holders()`/`aliasOf()`.
