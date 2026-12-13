@@ -22,6 +22,7 @@ use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function fwrite;
+use function get_cfg_var;
 use function get_class;
 use function getcwd;
 use function getenv;
@@ -40,6 +41,7 @@ use function mkdir;
 use function php_ini_loaded_file;
 use function proc_close;
 use function proc_open;
+use function putenv;
 use function rename;
 use function serialize;
 use function sha1;
@@ -55,17 +57,20 @@ use const PHP_BINARY;
 use const PHP_OS_FAMILY;
 use const STDERR;
 
-// Runs jobs in subprocesses booting the configuration of this PHPStan process, where it cannot fork (ForkedRunner): each
-// takes its share of the jobs, every n-th of them, and runs it with the job service of its own container. A subprocess
-// is PHPStan's main script with the diagnose command and the options of this process's command line a container depends
-// on, started with the PHP binary and settings PHPStan's own spawned workers get (ProcessHelper::getWorkerCommand()),
-// and SpawnedJobs runs its jobs. Jobs and results travel through files named by a digest of the share; a job of a
-// subprocess that failed is run again in this process. A job's result travels as a serialized scalar or array.
+// Runs jobs in subprocesses booting the container of this PHPStan process, where it cannot fork (ForkedRunner): each
+// takes its share of the jobs, every n-th of them, and runs it with the job service of that container. A subprocess is
+// PHPStan's main script with the diagnose command and the options of this process's command line a container depends
+// on, started with the PHP binary and settings PHPStan's own spawned workers get (ProcessHelper::getWorkerCommand()) and
+// the environment this process built its container in, and SpawnedJobs runs its jobs. Where
+// the container of the diagnose command is not this process's (paths of the command line, a baseline generated, editor
+// mode), the subprocess builds this one again (SpawnedContainer). Jobs and results travel through files named by a
+// digest of the share; a job of a subprocess that failed is run again in this process. A job's result travels as a
+// serialized scalar or array.
 final class SpawnedRunner
 {
 
-	// Names the file of a subprocess's share; no other process has it.
-	public const ENVIRONMENT = 'ORISAI_TRACE_SPAWNED_JOBS';
+	// Names the file of a subprocess's share, as a setting of its PHP command line (`-d`); no other process has it.
+	public const SHARE = 'orisai_trace.spawned_jobs';
 
 	// The options of `analyse` a subprocess's container depends on, which `diagnose` takes too: [long, short].
 	private const FORWARDED_OPTIONS = [['configuration', 'c'], ['level', 'l'], ['autoload-file', 'a']];
@@ -84,6 +89,8 @@ final class SpawnedRunner
 	/** @var list<string>|null */
 	private ?array $command;
 
+	private SpawnedContainer $container;
+
 	private ?ClassHierarchy $hierarchy;
 
 	private ?int $resolvedWorkers = null;
@@ -98,8 +105,8 @@ final class SpawnedRunner
 	/** @var (callable(string): void)|null */
 	private $notify = null;
 
-	// $command: the command line of the PHPStan process whose configuration the subprocesses boot, as $_SERVER['argv']
-	// holds it; null where it is none.
+	// $command: the command line of the PHPStan process whose container ($container) the subprocesses boot, as
+	// $_SERVER['argv'] holds it; null where it is none.
 
 	/**
 	 * @param int|string $maximumProcesses
@@ -112,6 +119,7 @@ final class SpawnedRunner
 		string $directory,
 		string $label,
 		?array $command,
+		SpawnedContainer $container,
 		?ClassHierarchy $hierarchy = null
 	)
 	{
@@ -121,18 +129,15 @@ final class SpawnedRunner
 		$this->directory = $directory;
 		$this->label = $label;
 		$this->command = $command;
+		$this->container = $container;
 		$this->hierarchy = $hierarchy;
 	}
 
-	// Of the PHPStan command this process runs; none where a subprocess's container would differ from this process's:
-	// where it runs another program (a test), analyses one file in place of another (--tmp-file), which a subprocess
-	// would read from disk, analyses paths of its command line, or generates a baseline, which the diagnose command takes
-	// neither of.
+	// Of the PHPStan command this process runs; none where it runs another program (a test), which has no main script a
+	// subprocess could start.
 
 	/**
 	 * @param int|string $maximumProcesses
-	 * @param list<string> $analysedPaths
-	 * @param list<string> $analysedPathsFromConfig
 	 */
 	public static function create(
 		?int $workers,
@@ -140,22 +145,31 @@ final class SpawnedRunner
 		CpuCoreCounter $cpuCoreCounter,
 		string $directory,
 		string $label,
-		?string $singleReflectionFile,
-		array $analysedPaths = [],
-		array $analysedPathsFromConfig = [],
-		?string $generateBaselineFile = null,
+		Container $container,
 		?ClassHierarchy $hierarchy = null
 	): self
 	{
 		/** @var list<string>|null $command */
-		$command = defined('__PHPSTAN_RUNNING__')
-			&& $singleReflectionFile === null
-			&& $analysedPaths === $analysedPathsFromConfig
-			&& $generateBaselineFile === null
-				? $_SERVER['argv'] ?? null
-				: null;
+		$command = defined('__PHPSTAN_RUNNING__') ? $_SERVER['argv'] ?? null : null;
 
-		return new self($workers, $maximumProcesses, $cpuCoreCounter, $directory, $label, $command, $hierarchy);
+		return new self(
+			$workers,
+			$maximumProcesses,
+			$cpuCoreCounter,
+			$directory,
+			$label,
+			$command,
+			SpawnedContainer::of($container),
+			$hierarchy,
+		);
+	}
+
+	// The file of this process's share where it is a subprocess of a SpawnedRunner.
+	public static function share(): ?string
+	{
+		$share = get_cfg_var(self::SHARE);
+
+		return is_string($share) && $share !== '' ? $share : null;
 	}
 
 	public function getWorkers(): int
@@ -164,7 +178,7 @@ final class SpawnedRunner
 			$this->command === null
 			|| !isset($this->command[0])
 			|| !is_file($this->command[0])
-			|| getenv(self::ENVIRONMENT) !== false
+			|| self::share() !== null
 			|| !self::canSpawn()
 		) {
 			return 1;
@@ -237,10 +251,13 @@ final class SpawnedRunner
 			@mkdir($this->directory, 0777, true);
 		}
 
-		// Names the snapshot of the class hierarchy in the environment the subprocesses inherit, so none of them builds it.
+		// Names the snapshot of the class hierarchy in the environment of the processes this one starts, PHPStan's spawned
+		// workers, and on the command line of the subprocesses, so none of them builds it.
 		if ($this->hierarchy !== null) {
 			$this->hierarchy->prepare();
 		}
+
+		$hierarchy = getenv(ClassHierarchy::ENVIRONMENT);
 
 		$shares = [];
 		foreach ($jobs as $index => $name) {
@@ -251,23 +268,31 @@ final class SpawnedRunner
 		$found = [];
 		$failures = [];
 		try {
-			foreach ($shares as $index => $share) {
-				$digest = sha1(serialize([getmypid(), $this->label, get_class($job), $index, $share]));
-				$base = $this->directory . '/' . $digest;
-				file_put_contents($base . '.jobs', serialize([
-					'class' => get_class($job),
-					'jobs' => $share,
-					'result' => $base . '.result',
-				]));
-				$process = $this->spawn($base, $index + 1);
-				if ($process === null) {
-					@unlink($base . '.jobs');
+			// The subprocesses inherit the environment this process built its container in, which names the compiled class
+			// of the container, so none of them compiles it again.
+			$restored = self::putEnvironment($this->container->environmentChanges());
+			try {
+				foreach ($shares as $index => $share) {
+					$digest = sha1(serialize([getmypid(), $this->label, get_class($job), $index, $share]));
+					$base = $this->directory . '/' . $digest;
+					file_put_contents($base . '.jobs', serialize([
+						'class' => get_class($job),
+						'jobs' => $share,
+						'result' => $base . '.result',
+						'container' => $this->container->toArray(),
+					]));
+					$process = $this->spawn($base, $index + 1, is_string($hierarchy) ? $hierarchy : null);
+					if ($process === null) {
+						@unlink($base . '.jobs');
 
-					continue;
+						continue;
+					}
+
+					$started[$index] = [$process, $base];
+					$this->spawns++;
 				}
-
-				$started[$index] = [$process, $base];
-				$this->spawns++;
+			} finally {
+				self::putEnvironment($restored);
 			}
 
 			if ($meanwhile !== null) {
@@ -306,8 +331,8 @@ final class SpawnedRunner
 		return $results;
 	}
 
-	// In a subprocess: runs the jobs of the share the environment names with the job service of the container, and writes
-	// their results.
+	// In a subprocess: runs the jobs of the share its command line names with the job service of the main process's
+	// container, and writes their results.
 	public static function work(Container $container, string $share): void
 	{
 		$data = @unserialize((string) @file_get_contents($share), ['allowed_classes' => false]);
@@ -320,6 +345,8 @@ final class SpawnedRunner
 		$result = $data['result'];
 		$class = $data['class'];
 		try {
+			$container = SpawnedContainer::fromArray(is_array($data['container'] ?? null) ? $data['container'] : [])
+				->boot($container);
 			if (!is_a($class, SpawnedJob::class, true)) {
 				throw new RuntimeException(sprintf('%s is no %s.', $class, SpawnedJob::class));
 			}
@@ -358,7 +385,7 @@ final class SpawnedRunner
 	/**
 	 * @return list<string>
 	 */
-	public function subprocessCommand(int $worker): array
+	public function subprocessCommand(int $worker, string $share, ?string $hierarchy): array
 	{
 		$command = [PHP_BINARY];
 		$phpIni = php_ini_loaded_file();
@@ -379,6 +406,14 @@ final class SpawnedRunner
 			$command[] = 'extension=\'' . $turboExtension . '\'';
 			$command[] = '-d';
 			$command[] = TurboExtensionSelector::EXTENSION_PATH_INI . '=\'' . $turboExtension . '\'';
+		}
+
+		$command[] = '-d';
+		$command[] = self::SHARE . '=\'' . $share . '\'';
+		// The snapshot of the class hierarchy PHPStan's own spawned workers find in their environment.
+		if ($hierarchy !== null && $hierarchy !== '') {
+			$command[] = '-d';
+			$command[] = ClassHierarchy::SETTING . '=\'' . $hierarchy . '\'';
 		}
 
 		$pid = getmypid();
@@ -441,16 +476,13 @@ final class SpawnedRunner
 	/**
 	 * @return resource|null
 	 */
-	private function spawn(string $base, int $worker)
+	private function spawn(string $base, int $worker, ?string $hierarchy)
 	{
-		$environment = getenv();
-		$environment[self::ENVIRONMENT] = $base . '.jobs';
 		$process = @proc_open(
-			$this->subprocessCommand($worker),
+			$this->subprocessCommand($worker, $base . '.jobs', $hierarchy),
 			[0 => ['pipe', 'r'], 1 => ['file', $base . '.out', 'w'], 2 => ['file', $base . '.err', 'w']],
 			$pipes,
 			(string) getcwd(),
-			$environment,
 		);
 		if (!is_resource($process)) {
 			return null;
@@ -495,6 +527,25 @@ final class SpawnedRunner
 			$status,
 			$lines === [] ? '' : ': ' . implode(' ', array_map('trim', array_slice($lines, -3))),
 		);
+	}
+
+	// Puts the variables into the environment of this process (null removes one) and returns those they replaced. A
+	// process started meanwhile inherits them; proc_open() with an environment of its own would leave out the empty ones.
+
+	/**
+	 * @param array<string, string|null> $variables
+	 * @return array<string, string|null>
+	 */
+	private static function putEnvironment(array $variables): array
+	{
+		$replaced = [];
+		foreach ($variables as $name => $value) {
+			$current = getenv($name);
+			$replaced[$name] = is_string($current) ? $current : null;
+			putenv($value === null ? $name : $name . '=' . $value);
+		}
+
+		return $replaced;
 	}
 
 	private static function canSpawn(): bool

@@ -266,8 +266,9 @@ read through PHPStan's reflection.
 The index is built in the main process before analysis: `ClassHierarchyMetaExtension::getHash()` (PHPStan calls it
 once in the coordinator) prepares it in every project type (since 2026-12-08) and returns a constant, so the meta hash
 never throws the result cache away. The build is written to a snapshot the workers read (environment variable
-`ORISAI_TRACE_CLASS_HIERARCHY=<pid>:<path>`, ignored by the process whose pid it names), so a spawned worker never
-rebuilds. The snapshot is named by a digest of its inputs (each scanned file's path, facts-store version and content
+`ORISAI_TRACE_CLASS_HIERARCHY=<pid>:<path>`, ignored by the process whose pid it names; a `SpawnedRunner`'s
+subprocesses get the same as the setting `-d orisai_trace.class_hierarchy`, [architecture.md](architecture.md#spawned-workers)),
+so a spawned worker never rebuilds. The snapshot is named by a digest of its inputs (each scanned file's path, facts-store version and content
 hash, and whether it is test code: `snapshot-<sha1>.ser`); a run whose inputs did not change keeps the file instead of
 writing it again (`stats()['snapshotWritten']`), and a run writing a new one deletes the other snapshots older than an
 hour (`ClassHierarchyTest::testARunWithTheSameInputsReusesTheSnapshot`).

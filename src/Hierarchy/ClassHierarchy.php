@@ -11,6 +11,7 @@ use function count;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
+use function get_cfg_var;
 use function getenv;
 use function getmypid;
 use function glob;
@@ -55,6 +56,9 @@ final class ClassHierarchy
 {
 
 	public const ENVIRONMENT = 'ORISAI_TRACE_CLASS_HIERARCHY';
+
+	// The same, as a setting of the PHP command line (`-d`), which a SpawnedRunner's subprocesses get in its place.
+	public const SETTING = 'orisai_trace.class_hierarchy';
 
 	// How long another snapshot stays after a new one is written: a run started on the same tmpDir meanwhile still reads
 	// its own.
@@ -421,17 +425,21 @@ final class ClassHierarchy
 	 */
 	private function snapshot(): ?array
 	{
-		$environment = getenv(self::ENVIRONMENT);
-		if (!is_string($environment) || $environment === '') {
+		$reference = get_cfg_var(self::SETTING);
+		if (!is_string($reference) || $reference === '') {
+			$reference = getenv(self::ENVIRONMENT);
+		}
+
+		if (!is_string($reference) || $reference === '') {
 			return null;
 		}
 
-		$separator = strpos($environment, ':');
-		if ($separator === false || substr($environment, 0, $separator) === (string) getmypid()) {
+		$separator = strpos($reference, ':');
+		if ($separator === false || substr($reference, 0, $separator) === (string) getmypid()) {
 			return null;
 		}
 
-		$contents = @file_get_contents(substr($environment, $separator + 1));
+		$contents = @file_get_contents(substr($reference, $separator + 1));
 		$index = $contents === false ? false : @unserialize($contents, ['allowed_classes' => false]);
 
 		return is_array($index) && isset($index['declarations'], $index['byName'], $index['byFile'], $index['children'])

@@ -25,8 +25,8 @@ Additions to the study's list, each deliberate:
 - the whole of `Support` but its three helpers: `OpenQuestions`, `QuestionMemo`, `ForkedRunner` and the moved support.
 - `Support\SpawnedRunner`, `Support\SpawnedJob` (2026-12-13): `ForkedRunner`'s sibling where the process cannot fork,
   subprocesses booting the configuration that run a job service of the dependent's (phpstan-nette's
-  `PreAnalysisFactsJob`). `SpawnedJobs`, their entry point, and `BuildProcesses`, the process count both runners share,
-  are internal.
+  `PreAnalysisFactsJob`). `SpawnedJobs`, their entry point, `SpawnedContainer`, the main process's container a
+  subprocess builds again, and `BuildProcesses`, the process count both runners share, are internal.
 
 Added for the dependents' steps 2 and 3 of the general semantics migration ([general-semantics.md](general-semantics.md#5-migration-order),
 2026-11-30), not consumed by a dependent yet: the variable effects query, `Facts\{VariableEffects, VariableEffect,

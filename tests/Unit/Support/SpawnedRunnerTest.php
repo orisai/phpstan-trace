@@ -2,6 +2,8 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
+use OriPhpstan\Trace\Hierarchy\ClassHierarchy;
+use OriPhpstan\Trace\Support\SpawnedContainer;
 use OriPhpstan\Trace\Support\SpawnedRunner;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
@@ -20,7 +22,6 @@ use function getmypid;
 use function ini_get;
 use function is_dir;
 use function mkdir;
-use function putenv;
 use function range;
 use function scandir;
 use function sys_get_temp_dir;
@@ -51,20 +52,31 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 		parent::tearDown();
 	}
 
-	public function testSubprocessesBootTheConfigurationAndAnswerInTheOrderOfTheJobs(): void
+	/**
+	 * @return list<string>
+	 */
+	public static function getAdditionalConfigFiles(): array
+	{
+		return [__DIR__ . '/Spawned/spawned-runner.neon'];
+	}
+
+	public function testSubprocessesBootTheContainerOfThisProcessAndAnswerInTheOrderOfTheJobs(): void
 	{
 		$runner = $this->runner(3);
 		$jobs = self::jobs('job', 10);
 
-		/** @var array<string, array{string, int, string, string}> $results */
+		/** @var array<string, array{string, int, string, string, int}> $results */
 		$results = $runner->run($jobs, $this->job(), 3);
 
 		self::assertSame($jobs, array_keys($results));
 		$pids = [];
-		foreach ($results as $job => [$echoed, $pid, $tmpDir, $memoryLimit]) {
+		foreach ($results as $job => [$echoed, $pid, $tmpDir, $memoryLimit, $workers]) {
 			self::assertSame($job, $echoed);
-			self::assertSame($this->directory . '/tmp', $tmpDir, 'the container of the same configuration');
+			// The diagnose command builds the container of the configuration its options name, which is not this
+			// process's: the subprocess builds this one.
+			self::assertSame(self::getContainer()->getParameter('tmpDir'), $tmpDir, 'the container of this process');
 			self::assertSame(ini_get('memory_limit'), $memoryLimit);
+			self::assertSame(1, $workers, 'a subprocess spawns none');
 			$pids[$pid] = true;
 		}
 
@@ -81,7 +93,7 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 		$runner = $this->runner(2);
 		$jobs = ['exit', 'throw', 'job-1', 'job-2'];
 
-		/** @var array<string, array{string, int, string, string}> $results */
+		/** @var array<string, array{string, int, string, string, int}> $results */
 		$results = $runner->run($jobs, $this->job(), 2);
 
 		self::assertSame($jobs, array_keys($results));
@@ -106,7 +118,7 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 		};
 
 		$runner->run(self::jobs('job', 4), $this->job(), 2, $count);
-		/** @var array<string, array{string, int, string, string}> $results */
+		/** @var array<string, array{string, int, string, string, int}> $results */
 		$results = $runner->run(self::jobs('job', 4), $this->job(), 1, $count);
 
 		self::assertSame(2, $meanwhile);
@@ -117,27 +129,34 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 		))));
 	}
 
-	public function testNothingIsSpawnedOutsideAPhpstanCommandNorInASubprocess(): void
+	public function testNothingIsSpawnedOutsideAPhpstanCommand(): void
 	{
-		$runner = new SpawnedRunner(4, 'auto', self::cores(), $this->directory . '/workers', 'test', null);
+		$runner = new SpawnedRunner(
+			4,
+			'auto',
+			self::cores(),
+			$this->directory . '/workers',
+			'test',
+			null,
+			self::spawnedContainer(),
+		);
 		self::assertSame(1, $runner->getWorkers());
 		$runner->run(self::jobs('job', 4), $this->job(), 4);
 		self::assertSame(0, $runner->getSpawns());
 
 		self::assertSame(
 			1,
-			SpawnedRunner::create(4, 'auto', self::cores(), $this->directory, 'test', null)->getWorkers(),
+			SpawnedRunner::create(
+				4,
+				'auto',
+				self::cores(),
+				$this->directory,
+				'test',
+				self::getContainer(),
+			)->getWorkers(),
 		);
-
 		self::assertSame(4, $this->runner(4)->getWorkers());
-		putenv(SpawnedRunner::ENVIRONMENT . '=' . $this->directory . '/share.jobs');
-		try {
-			self::assertSame(1, $this->runner(4)->getWorkers());
-		} finally {
-			putenv(SpawnedRunner::ENVIRONMENT);
-		}
-
-		self::assertFalse(getenv(SpawnedRunner::ENVIRONMENT));
+		self::assertNull(SpawnedRunner::share());
 	}
 
 	public function testWorkersAreWorthSpawningForEnoughJobsOnly(): void
@@ -165,9 +184,9 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 			'--memory-limit=2G',
 			'--',
 			'-csrc',
-		]);
+		], self::spawnedContainer());
 
-		$command = $runner->subprocessCommand(1);
+		$command = $runner->subprocessCommand(1, '/the share.jobs', '1:/the snapshot.ser');
 		$script = array_search('bin/phpstan', $command, true);
 		self::assertIsInt($script);
 		self::assertSame(
@@ -176,6 +195,8 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 		);
 		self::assertContains('memory_limit=' . ini_get('memory_limit'), $command);
 		self::assertContains('phpstan.restarted=1', $command, 'the subprocess does not restart itself');
+		self::assertContains(SpawnedRunner::SHARE . "='/the share.jobs'", $command);
+		self::assertContains(ClassHierarchy::SETTING . "='1:/the snapshot.ser'", $command);
 	}
 
 	private function runner(int $workers): SpawnedRunner
@@ -185,7 +206,7 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 			'analyse',
 			'-c',
 			$this->config(),
-		]);
+		], self::spawnedContainer());
 		$runner->notifyWith(function (string $message): void {
 			$this->notices[] = $message;
 		});
@@ -195,7 +216,12 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 
 	private function job(): EchoJob
 	{
-		return new EchoJob($this->directory . '/tmp');
+		return new EchoJob($this->directory . '/tmp', $this->runner(1));
+	}
+
+	private static function spawnedContainer(): SpawnedContainer
+	{
+		return SpawnedContainer::of(self::getContainer());
 	}
 
 	private function config(): string

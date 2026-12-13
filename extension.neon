@@ -49,10 +49,6 @@ services:
 			maximumProcesses: %parallel.maximumNumberOfProcesses%
 			directory: %tmpDir%/orisai-trace/workers
 			label: orisai/phpstan-trace
-			singleReflectionFile: %singleReflectionFile%
-			analysedPaths: %analysedPaths%
-			analysedPathsFromConfig: %analysedPathsFromConfig%
-			generateBaselineFile: %generateBaselineFile%
 			hierarchy: @orisai.trace.classHierarchy
 		autowired: false
 
