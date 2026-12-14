@@ -3,11 +3,8 @@
 namespace OriPhpstan\Trace\Facts;
 
 /**
- * What the scope tier knows of one argument of a call: whether the callee reads it (a by-value parameter reads, a
- * by-reference one that creates the variable does not) and writes it (a by-reference parameter: CERTAIN where the callee
- * promises an out type, through `@param-out`, a parameter-out extension or PHPStan's own model, POSSIBLE otherwise;
- * a by-value parameter: NEVER), and the facts these tiers come from, each on its own: how the parameter is passed, where
- * its out type comes from, and whether PHPStan's walk wrote the argument back.
+ * What the scope tier knows of one argument of a call: how surely the callee reads and writes it, and the facts these
+ * tiers come from (how the parameter is passed, the out type's source, whether PHPStan wrote the argument back).
  */
 final class ArgumentScope
 {
@@ -76,7 +73,9 @@ final class ArgumentScope
 		return $this->outType;
 	}
 
-	/** How the parameter is passed (BY_VALUE, CREATES_VARIABLE, READS_ARGUMENT); null when the feeds disagreed. */
+	/**
+	 * @return string|null BY_VALUE, CREATES_VARIABLE or READS_ARGUMENT; null when the feeds disagreed
+	 */
 	public function getPassing(): ?string
 	{
 		return $this->passing;
@@ -88,8 +87,8 @@ final class ArgumentScope
 	}
 
 	/**
-	 * Where the out type comes from (OUT_EXTENSION, OUT_PARAM_OUT, OUT_BUILTIN); null without one or when the feeds
-	 * disagreed.
+	 * @return string|null OUT_EXTENSION, OUT_PARAM_OUT or OUT_BUILTIN; null without an out type or when the feeds
+	 *     disagreed
 	 */
 	public function getOutTypeSource(): ?string
 	{
@@ -97,9 +96,8 @@ final class ArgumentScope
 	}
 
 	/**
-	 * Whether a PHPStan walk fed wrote the argument back into its variable (a virtual assignment after the call: every
-	 * parameter that creates the variable, and the built-in functions PHPStan models, `sort()`, `array_push()`,
-	 * `shuffle()`; not `end()`). False until one was fed, so complete once the walk of the body was (ScopeFacts::isComplete()).
+	 * Whether a PHPStan walk fed wrote the argument back into its variable (a virtual assignment after the call).
+	 * False until one was fed, so complete once the walk of the body was (ScopeFacts::isComplete()).
 	 */
 	public function isWrittenBack(): bool
 	{

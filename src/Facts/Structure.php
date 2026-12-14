@@ -17,9 +17,8 @@ use function count;
 use function spl_object_id;
 
 /**
- * The statements of a body holding each node it evaluates, from the pass that built its effects: the statement lists
- * from the body to the node with the index in each, whether a statement is an earlier sibling of one on the way, the
- * loop and the try around a node; and which closure the body declares holds a node of another body.
+ * The statements of a body holding each node it evaluates, from the pass that built its effects: the lists and indexes
+ * from the body to the node, the loop and try around it, the closure holding a node of another body.
  */
 final class Structure
 {

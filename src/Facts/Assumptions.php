@@ -11,11 +11,8 @@ use function spl_object_id;
 use function sprintf;
 
 /**
- * What a consumer knows a call, include or eval of a body does to a variable and the core cannot: it CERTAINLY writes
- * it (on every path of the operation), POSSIBLY writes it, or does NEVER. An assumption replaces the core's own effects
- * of that operation on that variable (an include's may-write of every variable, a by-reference argument's may-write) in
- * the answers asked with it. Immutable; the answers are memoised per assumptions object, so one object asked many
- * questions computes each variable once. Held by the answers of one body; its nodes must be that body's.
+ * What a consumer knows a call, include or eval of a body does to a variable and the core cannot: it writes it CERTAIN,
+ * POSSIBLE or NEVER, in place of the core's own effects of that operation on it. Its nodes must be the body's.
  */
 final class Assumptions
 {
@@ -128,7 +125,9 @@ final class Assumptions
 		return $nodes;
 	}
 
-	/** How surely the operation writes the variable by assumption, null when nothing is assumed. */
+	/**
+	 * @return int|null how surely the operation writes the variable by assumption, null when nothing is assumed
+	 */
 	public function tierAt(Node $operation, string $name): ?int
 	{
 		$known = $this->operations[spl_object_id($operation)] ?? null;

@@ -5,10 +5,8 @@ namespace OriPhpstan\Trace\Facts;
 use PhpParser\Node;
 
 /**
- * One effect that may have given a variable the value it has at a point: a write, an update, an unset, a bind, a
- * may-write, a write through an offset or property that defined an undefined variable (or, asked with throughs,
- * modified a defined one), an operation a consumer's assumption says writes it, or the body's entry leaving it
- * undefined (no effect).
+ * One effect that may have given a variable its value at a point: a write, update, unset, bind or may-write, a write
+ * through that defined it (with throughs, one that modified it too), an operation assumed to write it, or the entry.
  */
 final class ReachingWrite
 {

@@ -60,21 +60,15 @@ use function count;
 use function end;
 
 /**
- * Feeds a body's scope tier from a PHPStan walk the consumer already runs: called with each node and its scope (a rule,
- * a collector or a node callback; PHPStan's first-class callable nodes stand for their calls), it answers the body's calls (callee resolved, a `never` call, each argument's read
- * and write by the parameter it binds: by value, by reference, promised by an out type, `@param-out`, a parameter-out
- * extension) and its conditions PHPStan decides. Nodes not of the body (a declared function-like's) are skipped. Only
- * PHPStan's public API: the scope's types and method reflections, the reflection provider, the parameter acceptor
- * selection, the parameter-out extensions by their tags.
+ * Feeds a body's scope tier from a PHPStan walk the consumer already runs (a rule, a collector or a node callback): the
+ * body's calls, conditions and loops PHPStan decides. Nodes of a declared function-like are skipped.
  */
 final class ScopeFeed
 {
 
 	/**
 	 * The listed side effects touching no object a body holds: output and other I/O, reads of global state, time and
-	 * randomness, sleeping, warnings, and the named parts of global state that hold no objects. PHPStan's own reading
-	 * (a warning may reach an error handler, I/O a stream wrapper, output an output buffer's callback, as for its pure
-	 * functions).
+	 * randomness, sleeping, warnings, and the named parts of global state that hold no objects.
 	 */
 	private const OBJECTLESS_EFFECTS = [
 		SideEffects::IO,
@@ -107,8 +101,8 @@ final class ScopeFeed
 	private ?Finality $finality;
 
 	/**
-	 * Without $finality, and in an open project (where no evidence proves the absence of an override), only the language
-	 * binds a callee (the `final` keyword).
+	 * @param Finality|null $finality the closed project's class hierarchy; without it, and in an open project, only the
+	 *     language binds a callee (the `final` keyword)
 	 */
 	public function __construct(
 		ReflectionProvider $reflectionProvider,
@@ -125,8 +119,11 @@ final class ScopeFeed
 	}
 
 	/**
-	 * $into: the scope tier fed instead of the facts' own (a ScopePass staging a walk it may not keep). A trait method's
-	 * walk in a class using it feeds the tier of that class too (ScopeFacts::inContext()).
+	 * Feeds the node; a trait method's walk in a class using it feeds the tier of that class too
+	 * (ScopeFacts::inContext()).
+	 *
+	 * @param ScopeFacts|null $into the scope tier fed instead of the facts' own (a ScopePass staging a walk it may not
+	 *     keep)
 	 */
 	public function feed(Node $node, Scope $scope, VariableEffects $facts, ?ScopeFacts $into = null): void
 	{
@@ -228,15 +225,11 @@ final class ScopeFeed
 	}
 
 	/**
-	 * The walk of a file's top level ended: PHPStan hands no node after it (FileNode comes before the walk;
-	 * ExecutionEndNode and the return statements nodes end function-likes only), so the consumer says it, once the walk
-	 * of the statements returned (its own processFileNodes() pass, or PHPStan's analysis of the file: a rule on the
-	 * collected data). What counts: the facts of the top level built over exactly these statements (a `{main}`
-	 * function holding them); the closures and arrow functions it declares, walked with it, complete with it; the
-	 * functions, methods and classes it declares are bodies of their own. False when the facts are not of these
-	 * statements.
+	 * The walk of a file's top level ended: the consumer says it once the walk of the statements returned, as PHPStan
+	 * hands no node after a top level. The closures and arrow functions it declares complete with it.
 	 *
 	 * @param array<Node\Stmt> $stmts
+	 * @return bool false when the facts are not of these statements
 	 */
 	public function completeFile(array $stmts, VariableEffects $facts): bool
 	{
@@ -407,15 +400,12 @@ final class ScopeFeed
 	}
 
 	/**
-	 * What PHPStan knows a call does to objects: a callee without side effects (pure, `@phpstan-pure`) modifies nothing;
-	 * a callee the call binds (listedEffect()) does only what its listed side effects say; a method of an immutable
-	 * class (`@immutable`, `@readonly`, a readonly class) never modifies its receiver; a method returning `$this`
-	 * returns its receiver; one never modifying its receiver and returning `static` or its own class may return a copy
-	 * or the receiver (decided only by its body or a model). unserialize() returns new objects. Null when nothing is
-	 * known (the core's default: anything).
+	 * What PHPStan knows a call does to objects: purity, the listed side effects of a callee the call binds, an
+	 * immutable receiver's class, a fluent (`$this`) or copying (`static`) result.
 	 *
 	 * @param FunctionReflection|ExtendedMethodReflection|null $callee
 	 * @param list<Arg> $args
+	 * @return CallEffect|null null when nothing is known (the core's default: anything)
 	 */
 	private function effect(
 		Expr\CallLike $node,
@@ -468,15 +458,12 @@ final class ScopeFeed
 	}
 
 	/**
-	 * The side effects PHPStan lists of a callee the call binds, no subclass replacing it: a function, the constructor of
-	 * a named class, a static call of a named class, a private or final method, a method of final classes. The effects
-	 * of a callable the callee is handed are not its own (a called parameter, a parameter declared callable): null. Only
-	 * effects touching no object the body holds (OBJECTLESS_EFFECTS): nothing modified, no unknown code run. Otherwise
-	 * the receiver is never modified without `writes-this`, an argument never without a write of its parameter; unknown
-	 * code still runs. Null when PHPStan's answer leaves every effect open.
+	 * The side effects PHPStan lists of a callee the call binds, no subclass replacing it.
 	 *
 	 * @param FunctionReflection|ExtendedMethodReflection $callee
 	 * @param list<Arg> $args
+	 * @return CallEffect|null null for a callable the callee is handed, and when PHPStan's answer leaves every effect
+	 *     open
 	 */
 	private function listedEffect(
 		Expr\CallLike $node,
@@ -524,10 +511,11 @@ final class ScopeFeed
 	}
 
 	/**
-	 * Whether no other code can replace the callee: true when the language binds it, false when only the closed project's
-	 * class hierarchy does (Hierarchy\Finality), null when it may be replaced.
+	 * Whether no other code can replace the callee.
 	 *
 	 * @param FunctionReflection|ExtendedMethodReflection $callee
+	 * @return bool|null true when the language binds it, false when only the closed project's class hierarchy does
+	 *     (Hierarchy\Finality), null when it may be replaced
 	 */
 	private function boundByCall(Expr\CallLike $node, $callee, Scope $scope): ?bool
 	{

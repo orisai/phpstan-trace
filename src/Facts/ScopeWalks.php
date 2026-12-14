@@ -14,9 +14,7 @@ use PHPStan\Reflection\ReflectionProvider;
 
 /**
  * The scope walks of bodies PHPStan is not analysing when they are asked about (a body a trace enters before or beside
- * PHPStan's analysis of its file): a PHPStan walk of a method or function of a parsed file, entered for the class
- * declaring it (a trait's method for a class using it), or of a file's top level, for a ScopePass. The walk uses
- * PHPStan internals (NodeScopeWalk, the only class doing so).
+ * PHPStan's analysis of its file), for a ScopePass.
  */
 final class ScopeWalks
 {

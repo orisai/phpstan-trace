@@ -5,12 +5,8 @@ namespace OriPhpstan\Trace\Facts;
 use PhpParser\Node;
 
 /**
- * An object a body names, by where it comes from: created by the body (new, a clone, a copy a call returns, a child a
- * call creates, a closure, a call known to return a new object) or from outside ($this, a parameter, a captured
- * variable, a call's result of unknown identity, an exception caught, an iterated value, a value read from a place the
- * body does not follow: a field of an object from outside, a global, a variable unknown code may have rebound). An
- * object from outside stands for the value whatever it is (it may be no object). A summary stands for the objects an
- * earlier run of its site created (in a loop): never one object.
+ * An object a body names, by where it comes from (its kind): created by the body, or from outside, standing for the
+ * value whatever it is (it may be no object).
  */
 final class LocalObject
 {
@@ -99,14 +95,16 @@ final class LocalObject
 	}
 
 	/**
-	 * The node creating or bringing it: the `new`, clone, call, closure, catch, foreach or read; null for `$this` and
-	 * parameters.
+	 * The node creating or bringing it: the `new`, clone, call, closure, catch, foreach or read.
+	 *
+	 * @return Node|null null for `$this` and parameters
 	 */
 	public function getNode(): ?Node
 	{
 		return $this->node;
 	}
 
+	/** Whether it stands for the objects an earlier run of its site created (in a loop): never one object. */
 	public function isSummary(): bool
 	{
 		return $this->summary;

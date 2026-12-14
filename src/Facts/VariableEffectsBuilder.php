@@ -140,16 +140,16 @@ final class VariableEffectsBuilder
 		Include_::TYPE_REQUIRE_ONCE => 'require_once',
 	];
 
-	/**
-	 * How the scope decides a condition: its boolean value, whether its left side is set and not null (`??`), whether
-	 * the subject is identical to it (a match arm) or equal (a switch case).
-	 */
+	/** By the condition's boolean value. */
 	public const CONDITION_BOOLEAN = 'boolean';
 
+	/** By whether its left side is set and not null (`??`). */
 	public const CONDITION_COALESCE = 'coalesce';
 
+	/** By whether the subject is identical to it (a match arm). */
 	public const CONDITION_MATCH = 'match';
 
+	/** By whether the subject is equal to it (a switch case). */
 	public const CONDITION_SWITCH = 'switch';
 
 	/** @var list<VariableEffect> */
@@ -1549,9 +1549,6 @@ final class VariableEffectsBuilder
 		$this->scopeFunction($call, $function, $args, new Reason(Reason::SCOPE_BY_NAME, $function), true);
 	}
 
-	// The flow: blocks of effects run in order, successors between them; a position is a block and how many of its
-	// effects ran.
-
 	/**
 	 * A new block; inside a try, a position of it that may throw throws to the try's handler, unless it is the try's own
 	 * structure.
@@ -1655,9 +1652,11 @@ final class VariableEffectsBuilder
 	}
 
 	/**
-	 * An operation without an effect of its own (a call, an include, an eval, which may throw: a position of its own
-	 * inside a try; a clone, which does not), where an effect a consumer assumes for it happens (ControlFlow::OPERATION -
-	 * its index).
+	 * An operation without an effect of its own, where an effect a consumer assumes for it happens
+	 * (ControlFlow::OPERATION minus its index).
+	 *
+	 * @param bool $throws a call, an include or an eval may throw (a position of its own inside a try); a clone does
+	 *     not
 	 */
 	private function operation(Node $node, bool $throws = true): void
 	{
@@ -1802,11 +1801,8 @@ final class VariableEffectsBuilder
 	}
 
 	/**
-	 * A statement no operand makes throw (no call, conversion, offset, property, constant or class lookup, no read of a
-	 * variable that may be undefined, whose warning an error handler may throw): a plain variable assigned or `??=` a
-	 * literal, `true`/`false`/`null`, `X::class` or an array of these, bound by reference to another; unset() and
-	 * `global` of plain variables, `static` ones with such defaults; an empty statement. What PHPStan gives no throw
-	 * point either.
+	 * A statement no operand makes throw (no call, conversion, lookup or read of a variable that may be undefined),
+	 * which PHPStan gives no throw point either.
 	 */
 	public static function cannotThrow(Stmt $stmt): bool
 	{
@@ -2278,7 +2274,7 @@ final class VariableEffectsBuilder
 			$literal = !$arg->unpack && $arg->name === null && self::compacted($arg->value, $names) && $literal;
 		}
 
-		// Of literal names, compact() reads exactly those; the read of every variable stays for the older checks.
+		// Of literal names, compact() reads exactly those; the read of every variable stays, NEVER for a direct call.
 		if (!$literal || $direct) {
 			$this->emit($kind, null, null, $call, $literal ? Tier::NEVER : Tier::POSSIBLE, $reason);
 		}
@@ -2367,11 +2363,8 @@ final class VariableEffectsBuilder
 	}
 
 	/**
-	 * call_user_func() and call_user_func_array() of a literal function name are compiled as a direct call when the
-	 * name is resolved at compile time (zend_compile_func_cuf() and zend_compile_func_cufa() of Zend/zend_compile.c,
-	 * tried only for a fully qualified call or outside a namespace), so a scope function runs in the caller's scope.
-	 * Otherwise the call is dynamic, which PHP 7.1 forbids for these functions (zend_forbid_dynamic_call(): a warning
-	 * before PHP 8.0, an Error since).
+	 * call_user_func() and call_user_func_array() of a literal function name run a scope function in the caller's scope
+	 * when PHP compiles them as a direct call; otherwise the call is dynamic, which PHP forbids for these functions.
 	 *
 	 * @param list<Arg> $args
 	 */
@@ -2446,9 +2439,6 @@ final class VariableEffectsBuilder
 	}
 
 	/**
-	 * The methods of a class in order, each followed by the hooks of the properties its parameters promote, and the
-	 * hooks of each property.
-	 *
 	 * @param FuncCall|MethodCall|NullsafeMethodCall|StaticCall|New_ $call
 	 * @param list<Arg> $args
 	 */
@@ -2529,6 +2519,10 @@ final class VariableEffectsBuilder
 		);
 	}
 
+	/**
+	 * The methods of a class in order, each followed by the hooks of the properties its parameters promote, and the
+	 * hooks of each property.
+	 */
 	private function declareMethods(ClassLike $class): void
 	{
 		$this->constantClosures($class->attrGroups, $class, Declaration::IN_ATTRIBUTE);

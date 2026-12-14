@@ -6,8 +6,7 @@ use function ltrim;
 
 /**
  * A class of exceptions an operation throws: exactly that class (the code throws `new X`), or that class or any of its
- * subclasses (a class from a type: a declared @throws, PHPStan's type of a thrown expression; an interface or an
- * abstract class is never exact).
+ * subclasses (a class from a type; an interface or an abstract class is never exact).
  */
 final class ThrownClass
 {

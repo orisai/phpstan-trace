@@ -9,12 +9,8 @@ use function count;
 use function is_string;
 
 /**
- * The identity facts of a body (VariableEffects::objects(), ScopeFacts::objects()): which objects each variable,
- * property or array element of a local may hold at a point, which places must or may hold one object, what happens to
- * each object (modifications through any alias, method calls, handing to calls, unknown code reaching it once escaped,
- * escapes, returns, clones), whether a place holds the same, unmodified object between two points, which copies are
- * discarded. Every answer is looked up from the state the build recorded before each position: no query evaluates
- * syntax. A body with `goto` is open: no object is known, every place may hold anything and may be modified.
+ * The identity facts of a body: which objects each place may hold at a point, aliases, what happens to each object,
+ * whether a place holds one unmodified object between two points. A body with `goto` is open: nothing is known.
  */
 final class ObjectFacts
 {
@@ -280,10 +276,10 @@ final class ObjectFacts
 
 	/**
 	 * The calls whose result is a copy of their receiver, which they do not modify, used as a statement: the copy is
-	 * lost (`$url->withHost('x');`). The reason's detail says whether the result is surely a copy (`copy`) or may be the
-	 * receiver (`copyOrReceiver`).
+	 * lost (`$url->withHost('x');`).
 	 *
-	 * @return list<ObjectEvent>
+	 * @return list<ObjectEvent> the reason's detail says whether the result is surely a copy (`copy`) or may be the
+	 *     receiver (`copyOrReceiver`)
 	 */
 	public function discardedCopies(): array
 	{

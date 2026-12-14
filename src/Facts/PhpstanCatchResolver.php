@@ -8,10 +8,8 @@ use function ltrim;
 use function strtolower;
 
 /**
- * The catches decided by PHPStan's classes: CERTAIN when the caught class is a supertype of the thrown one; for a class
- * thrown exactly NEVER otherwise, for one that may be a subclass NEVER only when no subclass can be of the caught class
- * (unrelated classes, a final class not implementing a caught interface), as PHPStan's ObjectType::isSuperTypeOf()
- * decides. An interface or an abstract class is never thrown exactly; a class PHPStan does not know compares by name.
+ * The catches decided by PHPStan's classes (ObjectType::isSuperTypeOf()); a class PHPStan does not know compares by
+ * name.
  */
 final class PhpstanCatchResolver implements CatchResolver
 {
@@ -23,6 +21,10 @@ final class PhpstanCatchResolver implements CatchResolver
 		$this->reflectionProvider = $reflectionProvider;
 	}
 
+	/**
+	 * @return int CERTAIN when the caught class is a supertype of the thrown one; NEVER when no exception of the thrown
+	 *     class can be of it (a class thrown exactly that is no interface and not abstract, or unrelated classes)
+	 */
 	public function catches(ThrownClass $thrown, string $caught): int
 	{
 		$name = $thrown->getName();

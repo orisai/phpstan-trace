@@ -24,11 +24,8 @@ use function spl_object_id;
 use function strtolower;
 
 /**
- * The effects of a body on its local variables in evaluation order (the syntax tier: no scope), computed once per body
- * node and analysed PHP version and kept on the node, so they live as long as the parsed file. The entry (point 0)
- * binds the parameters and what a closure or an arrow function captures; a function-like declared inside the body is a
- * body of its own. Without a PHP version an effect whose existence depends on it (`assert('…')` below PHP 8) is
- * possible.
+ * The effects of a body on its local variables in evaluation order (the syntax tier), computed once per body node and
+ * PHP version and kept on the node. The entry (point 0) binds the parameters and a closure's captures.
  */
 final class VariableEffects
 {
@@ -175,11 +172,12 @@ final class VariableEffects
 	}
 
 	/**
-	 * The facts of one body: a shallow clone of a method (PHPStan analyses a trait method as one, per using class) shares
-	 * its statements and gets the facts of the node they were built for.
+	 * The facts of one body: a shallow clone of a method (PHPStan analyses a trait method as one, per using class)
+	 * shares its statements and gets the facts of the node they were built for.
 	 *
 	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $node
-	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format), null when unknown
+	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format); null when unknown: an effect
+	 *     depending on it (`assert('…')` below PHP 8) is possible
 	 */
 	public static function of($node, ?int $phpVersionId = null): self
 	{
@@ -214,12 +212,11 @@ final class VariableEffects
 	}
 
 	/**
-	 * The facts of statements no function-like holds (a file's top level), the body of a function named `{main}` holding
-	 * exactly them: one per list and PHP version, kept on its first statement, so the consumers of one parsed file share
-	 * them (ScopeFeed::completeFile(), a ScopePass over ScopeWalks::ofFile()).
+	 * The facts of statements no function-like holds (a file's top level), as the body of a function named `{main}`
+	 * holding exactly them: one per list and PHP version, kept on its first statement.
 	 *
 	 * @param array<Stmt> $stmts
-	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format), null when unknown
+	 * @param int|null $phpVersionId as for of()
 	 */
 	public static function ofStatements(array $stmts, ?int $phpVersionId = null): self
 	{
@@ -353,8 +350,9 @@ final class VariableEffects
 
 	/**
 	 * The order the body runs its effects in: reaching writes, what reaches what, what changes between, how it ends.
-	 * With assumptions, an operation they state as terminating (CallEffect::terminating(): a call, `new`, a clone, an
-	 * include, an eval) ends its path there: a stopping point that throws the stated class to the catches around it.
+	 *
+	 * @param Assumptions|null $assumptions an operation they state as terminating (CallEffect::terminating(): a call,
+	 *     `new`, a clone, an include, an eval) ends its path there, throwing the stated class to the catches around it
 	 */
 	public function flow(?Assumptions $assumptions = null): ControlFlow
 	{
@@ -442,13 +440,13 @@ final class VariableEffects
 	}
 
 	/**
-	 * Where an operation throwing the classes (null: any; empty: none, it exits) goes: the catches of the tries around it
-	 * each class may be taken by, until every class is surely taken; a finally block on the way, whose end goes on
-	 * outwards; the body's exit when a class may leave the body or the operation may exit (which runs no finally).
+	 * Where an operation throwing the classes goes: the catches around it each class may be taken by, until every class
+	 * is surely taken, through the finally blocks on the way; the body's exit when a class may leave or it may exit.
 	 *
-	 * @param list<ThrownClass>|null $classes
-	 * @return array{int, list<int>, list<array{int, int}>} how surely a catch of the body takes it, the blocks it
-	 *     goes to, the edges from the ends of the finally blocks it runs
+	 * @param list<ThrownClass>|null $classes null: any; empty: none, it exits
+	 * @param bool $mayExit it may exit, which runs no finally block
+	 * @return array{int, list<int>, list<array{int, int}>} how surely a catch of the body takes it, the blocks it goes
+	 *     to, the edges from the ends of the finally blocks it runs
 	 */
 	private function route(Node $operation, ?array $classes, bool $mayExit, ?CatchResolver $catches): array
 	{
@@ -628,8 +626,10 @@ final class VariableEffects
 
 	/**
 	 * The objects the body names at the syntax tier: what each place may hold where, aliases, what modifies them,
-	 * escapes, copies; with assumptions, what a domain says its calls do (Assumptions::withCall()) replaces the core's
-	 * defaults (a call of unknown effect). The scope tier's: scope()->objects().
+	 * escapes, copies. The scope tier's: scope()->objects().
+	 *
+	 * @param Assumptions|null $assumptions what a domain says its calls do (Assumptions::withCall()) replaces the
+	 *     core's defaults
 	 */
 	public function objects(?Assumptions $assumptions = null): ObjectFacts
 	{
@@ -701,10 +701,8 @@ final class VariableEffects
 	}
 
 	/**
-	 * The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates
-	 * (a statement, an expression, an argument, an item, a match arm, a parameter, a closure use, a branch), in
-	 * evaluation order: the point's node is the node carrying the comment, whose position the flow knows. A mention
-	 * that types the variable there, neither a read nor a write; what it means is the consumer's.
+	 * The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates, in
+	 * evaluation order, at the point of the node carrying the comment: neither a read nor a write.
 	 *
 	 * @return list<VariableEffect>
 	 */
@@ -735,8 +733,7 @@ final class VariableEffects
 
 	/**
 	 * The function-likes of the body holding the span of file positions, outermost first, through the declarations of
-	 * each (a method of a class the body declares, then a closure of the method): what a position of a file's top level
-	 * belongs to. Computes the facts of each declaration holding it.
+	 * each (a method of a class the body declares, then a closure of it); computes the facts of each.
 	 *
 	 * @return list<Declaration>
 	 */

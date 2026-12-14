@@ -27,15 +27,8 @@ use function substr;
 use const SORT_STRING;
 
 /**
- * A PHPStan walk of one body PHPStan is not analysing when it is asked about (ScopeWalks): its nodes handed in
- * PHPStan's order with PHPStan's scope at each, as PHPStan's own analysis of the file would have them. No public API
- * walks a body outside FileAnalyser with its dependencies, so this is the one class of the core reaching PHPStan's
- * internals for it (docs/internals/general-semantics.md, "The scope pass"): NodeScopeResolver::processStmtNodesInternal()
- * (processFileNodes() for a file's top level), suspendNodeGatherers()/restoreNodeGatherers(),
- * MutatingScope::toWalkScope(), push/popExpressionResultStorage() with a fresh ExpressionResultStorage,
- * MutatingScope::enterTrait(), DependencyResolver::resolveFileDependencies(). A trait method is analysed under the
- * name and visibility the using class's adaptations give it, as PHPStan's TraitUseHandler does. A walk that fails
- * (PHPStan throws) walked nothing whole: null.
+ * A PHPStan walk of one body PHPStan is not analysing when it is asked about (ScopeWalks), handing its nodes and scopes
+ * as PHPStan's own analysis of the file would; the one class of the core reaching PHPStan's internals for it.
  */
 final class NodeScopeWalk implements ScopeWalk
 {

@@ -14,13 +14,8 @@ use function ksort;
 use function spl_object_id;
 
 /**
- * The order a body runs its effects in, at the syntax tier: blocks of effects run in order with the blocks that may
- * follow each. Conditions are not evaluated (each branch may run), a loop's condition runs before every iteration and
- * its body may run again, a try's every position that may throw (all but those of a statement no operand makes throw)
- * may continue in its catches (and its finally), a never-returning call is not known (at the scope tier it exits or
- * throws any class, ScopeFacts::flow()). A position is before or after a node: a variable read directly as an operand
- * is read when the operation runs (`$a + ($a = 1)` reads the written `$a`). Answered from the structure built with the effects, without
- * walking the syntax again; each variable's reaching writes are computed once.
+ * The order a body runs its effects in at the syntax tier: blocks of effects run in order, with the blocks that may
+ * follow each, answered from the structure built with the effects; each variable's reaching writes are computed once.
  */
 final class ControlFlow
 {
@@ -281,10 +276,8 @@ final class ControlFlow
 	}
 
 	/**
-	 * The scope tier's decisions: a loop whose first iteration surely runs gets a copy of its head for the entry, whose
-	 * way past the body is gone (the zero-iteration path), and a loop that never runs loses the way into its body; the
-	 * edges out of a condition's dead outcome are gone, in the copies too. Positions in a copied block stand for the copy's
-	 * too (positionsOf()).
+	 * The scope tier's decisions applied: a surely entered loop gets a copy of its head without the zero-iteration
+	 * path, a never entered one loses the way into its body, a dead outcome of a condition loses its edges, copies too.
 	 *
 	 * @param array<int, array{Node, string, list<array{int, int, bool}>, Node|null}> $labels
 	 * @param array<int, array{Node, int, int, int, int, int, int}> $regions
@@ -437,12 +430,13 @@ final class ControlFlow
 	}
 
 	/**
-	 * The writes of the variable that may be the last before the node runs (a variable read: before it is read). With
-	 * assumptions, an assumed operation writes as assumed instead of its own effects on the variable; with $throughs,
-	 * a write through an offset or property of a defined value (a modification: `$a[] = 1`) is listed too, after the
-	 * write it modifies, which still reaches.
+	 * The writes of the variable that may be the last before the node runs (a variable read: before it is read).
 	 *
 	 * @param Node|Point $at
+	 * @param Assumptions|null $assumptions an assumed operation writes as assumed instead of its own effects on the
+	 *     variable
+	 * @param bool $throughs a write through an offset or property of a defined value (`$a[] = 1`) is listed too, after
+	 *     the write it modifies, which still reaches
 	 */
 	public function reachingWrites(
 		$at,
@@ -578,12 +572,13 @@ final class ControlFlow
 	}
 
 	/**
-	 * Whether the variable is written, updated, unset, bound or may be written (with $throughs also written through)
-	 * between $from having run and $to running: on every path (CERTAIN), on some, on none; an assumed operation changes
-	 * it as assumed.
+	 * Whether the variable is written, updated, unset, bound or may be written between $from having run and $to
+	 * running: on every path (CERTAIN), on some, on none.
 	 *
 	 * @param Node|Point $from
 	 * @param Node|Point $to
+	 * @param bool $throughs writes through the variable count too
+	 * @param Assumptions|null $assumptions an assumed operation changes it as assumed
 	 */
 	public function changedBetween(
 		$from,
@@ -1062,7 +1057,7 @@ final class ControlFlow
 
 	/**
 	 * Whether a known write leaves the variable undefined: the body's entry, an unset (an assumed operation's write
-	 * counts as one, as it always has for a write through).
+	 * counts as one, as for a write through).
 	 */
 	private function isUndefining(int $known): bool
 	{
@@ -1071,7 +1066,7 @@ final class ControlFlow
 	}
 
 	/**
-	 * Whether the variable may be undefined in the state; with $remove, it no longer is.
+	 * Whether the variable may be undefined in the state; with $remove, it is defined from then on.
 	 *
 	 * @param array<int, true> $state
 	 */

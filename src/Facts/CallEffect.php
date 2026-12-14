@@ -11,15 +11,12 @@ use function sprintf;
 use function strtolower;
 
 /**
- * What a call (or a clone) does to the objects it is handed and what it returns, for the identity facts: how surely it
- * modifies its receiver and each argument, what its result is, what it does with the callables it is handed, whether it
- * may run code the body cannot see (an escaped object may be modified, a variable bound outside rebound), whether it
- * ends the path. Immutable; unknown() is the core's default for a call nothing is known of.
+ * What a call (or a clone) does to the objects it is handed and what it returns, for the identity facts: its receiver,
+ * arguments, result and callables, whether it may run code the body cannot see, whether it ends the path.
  */
 final class CallEffect
 {
 
-	/** The result. */
 	public const RETURNS_UNKNOWN = 'unknown';
 
 	public const RETURNS_RECEIVER = 'receiver';
@@ -36,7 +33,6 @@ final class CallEffect
 
 	public const RETURNS_NO_OBJECT = 'none';
 
-	/** A callable argument. */
 	public const RUNS_NOW = 'now';
 
 	public const RUNS_LATER = 'later';
@@ -84,8 +80,8 @@ final class CallEffect
 	}
 
 	/**
-	 * Nothing known: may modify the receiver and every argument, keep and run the callables, run any code; the result is
-	 * an object of unknown identity.
+	 * Nothing known, the core's default for a call: may modify the receiver and every argument, keep and run the
+	 * callables, run any code; the result is an object of unknown identity.
 	 */
 	public static function unknown(): self
 	{
@@ -106,10 +102,10 @@ final class CallEffect
 	}
 
 	/**
-	 * A clone whose `__clone()` replaces the listed fields of the copy by new objects (an empty list: a shallow copy,
-	 * no `__clone()` or one leaving the fields; null: not known, every copied field may be replaced).
+	 * A clone whose `__clone()` may replace fields of the copy by new objects.
 	 *
-	 * @param list<string>|null $deepClonedFields
+	 * @param list<string>|null $deepClonedFields the fields replaced (empty: a shallow copy); null: not known, every
+	 *     copied field may be replaced
 	 */
 	public static function cloned(?array $deepClonedFields): self
 	{
@@ -200,10 +196,10 @@ final class CallEffect
 	}
 
 	/**
-	 * The operation never completes: with a class, it always throws an exception of exactly that class, which a catch
-	 * of the body may take; without one, it never returns: it exits or throws an exception of any class, which a catch of the
-	 * body, even of Throwable, may take or not. Either way the exception may reach every catch around it, whatever its
-	 * class (the precise statements: throwing(), exiting()).
+	 * The operation never completes; its exception may reach every catch around it, whatever its class (throwing() and
+	 * exiting() state it precisely).
+	 *
+	 * @param string|null $throws the class of the exception it always throws; null: it exits or throws any class
 	 */
 	public function terminating(?string $throws = null): self
 	{
@@ -218,14 +214,12 @@ final class CallEffect
 	}
 
 	/**
-	 * The operation always throws an exception of one of the classes (null: of any class), or, with $orExit, ends the
-	 * script instead. A class given by its name is the exception's class exactly (the code throws `new X`); one it may
-	 * be a subclass of is given as ThrownClass::orSubclass(). The catches around it are reached as the classes decide
-	 * (Assumptions::withCatches(), at the scope tier by PHPStan's classes): a catch none of them may be of is not
-	 * reached, nothing after a catch every class surely is of; a finally block on the way runs, and the path goes on
-	 * from its end. An exit reaches no catch and runs no finally block.
+	 * The operation always throws an exception of one of the classes; the catches around it are reached as the classes
+	 * decide (Assumptions::withCatches()), a finally block on the way runs and the path goes on from its end.
 	 *
-	 * @param list<string|ThrownClass>|null $classes
+	 * @param list<string|ThrownClass>|null $classes a name is the exception's class exactly, ThrownClass::orSubclass()
+	 *     one it may be a subclass of; null: any class
+	 * @param bool $orExit it may end the script instead, reaching no catch and running no finally block
 	 */
 	public function throwing(?array $classes = null, bool $orExit = false): self
 	{
@@ -308,7 +302,9 @@ final class CallEffect
 		return $this->terminates;
 	}
 
-	/** The one class the operation always throws, null when it may throw another or end the script. */
+	/**
+	 * @return string|null the one class the operation always throws, null when it may throw another or end the script
+	 */
 	public function getThrows(): ?string
 	{
 		return $this->mayThrow && !$this->mayExit && $this->thrown !== null && count($this->thrown) === 1
@@ -317,8 +313,7 @@ final class CallEffect
 	}
 
 	/**
-	 * @return list<ThrownClass>|null the classes the operation may throw (an empty list: it throws nothing), null when
-	 *     any
+	 * @return list<ThrownClass>|null the classes the operation may throw (empty: none), null: any
 	 */
 	public function getThrownClasses(): ?array
 	{

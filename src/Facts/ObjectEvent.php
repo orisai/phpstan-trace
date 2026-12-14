@@ -4,25 +4,23 @@ namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node;
 
-/**
- * What happens to an object at a node of the body: a property or offset written through a variable holding it, a
- * method called on it, handed to a call, reached by code the body cannot see (a call while it has escaped), run (a
- * closure), escaping (stored outside, returned, thrown, captured by an escaping closure), cloned, a copy discarded. The
- * modification is how surely the object's state changes there (NEVER for an event that changes nothing).
- */
+/** What happens to an object at a node of the body (its kind), and how surely the object's state changes there. */
 final class ObjectEvent
 {
 
+	/** A property or offset written through a variable holding the object. */
 	public const WRITE = 'write';
 
 	public const CALL = 'call';
 
 	public const ARGUMENT = 'argument';
 
+	/** Code the body cannot see reaches the object: a call while it has escaped. */
 	public const UNKNOWN_CODE = 'unknownCode';
 
 	public const RUN = 'run';
 
+	/** Stored outside, returned, thrown or captured by an escaping closure. */
 	public const ESCAPE = 'escape';
 
 	public const RETURN = 'return';
@@ -79,6 +77,9 @@ final class ObjectEvent
 		return $this->node;
 	}
 
+	/**
+	 * @return int how surely the object's state changes there, NEVER for an event that changes nothing
+	 */
 	public function getModification(): int
 	{
 		return $this->modification;

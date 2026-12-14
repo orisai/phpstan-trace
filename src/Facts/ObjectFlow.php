@@ -54,11 +54,8 @@ use function strpos;
 use function substr;
 
 /**
- * The identity facts of a body: a forward pass over its control flow whose state holds, per path, the objects each
- * variable may hold (a set of LocalObject ids, `-` for no object), the elements of arrays held by variables when known,
- * the fields of objects, which objects have escaped (reachable by code the body cannot see), reference groups and
- * variables bound outside. Built once to a fixpoint; a last pass records the state before every position and the
- * events, so queries look up and never evaluate syntax again.
+ * The identity facts of a body: a forward pass over its control flow to a fixpoint, whose state holds per path what each
+ * variable, array element and field may hold, the escaped objects, reference groups and variables bound outside.
  *
  * @phpstan-type Set array<string, true>
  * @phpstan-type Value array{Set, array<string, Set>|null}

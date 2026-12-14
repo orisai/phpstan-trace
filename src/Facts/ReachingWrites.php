@@ -5,9 +5,8 @@ namespace OriPhpstan\Trace\Facts;
 use function count;
 
 /**
- * The writes of a variable that may be the last before a point, in the order of the body's effects (the undefined
- * entry first). Partial when the variable may be changed by something the body does not name: a reference bound to it
- * (`=&`, `global`, `static`, a by-reference parameter, `foreach` by reference, a closure's `use (&$x)`) or a `goto`.
+ * The writes of a variable that may be the last before a point, in the order of the body's effects (the undefined entry
+ * first); partial when something the body does not name may change the variable.
  */
 final class ReachingWrites
 {
@@ -53,8 +52,8 @@ final class ReachingWrites
 	}
 
 	/**
-	 * NEVER when the variable is defined on every path, CERTAIN when on none, POSSIBLE otherwise (unset() counts as
-	 * undefining).
+	 * @return int NEVER when the variable is defined on every path, CERTAIN when on none, POSSIBLE otherwise (unset()
+	 *     undefines)
 	 */
 	public function getUndefined(): int
 	{
@@ -73,7 +72,8 @@ final class ReachingWrites
 	}
 
 	/**
-	 * @return list<Reason> why other writes may reach too
+	 * @return list<Reason> why other writes may reach too: a reference bound to the variable (`=&`, `global`, `static`,
+	 *     a by-reference parameter, `foreach` by reference, a closure's `use (&$x)`) or a `goto`
 	 */
 	public function getPartial(): array
 	{

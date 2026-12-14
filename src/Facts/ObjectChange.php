@@ -3,9 +3,7 @@
 namespace OriPhpstan\Trace\Facts;
 
 /**
- * Whether a place holds the same object at a later point and what may have changed the objects it held at the earlier:
- * same CERTAIN when it holds the one object on every path at both, NEVER when it certainly holds another; modified
- * CERTAIN when every path between modifies it, POSSIBLE when some may, NEVER when none can.
+ * Whether a place holds the same object at a later point and what may have changed the objects it held at the earlier.
  */
 final class ObjectChange
 {
@@ -43,11 +41,18 @@ final class ObjectChange
 		return $this->to;
 	}
 
+	/**
+	 * @return int CERTAIN when the place holds the one object on every path at both points, NEVER when it certainly
+	 *     holds another, POSSIBLE otherwise
+	 */
 	public function getSame(): int
 	{
 		return $this->same;
 	}
 
+	/**
+	 * @return int CERTAIN when every path between modifies the object, POSSIBLE when some may, NEVER when none can
+	 */
 	public function getModified(): int
 	{
 		return $this->modified;

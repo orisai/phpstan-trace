@@ -5,14 +5,7 @@ namespace OriPhpstan\Trace\Facts;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Variable;
 
-/**
- * What a point does to a local variable of its body. A name of null is a variable named at run time (`$$name`, with its
- * node) or every variable (`extract()`, an include, without one). An effect in a written place is part of computing the
- * place an assignment, a foreach, a list, an operator or unset() writes (`$i` of `$a[$i] = 1`). A global effect is on
- * a variable of the global scope (`$GLOBALS['x']`, `global $x`), listed apart from the local ones. A store writes a
- * place no local holds (`[$o->m()->p] = $x`, `C::$p = 1`). An annotation is a PHPDoc tag naming the variable on the
- * node its point names (`@var T $x`): neither a read nor a write, listed apart.
- */
+/** What a point does to a local variable of its body. */
 final class VariableEffect
 {
 
@@ -34,8 +27,13 @@ final class VariableEffect
 
 	public const EXPOSED = 'exposed';
 
+	/** A write of a place no local holds (`[$o->m()->p] = $x`, `C::$p = 1`). */
 	public const STORE = 'store';
 
+	/**
+	 * A PHPDoc tag naming the variable on the node its point names (`@var T $x`): neither a read nor a write, listed
+	 * apart.
+	 */
 	public const ANNOTATED = 'annotated';
 
 	private string $kind;
@@ -108,6 +106,10 @@ final class VariableEffect
 		return $this->kind;
 	}
 
+	/**
+	 * @return string|null null for a variable named at run time (`$$name`, with its node) or every variable
+	 *     (`extract()`, an include, without one)
+	 */
 	public function getName(): ?string
 	{
 		return $this->name;
@@ -143,6 +145,10 @@ final class VariableEffect
 		return $this->value;
 	}
 
+	/**
+	 * Whether the effect is part of computing the place an assignment, a foreach, a list, an operator or unset() writes
+	 * (`$i` of `$a[$i] = 1`).
+	 */
 	public function isInWrittenPlace(): bool
 	{
 		return $this->inWrittenPlace;
@@ -161,6 +167,10 @@ final class VariableEffect
 		return $this->place;
 	}
 
+	/**
+	 * Whether the effect is on a variable of the global scope (`$GLOBALS['x']`, `global $x`), listed apart from the
+	 * local ones.
+	 */
 	public function isGlobal(): bool
 	{
 		return $this->global;
