@@ -103,7 +103,7 @@ final class Composer
 	 */
 	public const MAX_BODY_ENTRIES = 4_096;
 
-	/** The implementations of an abstract method a call joins in a closed project: past it the call is followed alone. */
+	/** The implementations of an abstract method a call joins in a closed project: past it the call is not joined. */
 	public const MAX_IMPLEMENTATIONS = 16;
 
 	private const REFLECTION_WRITES = [
@@ -1587,7 +1587,7 @@ final class Composer
 	 *
 	 * @param MethodCall|NullsafeMethodCall|StaticCall $call
 	 * @param list<PathState> $states
-	 * @return Flow|null null where the hierarchy does not answer: the call is then followed alone
+	 * @return Flow|null null where the hierarchy does not answer: the call is then not joined
 	 */
 	private function implemented(
 		ReflectionMethod $target,
