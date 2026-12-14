@@ -260,8 +260,9 @@ A `SpawnedRunner`'s subprocesses get the snapshot as `-d orisai_trace.class_hier
 Pinned by `WorkerSnapshotSpawnTest`.
 The snapshot is named by a digest of its inputs (each scanned file's path, facts-store version and content
 hash, and whether it is test code: `snapshot-<sha1>.ser`); a run whose inputs did not change keeps the file instead of
-writing it again (`stats()['snapshotWritten']`), and a run writing a new one deletes the other snapshots older than an
-hour (`ClassHierarchyTest::testARunWithTheSameInputsReusesTheSnapshot`).
+writing it again (`stats()['snapshotWritten']`), and a run writing a new one deletes the other snapshots older than
+`ClassHierarchy::SNAPSHOT_KEPT_SECONDS` (an hour), so a run started on the same tmpDir meanwhile still reads its own
+(`ClassHierarchyTest::testARunWithTheSameInputsReusesTheSnapshot`).
 
 Cost of building it in an open project (orisai/phpstan-ext-bench, an open project, 8 processes, three runs each,
 without / with the index): first runs 37.2 / 38.0 s wall (+2.1 %), 218 / 219 s user (+0.3 %); cold runs 18.6 / 18.6 s; warm
@@ -294,7 +295,8 @@ meta does not see (test paths read from composer's `autoload-dev`) still re-anal
 
 Warm cost: the scanned directories are listed and the scanned files hashed (by content, `Support\FileHashes`); no file
 is tokenised. `HierarchyFactsStore` caches each file's facts under its content hash in
-`%tmpDir%/orisai-trace/hierarchy/`. Counted by `ClassHierarchy::stats()`, never timed:
+`%tmpDir%/orisai-trace/hierarchy/`, one store file per scanned file; one file for the whole set would be a change of the
+store's format. Counted by `ClassHierarchy::stats()`, never timed:
 
 | Corpus | Files | Directories | Tokenised cold | Tokenised warm |
 |---|---|---|---|---|
@@ -329,13 +331,13 @@ possible, removing it turns it back, an unrelated edit re-analyses that file alo
 
 - The core: `ScopeFeed::boundByCall()` binds a method's listed side effects to the declared method when no scanned
   subclass overrides it (reason `sideEffectsClosedProject`), and reads `new static` / `static::m()` as the lexical class
-  under the same answer. Its measured effect: [semantics.md](semantics.md).
+  under the same answer. Its measured effect: [semantics-measurements.md](semantics-measurements.md#listed-side-effects).
 - The core's `ScopeFeed::boundByCall()` stays keyword-only in an open project (`closedFinal()` asks
   `isClosedProject()`): binding a listed side effect needs the absence of an override proven.
 - The core's composer, when handed a `Finality` (`Composer::followImplementations()`): in a closed project a call of an
   abstract method runs the join of the implementations `hierarchyOf()` lists (`getConcreteSubclasses()`), its value
   dependency handed by `Composer::getValueDependencies()`
-  ([semantics.md](semantics.md)).
+  ([semantics.md](semantics.md#abstract-methods-join-their-implementations)).
 - phpstan-nette: `AttachmentTraceHooks::mayOverride()` (the attachment trace of the component rules); its other
   optimistic sites are listed in its `docs/internals/closed-project-combinations.md`; the factory join of its traces
   reads `HierarchyAnswer::getConcreteSubclasses()` in both project types.

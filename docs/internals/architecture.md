@@ -65,6 +65,40 @@ An application keeping the default `open` is read as a library, so its tests cou
 `new Probed()` in a test makes an inject not configured possible); the READMEs tell an application to set
 `projectType: closed`.
 
+### Test code as evidence
+
+`Support\TestCode` tells whether code in test files counts as evidence for an area: by default not in a project, whose
+tests are probes, and counted in a library, unless the area's own option says otherwise. Test code is `testPaths`, by
+default the root package's `autoload-dev` paths.
+
+## Loading and salting
+
+- **Bootstrap files are loaded before the result cache is restored** (`Support\BootstrapFilesLoader`): PHPStan runs
+  `bootstrapFiles` only right before the analysis, but `ResultCacheManager::restore()` already parses every changed
+  file to compare exported nodes, and a `.latte` parse resolves `{templateType}` through runtime `class_exists()`. A
+  class only a bootstrap-registered autoloader makes loadable would be unknown in that early parse, and the memoized
+  result (in this process or a worker forked from it) would disagree with a cold run. The files are loaded with
+  `require_once`, so PHPStan's own later run of them is a no-op. Without `BootstrapFilesRunner::mergeNewAutoloadFunctions()`
+  they are left to PHPStan: loading them earlier would register their autoloaders before PHPStan snapshots
+  `spl_autoload_functions()`, and BetterReflection would never learn about them.
+- **Installed versions come from the install listing the package** (`Support\ProjectInstalledVersions`):
+  `Composer\InstalledVersions` answers from the first registered install that knows a package, and PHPStan's phar
+  registers its own bundled dependencies (nette/di, nette/utils, ...) before the analysed project's.
+  `packageContaining()` never answers the root package: a file of the project itself is first-party.
+- **A rule reading state outside its collected data tracks a per-run value**: a `CollectedDataNode` rule that reads or
+  writes stores, indexes or files tracks `Support\RerunValueExtension`'s value, which no two runs share, so PHPStan's
+  `reuseCollectedDataRuleErrors` never replays its errors (or skips its side effects) after that state moved.
+- **The configuration salt** (`Support\PhpstanConfigSalt`) hashes what PHPStan's own result-cache meta
+  (`ResultCacheManager::getMeta()`) holds about the configuration types depend on: the PHPStan and PHP versions, the
+  PHP version analysed for, the parameters minus `parametersNotInvalidatingCache`, the installed packages, the
+  bootstrap, stub and scanned files, and the files of the type extensions the configuration registers. It leaves out
+  what names one run (the analysed paths, the environment, the output level) and the meta extensions, the core's own
+  pre-analysis build among them. Of the loaded PHP extensions it takes only what changes a reflection: the extension
+  versions selecting PHPStan's stubs, and the symbols missing from the stubs that the configured paths mention
+  (`Support\RuntimeOnlySymbols`, such as `spx_profiler_stop()`, unknown without the spx extension), so a profiler loaded
+  for one run keeps the stores. The symbols are lowercased because a mention matches case-insensitively; where PHPStan's
+  stubs map cannot be found, every internal symbol counts.
+
 ## Spawned workers
 
 Where PHP cannot fork, `Support\SpawnedRunner` runs the jobs of a dependent's `Support\SpawnedJob` service in
@@ -90,6 +124,7 @@ the name of the compiled class. So:
   (`-d orisai_trace.spawned_jobs`, `-d orisai_trace.class_hierarchy`), not as environment variables
   ([below](#no-per-run-value-enters-the-key-of-phpstans-container)). A subprocess compiling a container of its own
   costs about 0.43 s of CPU; a first run of orisai/phpstan-ext-bench spawns 28 subprocesses.
+- Jobs and results travel through files named by a digest of the share, a result as a serialized scalar or array.
 - `--memory-limit` reaches the subprocesses as the main process's `memory_limit`, `--autoload-file` and `--level`
   as options of `diagnose`; `--xdebug` changes no container.
 - Nothing is spawned outside PHPStan's command line, because a test's container has no main script a subprocess

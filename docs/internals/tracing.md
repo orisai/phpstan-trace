@@ -27,7 +27,12 @@ A tracer extension is the code driving a `Composer` over a class, with the hooks
   (`mayOverride()`), and the statements of a running body no path reaches, handed to the paths that left it before
   them (`unreachable()`);
 - `ConditionOutcomes` (optional, on the hooks) — what a domain learns from the outcome a condition had on a path that
-  enters code on it (`assume()`: the path refined, or null when the outcome cannot hold), below;
+  enters code on it (`assume()`: the path refined, or null when the outcome cannot hold,
+  [semantics.md](semantics.md#branch-outcomes));
+- `PositionEffects` (optional, on the hooks) — a split statement's calls and assignments told where they run, the
+  statement at its end in `splitLeaf()` instead of `leaf()` ([semantics.md](semantics.md#per-position-hooks));
+- `TerminatingOperations` (optional, on the hooks) — the clones and includes a domain states always throw, a path
+  leaving there by a throw of each class answered ([semantics.md](semantics.md#terminating-operations));
 - `DomainState` — what the extension knows on one path, joined where paths meet; a `ConvergingState` asks for every
   way into a loop body, a `PartitionedState` keeps paths holding different values apart (below,
   [Composing paths](#composing-paths));
@@ -36,6 +41,10 @@ A tracer extension is the code driving a `Composer` over a class, with the hooks
   run once per body whichever trace or class asks (the Nette model's `SignalWiring`);
 - `ValueId` — the core's identities (the traced object, allocations); an extension names its own objects by any
   string without the core's `@` prefix.
+
+`TraceHooks::value()` is never asked for a value that cannot be an object (a scalar, an array, an operation's result)
+or for a closure. `TraceHooks::unreachable()` lets a domain tell code a running body holds but never reaches from a body
+nothing runs.
 
 The core never names a framework concept: the Nette lifecycle (`NetteTracing\Lifecycle`) drives the composer
 through `invoke()`/`invokeNamed()`, the Nette model (`NetteTracing\NetteModel`) answers `models()`, `boundaryCall()`,
@@ -63,7 +72,7 @@ ordered program of `Ir` nodes, built from the syntax alone — no `Scope`, no as
 | `MagicCall` | a method PHP calls on a value by itself: `__toString()` of a string conversion (a cast, a concatenation, an interpolation, `echo`, `print`), `count()` of `count()`, the iterator methods of a `foreach` (`getIterator()`, `rewind()`, `valid()`, and maybe `current()`, `key()`, `next()`), `offsetGet()`/`offsetSet()`/`offsetExists()`/`offsetUnset()` of an element access (`unset($a['x'])` calls `offsetUnset()` alone, after
 the reads of `$a` and `'x'`; it reads no element; `isset()`, `empty()`, `??` and `??=` call `offsetExists()` and only
 where it held `offsetGet()`, an expression `Branch` with the arms entered on `isset($a['x'])` true and false,
-[semantics.md](semantics.md)); run, as a call would be, on the traced object or an allocation whose class declares it — `__get()`/`__set()` run the same way for a property no class of the chain declares (`PropertyAccess`), a read or write the domain names a getter or setter of (`TraceHooks::magicAccessor()`) running that method — the attachment and Latte domains answer nette/utils' SmartObject properties (`Support\MagicProperties`) |
+[semantics.md](semantics.md#presence-tests)); run, as a call would be, on the traced object or an allocation whose class declares it — `__get()`/`__set()` run the same way for a property no class of the chain declares (`PropertyAccess`), a read or write the domain names a getter or setter of (`TraceHooks::magicAccessor()`) running that method — the attachment and Latte domains answer nette/utils' SmartObject properties (`Support\MagicProperties`) |
 | `PropertyAccess` | a property accessed by name: read, written (`$x->p = …`, a compound assignment reading first), tested by `isset()`, `empty()` or `??` (a get hook or `__isset()`), read after that test held (`__get()` alone), unset (`__unset()`); where its hook runs when it has one, else the magic method of a property no class of the chain declares |
 
 A body yielding is a generator (`MethodSummary::isGenerator()`): calling it runs nothing, its value is the generator,
@@ -103,7 +112,7 @@ function's.
 ## Variable effects
 
 `Facts\VariableEffects::of($body)` is what a body does to its local variables, in evaluation order, from the syntax
-alone (what PHPStan's walk adds is the scope tier, `ScopeFacts`, [semantics.md](semantics.md)). One
+alone (what PHPStan's walk adds is the scope tier, `ScopeFacts`, [semantics.md](semantics.md#the-scope-tier)). One
 pass per body node (`VariableEffectsBuilder`), kept as an attribute of the node, so it lives and is released with the
 parsed file; a closure or an arrow function inside is a body of its own (`closures()`). Each `VariableEffect` has a kind
 (read, guarded read, write, update, unset, bind, write through an offset or property, may-write, exposed), the name
@@ -114,7 +123,7 @@ that the point runs, a `Reason` (the construct and its variant: `assignOperator:
 `$a[$i] = 1`). The core's own write checks are named selections over it (`Facts\Selection`): the callable local
 assigned once (`CallableComposition`), the one declaring assignment of a local (`DeclaredClasses`) and a foreach
 unrolling's writes (`SummaryBuilder`), each with the answer its consumer needs, so they disagree with each other
-([semantics.md](semantics.md)).
+([semantics.md](semantics.md#variable-effects)).
 
 ## Parses
 
@@ -326,15 +335,21 @@ leaves early nowhere and writes no loop variable runs its body once per item ins
 known: those of an array literal in its head, or of each array the hooks know the iterated expression to be
 (`TraceHooks::iteratedItems()`), at most eight arrays of at most eight items; each run binds the loop's variables, a
 destructured one by the literal keys leading to it, to the item's key and value (`Frame::boundLocal()`), so what the
-body does under them happens for certain ([semantics.md](semantics.md)). The domain reads a
+body does under them happens for certain ([semantics.md](semantics.md#a-foreach-over-known-items-runs-once-per-item)). The domain reads a
 statement against these locals: its readings are memoized by the statement, the frame and the locals of the body
 (`PathState::localsKey()`).
+
+A local only ever assigned an array literal with literal keys or a call's result at statement level, and otherwise only
+read by a literal key, destructured at statement level or returned, is kept by key (`ArrayLocals`): what it holds
+under each key is a local of its own (`$x['k']` reads it), a destructuring of it, of an array literal or of a call
+returning one assigns its targets by key, and a returned array is handed to a call whose result is consumed so. Any
+other array holds no object, its items out of sight where it is stored.
 
 Fields are kept (the heap of `PathState`) for the traced object, for allocations and for the objects of a domain its
 hooks name (`holdsFields()`: a component the tree names by its parent and name): a value stored into a field of one
 (`$this->grid = $grid` in its constructor, `$column->next = $other`, an element of an array field) replaces what the
 field held where the store certainly writes the one place it names, and is added to what it may hold everywhere else
-([semantics.md](semantics.md)); reading the field gives them back. A field of the traced object whose read the domain
+([semantics.md](semantics.md#strong-updates-and-fields)); reading the field gives them back. A field of the traced object whose read the domain
 answers (`TraceHooks::value()`, the renderer's own template) is the domain's: the core keeps nothing stored into it. An allocation holding a traced value is itself a value the
 domain follows: a call on it is handed what it reaches (`Values::reachable()`), so its body runs with `$this` bound to
 it and `$this->grid` there is the traced object again. A cycle of holders terminates, as reachability keeps a visited
@@ -416,7 +431,8 @@ the answer reaches the warm run as the cold one, a target PHPStan analyses and o
 
 A clone (`clone $holder`, `clone($holder, [...])` with properties in PHP 8.5) of an object whose fields the trace keeps
 is followed as that object, as a clone shares what its fields hold; properties a clone with is given are stored into
-those fields, or let out of sight when the object is not kept. A clone of any other object is the domain's to name.
+those fields (the original keeps its own), or let out of sight when the object is not kept. A clone of any other object
+is the domain's to name.
 A `foreach` over an array literal starts each variable it assigns, a destructured one included, holding any object
 the items hold. An argument no parameter binds (one past the parameters, read by `func_get_args()`) is handed to the
 hooks as unbound.
@@ -460,8 +476,9 @@ A nette/utils SmartObject event (`$this->onChange($value)`: no method of that na
 `SmartObjectEvents`, pinned by `SmartObjectEventsParityTest` against the real `SmartObject::__call()`) runs every handler
 the property holds with the arguments given: each closure the class's own first-party bodies append
 (`$this->onChange[] = function () {…}`) runs as an arm the path may skip, composed in the frame it is written in; the
-handlers appended by code the trace does not read are handed the arguments only, so an event called without a traced
-argument opens nothing. A handler such code appends that captured a template is open where it is stored (below). A recursive
+handlers appended by code the trace does not read are handed the arguments only (the receiver only when an argument is
+it), so an event called without a traced argument opens nothing. A handler gets the arguments the event's
+`HandlerArguments` gives it. A handler such code appends that captured a template is open where it is stored (below). A recursive
 call (the body already on the stack) stays silent: its effects are the body's own.
 
 A receiver typed nullable or with null in a union resolves on its class, and a value that is the traced renderer
