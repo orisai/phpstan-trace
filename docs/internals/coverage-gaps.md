@@ -1,3 +1,5 @@
+Maintainer documentation; the user-facing guide is ../../README.md.
+
 # Coverage gaps
 
 Every uncovered line of `src/` is either tested, deleted, or classified in `tools/coverage/gaps.json` with the reason

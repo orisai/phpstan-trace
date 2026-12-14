@@ -1,0 +1,16 @@
+Maintainer documentation; the user-facing guide is ../../README.md.
+
+# Maintainer documentation
+
+- [architecture.md](architecture.md): the boundary of the core, its configuration, spawned workers and the container key
+- [public-api.md](public-api.md): what is public, its names and options, and their stability
+- [tracing.md](tracing.md): path tracing, from summaries and calls to body models, composing, limitations and cost
+- [semantics.md](semantics.md): the facts the core owns, their tiers and the control-flow rules, each with its reason
+- [class-hierarchy.md](class-hierarchy.md): the class hierarchy of the scanned code and effective finality
+- [object-identity.md](object-identity.md): when an object id is safe to key by, and the allowed patterns
+- [phpstan-2.4.md](phpstan-2.4.md): what PHPStan 2.4 changes for the core and the internal symbols to check on upgrades
+- [testing.md](testing.md): temporary files and test containers
+- [coverage-gaps.md](coverage-gaps.md): the coverage check and how to answer its failures
+- [gates.md](gates.md): recording and checking every CI gate per tree
+- [follow-ups.md](follow-ups.md): open work by area
+- [upstream-reports/](upstream-reports/): drafts of PHPStan issues

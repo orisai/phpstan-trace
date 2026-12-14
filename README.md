@@ -21,14 +21,12 @@
 
 ##
 
-**Not released yet.** The code was extracted from [orisai/phpstan-nette](https://github.com/orisai/phpstan-nette) on
-2026-11-29. Nothing is released, everything may change.
+**Not released yet.** Everything may change.
 
 The framework-neutral core for PHPStan extensions which follow what code does across methods and files: a
 path-sensitive, interprocedural walk over method bodies and file-level scripts, with hooks through which an extension
-says what matters for its domain, and stores of the traced answers with the files they depend on. It is shared by
-[orisai/phpstan-nette](https://github.com/orisai/phpstan-nette) and
-[orisai/phpstan-spaghetti](https://github.com/orisai/phpstan-spaghetti); it knows nothing of a framework.
+says what matters for its domain. It is shared by [orisai/phpstan-nette](https://github.com/orisai/phpstan-nette) and
+[orisai/phpstan-spaghetti](https://github.com/orisai/phpstan-spaghetti).
 
 ## Installation
 
@@ -54,27 +52,23 @@ parameters:
 
 Your code (first-party, traced) is the `paths` of your configuration.
 
-Whether your code is a project or a library is PHPStan's own `projectType`: `open` (PHPStan's default) a library, whose
-tests exercise its API and count as its usage, `closed` a project, whose tests are probes and do not count. An
-application sets it once, for PHPStan and for every extension built on the core:
+Set PHPStan's `projectType` once, for PHPStan and every extension built on the core: `open` (PHPStan's default) for a
+library, whose tests exercise its API and count as its usage, `closed` for an application, whose tests do not count:
 
 ```neon
 parameters:
 	projectType: closed
 ```
 
-In a `closed` project, a non-final class no class of your `paths`, `scanFiles`, `scanDirectories` or test paths extends
-(no subclass overriding the method, for a method; redeclaring it, for a constant) is read as final, an abstract class
-too (its code runs in its subclasses, which decide), and an interface no class implements; vendor never counts, nor does a file `excludePaths`
-excludes from scanning (`analyseAndScan`, or the flat list): a subclass you keep there is yours to answer for. A file
-excluded from analysis only (`analyse`) still counts, as PHPStan still knows its classes. A class declared by `eval()`
-or named by a `class_alias()` whose arguments are not literal is not read either. `countTestDoubles` (default `true`)
-decides whether your test doubles count as subclasses, one switch for both kinds: those your tests create (PHPUnit,
-Mockery, Prophecy; such a double may override any method that is not final and skip the constructor) and those your
-tests declare (a class of your test paths extending yours, counted by the methods it declares). With `true` a class
-your tests double is not read as final, as a double of it runs. With `false` only production code counts: a finding
-that relies on a class no double was counted for says so in its tip ("Its test doubles are not counted."), so the
-certainty it states holds for production code only.
+In a `closed` project a class, method or constant nothing of your `paths`, `scanFiles`, `scanDirectories` or test
+paths extends, overrides or redeclares is read as final, and an interface nothing implements is read as having no
+implementation. Vendor code does not count, nor do files `excludePaths` excludes from scanning (`analyseAndScan` or
+the flat list): a subclass you keep there is yours to answer for. A subclass declared by `eval()` or named by a
+`class_alias()` with non-literal arguments is not seen either.
+
+With `countTestDoubles: true` your test doubles (PHPUnit, Mockery and Prophecy doubles and classes of your test paths)
+keep the classes they extend open. With `false` only production code counts: a finding that relies on a class read
+as final says so in its tip ("Its test doubles are not counted."), as its certainty holds for production code only.
 
 ## Development
 
@@ -86,8 +80,7 @@ make lint                         # parse src and tests on PHP 7.4
 make phpstan                      # static analysis
 make tests                        # tests, make tests PROFILE=<name> with a profile
 make tests-profiles               # tests with every profile
-make gates && make gates-check    # run and record every gate on HEAD, see docs/internals/gates.md
+make gates && make gates-check    # run and record every gate on HEAD
 ```
 
-Before keying anything by `spl_object_id()`, read [docs/internals/object-identity.md](docs/internals/object-identity.md):
-when an object id is safe, the allowed patterns, how to test them and the convention test that lists every call.
+The maintainer documentation is in [docs/internals](docs/internals/README.md).

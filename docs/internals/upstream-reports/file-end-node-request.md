@@ -1,4 +1,4 @@
-Maintainer documentation; the user-facing guide is ../../../README.md. A feature request for the owner to post as a
+Maintainer documentation; the user-facing guide is ../../../README.md. A feature request to post as a
 phpstan/phpstan issue: the title below, then everything under "Body" as the issue text.
 
 # Title
