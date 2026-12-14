@@ -200,7 +200,7 @@ final class ForkedRunner
 			for ($index = 1; $index <= $workers; $index++) {
 				$pid = pcntl_fork();
 				if ($pid === -1) {
-					break;
+					break; // @codeCoverageIgnore the OS refuses the fork
 				}
 
 				if ($pid === 0) {
@@ -285,14 +285,14 @@ final class ForkedRunner
 			$results[$job] = $work($job);
 		}
 
-		return $results;
+		return $results; // @codeCoverageIgnore forked worker only
 	}
 
 	private static function take(string $counter): int
 	{
 		$handle = fopen($counter, 'c+');
 		if ($handle === false) {
-			throw new RuntimeException(sprintf('Cannot open %s.', $counter));
+			throw new RuntimeException(sprintf('Cannot open %s.', $counter)); // @codeCoverageIgnore forked worker only
 		}
 
 		try {
@@ -328,10 +328,11 @@ final class ForkedRunner
 			$work = static function (string $job) use ($work, $fault, $index, $resultFile) {
 				$fault($job, $index, $resultFile);
 
-				return $work($job);
+				return $work($job); // @codeCoverageIgnore forked worker only
 			};
 		}
 
+		// @codeCoverageIgnoreStart forked worker only
 		try {
 			$data = ['results' => self::drain($jobs, $work, $counter)];
 		} catch (Throwable $e) {
@@ -353,6 +354,7 @@ final class ForkedRunner
 		posix_kill((int) getmypid(), SIGKILL);
 
 		exit(1);
+		// @codeCoverageIgnoreEnd
 	}
 
 	/**

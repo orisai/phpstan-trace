@@ -322,8 +322,8 @@ final class PhpstanConfigSalt
 		foreach (self::EXTENSION_TAGS as $tag) {
 			try {
 				$services = $this->container->getServicesByTag($tag);
-			} catch (Throwable $e) {
-				continue;
+			} catch (Throwable $e) { // @codeCoverageIgnore PHPStan internals: a tagged service fails to build
+				continue; // @codeCoverageIgnore PHPStan internals: a tagged service fails to build
 			}
 
 			foreach ($services as $service) {

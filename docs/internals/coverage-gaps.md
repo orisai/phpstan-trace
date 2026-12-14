@@ -2,77 +2,78 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 # Coverage gaps
 
-Every uncovered line of `src/` is either tested, deleted, or classified in `tools/coverage/gaps.json` with the reason
-no test can execute it.
-CI fails on uncovered code that is new and not justified there.
+Every uncovered line of `src/` is tested, deleted, marked untestable at the code, or in the backlog
+`tools/coverage/gaps.json`, which only shrinks.
 
 ## Running it
 
 - `make coverage [PROFILE=<name>]` runs the whole suite with pcov and writes `var/coverage/executed-<id>.json`.
-- `make coverage-check` runs `make coverage` and then the check; `COVERAGE_RUN=0` checks the last run without running
-  the tests again.
-- `make coverage-gaps [COVERAGE_RUNS="<executed.json> ..."] [BASE=<rev>]` runs the check alone.
+- `make coverage-check` runs `make coverage` on every profile of `tools/coverage/config.json` and then the check;
+  `COVERAGE_RUN=0` checks the last runs without running the tests again. Each profile needs `make profile` and pcov
+  for its PHP.
+- `make coverage-gaps [COVERAGE_RUNS="<executed.json> ..."] [BASE=<rev>] [COVERAGE_SUMMARY=<file>]` runs the check
+  alone; the summary appends the result as Markdown.
 - `make coverage-report [DEPENDENTS=<executed.json>,...]` prints the coverage per namespace and writes
   `var/coverage/gaps.json` (every gap with its class), `clover.xml` and `html/`.
 - With `DEPENDENTS`, the report also names the gaps the dependent packages' suites execute.
-- `make coverage-baseline` rewrites the data file to the gaps of the run: classifications kept, new gaps
+- `make coverage-baseline` rewrites the backlog to the gaps of the runs: classifications kept, new gaps
   `unclassified`, stale entries dropped.
 - `make tests-coverage-tool` runs the tests of the tool.
 - `make coverage COVERAGE_TURBOCOV=<path to turbocov.so>` records with turbocov instead of pcov.
 
-## What a failure means
+## Untestable code
 
-- `Uncovered new code at <file>:<lines> (<key>)`: write a test that executes it, or delete it when nothing can reach it.
-- Only code no test can execute may be classified instead: add
-  `{"key": "<key>", "class": "defensive|unreachable-in-tests|version-gated-uncovered", "reason": "<why>"}`.
-- `missing-test` and `dead` are never accepted for new code.
-- `... no longer an uncovered gap`: remove the entry.
-- When a change only moved a gap, give its classification to the new key the same run reports.
-- `... which only the baseline of the existing gaps may hold`: the entry is new in a baseline class; test or delete the
-  code instead.
-- `... covered on <profiles>`: add the `covered-on` entry the message gives, so the check of the primary profile alone
-  accepts the gap.
+Code no test can execute (a guard of an IO failure, of a race, of malformed external data, of a dependency's
+internals; a target only PHPStan reads) is marked where it is, with the reason in a few words on the same comment:
 
-## Classes
+- `return null; // @codeCoverageIgnore <reason>` ignores the line the comment ends.
+- `// @codeCoverageIgnoreStart <reason>` … `// @codeCoverageIgnoreEnd` ignores the lines from the one to the other.
+- `@codeCoverageIgnore <reason>` in the doc comment of a function, method or class ignores all of it.
+- A mark without a reason fails the check.
+- A file holds at most one `// @codeCoverageIgnoreStart` … `// @codeCoverageIgnoreEnd` pair: php-code-coverage, whose
+  ignored lines the tool adds for the doc comment form, does not recognise a `Start` with a reason and ignores from the
+  first `// @codeCoverageIgnoreEnd` of the file to the last.
+- The gap tool, the clover report and Coveralls count the same lines: the executable lines without the marked ones.
+  php-code-coverage itself reads only the doc comment form and the line forms without a reason, so the tool reads the
+  line forms itself and writes the reports from its own lines.
 
-| class | accepted | meaning |
-| --- | --- | --- |
-| `defensive` | with a reason | a guard against external input: IO failure, malformed data, PHPStan internals |
-| `unreachable-in-tests` | with a reason | real code no test can execute for a structural reason |
-| `version-gated-uncovered` | with a reason | code that runs only on a version no profile installs |
-| `covered-on` | while true | uncovered on the primary profile, covered on the listed profiles |
-| `missing-test` | baseline only | testable code a test is owed for |
-| `dead` | baseline only | unreachable code to delete |
-| `unclassified` | baseline only | an existing gap not classified yet |
+## The backlog
 
-- An entry may carry `effort` (S, M, L) and `priority` (1 certainty and soundness, 2 behaviour, 3 diagnostics).
-- `at` is the gap's position, informative only.
-- An entry with `"nondeterministic": "<why>"` is exempt from the stale check: a gap some runs cover and others not.
+- An entry is `{"key": "<key>", "class": "missing-test|dead|unclassified", "reason": "<the test it is owed>"}`.
+- `at` is the gap's position, informative only; an entry may carry `effort` (S, M, L) and `priority` (1 certainty and
+  soundness, 2 behaviour, 3 diagnostics).
+- A gap's key is `<Class>::<method>#<hash>`, the hash of the method's name and the code of the gap's lines; comments,
+  whitespace and lines elsewhere in the file do not change it, an edit of the gap's code does. A second identical gap
+  of one method gets `~2`.
+- A gap is a maximal run of uncovered executable lines of one method (closures belong to their method).
 
 ## The check
 
-- A gap is a maximal run of uncovered executable lines of one method (closures belong to their method).
-- A gap's key is `<Class>::<method>#<hash>`, the hash of the method's name and the code of the gap's lines.
-- Comments, whitespace and lines elsewhere in the file do not change a key; an edit of the gap's code does.
-- A second identical gap of one method gets `~2`.
-- The check fails on an uncovered gap without an entry.
-- The check fails on a `missing-test`, `dead` or `unclassified` entry that the base revision's data file does not hold in
-  one of those classes: the baseline only shrinks.
-- The base is the pull request's base, the previous head on a push to `v1.x`, otherwise the merge base with
-  `origin/v1.x`.
-- The check fails on an entry no gap matches, on an unknown class and on a justified entry without a reason.
-- Whether code is new is decided from the coverage of the same run; no coverage is stored between runs.
+- It merges the coverage of every profile of `tools/coverage/config.json`: version-gated code runs only on its profile.
+  The listed profiles are the fewest whose merge executes every line all profiles execute.
+- It fails on an uncovered gap the backlog does not hold, on an entry no gap matches, on an entry the base revision's
+  backlog does not hold, on an unknown class and on a mark without a reason.
+- The base is `BASE`, by default the merge base with `origin/v1.x`.
 
-## Profiles
+## The weekly run
 
-- Version-gated code runs only on its profile, so CI merges the coverage of every profile listed in
-  `tools/coverage/config.json` before calling anything uncovered.
-- The listed profiles are the fewest whose merge executes every line all profiles execute; the other test jobs run
-  `make tests`.
-- A profile goes back on the list when it alone executes a line, which a merge of every profile shows.
-- Each coverage job uploads its `executed-<id>.json`; the job `Coverage gaps` checks their merge.
-- Locally only the primary profile runs, and `covered-on` entries stand for the other profiles.
-- With the primary profile alone, the check reports stale entries only of methods with no uncovered line left.
+`.github/workflows/coverage.yaml` runs on Mondays on `v1.x` and on demand (`workflow_dispatch`, also on another
+branch): it records the coverage of each profile, checks their merge against the backlog, uploads the clover report to
+Coveralls and lists the result in the run's summary. The backlog is held to the commit of the last green run on
+`v1.x`. Pushes and pull requests run no coverage.
+
+When it is red:
+
+- **A recording job failed**: a new release of a dependency broke a profile. The job names the profile; it installs
+  the newest versions its PHP allows, so compare the versions its `Composer` step lists with the last green run's, and
+  reproduce with `make profile PROFILE=<name>` and `make tests PROFILE=<name>`. Code that differs per version checks
+  the version where it differs (`PHP_VERSION_ID`, the dependency's own API); add the support there with a test, and a
+  profile in `tools/profiles` (listed in `tools/coverage/config.json` when it alone executes a line) when no profile
+  installs that version.
+- **The check failed**: the summary lists the uncovered code by file and method. Write the test that executes it;
+  delete the code when nothing can reach it, with the proof (no caller, no registration, no extension interface, no
+  reflection; for a guard, why the excluded input cannot arrive); or mark it untestable with the reason. A stale entry
+  is removed.
 
 ## How it records
 
@@ -104,4 +105,3 @@ CI fails on uncovered code that is new and not justified there.
 
 - `tools/coverage/` is the same in orisai/phpstan-trace, orisai/phpstan-nette and orisai/phpstan-spaghetti, except
   `config.json` and `gaps.json`; a change goes to all three.
-- It needs PHP, pcov or turbocov, php-code-coverage and php-parser.

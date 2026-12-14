@@ -182,26 +182,11 @@
 			"at": "src/Compose/CallableComposition.php:130-130"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::creationTarget#18ac75da55",
-			"class": "covered-on",
-			"profiles": [
-				"php74"
-			],
-			"at": "src/Compose/CallableComposition.php:793-800"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::creationTarget#c5bf0001ca",
 			"class": "dead",
 			"reason": "every Array_ reaching creationTarget passed CallableCreation::creates() (created/callableTargets/registered callables) or is an eventHandlers() handler TraceHooks documents as a callable array, so methodArray() is non-null",
 			"priority": 2,
 			"at": "src/Compose/CallableComposition.php:777-777"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::creationTarget#c5bf0001ca~2",
-			"class": "defensive",
-			"reason": "the only creates()-accepted node not handled is a nullsafe first-class callable `$o?->m(...)`, a PHP compile error; guards malformed analysed code",
-			"priority": 2,
-			"at": "src/Compose/CallableComposition.php:800-800"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::creationTarget#c5bf0001ca~3",
@@ -250,13 +235,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/CallableComposition.php:498-499"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::namedClass#924ec70943",
-			"class": "defensive",
-			"reason": "`self::`/`static::`/`parent::` static call in a function or script body is a PHP compile error ('no class scope'); guards malformed analysed code",
-			"priority": 2,
-			"at": "src/Compose/CallableComposition.php:389-389"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::namedTarget#5b277957f4",
@@ -470,13 +448,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:2312-2312"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::declaresNever#1bb7357b48",
-			"class": "defensive",
-			"reason": "declaring class of a ReflectionMethod the ReflectionProvider cannot reflect (provider/BetterReflection disagreement, an anonymous class not registered); PHPStan internals",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:4065-4065"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::dispatch#1c417d77e4",
@@ -1001,13 +972,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:2815-2826"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::returning#358e9e20b8",
-			"class": "defensive",
-			"reason": "a break/continue whose level exceeds the loops of the body (`break 2;` in one loop) is a PHP compile error; guards malformed analysed code",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:3401-3401"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::thrownAt#ce08b14829",
@@ -2511,14 +2475,6 @@
 			"at": "src/Facts/ObjectFacts.php:375-375"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::idsIn#c4b3e56056",
-			"class": "covered-on",
-			"profiles": [
-				"php74"
-			],
-			"at": "src/Facts/ObjectFacts.php:392-392"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::isOpen#4d29013d06",
 			"class": "missing-test",
 			"reason": "objects() of a body with `goto` (ObjectFactsTest): assert isOpen() true",
@@ -3635,13 +3591,6 @@
 			"at": "src/Hierarchy/ClassHierarchy.php:652-652"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::index#f07d174a94",
-			"class": "defensive",
-			"reason": "HierarchyFactsStore::factsOf returns null only for a file ScannedFiles listed that vanished or became unreadable before hashing - external filesystem race",
-			"priority": 2,
-			"at": "src/Hierarchy/ClassHierarchy.php:462-462"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::members#514a26cc8a",
 			"class": "missing-test",
 			"reason": "members(): a used trait that itself uses an unscanned/unknown trait, so its 'foreign' list propagates to the class",
@@ -3666,13 +3615,6 @@
 			"at": "src/Hierarchy/ClassHierarchy.php:224-225"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::nameToWorkers#c1dd6cf3b2",
-			"class": "unreachable-in-tests",
-			"reason": "runs in a shutdown function registered after the one that records coverage, so no process records it",
-			"priority": 2,
-			"at": "src/Hierarchy/ClassHierarchy.php:231-233"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::prepare#29ebeae5f1",
 			"class": "missing-test",
 			"reason": "stale snapshot cleanup: put a snapshot-*.ser with mtime older than SNAPSHOT_KEPT_SECONDS (touch()) in the dir before prepare() writes a new one",
@@ -3681,33 +3623,12 @@
 			"at": "src/Hierarchy/ClassHierarchy.php:160-160"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::prepare#63c6a6a5e1",
-			"class": "defensive",
-			"reason": "file_put_contents/rename of the snapshot failing (disk full, permissions) - external IO failure",
-			"priority": 3,
-			"at": "src/Hierarchy/ClassHierarchy.php:150-152"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::prepare#cd8543fb88",
 			"class": "missing-test",
 			"reason": "prepare() early return: call prepare() on a ClassHierarchy built without snapshotDirectory, or one that read its index from a snapshot (ClassHierarchyTest)",
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Hierarchy/ClassHierarchy.php:134-134"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::prepare#cd8543fb88~2",
-			"class": "defensive",
-			"reason": "mkdir of the snapshot directory failing (permissions/IO) - external filesystem failure",
-			"priority": 3,
-			"at": "src/Hierarchy/ClassHierarchy.php:143-143"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::snapshot#0808f4cc07",
-			"class": "defensive",
-			"reason": "a snapshot setting without the pid separator, which only a hand-written ini holds",
-			"priority": 2,
-			"at": "src/Hierarchy/ClassHierarchy.php:533-533"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::workerCommand#0339af8d5f",
@@ -3845,14 +3766,6 @@
 			"at": "src/Hierarchy/DeclarationScanner.php:1070-1070"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::deadBlockEnd#679c92ef6f",
-			"class": "covered-on",
-			"profiles": [
-				"php74"
-			],
-			"at": "src/Hierarchy/DeclarationScanner.php:1052-1053"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::hasModifier#86698b2e51",
 			"class": "dead",
 			"reason": "hasModifier() is only called with the index before a T_CLASS/T_INTERFACE/T_TRAIT/T_ENUM token; token_get_all input (HierarchyFactsStore is the only producer) starts with T_OPEN_TAG/T_INLINE_HTML, which returns false inside the loop, so it never runs past index 0",
@@ -3948,14 +3861,6 @@
 			"at": "src/Hierarchy/DeclarationScanner.php:470-470"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::namespaceAt#205629bd16",
-			"class": "covered-on",
-			"profiles": [
-				"php74"
-			],
-			"at": "src/Hierarchy/DeclarationScanner.php:1109-1113"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::namespaceAt#fa98b53f1f",
 			"class": "missing-test",
 			"reason": "Truncated source: `<?php namespace Foo` with no `;`/`{` before EOF",
@@ -4000,14 +3905,6 @@
 			"reason": "propertyAccesses() is only called with close = closing(open), and closing() counts the same openers ((,[,{,T_CURLY_OPEN,T_DOLLAR_OPEN_CURLY_BRACES,T_ATTRIBUTE); inside (open, close) the depth never returns to the outer level, so count($brackets) === 1 at a closer is impossible",
 			"priority": 2,
 			"at": "src/Hierarchy/DeclarationScanner.php:554-554"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::readName#4c6de077a6",
-			"class": "covered-on",
-			"profiles": [
-				"php74"
-			],
-			"at": "src/Hierarchy/DeclarationScanner.php:1221-1221"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::skip#4144e2d3da",
@@ -4136,34 +4033,6 @@
 			"at": "src/Hierarchy/HierarchyFactsStore.php:76-76"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\HierarchyFactsStore::factsOf#eb15249dfb",
-			"class": "defensive",
-			"reason": "factsOf() returns null for an empty hash: is_file() false for a file ScannedFiles just listed - the file vanished between listing and hashing (external filesystem race)",
-			"priority": 2,
-			"at": "src/Hierarchy/HierarchyFactsStore.php:72-72"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\HierarchyFactsStore::factsOf#eb15249dfb~2",
-			"class": "defensive",
-			"reason": "file_get_contents() failing on a file whose hash was just read (permissions/IO race) - external IO failure",
-			"priority": 2,
-			"at": "src/Hierarchy/HierarchyFactsStore.php:87-87"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\HierarchyFactsStore::flush#3fc58a209c",
-			"class": "defensive",
-			"reason": "file_put_contents/rename of the facts store failing (disk full, permissions) - external IO failure",
-			"priority": 3,
-			"at": "src/Hierarchy/HierarchyFactsStore.php:150-152"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\HierarchyFactsStore::flush#41b540ac21",
-			"class": "defensive",
-			"reason": "mkdir of the facts store directory failing - external IO failure",
-			"priority": 3,
-			"at": "src/Hierarchy/HierarchyFactsStore.php:144-144"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\HierarchyFactsStore::flush#729b33fddf",
 			"class": "missing-test",
 			"reason": "flush() removing other stores of the same PHP version: put a stale hierarchy-facts-<PHP_VERSION_ID>-x-y.ser in the dir, let ClassHierarchy build, assert it is gone",
@@ -4192,13 +4061,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Hierarchy/ScannedFiles.php:170-170"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\ScannedFiles::walk#71b338e50d",
-			"class": "defensive",
-			"reason": "FilesystemIterator throwing UnexpectedValueException for a directory that cannot be opened (permissions, removed meanwhile) - external IO failure",
-			"priority": 3,
-			"at": "src/Hierarchy/ScannedFiles.php:157-158"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Includes\\IncludeAnswer::getTargets#5baf495130",
@@ -4437,27 +4299,6 @@
 			"at": "src/Model/ModelVocabulary.php:38-38"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Model\\anyName#b1f8346116",
-			"class": "unreachable-in-tests",
-			"reason": "model vocabulary: model files are parsed for their calls, never loaded, so the body never runs by design",
-			"priority": 3,
-			"at": "src/Model/functions.php:18-18"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Model\\maybe#597ae9e89f",
-			"class": "unreachable-in-tests",
-			"reason": "model vocabulary: model files are parsed for their calls, never loaded, so the body never runs by design",
-			"priority": 3,
-			"at": "src/Model/functions.php:12-12"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Model\\unread#0d9aeb9907",
-			"class": "unreachable-in-tests",
-			"reason": "model vocabulary: model files are parsed for their calls, never loaded, so the body never runs by design",
-			"priority": 3,
-			"at": "src/Model/functions.php:27-27"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Parse\\RetainingParser::parseString#4273b5728d",
 			"class": "missing-test",
 			"reason": "Parser interface method: a unit test calling parseString() on RetainingParser",
@@ -4594,14 +4435,6 @@
 			"at": "src/Summary/MethodSummaries.php:438-461"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummary::collectLeaves#2c0d1e3744",
-			"class": "covered-on",
-			"profiles": [
-				"php74"
-			],
-			"at": "src/Summary/MethodSummary.php:145-145"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::calls#548849f92d",
 			"class": "missing-test",
 			"reason": "A property coalesce-assignment, `$this->cache ??= $this->compute();`",
@@ -4680,14 +4513,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Summary/SummaryBuilder.php:1360-1362"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::destructured#a43f0d455d",
-			"class": "covered-on",
-			"profiles": [
-				"php74"
-			],
-			"at": "src/Summary/SummaryBuilder.php:1379-1382"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::destructured#ba447e2df3",
@@ -4880,27 +4705,6 @@
 			"at": "src/Support/ForkedRunner.php:261-261"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Support\\ForkedRunner::child#7352bdfe5a",
-			"class": "unreachable-in-tests",
-			"reason": "Child-only result writing and SIGKILL self-termination; executed by ForkedRunnerTest fault cases but never recorded",
-			"priority": 2,
-			"at": "src/Support/ForkedRunner.php:336-353"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\ForkedRunner::child#a162cd719d",
-			"class": "unreachable-in-tests",
-			"reason": "The injected-fault wrapper runs only inside a forked child (ForkedRunnerTest fault cases execute it there)",
-			"priority": 3,
-			"at": "src/Support/ForkedRunner.php:329-329"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\ForkedRunner::drain#3b72ec73c3",
-			"class": "unreachable-in-tests",
-			"reason": "drain() is called only from child(), inside a forked worker that ends with SIGKILL and writes no coverage (it does run in ForkedRunnerTest)",
-			"priority": 2,
-			"at": "src/Support/ForkedRunner.php:286-286"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Support\\ForkedRunner::getWorkers#dbfd40ce27",
 			"class": "missing-test",
 			"reason": "inWorker arm runs only in a forked child (testAWorkerForksNoWorkersOfItsOwn); needs seam: the !canFork() arm in a PHP 8 subprocess started with -d disable_functions=pcntl_fork",
@@ -4915,20 +4719,6 @@
 			"effort": "S",
 			"priority": 3,
 			"at": "src/Support/ForkedRunner.php:413-413"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\ForkedRunner::run#e4cf5980ec",
-			"class": "defensive",
-			"reason": "pcntl_fork() returning -1: OS refuses the fork (process limit, memory)",
-			"priority": 2,
-			"at": "src/Support/ForkedRunner.php:201-201"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\ForkedRunner::take#a279de7ab3",
-			"class": "unreachable-in-tests",
-			"reason": "take() runs only inside a forked child (via drain()); additionally an IO guard for the counter file failing to open",
-			"priority": 2,
-			"at": "src/Support/ForkedRunner.php:293-293"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\OpenQuestions::join#310ad95b24",
@@ -4960,13 +4750,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Support/PhpstanConfigSalt.php:160-161"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\PhpstanConfigSalt::extensionFiles#a0f7ffe025",
-			"class": "defensive",
-			"reason": "getServicesByTag() throwing when a third-party tagged extension service fails to build (PHPStan/Nette container internals)",
-			"priority": 1,
-			"at": "src/Support/PhpstanConfigSalt.php:328-329"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\PhpstanConfigSalt::extensionFiles#aa23425dfd",
@@ -5064,27 +4847,6 @@
 			"at": "src/Support/RuntimeClasses.php:36-38"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Support\\RuntimeOnlySymbols::stubbed#6191dbb1d3",
-			"class": "defensive",
-			"reason": "PHPStan internals changing: ExtensionVersionProvider's file no longer naming a scoped PhpStormStubsMap class",
-			"priority": 2,
-			"at": "src/Support/RuntimeOnlySymbols.php:102-102"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\RuntimeOnlySymbols::stubbed#6191dbb1d3~2",
-			"class": "defensive",
-			"reason": "PHPStan internals changing: a PhpStormStubsMap map that is not an array",
-			"priority": 2,
-			"at": "src/Support/RuntimeOnlySymbols.php:125-125"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\RuntimeOnlySymbols::stubbed#6aff5fd434",
-			"class": "defensive",
-			"reason": "PHPStan internals changing: PhpStormStubsMap missing CLASSES/FUNCTIONS/CONSTANTS/EXTENSION_VERSIONS or their shape",
-			"priority": 2,
-			"at": "src/Support/RuntimeOnlySymbols.php:118-119"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Support\\SourceTokenDigest::ofTokens#6c29c63247",
 			"class": "missing-test",
 			"reason": "TokenFactsStoreTest files carry no doc comments: a file whose docblock is reflowed keeps its digest, one whose tag changes does not",
@@ -5148,20 +4910,6 @@
 			"at": "src/Support/SpawnedRunner.php:575-575"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::run#736f15da1f",
-			"class": "defensive",
-			"reason": "proc_open() failing to start the subprocess (OS refuses: process limit, missing binary)",
-			"priority": 2,
-			"at": "src/Support/SpawnedRunner.php:286-288"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::spawn#6364dbdd65",
-			"class": "defensive",
-			"reason": "proc_open() returning false: OS failure to create the process",
-			"priority": 2,
-			"at": "src/Support/SpawnedRunner.php:487-487"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::subprocessCommand#9c4106bdb4",
 			"class": "missing-test",
 			"reason": "Needs seam: the coverage ini loads turbo via php.ini so findExtensionForWorkers() is null; a subprocess started with -d phpstan.turboExtensionPath=<so> (PHP >= 8.2) calling subprocessCommand() reaches it",
@@ -5190,13 +4938,6 @@
 			"effort": "M",
 			"priority": 3,
 			"at": "src/Support/SpawnedRunner.php:356-356"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::work#621d7d7547",
-			"class": "defensive",
-			"reason": "IO failure: the share file run() wrote (file_put_contents unchecked) is missing, truncated or unreadable in the subprocess",
-			"priority": 3,
-			"at": "src/Support/SpawnedRunner.php:340-340"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\TestCode::__construct#849c05afdb",
@@ -5229,62 +4970,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Support/TestCode.php:79-79"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\TokenFactsStore::factsOf#a9b4c3c450",
-			"class": "defensive",
-			"reason": "IO race: the file was hashed (shared FileHashes) but is gone or unreadable when read; testable by deleting the file between a shared FileHashes::of() and digestOf()",
-			"priority": 2,
-			"at": "src/Support/TokenFactsStore.php:162-162"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\TokenFactsStore::flush#3b919f9150",
-			"class": "defensive",
-			"reason": "IO failure: writing or renaming the temporary store file fails",
-			"priority": 2,
-			"at": "src/Support/TokenFactsStore.php:127-129"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\TokenFactsStore::flush#dd9fd2ed98",
-			"class": "defensive",
-			"reason": "IO failure: the store directory cannot be created (mkdir fails)",
-			"priority": 2,
-			"at": "src/Support/TokenFactsStore.php:121-121"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\TokenFactsStore::isEntry#8e5d3def39",
-			"class": "defensive",
-			"reason": "Corrupt on-disk store: an entry not a 4-item array (only this code writes the file, named by format and code version)",
-			"priority": 1,
-			"at": "src/Support/TokenFactsStore.php:207-207"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\TokenFactsStore::isEntry#8e5d3def39~2",
-			"class": "defensive",
-			"reason": "Corrupt on-disk store: hash/digest not strings or declarations not an array",
-			"priority": 1,
-			"at": "src/Support/TokenFactsStore.php:211-211"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\TokenFactsStore::isEntry#8e5d3def39~3",
-			"class": "defensive",
-			"reason": "Corrupt on-disk store: names not a string",
-			"priority": 1,
-			"at": "src/Support/TokenFactsStore.php:215-215"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\TokenFactsStore::isEntry#8e5d3def39~4",
-			"class": "defensive",
-			"reason": "Corrupt on-disk store: declarations not a list of pairs",
-			"priority": 1,
-			"at": "src/Support/TokenFactsStore.php:221-221"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\TokenFactsStore::isEntry#8e5d3def39~5",
-			"class": "defensive",
-			"reason": "Corrupt on-disk store: a declaration not [string, bool]",
-			"priority": 1,
-			"at": "src/Support/TokenFactsStore.php:225-225"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Testing\\dumpTrace#67edcd4141",

@@ -152,8 +152,8 @@ final class ScannedFiles
 		$this->listedDirectories++;
 		try {
 			$entries = new FilesystemIterator($directory, FilesystemIterator::SKIP_DOTS);
-		} catch (UnexpectedValueException $e) {
-			return [];
+		} catch (UnexpectedValueException $e) { // @codeCoverageIgnore IO: a directory cannot be opened
+			return []; // @codeCoverageIgnore IO: a directory cannot be opened
 		}
 
 		foreach ($entries as $entry) {

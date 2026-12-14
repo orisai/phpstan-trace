@@ -121,15 +121,15 @@ final class TokenFactsStore
 
 		$this->stored = $entries;
 		if (!is_dir($this->directory) && !@mkdir($this->directory, 0777, true) && !is_dir($this->directory)) {
-			return;
+			return; // @codeCoverageIgnore IO: the store directory cannot be created
 		}
 
 		$path = $this->path();
 		$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
 		if (@file_put_contents($temporary, serialize($entries)) === false || !@rename($temporary, $path)) {
-			@unlink($temporary);
+			@unlink($temporary); // @codeCoverageIgnore IO: the store cannot be written
 
-			return;
+			return; // @codeCoverageIgnore IO: the store cannot be written
 		}
 
 		$stores = glob($this->directory . '/token-facts-' . PHP_VERSION_ID . '-*.ser');
@@ -162,7 +162,7 @@ final class TokenFactsStore
 
 		$source = @file_get_contents($file);
 		if ($source === false) {
-			return $this->memo[$file] = [SourceTokenDigest::MISSING, [], "\n"];
+			return $this->memo[$file] = [SourceTokenDigest::MISSING, [], "\n"]; // @codeCoverageIgnore IO: unreadable file
 		}
 
 		$this->tokenisedFiles++;
@@ -207,25 +207,25 @@ final class TokenFactsStore
 	private static function isEntry($entry): bool
 	{
 		if (!is_array($entry) || count($entry) !== 4) {
-			return false;
+			return false; // @codeCoverageIgnore external input: a corrupt store
 		}
 
 		if (!is_string($entry[0] ?? null) || !is_string($entry[1] ?? null) || !is_array($entry[2] ?? null)) {
-			return false;
+			return false; // @codeCoverageIgnore external input: a corrupt store
 		}
 
 		if (!is_string($entry[3] ?? null)) {
-			return false;
+			return false; // @codeCoverageIgnore external input: a corrupt store
 		}
 
 		$index = 0;
 		foreach ($entry[2] as $key => $declaration) {
 			if ($key !== $index++ || !is_array($declaration) || count($declaration) !== 2) {
-				return false;
+				return false; // @codeCoverageIgnore external input: a corrupt store
 			}
 
 			if (!is_string($declaration[0] ?? null) || !is_bool($declaration[1] ?? null)) {
-				return false;
+				return false; // @codeCoverageIgnore external input: a corrupt store
 			}
 		}
 

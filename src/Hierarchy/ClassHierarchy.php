@@ -138,16 +138,16 @@ final class ClassHierarchy
 			|| $this->inputs === null
 			|| (!is_dir($this->snapshotDirectory) && !@mkdir($this->snapshotDirectory, 0777, true))
 		) {
-			return;
+			return; // @codeCoverageIgnore IO: the snapshot directory cannot be created
 		}
 
 		$path = $this->snapshotDirectory . '/snapshot-' . $this->inputs . '.ser';
 		if (!is_file($path)) {
 			$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
 			if (@file_put_contents($temporary, serialize($index)) === false || !@rename($temporary, $path)) {
-				@unlink($temporary);
+				@unlink($temporary); // @codeCoverageIgnore IO: the snapshot cannot be written
 
-				return;
+				return; // @codeCoverageIgnore IO: the snapshot cannot be written
 			}
 
 			$this->snapshotWritten = true;
@@ -226,10 +226,12 @@ final class ClassHierarchy
 
 		// A forked worker runs the shutdown functions too.
 		register_shutdown_function(static function () use ($directory, $pid): void {
+			// @codeCoverageIgnoreStart runs in a shutdown function after the coverage recorder's
 			if (getmypid() === $pid) {
 				@unlink($directory . '/' . self::INI_FILE);
 				@rmdir($directory);
 			}
+			// @codeCoverageIgnoreEnd
 		});
 	}
 
@@ -460,7 +462,7 @@ final class ClassHierarchy
 		foreach ($this->files->files() as $file) {
 			$facts = $this->store->factsOf($file);
 			if ($facts === null) {
-				continue;
+				continue; // @codeCoverageIgnore IO: a listed file vanished before it was hashed
 			}
 
 			$index['files']++;
@@ -531,7 +533,7 @@ final class ClassHierarchy
 
 		$separator = strpos($reference, ':');
 		if ($separator === false) {
-			return null;
+			return null; // @codeCoverageIgnore external input: a hand-written snapshot setting
 		}
 
 		$pid = substr($reference, 0, $separator);

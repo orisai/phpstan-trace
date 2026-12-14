@@ -69,7 +69,7 @@ final class HierarchyFactsStore
 		$this->hashedFiles++;
 		$hash = $this->fileHashes->of($file);
 		if ($hash === '') {
-			return null;
+			return null; // @codeCoverageIgnore IO: a listed file vanished before it was hashed
 		}
 
 		if (array_key_exists($file, $this->computed) && $this->computed[$file][0] === $hash) {
@@ -84,7 +84,7 @@ final class HierarchyFactsStore
 
 		$source = @file_get_contents($file);
 		if ($source === false) {
-			return null;
+			return null; // @codeCoverageIgnore IO: a hashed file cannot be read
 		}
 
 		$this->tokenisedFiles++;
@@ -141,15 +141,15 @@ final class HierarchyFactsStore
 
 		$this->stored = $entries;
 		if (!is_dir($this->directory) && !@mkdir($this->directory, 0777, true) && !is_dir($this->directory)) {
-			return;
+			return; // @codeCoverageIgnore IO: the store directory cannot be created
 		}
 
 		$path = $this->path();
 		$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
 		if (@file_put_contents($temporary, serialize($entries)) === false || !@rename($temporary, $path)) {
-			@unlink($temporary);
+			@unlink($temporary); // @codeCoverageIgnore IO: the store cannot be written
 
-			return;
+			return; // @codeCoverageIgnore IO: the store cannot be written
 		}
 
 		$stores = glob($this->directory . '/hierarchy-facts-' . PHP_VERSION_ID . '-*.ser');

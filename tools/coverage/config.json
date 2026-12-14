@@ -2,6 +2,5 @@
 	"source": "src",
 	"package": "orisai/phpstan-trace",
 	"tempDirectory": "Tests\\OriPhpstan\\Trace\\Toolkit\\TempDirectory",
-	"primary": "default",
 	"profiles": ["default", "php74"]
 }

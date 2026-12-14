@@ -3411,7 +3411,7 @@ final class Composer
 		$out = new Flow();
 		foreach ($flow->buckets() as $bucket) {
 			if (strncmp($bucket, self::BREAK_PREFIX, 6) === 0 || strncmp($bucket, self::CONTINUE_PREFIX, 9) === 0) {
-				continue;
+				continue; // @codeCoverageIgnore malformed code: a break or continue past the body's loops is a compile error
 			}
 
 			$out->addAll($bucket === Flow::RETURN ? Flow::NEXT : $bucket, $flow->states($bucket), $reason);
@@ -4070,7 +4070,7 @@ final class Composer
 		}
 
 		if (!$this->reflectionProvider->hasClass($declaringName)) {
-			return $this->never[$key] = false;
+			return $this->never[$key] = false; // @codeCoverageIgnore PHPStan internals: unknown declaring class
 		}
 
 		$class = $this->reflectionProvider->getClass($declaringName);

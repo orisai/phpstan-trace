@@ -389,7 +389,7 @@ trait CallableComposition
 		$lower = strtolower($name);
 		if ($lower === 'static' || $lower === 'self' || $lower === 'parent') {
 			if ($frame->isFree()) {
-				return null;
+				return null; // @codeCoverageIgnore malformed code: self/static/parent outside a class is a compile error
 			}
 
 			return $lower === 'static'
@@ -807,7 +807,7 @@ trait CallableComposition
 		}
 
 		if ($name === null) {
-			return null;
+			return null; // @codeCoverageIgnore malformed code: a nullsafe first-class callable is a compile error
 		}
 
 		if (self::isOwnReceiver($receiver, $creation)) {

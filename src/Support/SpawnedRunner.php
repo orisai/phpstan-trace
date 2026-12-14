@@ -276,9 +276,9 @@ final class SpawnedRunner
 					]));
 					$process = $this->spawn($base, $index + 1, $hierarchy);
 					if ($process === null) {
-						@unlink($base . '.jobs');
+						@unlink($base . '.jobs'); // @codeCoverageIgnore the OS refuses the process
 
-						continue;
+						continue; // @codeCoverageIgnore the OS refuses the process
 					}
 
 					$started[$index] = [$process, $base];
@@ -332,7 +332,7 @@ final class SpawnedRunner
 	{
 		$data = @unserialize((string) @file_get_contents($share), ['allowed_classes' => false]);
 		if (!is_array($data) || !is_string($data['class'] ?? null) || !is_string($data['result'] ?? null)) {
-			throw new RuntimeException(sprintf('No jobs in %s.', $share));
+			throw new RuntimeException(sprintf('No jobs in %s.', $share)); // @codeCoverageIgnore IO: unreadable share
 		}
 
 		/** @var list<string> $jobs */
@@ -479,7 +479,7 @@ final class SpawnedRunner
 			(string) getcwd(),
 		);
 		if (!is_resource($process)) {
-			return null;
+			return null; // @codeCoverageIgnore the OS refuses the process
 		}
 
 		fclose($pipes[0]);

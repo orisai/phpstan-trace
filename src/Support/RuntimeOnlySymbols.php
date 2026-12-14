@@ -98,7 +98,7 @@ final class RuntimeOnlySymbols
 				) !== 1
 				|| !class_exists($match[1])
 			) {
-				return null;
+				return null; // @codeCoverageIgnore PHPStan internals: the stubs map class not found
 			}
 
 			$stubsMap = $match[1];
@@ -114,14 +114,14 @@ final class RuntimeOnlySymbols
 					$maps[] = $map['constants'];
 				}
 			}
-		} catch (Throwable $e) {
-			return null;
+		} catch (Throwable $e) { // @codeCoverageIgnore PHPStan internals: the stubs map of another shape
+			return null; // @codeCoverageIgnore PHPStan internals: the stubs map of another shape
 		}
 
 		$stubbed = [];
 		foreach ($maps as $map) {
 			if (!is_array($map)) {
-				return null;
+				return null; // @codeCoverageIgnore PHPStan internals: the stubs map of another shape
 			}
 
 			foreach (array_change_key_case($map) as $name => $_) {
