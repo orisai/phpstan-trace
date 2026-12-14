@@ -35,3 +35,4 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `Coverage` workflow and `make coverage-check` fail on uncovered code of `src/` that is neither marked untestable nor
   in the backlog `tools/coverage/gaps.json` ([coverage-gaps.md](docs/internals/coverage-gaps.md))
 - `make gates` records the results of every CI check per tree ([gates.md](docs/internals/gates.md))
+- The development tools require their newest version that installs on every profile's PHP

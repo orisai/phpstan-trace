@@ -25,6 +25,10 @@ The gates, in order (`tools/gates/config.sh`): `tooling` (`make tests-tooling`, 
 `php74-lowest`). The set `local` (`make gates SET=local`) holds all but `tests-php74` and `tests-lowest`. A full run
 takes about 12 seconds.
 
+The development tools of `composer.json` require their newest version that installs on every profile's PHP; the
+libraries the package supports (`phpstan/phpstan`, `nikic/php-parser`) keep their real floors, which the `lowest`
+profiles test.
+
 A reviewer: `make gates-check`. Exit 0 – nothing to run. Otherwise `make gates-missing` runs what the check named
 and records it next to the rest; `make gates-check` again. To distrust a record and run everything: `make gates REUSE=0`.
 
