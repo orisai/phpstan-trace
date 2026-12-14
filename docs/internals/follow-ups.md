@@ -9,8 +9,13 @@ of the dependents that needs only the core's API is in their own `docs/internals
 orisai/phpstan-spaghetti).
 
 - [Facts in the composer](#facts-in-the-composer)
+- [Facts](#facts)
 - [Scope tier and scope pass](#scope-tier-and-scope-pass)
 - [Composer](#composer)
+- [Includes](#includes)
+- [Consumers](#consumers)
+- [Public API](#public-api)
+- [Object identity](#object-identity)
 - [Class hierarchy](#class-hierarchy)
 - [Deduplication with the dependents](#deduplication-with-the-dependents)
 - [Per-process reuse of traces](#per-process-reuse-of-traces)
@@ -25,26 +30,40 @@ orisai/phpstan-spaghetti).
   whose condition `ScopeFacts::conditionAt()` answers with the other outcome, before `TraceHooks::condition()`. It
   changes `Composer::__construct()` (the walks and the pass as arguments; every dependent constructing a composer
   patches its call) and adds a PHPStan walk per entered body to every trace. Profile that cost on the generated
-  application first and land it only when it is affordable; the answers must be at least as precise.
-- **Strong updates beyond one known object.** What: a store replaces the field also for a field of a clone (one id
-  for every clone a statement makes), of an allocation whose `new` ran again, of a domain's object, through `__set()`
-  or a set hook, for an element of a property and for a static property. Why: each is a weak update today. Where to
-  start: the field model of `Composer`; only when a consumer needs it.
+  application first and land it only when it is affordable; the answers must be at least as precise
+  ([the scope tier](semantics.md#the-scope-tier)).
+- **The core combines conditions.** What: `TraceHooks::condition()` is asked only for domain atoms; the core combines
+  `!`/`&&`/`||` and PHP's comparisons (loose `==`, non-strict `in_array()`) through `AssumedOutcomes` and skips the arm
+  the scope tier proves dead. Why: a domain still decides whole conditions. Where to start: `Composer::branch()`.
+- **One definition of a write in the composer.** What: `Compose\Values::assigned()` decides locals from the facts'
+  `effectsAt()`. Why: it still reads `Ir\Leaf::getAssignments()`. Where to start: rewrite on the facts,
+  byte-identical first.
+- **A closure's by-value capture at its creation.** What: take every capture where PHP takes it, at creation. Why: the
+  composer takes it at creation for a stored callable (`CallableComposition::created()`), at the call for a literal
+  argument (`Composer::captured()`) and from any assignment of the body for a dead frame (`Composer::environment()`).
+  Where to start: those three sites; check that a deferred `use (&$x)` capture sees later outer writes
+  (`$x = null; $this->onY[] = function () use (&$x) { $x->m(); }; $x = new A();` sees `A`).
+- **The generic part of `TraceHooks::boundaryCall()` as a `CallEffect`.** What: the composer reads a domain's
+  `CallEffects` for the receiver returned, a creation and the callables run or kept; `boundaryCall()` keeps the domain
+  part. Why: each domain models the generic part itself.
+- **Receiver typing from held allocations.** What: `Dispatch\CallResolver` types a receiver from the held
+  allocations, then `DeclaredClasses`, then the scope. Why: other receivers are typed through
+  `TraceHooks::receiverClass()`, which phpstan-nette answers with `AssignedValueTyper`.
+- **Per-body effect summaries** (a callee modifies its argument). What: a layer in the composer, keyed like answers
+  and under `Support\OpenQuestions`. Why: the facts stay intra-body, so they need no cycles or budgets.
+- **Strong updates beyond one known object** ([strong updates](semantics.md#strong-updates-and-fields)). What: a store
+  replaces the field also for a field of a clone (one id for every clone a statement makes), of an allocation whose
+  `new` ran again, of a domain's object, through `__set()` or a set hook, for an element of a property and for a static
+  property. Why: each is a weak update today. Where to start: the field model of `Composer`; only when a consumer needs
+  it.
 - **Clone models of the consumers.** What: a domain states what a clone copies (`CallEffect::cloned()`), such as a
   component-model container's deep clone of its children. Why: the forms domain's clone is open. Where to start:
   phpstan-nette's follow-ups, "Forms".
 - **Locals carrying shapes for properties and handler parameters.** What: a property path is a `Place`, a handler
   parameter is bound to the fired object's id, later modifications of a mutable, not cloned object reach the local
-  answer. Why: local answers must carry the shape and its later modifications. Where to start: `CallEffect::creatingChild()`
-  models for the adds and `ObjectFacts::modifiedBetween()` in place of phpstan-nette's `ReadPoint::holders()`/`aliasOf()`;
-  needs the clone models above.
-- **Consumers still on their own mechanisms.** What: move them onto the facts. phpstan-nette: `HandlerEnds`,
-  `ReadPoint::leaves()`/`holders()`/`aliasOf()`, `SubmitterContext::leaves()`, `AttachmentTraceHooks::exactOf()`,
-  `VisibleAdds`' printed keys, `ComponentAddExtractor::computeVariableOrigins()`, `TemplateEffects`' name-keyed
-  identities, `RegistrationRecognizer::localAliases()`, receiver typing from held allocations in `CallResolver`
-  (replacing `AssignedValueTyper::receiverClass()`); phpstan-spaghetti: its follow-ups, "The core's facts, the
-  consumers left". Why: one definition of a write, a read and an identity for every package. Where to start: each
-  move keeps the answers byte-identical, proven by a differential run of the old and new mechanism side by side.
+  answer. Why: local answers must carry the shape and its later modifications. Where to start:
+  `CallEffect::creatingChild()` models for the adds and `ObjectFacts::modifiedBetween()` in place of phpstan-nette's
+  `ReadPoint::holders()`/`aliasOf()`; needs the clone models above.
 - **Keyed domain states and per-domain hooks.** What: keyed domain states, a hooks set, id namespaces such as
   `tree:cmp:`, an observer list and a budget per domain, a single-domain walk unchanged. Why: several domains in one
   walk. Where to start: the contracts on `TraceHooks` and `Composer`; the stores' format versions bump once.
@@ -56,6 +75,36 @@ orisai/phpstan-spaghetti).
   internal adapter beside `Facts\WriteBackAdapter` for the nullsafe operator, an upstream request for `??=`; the
   builder's labels are ready (`CONDITION_NULLSAFE` with the receiver as the condition, `CONDITION_COALESCE` with the
   place).
+
+## Facts
+
+- **Remove the legacy look-alikes.** What: delete `tests/Unit/Facts/LegacyWriteChecks.php`, the NEVER-tier look-alikes
+  in `VariableEffectsBuilder` (a first-class `extract(...)`, two-argument `parse_str()`, `unset()` of a place no local
+  holds, call-time `&` on no place, clone-with's may-write, `compact()`'s read of every variable with literal names)
+  and fix or drop the selections in `Facts\Selection`. Why: they exist only so the old checks reproduce. Where to
+  start: once no consumer needs a selection's old answer.
+- **Fix the unsound answers of the selections.** What: a certain answer can be wrong in
+  `Selection::writesAnyAsForeachUnrolling()` (`catch`, method arguments, `include`/`extract()`, closure-captured
+  references) and `Selection::assignedOnceAsDeclaredClasses()` (`catch`, direct arguments, `include`). Why: a certain
+  answer must never be wrong. Where to start: `SelectionDifferentialTest`; an answer change of its own, at least as
+  precise. Per construct the selections differ on `catch`, `++` vs `--`, direct arguments, the source of `=&`,
+  `include`/`eval`, scope functions of any arity, `$$n`, `global`/`static`/`unset()`, a closure body writing the name,
+  nested `use (&$f)`, reads in a written place, writes through, and PHP 8.5 `clone($f, [...])`.
+- **`$GLOBALS` arguments at the scope tier.** What: resolve the arguments of `f($GLOBALS['x'])`. Why: only the body's
+  own effects are resolved. Where to start: `ScopeFeed`/`ScopeFacts`, when a consumer asks.
+- **The first iteration of a `for` with an initialisation.** What: decide it. Why: PHPStan hands the `For_` callback
+  the scope before the initialisation and no public node carries the one after it. Where to start: an upstream node or
+  another internal adapter.
+- **Throw positions from PHPStan's throw points.** What: the scope tier takes a body's throw points from PHPStan. Why:
+  the syntax whitelist `VariableEffectsBuilder::cannotThrow()` decides both tiers. Where to start: `ScopeFeed` at the
+  return statements node (`StatementResult::getThrowPoints()`).
+- **A finally block per continuation.** What: duplicate the finally block per way out. Why: one block serves every way
+  out, so a path that returned may continue after the try (sound, imprecise;
+  [one finally block](semantics.md#one-finally-block-for-every-way-out)). Where to start: `VariableEffectsBuilder`,
+  once an answer needs it.
+- **Dynamic side-effects extensions.** What: ask them for a call. Why: they may answer more widely than the
+  declaration, but their registry is internal, so `ScopeFeed::listedEffect()` does not ask them. Blocked on a public
+  registry upstream.
 
 ## Scope tier and scope pass
 
@@ -112,6 +161,86 @@ orisai/phpstan-spaghetti).
     keeps the narrowing, joins meet it;
   - a judge at read sites: `missing` certain, `maybe` possible, with the producer's cause.
 
+- **Bodies keyed by line.** What: key bodies by node or position. Why: `MethodSummaries::methodNodesByLine()` keys
+  them by line, so two bodies on one line collide, and its users (`methodNode()`, the dependents' `file:startLine`
+  frame keys) inherit it.
+
+## Includes
+
+- **Run the include targets in the including frame.** What: run the targets' code instead of handing their variables to
+  `exposed()`. Why: an included file's effects on its includer are opaque. Where to start: `Composer::includeReach()`;
+  `IncludeAnswer` already names the targets.
+- **An included file's reads answered from its includers' traces.** What: a contract for the bodies running a file.
+  Why: a file's reads depend on what each includer's scope holds, which `IncludeResolver` does not say. Where to start:
+  beside `Includes\IncludeResolver` and `MethodSummaries::includeAnswer()`.
+
+## Consumers
+
+Work in the dependents for which the core's API is ready.
+
+- **Consumers still on their own mechanisms.** What: move them onto the facts. phpstan-nette: `HandlerEnds`,
+  `ReadPoint::leaves()`/`holders()`/`aliasOf()`, `SubmitterContext::leaves()`, `AttachmentTraceHooks::exactOf()`,
+  `VisibleAdds`' printed keys, `ComponentAddExtractor::computeVariableOrigins()`, `TemplateEffects`' name-keyed
+  identities, `RegistrationRecognizer::localAliases()`; phpstan-spaghetti: its write and read sets, the include index
+  (`IncludeDefinedVariableRule::indexOf()`/`readsAfter()`), `certainRegion()`,
+  `HeaderOutputCaughtCollector::isCaught()`, `IncludeReach::readsFirst()` (its follow-ups, "The core's facts, the
+  consumers left"). Why: one definition of a write, a read and an identity for every package. Where to start: each move
+  keeps the answers byte-identical, proven by a differential run of the old and new mechanism side by side.
+- **phpstan-nette: `Compose\ConditionOutcomes` in `AttachmentTraceHooks`.** Why: its clone guards stay unproven
+  without it. Where to start: on `$form->getParent() === $c` true (either side, `$c` one object on the path), record
+  every object `$form` may be as a child of `$c` (a synthetic child `"\0parentOf:" . $child` in the component tree, so
+  `formsUnder()` finds it); on `isset($c['name'])` (a literal name, `$c` one object) refuse the true outcome where the
+  tree holds the name NEVER; a removal of the form or anything opening `$c`'s tree drops the synthetic child;
+  `lookup(X::class, false) === $c` is no proof (an ancestor). `ComponentTreeModel::withTree()` becomes public.
+- **phpstan-nette: `Compose\PositionEffects` in the attachment and Latte domains.** Why: an assignment before a
+  render, or an attachment earlier in the same statement, is answered less precisely than as separate statements.
+  Where to start: `AttachmentTraceHooks` sets a local's exact object in `assigned()`; `LatteTraceHooks` reads a template
+  variable's assignment in `assigned()` and a render in `called()`; `leaf()`/`splitLeaf()` skip what was told.
+- **phpstan-nette: abstract methods.** What: call `Composer::followImplementations()` where a composer is built with a
+  `Finality` and record `getValueDependencies()` beside `getReadFiles()`
+  ([abstract methods](semantics.md#abstract-methods-join-their-implementations)). Why: abstract methods then run their
+  implementations in a closed project, and `HierarchyOverrides::mayOverride()` drops its abstract arm.
+- **phpstan-nette: shared `{main}` facts and trait methods per using class.** Why: the read point falls back to the
+  syntax tier for a trait method and builds its own `{main}`. Where to start: `Bodies::ofStatements()` returns
+  `VariableEffects::ofStatements()`, `ScopeValueTyper::locate()` uses `declarationsAt()`, and `ReadPoint::addedBefore()`
+  asks `ScopeFacts::inContext($class)` with `ScopeWalks::ofBody()` staged for the using class.
+- **phpstan-spaghetti: a top level's facts from `VariableEffects::ofStatements()`** in `FileFlow` and `FileVariables`.
+  Why: one set of facts per statement list across the walks of one parse.
+- **phpstan-spaghetti: an always-throwing include as `CallEffect::throwing()`.** Why: it is stated as `terminating()`.
+  Where to start: once PHPStan can type an include's throws, `FileFlow::assumeTerminating()` states the classes of
+  `IncludeEnds` as `ThrownClass::orSubclass()`.
+- **Known wrong answers of the old definitions**, to fix as each consumer moves (what PHP does):
+  `$x = new A(); try { f(); } catch (B $x) {}` leaves an A or a B; a closure's local is not the outer one;
+  `$form->foo = 1` modifies, does not rebind; `foreach ($others as $form)` rebinds; `$s = new A(); $s->run(); $s = new
+  B(); $s->run();` calls `A::run()` then `B::run()`; a `@var` on a later statement does not type an earlier call; arrays
+  are values; an include or `extract()` may rewrite any local; `$count = $count + 1` reads first; `[$rows[$i]] = [1]`
+  reads `$i`; an arrow function captures only the outer locals it reads; an early `return` makes what follows
+  conditional; a later iteration sees what an earlier one wrote. Where to start: each package's variable-effects
+  inventory.
+- **One first-party definition.** What: the core's `ProjectPaths` + `VendorBoundary` (realpaths, excluded paths inside)
+  for every package, phpstan-spaghetti's "not analysed" finding staying its own rule. Why: phpstan-spaghetti's
+  `FileUniverse` (lexical, excluded paths outside) disagrees, and phpstan-nette duplicates `VendorBoundary::ofPaths()`
+  (`FirstPartyPaths`, `ComponentAdds::isFirstParty()`). Open: whether to adopt it.
+- **A shared per-file pass for the domains' indexes.** What: each index registers the node kinds it recognises in one
+  pass and reads the facts for aliases and origins. Why: 10.2 of 24.5 first-run passes are domain indexes walking
+  every file ([measured](semantics-measurements.md#syntax-walks-of-a-first-run)).
+
+## Public API
+
+- **The dependents read the facts queries.** What: phpstan-spaghetti's write and read sets and phpstan-nette's
+  `ReadPoint` read `Facts\VariableEffects`, `ControlFlow` and the scope tier instead of walking the syntax; each
+  dependent adds the classes to its `TracingApiTest` when it starts reading them.
+- **Remove the dependents' reaches into internals.** What: make the answers public on a core class or move the logic.
+  Why: phpstan-nette's `ComponentTreeTraceHooks` uses `Compose\ArrayLocals::literal()`, `targets()`, `isKept()`, and
+  `StatementMentions` uses `Summary\ScopeAccess::of()`, both baselined there. Where to start: `ArrayLocals`,
+  `ScopeAccess`.
+
+## Object identity
+
+- **Native `WeakMap` once PHP 7.4 support is dropped.** What: replace the int-keyed maps with a `WeakReference` and
+  `===`. Why: they exist only because the PHP 7 polyfill costs ~70 times an array access and leaks values referencing
+  their key. Where to start: `SharedRichParser::$owners`, `DeclarationMemo`.
+
 ## Class hierarchy
 
 - **Properties of non-final classes.** What: pin a protected or public `$this->x` to the lexical class's property when
@@ -148,14 +277,15 @@ run. Where to start: after the facts work above; both together:
 
 ## Later features
 
-- **The merged walk.** What: one walk for every domain. Why: it saves at most 12 % of the core's body walks (counted
-  with `tools/semantics/instrument.php` on the generated application: 12,620 body walks, 11,106 if each body were
-  walked only as often as its busiest domain walks it); the walks repeat because one domain enters a body from many
-  states, not because several domains walk it. Where to start: the last item, after everything else.
+- **The merged walk.** What: one walk for every domain. Why: it saves at most 12 % of the core's body walks
+  ([measured](semantics-measurements.md#syntax-walks-of-a-first-run)); the walks repeat because one domain enters a
+  body from many states, not because several domains walk it. Where to start: the last item, after everything else.
 - **The query-builder domain** (database packages). What: the first new consumer of the facts. Where to start: entry
   points at every body creating a builder (`objects()` with `CREATED_BY_CALL` from a `CallEffects` of
-  `select()`/`command()`), a caller index for returned builders, `CallEffect` models for every builder method
-  (modifies the receiver, returns it), the clause's presence per path (tiers). It needs no syntax walk of its own.
+  `select()`/`command()`), a caller index for returned builders (call sites and RETURN events), `CallEffect` models for
+  every builder method (modifies the receiver, returns it), the clause's presence per path (tiers). It needs no syntax
+  walk of its own. String values for SQL text would need a value-lattice extension point per local (join, widen, the
+  domain's value), added only once the domain proves PHPStan's constant-string unions insufficient.
 
 ## Blocked on upstream
 
