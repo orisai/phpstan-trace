@@ -29,8 +29,10 @@ use function is_string;
 use function sort;
 use function sprintf;
 
-// The write checks rewritten as selections over the variable effects answer as the walks they replaced, on every body
-// of the fixtures, the sources and the installed dependencies.
+/**
+ * The write checks rewritten as selections over the variable effects answer as the walks they replaced, on every body
+ * of the fixtures, the sources and the installed dependencies.
+ */
 final class SelectionDifferentialTest extends TestCase
 {
 

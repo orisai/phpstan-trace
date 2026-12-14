@@ -7,8 +7,10 @@ use function escapeshellarg;
 use function exec;
 use const PHP_BINARY;
 
-// What the core takes for CallEffect::exiting(), pinned on the PHP running the tests: an exit inside a try reaches no
-// catch, even of Throwable, and runs no finally block; only the shutdown functions run.
+/**
+ * What the core takes for CallEffect::exiting(), pinned on the PHP running the tests: an exit inside a try reaches no
+ * catch, even of Throwable, and runs no finally block; only the shutdown functions run.
+ */
 final class ExitBehaviourTest extends TestCase
 {
 

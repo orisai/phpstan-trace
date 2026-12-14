@@ -2,7 +2,7 @@
 
 namespace OriPhpstan\Trace\Support;
 
-// Whether the analysed code is a project or a library: PHPStan's projectType, `closed` a project, `open` a library.
+/** Whether the analysed code is a project or a library: PHPStan's projectType, `closed` a project, `open` a library. */
 final class PackageType
 {
 

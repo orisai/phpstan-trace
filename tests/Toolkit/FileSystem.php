@@ -17,7 +17,7 @@ use function rmdir;
 use function sprintf;
 use function unlink;
 
-// The file operations the tests need, without a framework.
+/** The file operations the tests need, without a framework. */
 final class FileSystem
 {
 

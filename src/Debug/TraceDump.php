@@ -29,10 +29,11 @@ use function sprintf;
 use function strpos;
 use const PHP_INT_MAX;
 
-// What dumpTrace() reports: the body holding the call traced again with a recording attached (TraceRecording), only for
-// the dump, its result kept nowhere - the objects the argument holds where the call is, where each came from, what
-// happened to them on the paths reaching the call, and where the trace lost sight of them.
 /**
+ * What dumpTrace() reports: the body holding the call traced again with a recording attached (TraceRecording), only for
+ * the dump, its result kept nowhere - the objects the argument holds where the call is, where each came from, what
+ * happened to them on the paths reaching the call, and where the trace lost sight of them.
+ *
  * @internal
  */
 final class TraceDump
@@ -70,7 +71,7 @@ final class TraceDump
 		$this->labellers = $labellers;
 	}
 
-	// How many traces the dumps of this process recorded, and how many times their composers told a recording anything.
+	/** How many traces the dumps of this process recorded, and how many times their composers told a recording anything. */
 	public function getRecordings(): int
 	{
 		return $this->recordings;

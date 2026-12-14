@@ -7,7 +7,7 @@ use RuntimeException;
 use function array_fill;
 use function array_shift;
 
-// What the generated bodies run: inputs for their conditions, a log of their markers and written tokens.
+/** What the generated bodies run: inputs for their conditions, a log of their markers and written tokens. */
 final class Probe
 {
 

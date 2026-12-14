@@ -2,7 +2,7 @@
 
 namespace OriPhpstan\Trace\Facts;
 
-// How surely a fact holds where it is stated: on every run reaching its point, on some, or on none the core can see.
+/** How surely a fact holds where it is stated: on every run reaching its point, on some, or on none the core can see. */
 final class Tier
 {
 

@@ -4,10 +4,12 @@ namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node;
 
-// A way a body ends: its end, a return (an arrow function's expression), a throw or exit, at the scope tier a call
-// that never returns, and an operation a consumer states as terminating (a throw, an exit, or a never call when it may
-// do either). A throw names how surely a catch of the body takes it (by the thrown class's name at the syntax tier, by
-// the classes a CatchResolver decides for CallEffect::throwing()); an exit is never caught.
+/**
+ * A way a body ends: its end, a return (an arrow function's expression), a throw or exit, at the scope tier a call
+ * that never returns, and an operation a consumer states as terminating (a throw, an exit, or a never call when it may
+ * do either). A throw names how surely a catch of the body takes it (by the thrown class's name at the syntax tier, by
+ * the classes a CatchResolver decides for CallEffect::throwing()); an exit is never caught.
+ */
 final class StoppingPoint
 {
 
@@ -69,14 +71,16 @@ final class StoppingPoint
 		return $this->caught;
 	}
 
-	// The one class an operation a consumer states as terminating throws (Assumptions::withCall() with
-	// CallEffect::terminating() or throwing()); null for several classes, any class, an exit, any other stopping point.
+	/**
+	 * The one class an operation a consumer states as terminating throws (Assumptions::withCall() with
+	 * CallEffect::terminating() or throwing()); null for several classes, any class, an exit, any other stopping point.
+	 */
 	public function getThrown(): ?string
 	{
 		return $this->thrown;
 	}
 
-	// NEVER when no path from the body's entry reaches it.
+	/** NEVER when no path from the body's entry reaches it. */
 	public function getRuns(): int
 	{
 		return $this->runs;

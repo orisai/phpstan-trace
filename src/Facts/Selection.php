@@ -8,8 +8,9 @@ use PhpParser\Node\Stmt;
 use function in_array;
 use function substr;
 
-// The core's own questions about writes, each as the effects it takes, answering as the walk it replaced did.
 /**
+ * The core's own questions about writes, each as the effects it takes, answering as the walk it replaced did.
+ *
  * @internal
  */
 final class Selection

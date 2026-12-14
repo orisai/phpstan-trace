@@ -9,8 +9,10 @@ use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Function_;
 use function array_keys;
 
-// What the includes of one statement reach of the scope of the body it runs in: the union of their answers' variables
-// (null: every local and `$this`) and the files the answers depend on.
+/**
+ * What the includes of one statement reach of the scope of the body it runs in: the union of their answers' variables
+ * (null: every local and `$this`) and the files the answers depend on.
+ */
 final class IncludeReach
 {
 
@@ -61,7 +63,7 @@ final class IncludeReach
 		return new self($variables, $dependencies);
 	}
 
-	// Whether the statement may read or write the local, `this` naming `$this`.
+	/** Whether the statement may read or write the local, `this` naming `$this`. */
 	public function reaches(string $variable): bool
 	{
 		return $this->variables === null || isset($this->variables[$variable]);

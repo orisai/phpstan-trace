@@ -16,9 +16,11 @@ use function array_reverse;
 use function count;
 use function spl_object_id;
 
-// The statements of a body holding each node it evaluates, from the pass that built its effects: the statement lists
-// from the body to the node with the index in each, whether a statement is an earlier sibling of one on the way, the
-// loop and the try around a node; and which closure the body declares holds a node of another body.
+/**
+ * The statements of a body holding each node it evaluates, from the pass that built its effects: the statement lists
+ * from the body to the node with the index in each, whether a statement is an earlier sibling of one on the way, the
+ * loop and the try around a node; and which closure the body declares holds a node of another body.
+ */
 final class Structure
 {
 
@@ -49,7 +51,7 @@ final class Structure
 		$this->declarations = $declarations;
 	}
 
-	// Whether the body evaluates the node inside one of its statements (a parameter or a closure use is at the entry).
+	/** Whether the body evaluates the node inside one of its statements (a parameter or a closure use is at the entry). */
 	public function knows(Node $node): bool
 	{
 		$index = $this->statementOf[spl_object_id($node)] ?? null;
@@ -57,10 +59,10 @@ final class Structure
 		return $index !== null && $this->holds($index, $node);
 	}
 
-	// The statements holding the node, outermost first, each in its list: the node's own statement last (the node
-	// itself when it is a statement). Empty for the body.
-
 	/**
+	 * The statements holding the node, outermost first, each in its list: the node's own statement last (the node
+	 * itself when it is a statement). Empty for the body.
+	 *
 	 * @return list<StatementPosition>
 	 */
 	public function chainOf(Node $node): array
@@ -87,8 +89,10 @@ final class Structure
 		return $this->chains[$index] = array_reverse($chain);
 	}
 
-	// Whether the statement is in one of the lists on the node's way from the body, before the statement there holding
-	// the node (a statement nested in an earlier one is not).
+	/**
+	 * Whether the statement is in one of the lists on the node's way from the body, before the statement there holding
+	 * the node (a statement nested in an earlier one is not).
+	 */
 	public function isEarlierSibling(Stmt $earlier, Node $node): bool
 	{
 		if (!$this->knows($earlier)) {
@@ -106,7 +110,7 @@ final class Structure
 		return false;
 	}
 
-	// The innermost loop statement holding the node (its condition, iterated expression or body), not the node itself.
+	/** The innermost loop statement holding the node (its condition, iterated expression or body), not the node itself. */
 	public function loopAround(Node $node): ?Stmt
 	{
 		foreach (array_reverse($this->chainOf($node)) as $position) {
@@ -127,8 +131,10 @@ final class Structure
 		return null;
 	}
 
-	// The innermost try statement holding the node; the next position on the chain says whether it is in the try, a
-	// catch (owner Catch_) or the finally (owner Finally_).
+	/**
+	 * The innermost try statement holding the node; the next position on the chain says whether it is in the try, a
+	 * catch (owner Catch_) or the finally (owner Finally_).
+	 */
 	public function tryAround(Node $node): ?TryCatch
 	{
 		foreach (array_reverse($this->chainOf($node)) as $position) {
@@ -141,8 +147,10 @@ final class Structure
 		return null;
 	}
 
-	// The closure or arrow function the body declares whose span holds the node of another body (one level: the
-	// closures nested in it are its own declarations).
+	/**
+	 * The closure or arrow function the body declares whose span holds the node of another body (one level: the
+	 * closures nested in it are its own declarations).
+	 */
 	public function closureAround(Node $node): ?Declaration
 	{
 		$start = $node->getStartFilePos();

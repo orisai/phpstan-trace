@@ -8,7 +8,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\ConstantClosures;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\NeverReturning;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\Pipes;
 
-// The PHP 8.5 constructs the core reads, parsed as PHP 8.5 on any runtime that can run PHPStan.
+/** The PHP 8.5 constructs the core reads, parsed as PHP 8.5 on any runtime that can run PHPStan. */
 final class SoundnessPhp85Test extends PHPStanTestCase
 {
 
@@ -33,7 +33,7 @@ final class SoundnessPhp85Test extends PHPStanTestCase
 		self::assertSame(['next' => 'chained:T, given:T'], $this->trace(Pipes::class, 'chained'));
 	}
 
-	// A call declared `never` exits (no catch, no finally block) or throws (a `never` return type needs PHP 8.1).
+	/** A call declared `never` exits (no catch, no finally block) or throws (a `never` return type needs PHP 8.1). */
 	public function testACallThatNeverReturnsExitsOrThrows(): void
 	{
 		self::assertSame(
@@ -42,10 +42,10 @@ final class SoundnessPhp85Test extends PHPStanTestCase
 		);
 	}
 
-	// A closure in a constant expression (a parameter's default) is no callable the trace created: invoking it is an
-	// opaque call handed its arguments.
-
 	/**
+	 * A closure in a constant expression (a parameter's default) is no callable the trace created: invoking it is an
+	 * opaque call handed its arguments.
+	 *
 	 * @requires PHP >= 8.4
 	 */
 	public function testAClosureInAConstantExpressionOpens(): void

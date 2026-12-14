@@ -57,18 +57,20 @@ final class Loop implements Node
 		$this->step = $step;
 	}
 
-	// The condition deciding whether the body runs: a while loop's, a for loop's last, a do loop's (checked after each
-	// run).
+	/**
+	 * The condition deciding whether the body runs: a while loop's, a for loop's last, a do loop's (checked after each
+	 * run).
+	 */
 	public function getCondition(): ?Expr
 	{
 		return $this->condition;
 	}
 
-	// What runs after each run of the body, continue included, before the condition decides on the next: a for loop's
-	// step expressions and conditions, a while or do loop's condition; null for a foreach. Without a condition (`for
-	// (;;)`) the loop is left only by a jump.
-
 	/**
+	 * What runs after each run of the body, continue included, before the condition decides on the next: a for loop's
+	 * step expressions and conditions, a while or do loop's condition; null for a foreach. Without a condition (`for
+	 * (;;)`) the loop is left only by a jump.
+	 *
 	 * @return list<Node>|null
 	 */
 	public function getStep(): ?array
@@ -76,23 +78,27 @@ final class Loop implements Node
 		return $this->step;
 	}
 
-	// A foreach whose body leaves early nowhere and writes no variable the loop assigns, run once per item of the
-	// iterated array where its items are known.
+	/**
+	 * A foreach whose body leaves early nowhere and writes no variable the loop assigns, run once per item of the
+	 * iterated array where its items are known.
+	 */
 	public function getUnrolled(): ?Unrolling
 	{
 		return $this->unrolled;
 	}
 
-	// The array literal a foreach iterates: every variable it assigns, a destructured one included, may hold any object
-	// the items hold.
+	/**
+	 * The array literal a foreach iterates: every variable it assigns, a destructured one included, may hold any object
+	 * the items hold.
+	 */
 	public function getLiteral(): ?Expr
 	{
 		return $this->literal;
 	}
 
-	// The variable a foreach assigns each element to, and the expression it iterates.
-
 	/**
+	 * The variable a foreach assigns each element to, and the expression it iterates.
+	 *
 	 * @return array{string, Expr}|null
 	 */
 	public function getElement(): ?array
@@ -100,9 +106,9 @@ final class Loop implements Node
 		return $this->element;
 	}
 
-	// The variables each run of the body starts by assigning: a foreach's value and key.
-
 	/**
+	 * The variables each run of the body starts by assigning: a foreach's value and key.
+	 *
 	 * @return list<string>
 	 */
 	public function getAssigned(): array

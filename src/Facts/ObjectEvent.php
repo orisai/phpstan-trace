@@ -4,10 +4,12 @@ namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node;
 
-// What happens to an object at a node of the body: a property or offset written through a variable holding it, a
-// method called on it, handed to a call, reached by code the body cannot see (a call while it has escaped), run (a
-// closure), escaping (stored outside, returned, thrown, captured by an escaping closure), cloned, a copy discarded. The
-// modification is how surely the object's state changes there (NEVER for an event that changes nothing).
+/**
+ * What happens to an object at a node of the body: a property or offset written through a variable holding it, a
+ * method called on it, handed to a call, reached by code the body cannot see (a call while it has escaped), run (a
+ * closure), escaping (stored outside, returned, thrown, captured by an escaping closure), cloned, a copy discarded. The
+ * modification is how surely the object's state changes there (NEVER for an event that changes nothing).
+ */
 final class ObjectEvent
 {
 

@@ -313,9 +313,9 @@ final class FinalityTest extends PHPStanTestCase
 		}
 	}
 
-	// Evidence of a subclass answers the same in an open project; its absence is no proof there (LIBRARY).
-
 	/**
+	 * Evidence of a subclass answers the same in an open project; its absence is no proof there (LIBRARY).
+	 *
 	 * @return array{string, string|null}
 	 */
 	private static function inOpenProject(string $kind, ?string $reason): array

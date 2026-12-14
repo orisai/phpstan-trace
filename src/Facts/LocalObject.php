@@ -4,12 +4,14 @@ namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node;
 
-// An object a body names, by where it comes from: created by the body (new, a clone, a copy a call returns, a child a
-// call creates, a closure, a call known to return a new object) or from outside ($this, a parameter, a captured
-// variable, a call's result of unknown identity, an exception caught, an iterated value, a value read from a place the
-// body does not follow: a field of an object from outside, a global, a variable unknown code may have rebound). An
-// object from outside stands for the value whatever it is (it may be no object). A summary stands for the objects an
-// earlier run of its site created (in a loop): never one object.
+/**
+ * An object a body names, by where it comes from: created by the body (new, a clone, a copy a call returns, a child a
+ * call creates, a closure, a call known to return a new object) or from outside ($this, a parameter, a captured
+ * variable, a call's result of unknown identity, an exception caught, an iterated value, a value read from a place the
+ * body does not follow: a field of an object from outside, a global, a variable unknown code may have rebound). An
+ * object from outside stands for the value whatever it is (it may be no object). A summary stands for the objects an
+ * earlier run of its site created (in a loop): never one object.
+ */
 final class LocalObject
 {
 
@@ -85,7 +87,7 @@ final class LocalObject
 		$this->sources = $sources;
 	}
 
-	// Unique within the body's facts: the kind, the site's number, `*` for a summary.
+	/** Unique within the body's facts: the kind, the site's number, `*` for a summary. */
 	public function getId(): string
 	{
 		return $this->id;
@@ -96,8 +98,10 @@ final class LocalObject
 		return $this->kind;
 	}
 
-	// The node creating or bringing it: the `new`, clone, call, closure, catch, foreach or read; null for `$this` and
-	// parameters.
+	/**
+	 * The node creating or bringing it: the `new`, clone, call, closure, catch, foreach or read; null for `$this` and
+	 * parameters.
+	 */
 	public function getNode(): ?Node
 	{
 		return $this->node;
@@ -108,27 +112,27 @@ final class LocalObject
 		return $this->summary;
 	}
 
-	// The parameter's or captured variable's name.
+	/** The parameter's or captured variable's name. */
 	public function getName(): ?string
 	{
 		return $this->name;
 	}
 
-	// What the domain said of a child a call created.
+	/** What the domain said of a child a call created. */
 	public function getPayload(): ?CallPayload
 	{
 		return $this->payload;
 	}
 
-	// Whether the body created it (no other reference to it exists until it escapes).
+	/** Whether the body created it (no other reference to it exists until it escapes). */
 	public function isFresh(): bool
 	{
 		return isset(self::FRESH[$this->kind]);
 	}
 
-	// The objects a clone or copy was made of, on any path (ids of the same facts).
-
 	/**
+	 * The objects a clone or copy was made of, on any path (ids of the same facts).
+	 *
 	 * @return list<string>
 	 */
 	public function getSources(): array

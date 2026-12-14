@@ -15,9 +15,10 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
 
-// The listed side effects of a callee a closed project's class hierarchy binds (Hierarchy\Finality): a method of a
-// non-final project class no scanned subclass overrides.
 /**
+ * The listed side effects of a callee a closed project's class hierarchy binds (Hierarchy\Finality): a method of a
+ * non-final project class no scanned subclass overrides.
+ *
  * @extends RuleTestCase<ScopeFeedProbeRule>
  */
 final class ScopeFeedClosedProjectTest extends RuleTestCase
@@ -27,8 +28,10 @@ final class ScopeFeedClosedProjectTest extends RuleTestCase
 
 	private string $projectType = 'closed';
 
-	// $moment: no subclass; $overridden: a subclass overrides add(); $kept: a subclass not overriding add(); $sealed: final;
-	// $abstractOverridden, $abstractKept: abstract classes, a subclass overriding add() and one not overriding it.
+	/**
+	 * $moment: no subclass; $overridden: a subclass overrides add(); $kept: a subclass not overriding add(); $sealed: final;
+	 * $abstractOverridden, $abstractKept: abstract classes, a subclass overriding add() and one not overriding it.
+	 */
 	public function testAClosedProjectBindsAMethodNoSubclassOverrides(): void
 	{
 		require_once self::FIXTURES . '/classes.php';

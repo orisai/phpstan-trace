@@ -14,7 +14,7 @@ use function implode;
 use function is_string;
 use function sprintf;
 
-// A property hook (PHP 8.4) is a function-like body of its own, declared by the class around it.
+/** A property hook (PHP 8.4) is a function-like body of its own, declared by the class around it. */
 final class PropertyHookTest extends TestCase
 {
 

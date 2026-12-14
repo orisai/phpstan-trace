@@ -11,8 +11,9 @@ use const T_COMMENT;
 use const T_DOC_COMMENT;
 use const T_WHITESPACE;
 
-// A file's tokens without its layout: reformatting or commenting code must not re-analyse the files reading it.
 /**
+ * A file's tokens without its layout: reformatting or commenting code must not re-analyse the files reading it.
+ *
  * @internal
  */
 final class SourceTokenDigest

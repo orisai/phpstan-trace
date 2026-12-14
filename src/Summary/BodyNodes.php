@@ -9,7 +9,7 @@ use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\Function_;
 use function is_array;
 
-// The nodes of a body that belong to it: a function or class declared inside it is a body of its own.
+/** The nodes of a body that belong to it: a function or class declared inside it is a body of its own. */
 final class BodyNodes
 {
 
@@ -17,9 +17,9 @@ final class BodyNodes
 	{
 	}
 
-	// With $ownBody, a closure or an arrow function inside the nodes is a body of its own too.
-
 	/**
+	 * With $ownBody, a closure or an arrow function inside the nodes is a body of its own too.
+	 *
 	 * @param array<Node> $nodes
 	 * @param callable(Node): bool $filter
 	 * @return list<Node>

@@ -8,14 +8,15 @@ use function is_int;
 use function max;
 use function min;
 
-// How many processes a build runs in: orisai.trace.buildWorkers, or as many as PHPStan's parallel analysis takes.
 /**
+ * How many processes a build runs in: orisai.trace.buildWorkers, or as many as PHPStan's parallel analysis takes.
+ *
  * @internal
  */
 final class BuildProcesses
 {
 
-	// PHPStan\Parallel\Scheduler's cap of maximumNumberOfProcesses: auto.
+	/** PHPStan\Parallel\Scheduler's cap of maximumNumberOfProcesses: auto. */
 	private const AUTO_PROCESSES_LIMIT = 20;
 
 	/**
@@ -34,7 +35,7 @@ final class BuildProcesses
 		));
 	}
 
-	// The workers worth starting for a number of jobs: none below two, so the caller keeps its own serial path.
+	/** The workers worth starting for a number of jobs: none below two, so the caller keeps its own serial path. */
 	public static function worthFor(int $processes, int $jobs, int $jobsPerWorker): int
 	{
 		$workers = min($processes, intdiv($jobs, max(1, $jobsPerWorker)));

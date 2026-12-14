@@ -6,13 +6,13 @@ namespace OriPhpstan\Trace\Model;
 // loaded: the trace recognises these by name and never runs their bodies; the declarations are for PHPStan and IDEs
 // reading a model file.
 
-// A condition the trace takes as unknown: both arms run (`while (maybe())` runs zero or more times, joined).
+/** A condition the trace takes as unknown: both arms run (`while (maybe())` runs zero or more times, joined). */
 function maybe(): bool
 {
 	return true;
 }
 
-// A name no analysis knows: a child added under it opens its container for a dynamic name.
+/** A name no analysis knows: a child added under it opens its container for a dynamic name. */
 function anyName(): string
 {
 	return '';

@@ -14,9 +14,11 @@ use function array_shift;
 use function strpos;
 use function substr;
 
-// Binds a call of a summarised body to a method for the class the body is composed for: $this-> and static::
-// dispatch on that class, so an override or the implementation of an abstract hook in the asking subclass
-// answers; self:: and parent:: stay with the class whose source holds the call.
+/**
+ * Binds a call of a summarised body to a method for the class the body is composed for: $this-> and static::
+ * dispatch on that class, so an override or the implementation of an abstract hook in the asking subclass
+ * answers; self:: and parent:: stay with the class whose source holds the call.
+ */
 final class CallResolver
 {
 

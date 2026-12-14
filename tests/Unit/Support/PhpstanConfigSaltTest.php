@@ -14,7 +14,7 @@ use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function dirname;
 use function function_exists;
 
-// A parameter parametersNotInvalidatingCache names, at any depth, is no part of the salt; any other one is.
+/** A parameter parametersNotInvalidatingCache names, at any depth, is no part of the salt; any other one is. */
 final class PhpstanConfigSaltTest extends PHPStanTestCase
 {
 

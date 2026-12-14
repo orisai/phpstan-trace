@@ -24,8 +24,10 @@ use function spl_object_id;
 final class DeclaredClassesIdentityTest extends PHPStanTestCase
 {
 
-	// The memo outlives the bodies of a trace: a body created later takes the identity of a freed one, and its answer is
-	// its own, not the freed body's. The same expression is evaluated in both.
+	/**
+	 * The memo outlives the bodies of a trace: a body created later takes the identity of a freed one, and its answer is
+	 * its own, not the freed body's. The same expression is evaluated in both.
+	 */
 	public function testABodyTakingTheIdentityOfAFreedOneGetsItsOwnAnswer(): void
 	{
 		$reflectionProvider = self::createReflectionProvider();
@@ -53,7 +55,7 @@ final class DeclaredClassesIdentityTest extends PHPStanTestCase
 		);
 	}
 
-	// Within one trace the bodies it asked about stay alive, so none created later takes the identity of one.
+	/** Within one trace the bodies it asked about stay alive, so none created later takes the identity of one. */
 	public function testABodyAskedAboutKeepsItsIdentityForTheTrace(): void
 	{
 		$reflectionProvider = self::createReflectionProvider();

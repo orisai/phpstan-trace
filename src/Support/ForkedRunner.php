@@ -54,8 +54,10 @@ use const PCNTL_EINTR;
 use const SIGKILL;
 use const STDERR;
 
-// Runs jobs in processes forked from this one, each taking the next job of a shared queue; a job of a worker that
-// failed is run again in this process. A job's result travels as a serialized scalar or array.
+/**
+ * Runs jobs in processes forked from this one, each taking the next job of a shared queue; a job of a worker that
+ * failed is run again in this process. A job's result travels as a serialized scalar or array.
+ */
 final class ForkedRunner
 {
 
@@ -118,7 +120,7 @@ final class ForkedRunner
 		);
 	}
 
-	// The workers worth forking for a number of jobs: none below two, so the caller keeps its own serial path.
+	/** The workers worth forking for a number of jobs: none below two, so the caller keeps its own serial path. */
 	public function workersFor(int $jobs, int $jobsPerWorker = 1): int
 	{
 		return BuildProcesses::worthFor($this->getWorkers(), $jobs, $jobsPerWorker);

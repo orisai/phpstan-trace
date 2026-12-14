@@ -25,7 +25,7 @@ use function spl_object_id;
 final class AssumedOutcomes
 {
 
-	// The most paths one condition splits a path into; a condition splitting into more comes whole.
+	/** The most paths one condition splits a path into; a condition splitting into more comes whole. */
 	public const MAX_SPLIT = 8;
 
 	private ConditionOutcomes $hooks;
@@ -111,10 +111,10 @@ final class AssumedOutcomes
 		return $refined === null ? [] : [$refined];
 	}
 
-	// `$c == true`, `$c != false` and `$c === true` true (and `false` the other way round): `$c` with an outcome. A strict
-	// comparison's other outcome leaves `$c` any value but that one, which is no outcome of `$c`.
-
 	/**
+	 * `$c == true`, `$c != false` and `$c === true` true (and `false` the other way round): `$c` with an outcome. A strict
+	 * comparison's other outcome leaves `$c` any value but that one, which is no outcome of `$c`.
+	 *
 	 * @return array{Expr, bool}|null
 	 */
 	private static function comparedWithBool(Expr $condition, bool $outcome): ?array

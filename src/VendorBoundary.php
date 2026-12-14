@@ -10,9 +10,11 @@ use function strncmp;
 use function strpos;
 use const DIRECTORY_SEPARATOR;
 
-// Where first-party code ends: a body inside the first-party paths is entered and may be reported on; a body
-// outside them is followed only when a traced value flows into it and no tested model answers for it, and nothing
-// in it is ever reported.
+/**
+ * Where first-party code ends: a body inside the first-party paths is entered and may be reported on; a body
+ * outside them is followed only when a traced value flows into it and no tested model answers for it, and nothing
+ * in it is ever reported.
+ */
 final class VendorBoundary
 {
 
@@ -33,9 +35,9 @@ final class VendorBoundary
 		$this->isFirstParty = $isFirstParty;
 	}
 
-	// The first-party code is the files inside the paths, compared by real path at a directory boundary.
-
 	/**
+	 * The first-party code is the files inside the paths, compared by real path at a directory boundary.
+	 *
 	 * @param list<string> $paths
 	 */
 	public static function ofPaths(array $paths): self
@@ -64,7 +66,7 @@ final class VendorBoundary
 		return $this->firstParty[$file] ??= ($this->isFirstParty)($file);
 	}
 
-	// A file whose source can be parsed: not code evaluated at runtime, and present on the disk.
+	/** A file whose source can be parsed: not code evaluated at runtime, and present on the disk. */
 	public function isReadable(string $file): bool
 	{
 		return $this->readable[$file] ??= strpos($file, "eval()'d code") === false && is_file($file);

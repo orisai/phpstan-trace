@@ -53,12 +53,13 @@ use function strlen;
 use function strpos;
 use function substr;
 
-// The identity facts of a body: a forward pass over its control flow whose state holds, per path, the objects each
-// variable may hold (a set of LocalObject ids, `-` for no object), the elements of arrays held by variables when known,
-// the fields of objects, which objects have escaped (reachable by code the body cannot see), reference groups and
-// variables bound outside. Built once to a fixpoint; a last pass records the state before every position and the
-// events, so queries look up and never evaluate syntax again.
 /**
+ * The identity facts of a body: a forward pass over its control flow whose state holds, per path, the objects each
+ * variable may hold (a set of LocalObject ids, `-` for no object), the elements of arrays held by variables when known,
+ * the fields of objects, which objects have escaped (reachable by code the body cannot see), reference groups and
+ * variables bound outside. Built once to a fixpoint; a last pass records the state before every position and the
+ * events, so queries look up and never evaluate syntax again.
+ *
  * @phpstan-type Set array<string, true>
  * @phpstan-type Value array{Set, array<string, Set>|null}
  * @phpstan-type State array{
@@ -921,9 +922,9 @@ final class ObjectFlow
 		}
 	}
 
-	// The value an assignment's place receives: its right side when the effect is the assignment's own target.
-
 	/**
+	 * The value an assignment's place receives: its right side when the effect is the assignment's own target.
+	 *
 	 * @param State $state
 	 * @return Value
 	 */
@@ -1164,9 +1165,9 @@ final class ObjectFlow
 		return $effect ?? CallEffect::unknown();
 	}
 
-	// A closure run by a call: what it captured may change, the variables it captured by reference may be rebound.
-
 	/**
+	 * A closure run by a call: what it captured may change, the variables it captured by reference may be rebound.
+	 *
 	 * @param State $state
 	 */
 	private function runClosure(array &$state, string $closure, Node $node): void
@@ -1195,10 +1196,10 @@ final class ObjectFlow
 		}
 	}
 
-	// Code the body cannot see runs: every escaped object may be modified and its fields rebound, every variable bound
-	// outside may be rebound.
-
 	/**
+	 * Code the body cannot see runs: every escaped object may be modified and its fields rebound, every variable bound
+	 * outside may be rebound.
+	 *
 	 * @param State $state
 	 */
 	private function unknownCode(array &$state, Node $node): void
@@ -1555,9 +1556,9 @@ final class ObjectFlow
 		return $copy;
 	}
 
-	// PHP 8.5's clone($o, ['p' => $v]): a copy whose named properties hold the values; the original keeps its own.
-
 	/**
+	 * PHP 8.5's clone($o, ['p' => $v]): a copy whose named properties hold the values; the original keeps its own.
+	 *
 	 * @param State $state
 	 * @return Set
 	 */
@@ -1651,10 +1652,10 @@ final class ObjectFlow
 		return $closure;
 	}
 
-	// The objects of a value, its array's elements included: those it keeps in a place whose structure the facts do
-	// not follow are escaped (an object read back from there is one of unknown identity).
-
 	/**
+	 * The objects of a value, its array's elements included: those it keeps in a place whose structure the facts do
+	 * not follow are escaped (an object read back from there is one of unknown identity).
+	 *
 	 * @param State $state
 	 * @param Value $value
 	 * @return Set

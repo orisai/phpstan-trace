@@ -7,9 +7,10 @@ use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Include_;
 
-// A clone (`clone $o`, PHP 8.5's `clone($o, [...])`) or an include where it runs within its statement, after its operand:
-// where a domain's TerminatingOperations is asked. An include may throw by itself, a clone does not.
 /**
+ * A clone (`clone $o`, PHP 8.5's `clone($o, [...])`) or an include where it runs within its statement, after its operand:
+ * where a domain's TerminatingOperations is asked. An include may throw by itself, a clone does not.
+ *
  * @internal
  */
 final class Operation implements Node

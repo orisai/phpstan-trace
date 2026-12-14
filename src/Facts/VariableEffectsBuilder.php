@@ -140,8 +140,10 @@ final class VariableEffectsBuilder
 		Include_::TYPE_REQUIRE_ONCE => 'require_once',
 	];
 
-	// How the scope decides a condition: its boolean value, whether its left side is set and not null (`??`), whether
-	// the subject is identical to it (a match arm) or equal (a switch case).
+	/**
+	 * How the scope decides a condition: its boolean value, whether its left side is set and not null (`??`), whether
+	 * the subject is identical to it (a match arm) or equal (a switch case).
+	 */
 	public const CONDITION_BOOLEAN = 'boolean';
 
 	public const CONDITION_COALESCE = 'coalesce';
@@ -415,8 +417,10 @@ final class VariableEffectsBuilder
 		return self::$visits;
 	}
 
-	// A short `get => e` returns e; a short `set => e` stores e into the property it hooks, a store no local takes part
-	// in; an abstract hook has no body.
+	/**
+	 * A short `get => e` returns e; a short `set => e` stores e into the property it hooks, a store no local takes part
+	 * in; an abstract hook has no body.
+	 */
 	private function hook(PropertyHook $hook): void
 	{
 		if (is_array($hook->body)) {
@@ -438,7 +442,7 @@ final class VariableEffectsBuilder
 		$this->edge($this->current, ControlFlow::EXIT);
 	}
 
-	// An arrow function binds by value, at its entry, every variable its body names but its parameters and `$this`.
+	/** An arrow function binds by value, at its entry, every variable its body names but its parameters and `$this`. */
 	private function arrowCaptures(int $entry): void
 	{
 		$own = [];
@@ -549,8 +553,10 @@ final class VariableEffectsBuilder
 		$this->exits[$id] = $this->at();
 	}
 
-	// A statement of the body: the list holding it (of the statement around it, or of a part of that statement: an
-	// elseif, else, case, catch or finally; of the body for the outermost) and its index there.
+	/**
+	 * A statement of the body: the list holding it (of the statement around it, or of a part of that statement: an
+	 * elseif, else, case, catch or finally; of the body for the outermost) and its index there.
+	 */
 	private function enterStatement(Stmt $stmt): void
 	{
 		$parent = $this->statementStack === [] ? null : $this->statementStack[count($this->statementStack) - 1];
@@ -600,9 +606,9 @@ final class VariableEffectsBuilder
 		$this->statementOf[spl_object_id($stmt)] = count($this->statements) - 1;
 	}
 
-	// Walks a part of a statement the flow puts somewhere of its own (a branch, a case, a catch), as walk() would.
-
 	/**
+	 * Walks a part of a statement the flow puts somewhere of its own (a branch, a case, a catch), as walk() would.
+	 *
 	 * @param array<Node> $nodes
 	 */
 	private function part(Node $node, array $nodes, ?Expr $first = null): void
@@ -998,7 +1004,7 @@ final class VariableEffectsBuilder
 			|| $expr instanceof FuncCall;
 	}
 
-	// A nullsafe operator on null skips the rest of its chain.
+	/** A nullsafe operator on null skips the rest of its chain. */
 	private function skip(): void
 	{
 		$this->chains[count($this->chains) - 1][] = $this->current;
@@ -1546,8 +1552,10 @@ final class VariableEffectsBuilder
 	// The flow: blocks of effects run in order, successors between them; a position is a block and how many of its
 	// effects ran.
 
-	// A new block; inside a try, a position of it that may throw throws to the try's handler, unless it is the try's own
-	// structure.
+	/**
+	 * A new block; inside a try, a position of it that may throw throws to the try's handler, unless it is the try's own
+	 * structure.
+	 */
 	private function block(bool $plain = false): int
 	{
 		$this->blocks[] = [];
@@ -1566,7 +1574,7 @@ final class VariableEffectsBuilder
 		$this->successors[$from][] = $to;
 	}
 
-	// A new block run after the current one, made current.
+	/** A new block run after the current one, made current. */
 	private function follow(): int
 	{
 		$next = $this->block();
@@ -1576,7 +1584,7 @@ final class VariableEffectsBuilder
 		return $next;
 	}
 
-	// A new block run after the given one, on one of its branches.
+	/** A new block run after the given one, on one of its branches. */
 	private function branch(int $from): int
 	{
 		$next = $this->block();
@@ -1622,8 +1630,10 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// Whether the next position may throw to a handler (a position of a statement cannotThrow() does not take, in a
-	// try): it starts a block of its own, unless the current one holds nothing yet.
+	/**
+	 * Whether the next position may throw to a handler (a position of a statement cannotThrow() does not take, in a
+	 * try): it starts a block of its own, unless the current one holds nothing yet.
+	 */
 	private function throwsNext(): bool
 	{
 		if ($this->quiet > 0 || !isset($this->handlers[$this->current])) {
@@ -1637,16 +1647,18 @@ final class VariableEffectsBuilder
 		return true;
 	}
 
-	// The position just placed may throw: its block throws to the handler, and the next position starts a block.
+	/** The position just placed may throw: its block throws to the handler, and the next position starts a block. */
 	private function placedThrowing(): void
 	{
 		$this->throws[$this->current] = $this->handlers[$this->current];
 		$this->follow();
 	}
 
-	// An operation without an effect of its own (a call, an include, an eval, which may throw: a position of its own
-	// inside a try; a clone, which does not), where an effect a consumer assumes for it happens (ControlFlow::OPERATION -
-	// its index).
+	/**
+	 * An operation without an effect of its own (a call, an include, an eval, which may throw: a position of its own
+	 * inside a try; a clone, which does not), where an effect a consumer assumes for it happens (ControlFlow::OPERATION -
+	 * its index).
+	 */
 	private function operation(Node $node, bool $throws = true): void
 	{
 		$try = $this->innermostTry();
@@ -1673,7 +1685,7 @@ final class VariableEffectsBuilder
 		return $try !== null ? [$try['region'], $try['phase']] : null;
 	}
 
-	// Runs the effects held since the mark, where PHP runs them: an operand variable is read by the operation using it.
+	/** Runs the effects held since the mark, where PHP runs them: an operand variable is read by the operation using it. */
 	private function release(int $mark): void
 	{
 		$held = array_slice($this->held, $mark);
@@ -1683,8 +1695,10 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// Where an exception thrown by the current position goes when a try of the body is around it: any position of a
-	// statement may throw (a call, a conversion, an undefined offset with a handler), but one no operand makes throw.
+	/**
+	 * Where an exception thrown by the current position goes when a try of the body is around it: any position of a
+	 * statement may throw (a call, a conversion, an undefined offset with a handler), but one no operand makes throw.
+	 */
 	private function handler(): ?int
 	{
 		for ($index = count($this->tries) - 1; $index >= 0; $index--) {
@@ -1706,10 +1720,10 @@ final class VariableEffectsBuilder
 		$this->stops[] = [$kind, $node, $caught, $this->at()];
 	}
 
-	// Leaves the current position by a return, a break or continue (to the loop), an exception of a class (null:
-	// unknown) or an implicit one, through the finally blocks of the tries from $from outwards.
-
 	/**
+	 * Leaves the current position by a return, a break or continue (to the loop), an exception of a class (null:
+	 * unknown) or an implicit one, through the finally blocks of the tries from $from outwards.
+	 *
 	 * @param array{int, int, int}|null $loop
 	 */
 	private function leave(string $how, int $from, ?array $loop = null, ?string $class = null): void
@@ -1771,9 +1785,9 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// Whether a catch of the types takes an exception of the class (null: unknown): by its name only, or as Throwable.
-
 	/**
+	 * Whether a catch of the types takes an exception of the class (null: unknown): by its name only, or as Throwable.
+	 *
 	 * @param list<string> $types
 	 */
 	private static function catches(array $types, ?string $class): int
@@ -1787,11 +1801,13 @@ final class VariableEffectsBuilder
 		return Tier::POSSIBLE;
 	}
 
-	// A statement no operand makes throw (no call, conversion, offset, property, constant or class lookup, no read of a
-	// variable that may be undefined, whose warning an error handler may throw): a plain variable assigned or `??=` a
-	// literal, `true`/`false`/`null`, `X::class` or an array of these, bound by reference to another; unset() and
-	// `global` of plain variables, `static` ones with such defaults; an empty statement. What PHPStan gives no throw
-	// point either.
+	/**
+	 * A statement no operand makes throw (no call, conversion, offset, property, constant or class lookup, no read of a
+	 * variable that may be undefined, whose warning an error handler may throw): a plain variable assigned or `??=` a
+	 * literal, `true`/`false`/`null`, `X::class` or an array of these, bound by reference to another; unset() and
+	 * `global` of plain variables, `static` ones with such defaults; an empty statement. What PHPStan gives no throw
+	 * point either.
+	 */
 	public static function cannotThrow(Stmt $stmt): bool
 	{
 		if ($stmt instanceof Nop) {
@@ -1894,7 +1910,7 @@ final class VariableEffectsBuilder
 		return strtolower(ltrim($resolved instanceof Name ? $resolved->toString() : $name->toString(), '\\'));
 	}
 
-	// How surely a throw at the current position is caught inside the body.
+	/** How surely a throw at the current position is caught inside the body. */
 	private function caught(?string $class): int
 	{
 		$caught = Tier::NEVER;
@@ -2050,7 +2066,7 @@ final class VariableEffectsBuilder
 		$this->tries[$index] = $try;
 	}
 
-	// A block of a try's structure, entered: a position of it that may throw throws to the handler around it now.
+	/** A block of a try's structure, entered: a position of it that may throw throws to the handler around it now. */
 	private function enter(int $block): int
 	{
 		$handler = $this->handler();
@@ -2130,10 +2146,10 @@ final class VariableEffectsBuilder
 		$this->current = $after;
 	}
 
-	// The subject of a switch or match: a local alone is read at each comparison (PHP compares the variable itself), so
-	// its read is held for them.
-
 	/**
+	 * The subject of a switch or match: a local alone is read at each comparison (PHP compares the variable itself), so
+	 * its read is held for them.
+	 *
 	 * @return list<int>
 	 */
 	private function subject(Expr $subject): array
@@ -2199,10 +2215,10 @@ final class VariableEffectsBuilder
 		$this->join($ends);
 	}
 
-	// What a function reaching its caller's scope by name does there (`extract()`, `compact()`, `assert('code')`,
-	// `func_get_args()`, …), called directly or through `call_user_func()` with its arguments.
-
 	/**
+	 * What a function reaching its caller's scope by name does there (`extract()`, `compact()`, `assert('code')`,
+	 * `func_get_args()`, …), called directly or through `call_user_func()` with its arguments.
+	 *
 	 * @param list<Arg> $args
 	 */
 	private function scopeFunction(FuncCall $call, string $function, array $args, Reason $reason, bool $direct): void
@@ -2295,8 +2311,10 @@ final class VariableEffectsBuilder
 		return $literal;
 	}
 
-	// Code given to assert() as a string is evaluated in the caller's scope below PHP 8.0 (when assertions are
-	// compiled and active); from PHP 8.0 a string is an ordinary value.
+	/**
+	 * Code given to assert() as a string is evaluated in the caller's scope below PHP 8.0 (when assertions are
+	 * compiled and active); from PHP 8.0 a string is an ordinary value.
+	 */
 	private function assertCode(FuncCall $call, ?Arg $code, Reason $reason): void
 	{
 		if ($code === null || $code->unpack) {
@@ -2313,9 +2331,9 @@ final class VariableEffectsBuilder
 		$this->emit(VariableEffect::MAY_WRITE, null, null, $call, $tier, $reason);
 	}
 
-	// func_get_args() reads every parameter's current value, func_get_arg(n) the n-th (any, of a computed n).
-
 	/**
+	 * func_get_args() reads every parameter's current value, func_get_arg(n) the n-th (any, of a computed n).
+	 *
 	 * @param list<Arg> $args
 	 */
 	private function functionArguments(FuncCall $call, string $function, array $args, Reason $reason): void
@@ -2348,13 +2366,13 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// call_user_func() and call_user_func_array() of a literal function name are compiled as a direct call when the
-	// name is resolved at compile time (zend_compile_func_cuf() and zend_compile_func_cufa() of Zend/zend_compile.c,
-	// tried only for a fully qualified call or outside a namespace), so a scope function runs in the caller's scope.
-	// Otherwise the call is dynamic, which PHP 7.1 forbids for these functions (zend_forbid_dynamic_call(): a warning
-	// before PHP 8.0, an Error since).
-
 	/**
+	 * call_user_func() and call_user_func_array() of a literal function name are compiled as a direct call when the
+	 * name is resolved at compile time (zend_compile_func_cuf() and zend_compile_func_cufa() of Zend/zend_compile.c,
+	 * tried only for a fully qualified call or outside a namespace), so a scope function runs in the caller's scope.
+	 * Otherwise the call is dynamic, which PHP 7.1 forbids for these functions (zend_forbid_dynamic_call(): a warning
+	 * before PHP 8.0, an Error since).
+	 *
 	 * @param list<Arg> $args
 	 */
 	private function callUserFunc(FuncCall $call, string $caller, array $args): void
@@ -2410,7 +2428,7 @@ final class VariableEffectsBuilder
 		$this->scopeFunction($call, $function, $passed, $reason, false);
 	}
 
-	// A scope function whose arguments are not known reads or may write every variable.
+	/** A scope function whose arguments are not known reads or may write every variable. */
 	private function scopeByName(FuncCall $call, string $function, int $tier, Reason $reason): void
 	{
 		if (in_array($function, ['compact', 'get_defined_vars', 'func_get_args', 'func_get_arg', 'assert'], true)) {
@@ -2427,10 +2445,10 @@ final class VariableEffectsBuilder
 		return $this->phpVersionId === null || $this->phpVersionId < 80_000 ? $tier : Tier::NEVER;
 	}
 
-	// The methods of a class in order, each followed by the hooks of the properties its parameters promote, and the
-	// hooks of each property.
-
 	/**
+	 * The methods of a class in order, each followed by the hooks of the properties its parameters promote, and the
+	 * hooks of each property.
+	 *
 	 * @param FuncCall|MethodCall|NullsafeMethodCall|StaticCall|New_ $call
 	 * @param list<Arg> $args
 	 */
@@ -2459,10 +2477,10 @@ final class VariableEffectsBuilder
 		return new Call($kind, $call, $name, $candidates, $class, $args);
 	}
 
-	// PHP-Parser's NameResolver puts the namespaced name of an unqualified function on it and resolves the others; a
-	// name it did not resolve is taken in the namespace the walk is in.
-
 	/**
+	 * PHP-Parser's NameResolver puts the namespaced name of an unqualified function on it and resolves the others; a
+	 * name it did not resolve is taken in the namespace the walk is in.
+	 *
 	 * @return list<string>
 	 */
 	private function functionCandidates(Name $name): array
@@ -2543,10 +2561,10 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// The closures and arrow functions of constant expressions (PHP 8.5): declarations of the body listing them, never
-	// walked as its code; a nested one is the outer one's.
-
 	/**
+	 * The closures and arrow functions of constant expressions (PHP 8.5): declarations of the body listing them, never
+	 * walked as its code; a nested one is the outer one's.
+	 *
 	 * @param array<Node> $nodes
 	 */
 	private function constantClosures(array $nodes, ?ClassLike $class, string $where): void
@@ -2585,7 +2603,7 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// The closures of a function-like's own parameters (defaults and attributes): created when it is called.
+	/** The closures of a function-like's own parameters (defaults and attributes): created when it is called. */
 	private function parameterClosures(): void
 	{
 		foreach ($this->body instanceof PropertyHook ? $this->body->params : $this->body->getParams() as $param) {
@@ -2612,8 +2630,10 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// A node the pass evaluates without walking it as a whole: a doc tag on it is annotated there, and the flow knows
-	// the position the evaluation reaches it at.
+	/**
+	 * A node the pass evaluates without walking it as a whole: a doc tag on it is annotated there, and the flow knows
+	 * the position the evaluation reaches it at.
+	 */
 	private function note(Node $node): void
 	{
 		if (!$node->hasAttribute('comments')) {
@@ -2673,7 +2693,7 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// An operand evaluated only on some runs (the right side of `&&`, `||`, `??`): when the condition has the outcome.
+	/** An operand evaluated only on some runs (the right side of `&&`, `||`, `??`): when the condition has the outcome. */
 	private function optional(Expr $expr, Expr $condition, string $how, bool $outcome): void
 	{
 		$from = $this->current;
@@ -2684,7 +2704,7 @@ final class VariableEffectsBuilder
 		$this->label($condition, $how, $from, $this->current, !$outcome);
 	}
 
-	// An edge the condition's outcome takes (the scope tier removes the edges of an outcome it never has).
+	/** An edge the condition's outcome takes (the scope tier removes the edges of an outcome it never has). */
 	private function label(Node $condition, string $how, int $from, int $to, bool $outcome, ?Node $subject = null): void
 	{
 		$id = spl_object_id($condition);
@@ -2695,7 +2715,7 @@ final class VariableEffectsBuilder
 		$this->conditions[$id][2][] = [$from, $to, $outcome];
 	}
 
-	// A local used directly as an operand is read by the operation, after the other operands are evaluated.
+	/** A local used directly as an operand is read by the operation, after the other operands are evaluated. */
 	private function operand(Expr $expr): void
 	{
 		if ($expr instanceof Variable && is_string($expr->name)) {
@@ -2707,7 +2727,7 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// A read of a local, the root of a fetch chain or alone.
+	/** A read of a local, the root of a fetch chain or alone. */
 	private function read(Variable $variable, Expr $place): void
 	{
 		if (is_string($variable->name)) {
@@ -2827,7 +2847,7 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// A local holding the value a place is in, when the place is the local or an offset or property of what it holds.
+	/** A local holding the value a place is in, when the place is the local or an offset or property of what it holds. */
 	private static function rootOf(Expr $expr): ?Variable
 	{
 		while (
@@ -2841,7 +2861,7 @@ final class VariableEffectsBuilder
 		return $expr instanceof Variable ? $expr : null;
 	}
 
-	// An offset, property or static property of something: a place a by-reference argument can write.
+	/** An offset, property or static property of something: a place a by-reference argument can write. */
 	private static function isPlace(Expr $expr): bool
 	{
 		return $expr instanceof ArrayDimFetch
@@ -2887,8 +2907,10 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// Evaluates what a written place is computed from (offsets, property names, the object a call returns) and returns
-	// the local it writes or writes through.
+	/**
+	 * Evaluates what a written place is computed from (offsets, property names, the object a call returns) and returns
+	 * the local it writes or writes through.
+	 */
 	private function place(Expr $target): ?Variable
 	{
 		$this->place++;
@@ -3065,8 +3087,10 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// A write of a place in `$GLOBALS` is the same effect on the global variable its first key names (a write through
-	// it when the place is deeper).
+	/**
+	 * A write of a place in `$GLOBALS` is the same effect on the global variable its first key names (a write through
+	 * it when the place is deeper).
+	 */
 	private function globalWrite(
 		Expr $place,
 		string $kind,
@@ -3101,7 +3125,7 @@ final class VariableEffectsBuilder
 		}
 	}
 
-	// The `$GLOBALS[k]` a place is in.
+	/** The `$GLOBALS[k]` a place is in. */
 	private static function globalsOffset(Expr $place): ?ArrayDimFetch
 	{
 		$offset = null;

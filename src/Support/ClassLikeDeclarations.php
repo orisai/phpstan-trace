@@ -16,9 +16,10 @@ use const T_STRING;
 use const T_TRAIT;
 use const T_WHITESPACE;
 
-// Every class-like a file declares, in order, each with whether it is a class (T_CLASS) rather than an interface or a
-// trait. Token-based, never a regex over raw text, so comments and string literals cannot produce a false name.
 /**
+ * Every class-like a file declares, in order, each with whether it is a class (T_CLASS) rather than an interface or a
+ * trait. Token-based, never a regex over raw text, so comments and string literals cannot produce a false name.
+ *
  * @internal
  */
 final class ClassLikeDeclarations

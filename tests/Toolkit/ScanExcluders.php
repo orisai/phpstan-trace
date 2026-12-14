@@ -7,7 +7,7 @@ use PHPStan\File\FileExcluderFactory;
 use PHPStan\File\FileExcluderRawFactory;
 use PHPStan\File\FileHelper;
 
-// PHPStan's scan excluder (the service fileExcluderScan) for excludePaths as the container holds them.
+/** PHPStan's scan excluder (the service fileExcluderScan) for excludePaths as the container holds them. */
 final class ScanExcluders
 {
 

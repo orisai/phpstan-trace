@@ -24,10 +24,11 @@ use function unlink;
 use function unserialize;
 use const PHP_VERSION_ID;
 
-// What DeclarationScanner reads of each file, kept across runs under the hash of the content it was read from: a run
-// tokenises only the files whose content it has not seen. The token ids differ between PHP versions, so each version
-// keeps its own store.
 /**
+ * What DeclarationScanner reads of each file, kept across runs under the hash of the content it was read from: a run
+ * tokenises only the files whose content it has not seen. The token ids differ between PHP versions, so each version
+ * keeps its own store.
+ *
  * @phpstan-import-type Facts from DeclarationScanner
  *
  * @internal
@@ -35,7 +36,7 @@ use const PHP_VERSION_ID;
 final class HierarchyFactsStore
 {
 
-	// Bumped whenever DeclarationScanner answers differently for the same tokens.
+	/** Bumped whenever DeclarationScanner answers differently for the same tokens. */
 	public const FORMAT_VERSION = 6;
 
 	private ?string $directory;
@@ -105,7 +106,7 @@ final class HierarchyFactsStore
 		return $facts;
 	}
 
-	// What a build reading the file depends on: its content hash under this store's format, code and PHP version.
+	/** What a build reading the file depends on: its content hash under this store's format, code and PHP version. */
 	public function versionedHash(string $file): string
 	{
 		return $this->path() . "\0" . $this->fileHashes->of($file);

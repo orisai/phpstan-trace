@@ -6,7 +6,7 @@ use OriPhpstan\Trace\Compose\DomainState;
 use OriPhpstan\Trace\Compose\PartitionedState;
 use function implode;
 
-// Marks keeping paths of different marks apart.
+/** Marks keeping paths of different marks apart. */
 final class PartitionedMarkState extends MarkState implements PartitionedState
 {
 

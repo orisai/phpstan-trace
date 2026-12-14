@@ -84,13 +84,14 @@ use const T_VARIABLE;
 use const T_WHITESPACE;
 use const T_XOR_EQUAL;
 
-// What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
-// classes included) with its parent, interfaces, used traits, declared methods and constants, the properties its body
-// writes (WRITES) and accesses (ACCESSES), modifiers and whether it is declared conditionally; the literal class_alias() pairs (one with an
-// argument it cannot read is not read, as an eval is not); the classes test-double APIs are handed by name. Code that
-// cannot run is not read: the block of an `if (false)` / `if (0)`, and what follows an unconditional return or exit at
-// the top level of the file.
 /**
+ * What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
+ * classes included) with its parent, interfaces, used traits, declared methods and constants, the properties its body
+ * writes (WRITES) and accesses (ACCESSES), modifiers and whether it is declared conditionally; the literal class_alias() pairs (one with an
+ * argument it cannot read is not read, as an eval is not); the classes test-double APIs are handed by name. Code that
+ * cannot run is not read: the block of an `if (false)` / `if (0)`, and what follows an unconditional return or exit at
+ * the top level of the file.
+ *
  * @phpstan-type Method array{string, string, bool, bool, bool}
  * @phpstan-type Constant array{string, bool}
  * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, accesses: list<string>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
@@ -109,8 +110,10 @@ final class DeclarationScanner
 
 	public const ENUM_ = 'enum';
 
-	// Test-double APIs taking the doubled class as their first argument (PHPUnit, Mockery, Prophecy, Phake), by lowercase
-	// method or function name.
+	/**
+	 * Test-double APIs taking the doubled class as their first argument (PHPUnit, Mockery, Prophecy, Phake), by lowercase
+	 * method or function name.
+	 */
 	private const DOUBLES = [
 		'createmock' => true,
 		'createstub' => true,
@@ -131,16 +134,20 @@ final class DeclarationScanner
 		'instancemock' => true,
 	];
 
-	// Test-double APIs taking the doubled class as their second argument (Mockery's namedMock('Name', Parent::class)).
+	/** Test-double APIs taking the doubled class as their second argument (Mockery's namedMock('Name', Parent::class)). */
 	private const SECOND_ARGUMENT_DOUBLES = ['namedmock' => true];
 
-	// The property a body may write, by name (`*` for a dynamic name): `->p` or `::$p` assigned (any assignment operator,
-	// through offsets too), incremented or decremented, taken by reference (`&`), a `foreach` target, an element of a
-	// destructuring (`[...] =`, `list(...)`) or a bare call argument (it may be passed by reference; `unset()` included).
+	/**
+	 * The property a body may write, by name (`*` for a dynamic name): `->p` or `::$p` assigned (any assignment operator,
+	 * through offsets too), incremented or decremented, taken by reference (`&`), a `foreach` target, an element of a
+	 * destructuring (`[...] =`, `list(...)`) or a bare call argument (it may be passed by reference; `unset()` included).
+	 */
 	public const WRITES = 'writes';
 
-	// The property a body accesses at all, by name (`*` for a dynamic name): every `->p`, `?->p` or `::$p` that is no
-	// method call, read or written; a write (WRITES) is an access.
+	/**
+	 * The property a body accesses at all, by name (`*` for a dynamic name): every `->p`, `?->p` or `::$p` that is no
+	 * method call, read or written; a write (WRITES) is an access.
+	 */
 	public const ACCESSES = 'accesses';
 
 	private const ASSIGNMENTS = [
@@ -161,7 +168,7 @@ final class DeclarationScanner
 		T_DEC,
 	];
 
-	// The APIs reading Mockery's string syntax: `'X, Y'`, `'X[m]'`, `'overload:X'`, `'alias:X'`.
+	/** The APIs reading Mockery's string syntax: `'X, Y'`, `'X[m]'`, `'overload:X'`, `'alias:X'`. */
 	private const MOCKERY = ['mock' => true, 'spy' => true, 'namedmock' => true, 'instancemock' => true];
 
 	/** @var array<int, array{0: int, 1: string, 2: int}|string> */
@@ -481,7 +488,7 @@ final class DeclarationScanner
 		$this->classes[$class] = $entry;
 	}
 
-	// `[final] [visibility] const [type] A = ..., B = ...;`: each name with its visibility and `final`.
+	/** `[final] [visibility] const [type] A = ..., B = ...;`: each name with its visibility and `final`. */
 	private function constant(int $i, int $class): void
 	{
 		$visibility = 'public';
@@ -520,10 +527,10 @@ final class DeclarationScanner
 		$this->classes[$class] = $entry;
 	}
 
-	// The properties the body between the braces may write (WRITES) and those it accesses (ACCESSES), each sorted; a class
-	// declared inside counts too.
-
 	/**
+	 * The properties the body between the braces may write (WRITES) and those it accesses (ACCESSES), each sorted; a class
+	 * declared inside counts too.
+	 *
 	 * @return array{list<string>, list<string>}
 	 */
 	private function propertyAccesses(int $open, int $close): array
@@ -655,7 +662,7 @@ final class DeclarationScanner
 		return [$writes, $accesses];
 	}
 
-	// Whether the `[...]` or `(...)` closed at $close is a destructuring target: `[...] =`, `list(...) =`, `as [...]`.
+	/** Whether the `[...]` or `(...)` closed at $close is a destructuring target: `[...] =`, `list(...) =`, `as [...]`. */
 	private function destructures(string $bracket, int $open, int $close): bool
 	{
 		$next = $this->tokens[$this->skip($close + 1)] ?? null;
@@ -670,7 +677,7 @@ final class DeclarationScanner
 		return $next === '=' || (is_array($before) && in_array($before[0], [T_AS, T_DOUBLE_ARROW], true));
 	}
 
-	// Whether the `(` at $open opens the arguments of a call (or of `unset()`, `list()`), not a condition or a group.
+	/** Whether the `(` at $open opens the arguments of a call (or of `unset()`, `list()`), not a condition or a group. */
 	private function isArgumentList(int $open): bool
 	{
 		$before = $this->previous($open - 1);
@@ -692,7 +699,7 @@ final class DeclarationScanner
 			|| (defined('T_NAME_RELATIVE') && $token[0] === T_NAME_RELATIVE);
 	}
 
-	// The first token of the access chain whose operator is at $operator: `$a->b[1]->c()::$d` back to `$a`.
+	/** The first token of the access chain whose operator is at $operator: `$a->b[1]->c()::$d` back to `$a`. */
 	private function chainStart(int $operator): int
 	{
 		$k = $operator;
@@ -726,7 +733,7 @@ final class DeclarationScanner
 		return $k;
 	}
 
-	// The index of the bracket opening the one closing at $close.
+	/** The index of the bracket opening the one closing at $close. */
 	private function opening(int $close): int
 	{
 		$depth = 0;
@@ -751,7 +758,7 @@ final class DeclarationScanner
 		return 0;
 	}
 
-	// Whether the body of the constructor declared at the name token calls parent::__construct() anywhere.
+	/** Whether the body of the constructor declared at the name token calls parent::__construct() anywhere. */
 	private function callsParentConstructor(int $j): bool
 	{
 		$k = $j;
@@ -874,10 +881,10 @@ final class DeclarationScanner
 		}
 	}
 
-	// The class names an argument spells literally: `X::class`, a string (Mockery's `'X, Y'`, `'X[m]'`, `'overload:X'`,
-	// `'alias:X'`), `new X`, an array of those; null for anything else.
-
 	/**
+	 * The class names an argument spells literally: `X::class`, a string (Mockery's `'X, Y'`, `'X[m]'`, `'overload:X'`,
+	 * `'alias:X'`), `new X`, an array of those; null for anything else.
+	 *
 	 * @return list<string>|null
 	 */
 	private function literalClass(int $start, int $end, bool $mockerySyntax = true): ?array
@@ -972,7 +979,7 @@ final class DeclarationScanner
 		return null;
 	}
 
-	// The value of a string literal; null for one interpolating variables.
+	/** The value of a string literal; null for one interpolating variables. */
 	private static function stringValue(string $literal): ?string
 	{
 		$body = substr($literal, 1, -1);
@@ -983,9 +990,9 @@ final class DeclarationScanner
 		return strpos($body, '$') !== false ? null : str_replace(['\\\\', '\\"'], ['\\', '"'], $body);
 	}
 
-	// The arguments of the call whose `(` is at $open, each as its first and one-past-last token index.
-
 	/**
+	 * The arguments of the call whose `(` is at $open, each as its first and one-past-last token index.
+	 *
 	 * @return list<array{int, int}>
 	 */
 	private function arguments(int $open): array
@@ -1014,7 +1021,7 @@ final class DeclarationScanner
 		return $arguments;
 	}
 
-	// The index of the bracket closing the one at $open, counting (), [] and {} together.
+	/** The index of the bracket closing the one at $open, counting (), [] and {} together. */
 	private function closing(int $open): int
 	{
 		$depth = 0;
@@ -1037,7 +1044,7 @@ final class DeclarationScanner
 		return $this->count;
 	}
 
-	// The closing brace of the block of `if (false)` or `if (0)` at $i; null for any other if.
+	/** The closing brace of the block of `if (false)` or `if (0)` at $i; null for any other if. */
 	private function deadBlockEnd(int $i): ?int
 	{
 		$open = $this->skip($i + 1);
@@ -1113,7 +1120,7 @@ final class DeclarationScanner
 		return [$namespace, $this->count - 1];
 	}
 
-	// A top-level `use`: class imports, groups included; `use function` and `use const` import no class.
+	/** A top-level `use`: class imports, groups included; `use function` and `use const` import no class. */
 	private function importAt(int $start): void
 	{
 		$j = $this->skip($start);
@@ -1200,9 +1207,9 @@ final class DeclarationScanner
 		return $j;
 	}
 
-	// A name starting at $j (after whitespace): its text as written and the index after it.
-
 	/**
+	 * A name starting at $j (after whitespace): its text as written and the index after it.
+	 *
 	 * @return array{string|null, int}
 	 */
 	private function readName(int $j): array
@@ -1270,7 +1277,7 @@ final class DeclarationScanner
 		return null;
 	}
 
-	// A call of a function by the name at $i: not a method, not a declaration, followed by `(`.
+	/** A call of a function by the name at $i: not a method, not a declaration, followed by `(`. */
 	private function isFunctionCall(int $i): bool
 	{
 		$previous = $this->previous($i - 1);
@@ -1287,7 +1294,7 @@ final class DeclarationScanner
 		return ($this->tokens[$this->skip($i + 1)] ?? null) === '(';
 	}
 
-	// A call by the name at $i, of a function or a method, not its declaration.
+	/** A call by the name at $i, of a function or a method, not its declaration. */
 	private function isCall(int $i): bool
 	{
 		$previous = $this->previous($i - 1);
@@ -1321,7 +1328,7 @@ final class DeclarationScanner
 		return false;
 	}
 
-	// `new #[Attribute] class`: the attributes stand between `new` and `class`.
+	/** `new #[Attribute] class`: the attributes stand between `new` and `class`. */
 	private function newBeforeAttributes(int $i): bool
 	{
 		for ($k = $i; $k >= 0; $k--) {
@@ -1372,7 +1379,7 @@ final class DeclarationScanner
 		return $j;
 	}
 
-	// The last meaningful token index in [$from, $start].
+	/** The last meaningful token index in [$from, $start]. */
 	private function last(int $from, int $start): int
 	{
 		for ($k = $from; $k > $start; $k--) {

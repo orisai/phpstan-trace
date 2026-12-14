@@ -12,10 +12,12 @@ use PHPStan\Dependency\DependencyResolver;
 use PHPStan\Parser\Parser;
 use PHPStan\Reflection\ReflectionProvider;
 
-// The scope walks of bodies PHPStan is not analysing when they are asked about (a body a trace enters before or beside
-// PHPStan's analysis of its file): a PHPStan walk of a method or function of a parsed file, entered for the class
-// declaring it (a trait's method for a class using it), or of a file's top level, for a ScopePass. The walk uses
-// PHPStan internals (NodeScopeWalk, the only class doing so).
+/**
+ * The scope walks of bodies PHPStan is not analysing when they are asked about (a body a trace enters before or beside
+ * PHPStan's analysis of its file): a PHPStan walk of a method or function of a parsed file, entered for the class
+ * declaring it (a trait's method for a class using it), or of a file's top level, for a ScopePass. The walk uses
+ * PHPStan internals (NodeScopeWalk, the only class doing so).
+ */
 final class ScopeWalks
 {
 
@@ -44,10 +46,10 @@ final class ScopeWalks
 		$this->parser = $parser;
 	}
 
-	// A method of the class-like (a trait's: for the using class, renamed as its adaptations name it) or a function of
-	// the file. The nodes must be the ones the facts asked about were built on (VariableEffects::of()).
-
 	/**
+	 * A method of the class-like (a trait's: for the using class, renamed as its adaptations name it) or a function of
+	 * the file. The nodes must be the ones the facts asked about were built on (VariableEffects::of()).
+	 *
 	 * @param ClassMethod|Function_ $body
 	 */
 	public function ofBody(
@@ -71,9 +73,9 @@ final class ScopeWalks
 		);
 	}
 
-	// The file's top level, as PHPStan analyses the file: the functions and classes it declares are walked too.
-
 	/**
+	 * The file's top level, as PHPStan analyses the file: the functions and classes it declares are walked too.
+	 *
 	 * @param array<Node\Stmt> $stmts
 	 */
 	public function ofFile(string $file, array $stmts): NodeScopeWalk

@@ -21,7 +21,7 @@ use function implode;
 use function strrchr;
 use function substr;
 
-// The statement lists holding a node of a body, the index in each, earlier siblings, the loop, try and closure around.
+/** The statement lists holding a node of a body, the index in each, earlier siblings, the loop, try and closure around. */
 final class StructureTest extends TestCase
 {
 

@@ -49,20 +49,22 @@ use function strrpos;
 use function strtolower;
 use function substr;
 
-// A domain tracing `new Traced()` objects: `mark('name', $value)` records the mark with the objects the value may be,
-// a call handed a traced value (as its receiver or an argument) is followed, and what an unread call is handed or what
-// leaves the trace's sight is recorded as a mark too. `clone $unclonable` always throws, `clone $afterFirst` once the
-// path surely marked `first`, an include of `throwing.php` always. A condition naming `known()`, `->known` or `$known` entered on
-// an outcome is a mark `<condition>=<outcome>`; a path already holding the other outcome surely does not enter.
+/**
+ * A domain tracing `new Traced()` objects: `mark('name', $value)` records the mark with the objects the value may be,
+ * a call handed a traced value (as its receiver or an argument) is followed, and what an unread call is handed or what
+ * leaves the trace's sight is recorded as a mark too. `clone $unclonable` always throws, `clone $afterFirst` once the
+ * path surely marked `first`, an include of `throwing.php` always. A condition naming `known()`, `->known` or `$known` entered on
+ * an outcome is a mark `<condition>=<outcome>`; a path already holding the other outcome surely does not enter.
+ */
 final class TracedValueHooks implements TraceHooks, TerminatingOperations, ConditionOutcomes
 {
 
 	/** @var array<string, ClassReflection> */
 	private array $receivers;
 
-	// A receiver named by a key (a local or a property of that name) is an object of the class.
-
 	/**
+	 * A receiver named by a key (a local or a property of that name) is an object of the class.
+	 *
 	 * @param array<string, ClassReflection> $receivers
 	 */
 	public function __construct(array $receivers = [])

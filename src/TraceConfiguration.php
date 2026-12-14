@@ -16,9 +16,9 @@ use function is_string;
 use function sprintf;
 use function var_export;
 
-// The options under parameters.orisai.trace, every key defaulted by the core's extension.neon.
-
 /**
+ * The options under parameters.orisai.trace, every key defaulted by the core's extension.neon.
+ *
  * @internal
  */
 final class TraceConfiguration
@@ -116,7 +116,7 @@ final class TraceConfiguration
 		return $this->testPaths;
 	}
 
-	// Experimental: whether test doubles count as subclasses of a closed project (Hierarchy\Finality).
+	/** Experimental: whether test doubles count as subclasses of a closed project (Hierarchy\Finality). */
 	public function countTestDoubles(): bool
 	{
 		return $this->countTestDoubles;

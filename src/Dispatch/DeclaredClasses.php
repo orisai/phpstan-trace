@@ -35,10 +35,12 @@ use function is_string;
 use function spl_object_id;
 use function strtolower;
 
-// The class an expression is declared to hold, without a scope: `$this`, a `new`, a parameter by its declared type, a
-// local the body assigns once and writes no other way, a property, a method or static call by its declared type
-// (PHPDoc included, `static` the class it is called on). Null where one class is not declared. The classes whose
-// declarations were read are recorded: an answer depends on their files.
+/**
+ * The class an expression is declared to hold, without a scope: `$this`, a `new`, a parameter by its declared type, a
+ * local the body assigns once and writes no other way, a property, a method or static call by its declared type
+ * (PHPDoc included, `static` the class it is called on). Null where one class is not declared. The classes whose
+ * declarations were read are recorded: an answer depends on their files.
+ */
 final class DeclaredClasses
 {
 
@@ -86,9 +88,9 @@ final class DeclaredClasses
 		);
 	}
 
-	// An answer of the kind about the node in the frame's body, computed once.
-
 	/**
+	 * An answer of the kind about the node in the frame's body, computed once.
+	 *
 	 * @param callable(): ?string $compute
 	 */
 	public function rememberedName(string $kind, Node $node, Frame $frame, callable $compute): ?string
@@ -106,10 +108,10 @@ final class DeclaredClasses
 		return $value === null || is_string($value) ? null : $value;
 	}
 
-	// What the compute reads is recorded with its answer and read again where the answer is taken from the memo. What an
-	// answer depends on is the frame's class and body, not the path reaching it.
-
 	/**
+	 * What the compute reads is recorded with its answer and read again where the answer is taken from the memo. What an
+	 * answer depends on is the frame's class and body, not the path reaching it.
+	 *
 	 * @param callable(): (ClassReflection|string|null) $compute
 	 * @return ClassReflection|string|null
 	 */
@@ -289,10 +291,10 @@ final class DeclaredClasses
 		return null;
 	}
 
-	// The one expression a body assigns to a local of its own and writes no other way; null for none, false where it
-	// may hold anything else.
-
 	/**
+	 * The one expression a body assigns to a local of its own and writes no other way; null for none, false where it
+	 * may hold anything else.
+	 *
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
 	 * @return Expr|false|null
 	 */
@@ -310,7 +312,7 @@ final class DeclaredClasses
 		return $assigned;
 	}
 
-	// `$this->x` in a body of a class declaring a private `x` is that property, whichever subclass runs the body.
+	/** `$this->x` in a body of a class declaring a private `x` is that property, whichever subclass runs the body. */
 	private function ownPrivate(Expr $var, string $name, Frame $frame): ?PhpPropertyReflection
 	{
 		if (!$var instanceof Variable || $var->name !== 'this' || $frame->isFree()) {
@@ -327,8 +329,10 @@ final class DeclaredClasses
 		return $property->isPrivate() && !$property->isStatic() ? $property : null;
 	}
 
-	// A local of a script or function whose body declares no class for it (one an included file defines, a `@var` of the
-	// assignment, a generic factory's result) is the class PHPStan's scope gives it at the read.
+	/**
+	 * A local of a script or function whose body declares no class for it (one an included file defines, a `@var` of the
+	 * assignment, a generic factory's result) is the class PHPStan's scope gives it at the read.
+	 */
 	private function typed(Variable $expr, Frame $frame): ?ClassReflection
 	{
 		if (

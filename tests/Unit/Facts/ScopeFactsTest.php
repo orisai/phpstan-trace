@@ -20,8 +20,10 @@ use PHPUnit\Framework\TestCase;
 use function array_map;
 use function implode;
 
-// The scope tier's answers depend only on what was fed: never on the order, a disagreement joins to POSSIBLE, feeding
-// refines only what the syntax tier left possible.
+/**
+ * The scope tier's answers depend only on what was fed: never on the order, a disagreement joins to POSSIBLE, feeding
+ * refines only what the syntax tier left possible.
+ */
 final class ScopeFactsTest extends TestCase
 {
 

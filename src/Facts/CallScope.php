@@ -5,9 +5,11 @@ namespace OriPhpstan\Trace\Facts;
 use function implode;
 use function ksort;
 
-// What the scope tier knows of a call: whether its callee was resolved, whether it returns (NEVER: it never does, a
-// `never` return type; CERTAIN: it may), and its arguments by position (of `Call::getArguments()`). Two answers for one
-// call that disagree join: a disagreeing tier is POSSIBLE, the callee unresolved, and the reason says so.
+/**
+ * What the scope tier knows of a call: whether its callee was resolved, whether it returns (NEVER: it never does, a
+ * `never` return type; CERTAIN: it may), and its arguments by position (of `Call::getArguments()`). Two answers for one
+ * call that disagree join: a disagreeing tier is POSSIBLE, the callee unresolved, and the reason says so.
+ */
 final class CallScope
 {
 
@@ -72,7 +74,7 @@ final class CallScope
 		return $this->arguments[$position] ?? null;
 	}
 
-	// What the scope tier knows the call does to objects (the identity facts' default for it), null when nothing.
+	/** What the scope tier knows the call does to objects (the identity facts' default for it), null when nothing. */
 	public function getEffect(): ?CallEffect
 	{
 		return $this->effect;
@@ -94,7 +96,7 @@ final class CallScope
 		return $copy;
 	}
 
-	// Why the answer is less than one feed said: two feeds disagreed.
+	/** Why the answer is less than one feed said: two feeds disagreed. */
 	public function getReason(): ?Reason
 	{
 		return $this->disagreement ? new Reason(self::DISAGREEMENT) : null;

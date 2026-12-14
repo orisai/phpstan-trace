@@ -8,7 +8,7 @@ use function in_array;
 use function ltrim;
 use function strtolower;
 
-// The functions of functions.php a model may call, recognised by name: the trace runs none of them.
+/** The functions of functions.php a model may call, recognised by name: the trace runs none of them. */
 final class ModelVocabulary
 {
 
@@ -20,9 +20,9 @@ final class ModelVocabulary
 
 	private const WORDS = [self::MAYBE, self::ANY_NAME, self::UNREAD];
 
-	// The word the call says, null for any other call.
-
 	/**
+	 * The word the call says, null for any other call.
+	 *
 	 * @return self::MAYBE|self::ANY_NAME|self::UNREAD|null
 	 */
 	public static function of(FuncCall $call): ?string

@@ -18,8 +18,10 @@ use PHPUnit\Framework\TestCase;
 use function array_map;
 use function implode;
 
-// Writes a consumer knows and the core cannot (what an include writes, a callee's by-reference promise) replace the
-// operation's own effects on the variable in the answers asked with them.
+/**
+ * Writes a consumer knows and the core cannot (what an include writes, a callee's by-reference promise) replace the
+ * operation's own effects on the variable in the answers asked with them.
+ */
 final class AssumptionsTest extends TestCase
 {
 

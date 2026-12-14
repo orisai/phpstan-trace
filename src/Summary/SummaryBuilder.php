@@ -103,12 +103,12 @@ final class SummaryBuilder
 
 	private const PIPED_CALL = 'orisaiPipedCall';
 
-	// isset() tests its place; empty() and `??` read it where the test holds.
+	/** isset() tests its place; empty() and `??` read it where the test holds. */
 	private const TEST_ONLY = 'test';
 
 	private const TEST_AND_READ = 'read';
 
-	// Arrays of strings and arrays PHP fills, never objects.
+	/** Arrays of strings and arrays PHP fills, never objects. */
 	private const REQUEST_SUPERGLOBALS = ['_GET', '_POST', '_COOKIE', '_FILES', '_SERVER', '_ENV', '_REQUEST'];
 
 	/**
@@ -416,10 +416,10 @@ final class SummaryBuilder
 		return $names;
 	}
 
-	// A condition or a loop header: its calls, then the expression itself as a statement a domain reads, as it is
-	// evaluated before the code it decides.
-
 	/**
+	 * A condition or a loop header: its calls, then the expression itself as a statement a domain reads, as it is
+	 * evaluated before the code it decides.
+	 *
 	 * @param list<Closure|ArrowFunction> $closures
 	 * @return list<Node>
 	 */
@@ -436,9 +436,9 @@ final class SummaryBuilder
 		return $program;
 	}
 
-	// The calls of a statement's own expression: an assignment it is completes at the leaf.
-
 	/**
+	 * The calls of a statement's own expression: an assignment it is completes at the leaf.
+	 *
 	 * @param list<Closure|ArrowFunction> $closures
 	 * @return list<Node>
 	 */
@@ -453,11 +453,11 @@ final class SummaryBuilder
 		return $program;
 	}
 
-	// A statement's clones, includes and nested assignments stay positions of its program where a later position or an
-	// arm would otherwise see them done too early or on a path that does not run them; otherwise the leaf, which comes
-	// right after them, completes them itself.
-
 	/**
+	 * A statement's clones, includes and nested assignments stay positions of its program where a later position or an
+	 * arm would otherwise see them done too early or on a path that does not run them; otherwise the leaf, which comes
+	 * right after them, completes them itself.
+	 *
 	 * @param list<Node> $program
 	 * @return array{list<Node>, bool}
 	 */
@@ -490,9 +490,9 @@ final class SummaryBuilder
 		return [$kept, false];
 	}
 
-	// The calls of a split statement, those in its arms included.
-
 	/**
+	 * The calls of a split statement, those in its arms included.
+	 *
 	 * @param list<Node> $program
 	 * @return list<Node>
 	 */
@@ -598,9 +598,9 @@ final class SummaryBuilder
 		return [];
 	}
 
-	// The calls of an expression in evaluation order; an operand that may not be evaluated is a branch of its own.
-
 	/**
+	 * The calls of an expression in evaluation order; an operand that may not be evaluated is a branch of its own.
+	 *
 	 * @param list<Closure|ArrowFunction> $closures
 	 * @return list<Node>
 	 */
@@ -919,10 +919,10 @@ final class SummaryBuilder
 		return $program;
 	}
 
-	// A container written through (`$c->a['k'] = …`): the program evaluating its operands, which runs before the assigned
-	// value, and the fetches of the containers on the way, which PHP makes after it, outermost first.
-
 	/**
+	 * A container written through (`$c->a['k'] = …`): the program evaluating its operands, which runs before the assigned
+	 * value, and the fetches of the containers on the way, which PHP makes after it, outermost first.
+	 *
 	 * @param list<Closure|ArrowFunction> $closures
 	 * @return array{list<Node>, list<Node>}
 	 */
@@ -931,9 +931,9 @@ final class SummaryBuilder
 		return [self::operandsOf($container, $closures), self::fetchesOf($container)];
 	}
 
-	// The base of a place and the operands of its fetches (keys, dynamic property names), left to right.
-
 	/**
+	 * The base of a place and the operands of its fetches (keys, dynamic property names), left to right.
+	 *
 	 * @param list<Closure|ArrowFunction> $closures
 	 * @return list<Node>
 	 */
@@ -953,9 +953,9 @@ final class SummaryBuilder
 		return self::calls($place, $closures);
 	}
 
-	// The fetches of the containers of a written place, outermost first.
-
 	/**
+	 * The fetches of the containers of a written place, outermost first.
+	 *
 	 * @return list<Node>
 	 */
 	private static function fetchesOf(Expr $container): array
@@ -979,9 +979,9 @@ final class SummaryBuilder
 		return [];
 	}
 
-	// isset() of several places: each tested in turn, a later one only where the earlier ones are set.
-
 	/**
+	 * isset() of several places: each tested in turn, a later one only where the earlier ones are set.
+	 *
 	 * @param array<Expr> $vars
 	 * @param list<Closure|ArrowFunction> $closures
 	 * @return list<Node>
@@ -1005,12 +1005,12 @@ final class SummaryBuilder
 		return $program;
 	}
 
-	// A place isset(), empty() or `??` tests: its base and the operands of its fetches evaluated first, then from the
-	// outermost container on each container's test of the element (offsetExists(), a property's isset test) and, where
-	// it holds, the read of the element (offsetGet(), `__get()`), which is the next container; the place itself is read
-	// only to be used (TEST_AND_READ).
-
 	/**
+	 * A place isset(), empty() or `??` tests: its base and the operands of its fetches evaluated first, then from the
+	 * outermost container on each container's test of the element (offsetExists(), a property's isset test) and, where
+	 * it holds, the read of the element (offsetGet(), `__get()`), which is the next container; the place itself is read
+	 * only to be used (TEST_AND_READ).
+	 *
 	 * @param self::TEST_* $mode
 	 * @param list<Closure|ArrowFunction> $closures
 	 * @return list<Node>
@@ -1070,8 +1070,10 @@ final class SummaryBuilder
 		return $program;
 	}
 
-	// Whether a container may be an object, whose element or property access PHP runs a method for: not an array
-	// literal, a scalar, a request superglobal or an element of one.
+	/**
+	 * Whether a container may be an object, whose element or property access PHP runs a method for: not an array
+	 * literal, a scalar, a request superglobal or an element of one.
+	 */
 	private static function mayBeObject(Expr $container): bool
 	{
 		if ($container instanceof Array_ || $container instanceof AstNode\Scalar) {
@@ -1087,8 +1089,10 @@ final class SummaryBuilder
 			|| !in_array($container->name, self::REQUEST_SUPERGLOBALS, true);
 	}
 
-	// The outcome the right operand of `??` and the write of `??=` run on: the place not set, or, where its container
-	// may be an object, set by its test but read as null (offsetExists() true, offsetGet() null).
+	/**
+	 * The outcome the right operand of `??` and the write of `??=` run on: the place not set, or, where its container
+	 * may be an object, set by its test but read as null (offsetExists() true, offsetGet() null).
+	 */
 	private static function fellThrough(Expr $place): Expr
 	{
 		$attributes = $place->getAttributes();
@@ -1109,9 +1113,9 @@ final class SummaryBuilder
 		);
 	}
 
-	// The targets of a list assignment in their order: each one's key, operands, fetches and write.
-
 	/**
+	 * The targets of a list assignment in their order: each one's key, operands, fetches and write.
+	 *
 	 * @param List_|Array_ $list
 	 * @param list<Closure|ArrowFunction> $closures
 	 * @return list<Node>
@@ -1144,9 +1148,9 @@ final class SummaryBuilder
 		return $program;
 	}
 
-	// A method PHP calls on the value by itself, run when its class declares it.
-
 	/**
+	 * A method PHP calls on the value by itself, run when its class declares it.
+	 *
 	 * @param array<Expr|null> $arguments
 	 */
 	private static function magic(Expr $receiver, string $method, array $arguments = []): MagicCall
@@ -1159,10 +1163,10 @@ final class SummaryBuilder
 		return new MagicCall(new MethodCall($receiver, new Identifier($method), $args, $receiver->getAttributes()));
 	}
 
-	// `$value |> $callable` calls the callable with the value: a first-class callable as the call it names, anything
-	// else as an invocation of the value.
-
 	/**
+	 * `$value |> $callable` calls the callable with the value: a first-class callable as the call it names, anything
+	 * else as an invocation of the value.
+	 *
 	 * @return MethodCall|StaticCall|FuncCall
 	 */
 	public static function piped(Pipe $pipe): Expr
@@ -1190,7 +1194,7 @@ final class SummaryBuilder
 		return $piped;
 	}
 
-	// The class a `throw new Class(…)` throws.
+	/** The class a `throw new Class(…)` throws. */
 	private static function thrownClass(Throw_ $throw): ?string
 	{
 		return $throw->expr instanceof New_ && $throw->expr->class instanceof Name
@@ -1199,7 +1203,7 @@ final class SummaryBuilder
 			: null;
 	}
 
-	// A generator suspended at a yield may never be resumed: the statement holding the yield may be where it stops.
+	/** A generator suspended at a yield may never be resumed: the statement holding the yield may be where it stops. */
 	private static function mayStop(): Branch
 	{
 		return self::maybe([new Jump(Jump::RETURN)], []);
@@ -1214,9 +1218,9 @@ final class SummaryBuilder
 		) !== [];
 	}
 
-	// The call a program evaluating an iterated expression ends with is iterated there.
-
 	/**
+	 * The call a program evaluating an iterated expression ends with is iterated there.
+	 *
 	 * @param list<Node> $program
 	 * @return list<Node>
 	 */
@@ -1231,7 +1235,7 @@ final class SummaryBuilder
 		return $program;
 	}
 
-	// A chain a nullsafe operator may cut short before it reaches the call.
+	/** A chain a nullsafe operator may cut short before it reaches the call. */
 	private static function shortCircuits(Expr $expr): bool
 	{
 		while (
@@ -1262,9 +1266,9 @@ final class SummaryBuilder
 		return $program;
 	}
 
-	// Two arms either of which may run; with a condition, the first on the outcome given and the second on the other.
-
 	/**
+	 * Two arms either of which may run; with a condition, the first on the outcome given and the second on the other.
+	 *
 	 * @param list<Node> $taken
 	 * @param list<Node> $skipped
 	 */

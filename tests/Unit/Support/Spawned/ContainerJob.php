@@ -10,8 +10,10 @@ use function defined;
 use function getmypid;
 use function ini_get;
 
-// What a job sees of the container it runs with: the parameters a command line sets, the class hierarchy, the settings
-// and the autoload file of the process.
+/**
+ * What a job sees of the container it runs with: the parameters a command line sets, the class hierarchy, the settings
+ * and the autoload file of the process.
+ */
 final class ContainerJob implements SpawnedJob
 {
 

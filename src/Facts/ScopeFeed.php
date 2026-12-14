@@ -59,19 +59,23 @@ use PHPStan\Type\TypeCombinator;
 use function count;
 use function end;
 
-// Feeds a body's scope tier from a PHPStan walk the consumer already runs: called with each node and its scope (a rule,
-// a collector or a node callback; PHPStan's first-class callable nodes stand for their calls), it answers the body's calls (callee resolved, a `never` call, each argument's read
-// and write by the parameter it binds: by value, by reference, promised by an out type, `@param-out`, a parameter-out
-// extension) and its conditions PHPStan decides. Nodes not of the body (a declared function-like's) are skipped. Only
-// PHPStan's public API: the scope's types and method reflections, the reflection provider, the parameter acceptor
-// selection, the parameter-out extensions by their tags.
+/**
+ * Feeds a body's scope tier from a PHPStan walk the consumer already runs: called with each node and its scope (a rule,
+ * a collector or a node callback; PHPStan's first-class callable nodes stand for their calls), it answers the body's calls (callee resolved, a `never` call, each argument's read
+ * and write by the parameter it binds: by value, by reference, promised by an out type, `@param-out`, a parameter-out
+ * extension) and its conditions PHPStan decides. Nodes not of the body (a declared function-like's) are skipped. Only
+ * PHPStan's public API: the scope's types and method reflections, the reflection provider, the parameter acceptor
+ * selection, the parameter-out extensions by their tags.
+ */
 final class ScopeFeed
 {
 
-	// The listed side effects touching no object a body holds: output and other I/O, reads of global state, time and
-	// randomness, sleeping, warnings, and the named parts of global state that hold no objects. PHPStan's own reading
-	// (a warning may reach an error handler, I/O a stream wrapper, output an output buffer's callback, as for its pure
-	// functions).
+	/**
+	 * The listed side effects touching no object a body holds: output and other I/O, reads of global state, time and
+	 * randomness, sleeping, warnings, and the named parts of global state that hold no objects. PHPStan's own reading
+	 * (a warning may reach an error handler, I/O a stream wrapper, output an output buffer's callback, as for its pure
+	 * functions).
+	 */
 	private const OBJECTLESS_EFFECTS = [
 		SideEffects::IO,
 		SideEffects::NONDETERMINISTIC,
@@ -86,7 +90,7 @@ final class ScopeFeed
 
 	private const LISTED = 'sideEffects';
 
-	// Listed side effects of a callee bound only because the closed project declares no override (Hierarchy\Finality).
+	/** Listed side effects of a callee bound only because the closed project declares no override (Hierarchy\Finality). */
 	private const LISTED_CLOSED = 'sideEffectsClosedProject';
 
 	private ReflectionProvider $reflectionProvider;
@@ -102,8 +106,10 @@ final class ScopeFeed
 
 	private ?Finality $finality;
 
-	// Without $finality, and in an open project (where no evidence proves the absence of an override), only the language
-	// binds a callee (the `final` keyword).
+	/**
+	 * Without $finality, and in an open project (where no evidence proves the absence of an override), only the language
+	 * binds a callee (the `final` keyword).
+	 */
 	public function __construct(
 		ReflectionProvider $reflectionProvider,
 		Container $container,
@@ -118,8 +124,10 @@ final class ScopeFeed
 		$this->catches = new PhpstanCatchResolver($reflectionProvider);
 	}
 
-	// $into: the scope tier fed instead of the facts' own (a ScopePass staging a walk it may not keep). A trait method's
-	// walk in a class using it feeds the tier of that class too (ScopeFacts::inContext()).
+	/**
+	 * $into: the scope tier fed instead of the facts' own (a ScopePass staging a walk it may not keep). A trait method's
+	 * walk in a class using it feeds the tier of that class too (ScopeFacts::inContext()).
+	 */
 	public function feed(Node $node, Scope $scope, VariableEffects $facts, ?ScopeFacts $into = null): void
 	{
 		$class = $scope->isInTrait() ? $scope->getClassReflection() : null;
@@ -219,15 +227,15 @@ final class ScopeFeed
 		}
 	}
 
-	// The walk of a file's top level ended: PHPStan hands no node after it (FileNode comes before the walk;
-	// ExecutionEndNode and the return statements nodes end function-likes only), so the consumer says it, once the walk
-	// of the statements returned (its own processFileNodes() pass, or PHPStan's analysis of the file: a rule on the
-	// collected data). What counts: the facts of the top level built over exactly these statements (a `{main}`
-	// function holding them); the closures and arrow functions it declares, walked with it, complete with it; the
-	// functions, methods and classes it declares are bodies of their own. False when the facts are not of these
-	// statements.
-
 	/**
+	 * The walk of a file's top level ended: PHPStan hands no node after it (FileNode comes before the walk;
+	 * ExecutionEndNode and the return statements nodes end function-likes only), so the consumer says it, once the walk
+	 * of the statements returned (its own processFileNodes() pass, or PHPStan's analysis of the file: a rule on the
+	 * collected data). What counts: the facts of the top level built over exactly these statements (a `{main}`
+	 * function holding them); the closures and arrow functions it declares, walked with it, complete with it; the
+	 * functions, methods and classes it declares are bodies of their own. False when the facts are not of these
+	 * statements.
+	 *
 	 * @param array<Node\Stmt> $stmts
 	 */
 	public function completeFile(array $stmts, VariableEffects $facts): bool
@@ -245,10 +253,10 @@ final class ScopeFeed
 		return true;
 	}
 
-	// The condition's value in the scope it is evaluated in, as PHPStan's constant-condition rules read it: by the
-	// PHPDoc-aware type and by the native type; a value only the PHPDoc types decide is fed as not native.
-
 	/**
+	 * The condition's value in the scope it is evaluated in, as PHPStan's constant-condition rules read it: by the
+	 * PHPDoc-aware type and by the native type; a value only the PHPDoc types decide is fed as not native.
+	 *
 	 * @return array{bool|null, bool}
 	 */
 	private function decision(Expr $condition, string $how, ?Node $subject, Scope $scope): array
@@ -398,14 +406,14 @@ final class ScopeFeed
 		);
 	}
 
-	// What PHPStan knows a call does to objects: a callee without side effects (pure, `@phpstan-pure`) modifies nothing;
-	// a callee the call binds (listedEffect()) does only what its listed side effects say; a method of an immutable
-	// class (`@immutable`, `@readonly`, a readonly class) never modifies its receiver; a method returning `$this`
-	// returns its receiver; one never modifying its receiver and returning `static` or its own class may return a copy
-	// or the receiver (decided only by its body or a model). unserialize() returns new objects. Null when nothing is
-	// known (the core's default: anything).
-
 	/**
+	 * What PHPStan knows a call does to objects: a callee without side effects (pure, `@phpstan-pure`) modifies nothing;
+	 * a callee the call binds (listedEffect()) does only what its listed side effects say; a method of an immutable
+	 * class (`@immutable`, `@readonly`, a readonly class) never modifies its receiver; a method returning `$this`
+	 * returns its receiver; one never modifying its receiver and returning `static` or its own class may return a copy
+	 * or the receiver (decided only by its body or a model). unserialize() returns new objects. Null when nothing is
+	 * known (the core's default: anything).
+	 *
 	 * @param FunctionReflection|ExtendedMethodReflection|null $callee
 	 * @param list<Arg> $args
 	 */
@@ -459,14 +467,14 @@ final class ScopeFeed
 		return $effect;
 	}
 
-	// The side effects PHPStan lists of a callee the call binds, no subclass replacing it: a function, the constructor of
-	// a named class, a static call of a named class, a private or final method, a method of final classes. The effects
-	// of a callable the callee is handed are not its own (a called parameter, a parameter declared callable): null. Only
-	// effects touching no object the body holds (OBJECTLESS_EFFECTS): nothing modified, no unknown code run. Otherwise
-	// the receiver is never modified without `writes-this`, an argument never without a write of its parameter; unknown
-	// code still runs. Null when PHPStan's answer leaves every effect open.
-
 	/**
+	 * The side effects PHPStan lists of a callee the call binds, no subclass replacing it: a function, the constructor of
+	 * a named class, a static call of a named class, a private or final method, a method of final classes. The effects
+	 * of a callable the callee is handed are not its own (a called parameter, a parameter declared callable): null. Only
+	 * effects touching no object the body holds (OBJECTLESS_EFFECTS): nothing modified, no unknown code run. Otherwise
+	 * the receiver is never modified without `writes-this`, an argument never without a write of its parameter; unknown
+	 * code still runs. Null when PHPStan's answer leaves every effect open.
+	 *
 	 * @param FunctionReflection|ExtendedMethodReflection $callee
 	 * @param list<Arg> $args
 	 */
@@ -515,10 +523,10 @@ final class ScopeFeed
 		return $effect !== null ? $effect->because($reason) : null;
 	}
 
-	// Whether no other code can replace the callee: true when the language binds it, false when only the closed project's
-	// class hierarchy does (Hierarchy\Finality), null when it may be replaced.
-
 	/**
+	 * Whether no other code can replace the callee: true when the language binds it, false when only the closed project's
+	 * class hierarchy does (Hierarchy\Finality), null when it may be replaced.
+	 *
 	 * @param FunctionReflection|ExtendedMethodReflection $callee
 	 */
 	private function boundByCall(Expr\CallLike $node, $callee, Scope $scope): ?bool
@@ -594,7 +602,7 @@ final class ScopeFeed
 		return $bound;
 	}
 
-	// A clone of objects whose classes have no `__clone()` copies their fields as they are.
+	/** A clone of objects whose classes have no `__clone()` copies their fields as they are. */
 	private static function cloneEffect(Type $type): ?CallEffect
 	{
 		if (!$type->isObject()->yes()) {
@@ -693,10 +701,10 @@ final class ScopeFeed
 		return $last !== false && $last->isVariadic() ? $last : null;
 	}
 
-	// Where the callee's promise of the by-reference write comes from, in PHPStan's order: a parameter-out extension
-	// claiming the parameter, then an out type (`@param-out`, a stub's, the signature map's); null without one.
-
 	/**
+	 * Where the callee's promise of the by-reference write comes from, in PHPStan's order: a parameter-out extension
+	 * claiming the parameter, then an out type (`@param-out`, a stub's, the signature map's); null without one.
+	 *
 	 * @param FunctionReflection|ExtendedMethodReflection|null $callee
 	 */
 	private function outTypeSource(Expr\CallLike $node, $callee, ParameterReflection $parameter): ?string

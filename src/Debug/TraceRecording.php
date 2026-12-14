@@ -60,11 +60,11 @@ use function strtolower;
 use function substr;
 use function trim;
 
-// The trace a dumpTrace() call asks for: a domain of its own following the objects of the dumped expression's classes,
-// which records on each path what happens to them (TraceHistory) and, beside the paths, what each event was, how each
-// call resolved and where each object came from. It also observes the paths reaching the dump call.
-
 /**
+ * The trace a dumpTrace() call asks for: a domain of its own following the objects of the dumped expression's classes,
+ * which records on each path what happens to them (TraceHistory) and, beside the paths, what each event was, how each
+ * call resolved and where each object came from. It also observes the paths reaching the dump call.
+ *
  * @phpstan-type Event array{seq: int, where: string, text: string, ids: array<string, true>, frame: string, context: list<string>, call: CallLike|null}
  *
  * @internal
@@ -74,7 +74,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	public const MAX_TEXT = 60;
 
-	// The debug functions of the orisai PHPStan packages live in their Testing namespaces.
+	/** The debug functions of the orisai PHPStan packages live in their Testing namespaces. */
 	private const DEBUG_FUNCTION_VENDOR = 'oriphpstan\\';
 
 	private ReflectionProvider $reflectionProvider;
@@ -146,9 +146,9 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		$this->printer = new ShortNamePrinter();
 	}
 
-	// The object a parameter of the dumped body binds, arriving from a caller the trace does not read.
-
 	/**
+	 * The object a parameter of the dumped body binds, arriving from a caller the trace does not read.
+	 *
 	 * @return array<string, true>
 	 */
 	public function parameter(int $position, string $name, string $class, string $method): array
@@ -579,9 +579,11 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		return $name === 'true' ? true : ($name === 'false' ? false : null);
 	}
 
-	// A vendor body no model replaces is not read: the dump follows what first-party code does with an object, and a
-	// domain answers a vendor call by its own models. The call skipped is the one the composer dispatches right after
-	// telling the hooks it reaches it (beforeCall()).
+	/**
+	 * A vendor body no model replaces is not read: the dump follows what first-party code does with an object, and a
+	 * domain answers a vendor call by its own models. The call skipped is the one the composer dispatches right after
+	 * telling the hooks it reaches it (beforeCall()).
+	 */
 	public function skipsCall(ReflectionMethod $target, Frame $frame): bool
 	{
 		$file = $target->getFileName();
@@ -728,9 +730,9 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		return $state->withDomain($history->with($key));
 	}
 
-	// The first-party frame a call made in vendor code was reached through, and the line of the call there.
-
 	/**
+	 * The first-party frame a call made in vendor code was reached through, and the line of the call there.
+	 *
 	 * @return array{Frame, int}
 	 */
 	private function site(Frame $frame, ?CallLike $call): array

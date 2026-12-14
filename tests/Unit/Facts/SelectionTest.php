@@ -12,7 +12,7 @@ use PhpParser\ParserFactory;
 use PhpParser\PrettyPrinter\Standard;
 use PHPUnit\Framework\TestCase;
 
-// The selections reproduce the walks they replaced, the answers the general semantics study lists as wrong included.
+/** The selections reproduce the walks they replaced, the answers the general semantics study lists as wrong included. */
 final class SelectionTest extends TestCase
 {
 

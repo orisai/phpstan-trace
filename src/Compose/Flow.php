@@ -6,9 +6,11 @@ use function array_keys;
 use function array_values;
 use function count;
 
-// The paths leaving a piece of code, by how they leave it: running on, returning, throwing, exiting, breaking
-// out of or continuing a loop, or aborted by a domain's terminating call (`abort:<kind>`). Paths leaving the same
-// way with the same path variables join.
+/**
+ * The paths leaving a piece of code, by how they leave it: running on, returning, throwing, exiting, breaking
+ * out of or continuing a loop, or aborted by a domain's terminating call (`abort:<kind>`). Paths leaving the same
+ * way with the same path variables join.
+ */
 final class Flow
 {
 
@@ -22,8 +24,10 @@ final class Flow
 
 	public const ABORT_PREFIX = 'abort:';
 
-	// The most paths of different partitions (PartitionedState) one way out with the same path variables keeps
-	// apart; a further one joins them all into one.
+	/**
+	 * The most paths of different partitions (PartitionedState) one way out with the same path variables keeps
+	 * apart; a further one joins them all into one.
+	 */
 	public const MAX_PARTITIONS = 8;
 
 	/** @var array<string, array<string, PathState>> */
@@ -114,9 +118,9 @@ final class Flow
 		unset($this->buckets[$bucket]);
 	}
 
-	// The flow with every path mapped, each staying in its bucket.
-
 	/**
+	 * The flow with every path mapped, each staying in its bucket.
+	 *
 	 * @param callable(PathState): PathState $map
 	 */
 	public function mapped(callable $map): self
@@ -131,7 +135,7 @@ final class Flow
 		return $mapped;
 	}
 
-	// Every path of $other joins this flow under the same bucket.
+	/** Every path of $other joins this flow under the same bucket. */
 	public function absorb(self $other, string $reason): void
 	{
 		foreach ($other->buckets as $bucket => $states) {
@@ -141,7 +145,7 @@ final class Flow
 		}
 	}
 
-	// Every path of $other except those running on joins this flow under the same bucket.
+	/** Every path of $other except those running on joins this flow under the same bucket. */
 	public function absorbExits(self $other, string $reason): void
 	{
 		foreach ($other->buckets as $bucket => $states) {

@@ -15,7 +15,7 @@ use function realpath;
 use function strlen;
 use function strncmp;
 
-// A method of a fixture traced with TracedValueHooks: the marks every way out of it carries, by how it leaves.
+/** A method of a fixture traced with TracedValueHooks: the marks every way out of it carries, by how it leaves. */
 trait TracesFixtures
 {
 
@@ -28,9 +28,9 @@ trait TracesFixtures
 		return $this->traceCounting($class, $method)[0];
 	}
 
-	// The marks by way out and how many paths entered a body.
-
 	/**
+	 * The marks by way out and how many paths entered a body.
+	 *
 	 * @param class-string $class
 	 * @return array{array<string, string>, int}
 	 */

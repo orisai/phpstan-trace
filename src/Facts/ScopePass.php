@@ -9,12 +9,14 @@ use PHPStan\Analyser\Scope;
 use function array_values;
 use function spl_object_id;
 
-// The two-phase scope tier as a service: a whole walk of a body feeds its ScopeFacts first (every node, through the
-// one ScopeFeed), then marks it complete, so an answer asked afterwards never depends on what a consumer's rule happened
-// to feed before. The closures and arrow functions the body declares are fed by the same walk and completed with it.
-// Feeding is a join, so a pass after (or beside) a consumer's own feeding changes nothing it already knew and completes
-// the rest; a second pass over a body complete in the context is skipped. A pass feeds every node of the walk: its cost
-// is one ScopeFeed::feed() per node PHPStan visits in the body (fed()).
+/**
+ * The two-phase scope tier as a service: a whole walk of a body feeds its ScopeFacts first (every node, through the
+ * one ScopeFeed), then marks it complete, so an answer asked afterwards never depends on what a consumer's rule happened
+ * to feed before. The closures and arrow functions the body declares are fed by the same walk and completed with it.
+ * Feeding is a join, so a pass after (or beside) a consumer's own feeding changes nothing it already knew and completes
+ * the rest; a second pass over a body complete in the context is skipped. A pass feeds every node of the walk: its cost
+ * is one ScopeFeed::feed() per node PHPStan visits in the body (fed()).
+ */
 final class ScopePass
 {
 
@@ -34,17 +36,17 @@ final class ScopePass
 		return self::$passes;
 	}
 
-	// The nodes the passes of the process fed.
+	/** The nodes the passes of the process fed. */
 	public static function fed(): int
 	{
 		return self::$fed;
 	}
 
-	// Feeds the body's scope tier from the walk and completes it in the context (null: the body's own; a trait
-	// method: the using class); the files the walks completing it depended on, null (nothing completed) when the walk
-	// did not cover the body.
-
 	/**
+	 * Feeds the body's scope tier from the walk and completes it in the context (null: the body's own; a trait
+	 * method: the using class); the files the walks completing it depended on, null (nothing completed) when the walk
+	 * did not cover the body.
+	 *
 	 * @return list<string>|null
 	 */
 	public function run(VariableEffects $facts, ScopeWalk $walk, ?string $context = null): ?array
@@ -54,12 +56,12 @@ final class ScopePass
 		return $stage !== null ? $stage->keep() : null;
 	}
 
-	// The walk run once for the caller's own use of it too ($observe sees every node first): what it feeds is staged
-	// and enters the facts only when the caller keeps it (ScopeStage::keep()), so a walk whose answers are provisional
-	// (a cycle of open questions cut it) feeds nothing a later answer reads. A body already complete in the context is
-	// walked only for $observe, feeding nothing; without $observe not at all. Null when the walk did not cover the body.
-
 	/**
+	 * The walk run once for the caller's own use of it too ($observe sees every node first): what it feeds is staged
+	 * and enters the facts only when the caller keeps it (ScopeStage::keep()), so a walk whose answers are provisional
+	 * (a cycle of open questions cut it) feeds nothing a later answer reads. A body already complete in the context is
+	 * walked only for $observe, feeding nothing; without $observe not at all. Null when the walk did not cover the body.
+	 *
 	 * @param (callable(Node, Scope): void)|null $observe
 	 */
 	public function stage(
@@ -101,7 +103,7 @@ final class ScopePass
 		return new ScopeStage(array_values($staged), $context, $dependencies, $facts);
 	}
 
-	// The facts of the innermost function-like of the body holding the node: the body's own, or a declared closure's.
+	/** The facts of the innermost function-like of the body holding the node: the body's own, or a declared closure's. */
 	private static function owner(VariableEffects $facts, Node $node): VariableEffects
 	{
 		while (!$facts->flow()->knows($node)) {

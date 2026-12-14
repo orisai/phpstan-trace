@@ -92,7 +92,7 @@ final class SummaryBuilderTest extends BaseTestCase
 		);
 	}
 
-	// A foreach header runs the iterator methods of an object it iterates, when its class declares them.
+	/** A foreach header runs the iterator methods of an object it iterates, when its class declares them. */
 	public function testLoopsRunZeroOrMoreTimesAndDoAtLeastOnce(): void
 	{
 		self::assertSame(
@@ -167,8 +167,10 @@ final class SummaryBuilderTest extends BaseTestCase
 		);
 	}
 
-	// A match arm runs when the subject is identical to one of its conditions, which only the paths no earlier arm took
-	// test; a match without default throws when no arm is taken.
+	/**
+	 * A match arm runs when the subject is identical to one of its conditions, which only the paths no earlier arm took
+	 * test; a match without default throws when no arm is taken.
+	 */
 	public function testOperandsThatMayNotRunAreBranches(): void
 	{
 		self::assertSame(
@@ -198,8 +200,10 @@ final class SummaryBuilderTest extends BaseTestCase
 		);
 	}
 
-	// A nullsafe call runs only when its receiver is not null, and so does a call a nullsafe operator in its chain may
-	// cut short; the arm says so for the hooks to decide.
+	/**
+	 * A nullsafe call runs only when its receiver is not null, and so does a call a nullsafe operator in its chain may
+	 * cut short; the arm says so for the hooks to decide.
+	 */
 	public function testNullsafeCallsMayNotRun(): void
 	{
 		self::assertSame(
@@ -388,8 +392,10 @@ final class SummaryBuilderTest extends BaseTestCase
 		);
 	}
 
-	// The operands of a tested place first, then each container's test (offsetExists(), a property's isset test) and,
-	// on the arm where it holds, the read of the element; isset() does not read its place, empty() and `??` do.
+	/**
+	 * The operands of a tested place first, then each container's test (offsetExists(), a property's isset test) and,
+	 * on the arm where it holds, the read of the element; isset() does not read its place, empty() and `??` do.
+	 */
 	public function testAPresenceTestReadsOnlyOnTheArmItsTestHolds(): void
 	{
 		self::assertSame(

@@ -27,7 +27,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\ScopeReach;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StatementOrder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StoredCallables;
 
-// Every construct the core reads, each method's whole result: the marks every way out of it carries, by how it leaves.
+/** Every construct the core reads, each method's whole result: the marks every way out of it carries, by how it leaves. */
 final class SoundnessTest extends PHPStanTestCase
 {
 
@@ -458,8 +458,10 @@ final class SoundnessTest extends PHPStanTestCase
 		);
 	}
 
-	// TracedValueHooks marks a condition naming known() with the outcome it is entered on and enters no code on the
-	// other outcome of one the path holds for certain.
+	/**
+	 * TracedValueHooks marks a condition naming known() with the outcome it is entered on and enters no code on the
+	 * other outcome of one the path holds for certain.
+	 */
 	public function testCodeIsEnteredOnTheOutcomeOfItsCondition(): void
 	{
 		$class = BranchOutcomes::class;
@@ -626,8 +628,10 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['next' => 'plain:T (maybe)'], $this->trace($class, 'plain'));
 	}
 
-	// A throw or exit nested in an expression ends the paths taking it, the others run on; a method PHP calls by itself
-	// runs on an object the trace keeps.
+	/**
+	 * A throw or exit nested in an expression ends the paths taking it, the others run on; a method PHP calls by itself
+	 * runs on an object the trace keeps.
+	 */
 	public function testBailOutsAndMagicMethods(): void
 	{
 		$class = BailOuts::class;
@@ -657,8 +661,10 @@ final class SoundnessTest extends PHPStanTestCase
 		);
 	}
 
-	// A callable whose body the trace reads, stored where the trace does not follow it, runs there as an arm; one stored
-	// into the traced object's own property runs where the class runs it.
+	/**
+	 * A callable whose body the trace reads, stored where the trace does not follow it, runs there as an arm; one stored
+	 * into the traced object's own property runs where the class runs it.
+	 */
 	public function testAStoredCallableRunsWhereItIsStored(): void
 	{
 		$class = StoredCallables::class;
@@ -698,8 +704,10 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['exit' => '', 'next' => 'after'], $this->trace($class, 'anExitInsideAnExpression'));
 	}
 
-	// isset() runs offsetExists() or __isset() alone; empty() and `??` read the element or property only on the paths
-	// its test held on, and the right operand of `??` runs where the test failed or the read gave null.
+	/**
+	 * isset() runs offsetExists() or __isset() alone; empty() and `??` read the element or property only on the paths
+	 * its test held on, and the right operand of `??` runs where the test failed or the read gave null.
+	 */
 	public function testAPresenceTestRunsTheProtocolInPhpsOrder(): void
 	{
 		$class = PresenceTests::class;

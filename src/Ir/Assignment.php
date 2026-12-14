@@ -9,9 +9,10 @@ use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Stmt\Expression;
 
-// An assignment nested in a statement, where it completes: the locals it writes hold the value from there on, for the
-// operands evaluated after it.
 /**
+ * An assignment nested in a statement, where it completes: the locals it writes hold the value from there on, for the
+ * operands evaluated after it.
+ *
  * @internal
  */
 final class Assignment implements Node
@@ -38,7 +39,7 @@ final class Assignment implements Node
 		return $this->assignment;
 	}
 
-	// Whether the assignment may throw by itself, as a statement of its own would (VariableEffectsBuilder::cannotThrow()).
+	/** Whether the assignment may throw by itself, as a statement of its own would (VariableEffectsBuilder::cannotThrow()). */
 	public function mayThrow(): bool
 	{
 		return $this->mayThrow ??= !VariableEffectsBuilder::cannotThrow(

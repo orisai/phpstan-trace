@@ -12,7 +12,7 @@ spl_autoload_register(static function (string $class): void {
 final class Gsx
 {
 
-	// The caller a BodyNodes::find() walk is attributed to while it runs.
+	/** The caller a BodyNodes::find() walk is attributed to while it runs. */
 	public static string $cur = '?';
 
 	/** @var array<string, int> */

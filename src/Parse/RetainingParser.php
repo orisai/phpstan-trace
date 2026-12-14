@@ -5,8 +5,10 @@ namespace OriPhpstan\Trace\Parse;
 use PhpParser\Node\Stmt;
 use PHPStan\Parser\Parser;
 
-// The shared parses of a consumer keeping what it parsed until it releases them, as the method summaries do: the
-// shared parser keeps them too, so every other consumer is served the same nodes.
+/**
+ * The shared parses of a consumer keeping what it parsed until it releases them, as the method summaries do: the
+ * shared parser keeps them too, so every other consumer is served the same nodes.
+ */
 final class RetainingParser implements Parser
 {
 

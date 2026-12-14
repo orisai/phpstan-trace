@@ -57,22 +57,24 @@ use const PHP_BINARY;
 use const PHP_OS_FAMILY;
 use const STDERR;
 
-// Runs jobs in subprocesses booting the container of this PHPStan process, where it cannot fork (ForkedRunner): each
-// takes its share of the jobs, every n-th of them, and runs it with the job service of that container. A subprocess is
-// PHPStan's main script with the diagnose command and the options of this process's command line a container depends
-// on, started with the PHP binary and settings PHPStan's own spawned workers get (ProcessHelper::getWorkerCommand()) and
-// the environment this process built its container in, and SpawnedJobs runs its jobs. Where
-// the container of the diagnose command is not this process's (paths of the command line, a baseline generated, editor
-// mode), the subprocess builds this one again (SpawnedContainer). Jobs and results travel through files named by a
-// digest of the share; a job of a subprocess that failed is run again in this process. A job's result travels as a
-// serialized scalar or array.
+/**
+ * Runs jobs in subprocesses booting the container of this PHPStan process, where it cannot fork (ForkedRunner): each
+ * takes its share of the jobs, every n-th of them, and runs it with the job service of that container. A subprocess is
+ * PHPStan's main script with the diagnose command and the options of this process's command line a container depends
+ * on, started with the PHP binary and settings PHPStan's own spawned workers get (ProcessHelper::getWorkerCommand()) and
+ * the environment this process built its container in, and SpawnedJobs runs its jobs. Where
+ * the container of the diagnose command is not this process's (paths of the command line, a baseline generated, editor
+ * mode), the subprocess builds this one again (SpawnedContainer). Jobs and results travel through files named by a
+ * digest of the share; a job of a subprocess that failed is run again in this process. A job's result travels as a
+ * serialized scalar or array.
+ */
 final class SpawnedRunner
 {
 
-	// Names the file of a subprocess's share, as a setting of its PHP command line (`-d`); no other process has it.
+	/** Names the file of a subprocess's share, as a setting of its PHP command line (`-d`); no other process has it. */
 	public const SHARE = 'orisai_trace.spawned_jobs';
 
-	// The options of `analyse` a subprocess's container depends on, which `diagnose` takes too: [long, short].
+	/** The options of `analyse` a subprocess's container depends on, which `diagnose` takes too: [long, short]. */
 	private const FORWARDED_OPTIONS = [['configuration', 'c'], ['level', 'l'], ['autoload-file', 'a']];
 
 	private ?int $workers;
@@ -105,10 +107,10 @@ final class SpawnedRunner
 	/** @var (callable(string): void)|null */
 	private $notify = null;
 
-	// $command: the command line of the PHPStan process whose container ($container) the subprocesses boot, as
-	// $_SERVER['argv'] holds it; null where it is none.
-
 	/**
+	 * $command: the command line of the PHPStan process whose container ($container) the subprocesses boot, as
+	 * $_SERVER['argv'] holds it; null where it is none.
+	 *
 	 * @param int|string $maximumProcesses
 	 * @param list<string>|null $command
 	 */
@@ -133,10 +135,10 @@ final class SpawnedRunner
 		$this->hierarchy = $hierarchy;
 	}
 
-	// Of the PHPStan command this process runs; none where it runs another program (a test), which has no main script a
-	// subprocess could start.
-
 	/**
+	 * Of the PHPStan command this process runs; none where it runs another program (a test), which has no main script a
+	 * subprocess could start.
+	 *
 	 * @param int|string $maximumProcesses
 	 */
 	public static function create(
@@ -164,7 +166,7 @@ final class SpawnedRunner
 		);
 	}
 
-	// The file of this process's share where it is a subprocess of a SpawnedRunner.
+	/** The file of this process's share where it is a subprocess of a SpawnedRunner. */
 	public static function share(): ?string
 	{
 		$share = get_cfg_var(self::SHARE);
@@ -191,7 +193,7 @@ final class SpawnedRunner
 		);
 	}
 
-	// The workers worth spawning for a number of jobs: none below two, so the caller keeps its own serial path.
+	/** The workers worth spawning for a number of jobs: none below two, so the caller keeps its own serial path. */
 	public function workersFor(int $jobs, int $jobsPerWorker = 1): int
 	{
 		return BuildProcesses::worthFor($this->getWorkers(), $jobs, $jobsPerWorker);
@@ -223,10 +225,10 @@ final class SpawnedRunner
 		$this->notify = $notify;
 	}
 
-	// Runs the jobs in that many subprocesses, and $meanwhile in this process while they run; the results are in the
-	// order of $jobs. With fewer than two workers everything runs here, $meanwhile first.
-
 	/**
+	 * Runs the jobs in that many subprocesses, and $meanwhile in this process while they run; the results are in the
+	 * order of $jobs. With fewer than two workers everything runs here, $meanwhile first.
+	 *
 	 * @param list<string> $jobs
 	 * @param (callable(): void)|null $meanwhile
 	 * @return array<string, mixed>
@@ -331,8 +333,10 @@ final class SpawnedRunner
 		return $results;
 	}
 
-	// In a subprocess: runs the jobs of the share its command line names with the job service of the main process's
-	// container, and writes their results.
+	/**
+	 * In a subprocess: runs the jobs of the share its command line names with the job service of the main process's
+	 * container, and writes their results.
+	 */
 	public static function work(Container $container, string $share): void
 	{
 		$data = @unserialize((string) @file_get_contents($share), ['allowed_classes' => false]);
@@ -528,10 +532,10 @@ final class SpawnedRunner
 		);
 	}
 
-	// Puts the variables into the environment of this process (null removes one) and returns those they replaced. A
-	// process started meanwhile inherits them; proc_open() with an environment of its own would leave out the empty ones.
-
 	/**
+	 * Puts the variables into the environment of this process (null removes one) and returns those they replaced. A
+	 * process started meanwhile inherits them; proc_open() with an environment of its own would leave out the empty ones.
+	 *
 	 * @param array<string, string|null> $variables
 	 * @return array<string, string|null>
 	 */

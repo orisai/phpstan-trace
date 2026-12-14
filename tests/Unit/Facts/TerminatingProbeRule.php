@@ -33,7 +33,7 @@ use function sprintf;
 final class TerminatingProbeRule implements Rule
 {
 
-	// Declared by the fixtures, which the analysis of the tests excludes.
+	/** Declared by the fixtures, which the analysis of the tests excludes. */
 	private const THROWN = 'Tests\\OriPhpstan\\Trace\\Unit\\Facts\\Fixtures\\ScopeFeed\\NotImplementedException';
 
 	private const FIXTURE = 'Tests\\OriPhpstan\\Trace\\Unit\\Facts\\Fixtures\\ScopeFeed\\Thrown\\';

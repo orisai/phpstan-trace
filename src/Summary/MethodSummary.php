@@ -13,7 +13,7 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Stmt;
 
-// The ordered program of one function-like body, built from its syntax alone: no scope and no asking class.
+/** The ordered program of one function-like body, built from its syntax alone: no scope and no asking class. */
 final class MethodSummary
 {
 
@@ -61,13 +61,13 @@ final class MethodSummary
 		return $this->program;
 	}
 
-	// The body yields: calling it creates a generator, which runs the body as it is iterated.
+	/** The body yields: calling it creates a generator, which runs the body as it is iterated. */
 	public function isGenerator(): bool
 	{
 		return $this->generator;
 	}
 
-	// The body jumps to a label (`goto`): its program does not say which statements run, so it is not read.
+	/** The body jumps to a label (`goto`): its program does not say which statements run, so it is not read. */
 	public function jumps(): bool
 	{
 		return $this->jumps;
@@ -81,9 +81,9 @@ final class MethodSummary
 		return $this->closures;
 	}
 
-	// Every method and static call of the body, closures included, in source order.
-
 	/**
+	 * Every method and static call of the body, closures included, in source order.
+	 *
 	 * @return list<MethodCall|StaticCall>
 	 */
 	public function getAllCalls(): array
@@ -91,9 +91,9 @@ final class MethodSummary
 		return $this->allCalls;
 	}
 
-	// The statements of the body in source order, each with whether a branch, a loop or a catch holds it.
-
 	/**
+	 * The statements of the body in source order, each with whether a branch, a loop or a catch holds it.
+	 *
 	 * @return list<array{Stmt, bool}>
 	 */
 	public function getLeaves(): array
@@ -107,9 +107,9 @@ final class MethodSummary
 		return $this->leaves;
 	}
 
-	// The statements of a part of a program, as getLeaves() flattens the whole.
-
 	/**
+	 * The statements of a part of a program, as getLeaves() flattens the whole.
+	 *
 	 * @param list<Node> $program
 	 * @return list<array{Stmt, bool}>
 	 */

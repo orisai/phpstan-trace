@@ -16,10 +16,12 @@ use function md5;
 use function spl_object_id;
 use function substr;
 
-// The body being composed: for which class, in which class's source, under which name for messages - and, for a body
-// entered through a call, the caller's frame and the call. A function or a script's top level has no class of its own:
-// it is composed for a class without members, and named by its label. A foreign body runs on another object than the
-// traced one; a closure keeps the frame it is written in.
+/**
+ * The body being composed: for which class, in which class's source, under which name for messages - and, for a body
+ * entered through a call, the caller's frame and the call. A function or a script's top level has no class of its own:
+ * it is composed for a class without members, and named by its label. A foreign body runs on another object than the
+ * traced one; a closure keeps the frame it is written in.
+ */
 final class Frame
 {
 
@@ -109,14 +111,16 @@ final class Frame
 		return $this->file;
 	}
 
-	// The file whose code the body stands for: a model's frame is the modelled body's, so it is first-party code where
-	// that body is (owner's ruling of 2026-11-27); a closure keeps its enclosing body's.
+	/**
+	 * The file whose code the body stands for: a model's frame is the modelled body's, so it is first-party code where
+	 * that body is (owner's ruling of 2026-11-27); a closure keeps its enclosing body's.
+	 */
 	public function getStandingFile(): string
 	{
 		return $this->standing;
 	}
 
-	// The body's identity (file and start line, or a closure's), for locals and recursion.
+	/** The body's identity (file and start line, or a closure's), for locals and recursion. */
 	public function getKey(): string
 	{
 		return $this->key;
@@ -130,29 +134,29 @@ final class Frame
 		return $this->node;
 	}
 
-	// The frame of the body calling this one, null for a body entered from outside or a closure.
+	/** The frame of the body calling this one, null for a body entered from outside or a closure. */
 	public function getCaller(): ?self
 	{
 		return $this->caller;
 	}
 
-	// The call entering this body, null for a body entered from outside or a closure.
+	/** The call entering this body, null for a body entered from outside or a closure. */
 	public function getCall(): ?CallLike
 	{
 		return $this->call;
 	}
 
-	// The chain of calls this body was entered through, empty for a body entered from outside.
+	/** The chain of calls this body was entered through, empty for a body entered from outside. */
 	public function getCallSite(): string
 	{
 		return $this->callSite;
 	}
 
-	// The value the call passes to a parameter, with the frame it is read in: the argument in the caller, or the
-	// parameter's default here. Null when nothing binds it - the body was entered from outside, the arguments cannot
-	// be matched, or the parameter takes its argument by reference and that is not asked for.
-
 	/**
+	 * The value the call passes to a parameter, with the frame it is read in: the argument in the caller, or the
+	 * parameter's default here. Null when nothing binds it - the body was entered from outside, the arguments cannot
+	 * be matched, or the parameter takes its argument by reference and that is not asked for.
+	 *
 	 * @return array{Expr, Frame}|null
 	 */
 	public function boundParameter(string $name, bool $byReference = false): ?array
@@ -204,9 +208,9 @@ final class Frame
 		return null;
 	}
 
-	// The same body with locals bound to the expressions an unrolled run of a loop gives them (Loop::getUnrolled()).
-
 	/**
+	 * The same body with locals bound to the expressions an unrolled run of a loop gives them (Loop::getUnrolled()).
+	 *
 	 * @param array<string, Expr|null> $locals null binds a local to nothing
 	 */
 	public function withBoundLocals(array $locals): self
@@ -223,13 +227,13 @@ final class Frame
 		return $frame;
 	}
 
-	// The expression an unrolled run of a loop binds the local to, null where none does.
+	/** The expression an unrolled run of a loop binds the local to, null where none does. */
 	public function boundLocal(string $name): ?Expr
 	{
 		return $this->boundLocals[$name] ?? null;
 	}
 
-	// The calls entering the body, up to the depth out, by where each is written (ValueId::allocation()).
+	/** The calls entering the body, up to the depth out, by where each is written (ValueId::allocation()). */
 	public function allocationContext(int $depth): string
 	{
 		if ($this->context !== null) {
@@ -246,19 +250,19 @@ final class Frame
 		return $this->context = $parts === [] ? '' : '#' . substr(md5(implode('#', $parts)), 0, 12);
 	}
 
-	// The body runs on another object than the traced one.
+	/** The body runs on another object than the traced one. */
 	public function isForeign(): bool
 	{
 		return $this->foreign;
 	}
 
-	// The body as it runs on the path: its identity under the chain of calls entering it, which keys its locals.
+	/** The body as it runs on the path: its identity under the chain of calls entering it, which keys its locals. */
 	public function activation(): string
 	{
 		return $this->activation ??= $this->callSite . '>' . $this->key;
 	}
 
-	// A function or a script's top level: no class, and no $this.
+	/** A function or a script's top level: no class, and no $this. */
 	public function isFree(): bool
 	{
 		return $this->label !== null;

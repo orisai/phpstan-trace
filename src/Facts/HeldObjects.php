@@ -5,8 +5,10 @@ namespace OriPhpstan\Trace\Facts;
 use function array_key_first;
 use function count;
 
-// The objects a place may hold at a point, each with how surely (CERTAIN only for the one object held on every path),
-// and whether it may hold something else (no object, a value the facts do not follow).
+/**
+ * The objects a place may hold at a point, each with how surely (CERTAIN only for the one object held on every path),
+ * and whether it may hold something else (no object, a value the facts do not follow).
+ */
 final class HeldObjects
 {
 
@@ -54,7 +56,7 @@ final class HeldObjects
 		return $this->other;
 	}
 
-	// The object held on every path, null when there is none.
+	/** The object held on every path, null when there is none. */
 	public function single(): ?LocalObject
 	{
 		if ($this->other || count($this->objects) !== 1) {

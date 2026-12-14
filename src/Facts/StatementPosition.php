@@ -5,8 +5,10 @@ namespace OriPhpstan\Trace\Facts;
 use PhpParser\Node;
 use PhpParser\Node\Stmt;
 
-// A statement of a body in the list holding it: the list's owner (the body, a statement, or a part of one: an elseif,
-// else, case, catch or finally), the owner's sub-node holding the list, and the statement's index there.
+/**
+ * A statement of a body in the list holding it: the list's owner (the body, a statement, or a part of one: an elseif,
+ * else, case, catch or finally), the owner's sub-node holding the list, and the statement's index there.
+ */
 final class StatementPosition
 {
 
@@ -46,7 +48,7 @@ final class StatementPosition
 		return $this->index;
 	}
 
-	// Whether the other position is of the same list.
+	/** Whether the other position is of the same list. */
 	public function isInListOf(self $other): bool
 	{
 		return $this->owner === $other->owner && $this->list === $other->list;

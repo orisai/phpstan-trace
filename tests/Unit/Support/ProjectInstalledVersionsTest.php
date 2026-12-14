@@ -64,8 +64,10 @@ final class ProjectInstalledVersionsTest extends BaseTestCase
 		);
 	}
 
-	// The install root of a package and everything below it belong to the package; the root
-	// package's own files are first-party.
+	/**
+	 * The install root of a package and everything below it belong to the package; the root
+	 * package's own files are first-party.
+	 */
 	public function testPackageContainingResolvesInstalledPackagesOnly(): void
 	{
 		$versions = ProjectInstalledVersions::get(self::root());
@@ -77,8 +79,10 @@ final class ProjectInstalledVersionsTest extends BaseTestCase
 		self::assertNull($versions->packageContaining(__DIR__ . '/does-not-exist.php'));
 	}
 
-	// The root package of the project's own install: PHPStan's phar registers an install of its own first, which lists
-	// phpunit/phpunit too.
+	/**
+	 * The root package of the project's own install: PHPStan's phar registers an install of its own first, which lists
+	 * phpunit/phpunit too.
+	 */
 	private static function root(): string
 	{
 		foreach (InstalledVersions::getAllRawData() as $install) {

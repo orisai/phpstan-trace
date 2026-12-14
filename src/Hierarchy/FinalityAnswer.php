@@ -4,24 +4,26 @@ namespace OriPhpstan\Trace\Hierarchy;
 
 use function sprintf;
 
-// Whether no other code can replace a class (no subclass), a method of it (no override) or a constant of it (no
-// redeclaration): by the `final` keyword, or in a closed project because no scanned file declares a subclass (overriding
-// the method, redeclaring the constant) and, when test doubles count, none doubles it.
+/**
+ * Whether no other code can replace a class (no subclass), a method of it (no override) or a constant of it (no
+ * redeclaration): by the `final` keyword, or in a closed project because no scanned file declares a subclass (overriding
+ * the method, redeclaring the constant) and, when test doubles count, none doubles it.
+ */
 final class FinalityAnswer
 {
 
-	// Final by the language: the `final` keyword, a private method or constant, an enum, an anonymous class.
+	/** Final by the language: the `final` keyword, a private method or constant, an enum, an anonymous class. */
 	public const KEYWORD = 'keyword';
 
-	// Closed project, no subclass (overriding the method) and no test double.
+	/** Closed project, no subclass (overriding the method) and no test double. */
 	public const CLOSED = 'closed';
 
-	// Closed project, no production subclass (overriding the method); test doubles exist and are not counted.
+	/** Closed project, no production subclass (overriding the method); test doubles exist and are not counted. */
 	public const CLOSED_TESTS_UNCOUNTED = 'closedTestsUncounted';
 
 	public const OPEN = 'open';
 
-	// Why an answer is open.
+	/** Why an answer is open. */
 	public const LIBRARY = 'library';
 
 	public const NOT_SCANNED = 'notScanned';
@@ -85,13 +87,13 @@ final class FinalityAnswer
 		return $this->kind !== self::OPEN;
 	}
 
-	// Final only by the closed-project reasoning, which a certain finding resting on it states in its tip.
+	/** Final only by the closed-project reasoning, which a certain finding resting on it states in its tip. */
 	public function isWidened(): bool
 	{
 		return $this->kind === self::CLOSED || $this->kind === self::CLOSED_TESTS_UNCOUNTED;
 	}
 
-	// The tip of a certain finding resting on this answer; null when the language alone decides.
+	/** The tip of a certain finding resting on this answer; null when the language alone decides. */
 	public function getTip(): ?string
 	{
 		if (!$this->isWidened()) {

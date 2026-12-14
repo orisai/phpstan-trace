@@ -7,10 +7,12 @@ use PHPStan\Type\ObjectType;
 use function ltrim;
 use function strtolower;
 
-// The catches decided by PHPStan's classes: CERTAIN when the caught class is a supertype of the thrown one; for a class
-// thrown exactly NEVER otherwise, for one that may be a subclass NEVER only when no subclass can be of the caught class
-// (unrelated classes, a final class not implementing a caught interface), as PHPStan's ObjectType::isSuperTypeOf()
-// decides. An interface or an abstract class is never thrown exactly; a class PHPStan does not know compares by name.
+/**
+ * The catches decided by PHPStan's classes: CERTAIN when the caught class is a supertype of the thrown one; for a class
+ * thrown exactly NEVER otherwise, for one that may be a subclass NEVER only when no subclass can be of the caught class
+ * (unrelated classes, a final class not implementing a caught interface), as PHPStan's ObjectType::isSuperTypeOf()
+ * decides. An interface or an abstract class is never thrown exactly; a class PHPStan does not know compares by name.
+ */
 final class PhpstanCatchResolver implements CatchResolver
 {
 

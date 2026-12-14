@@ -7,9 +7,11 @@ use PhpParser\Node\Expr\Closure;
 use PHPStan\Reflection\ClassReflection;
 use ReflectionMethod;
 
-// What a callable value runs: a closure (with where it was created, and its identity when it is read from a value
-// rather than written in place), a method of the traced object, a method of another object (what it is bound to and
-// the class, when known), a static method or a function.
+/**
+ * What a callable value runs: a closure (with where it was created, and its identity when it is read from a value
+ * rather than written in place), a method of the traced object, a method of another object (what it is bound to and
+ * the class, when known), a static method or a function.
+ */
 final class CallableTarget
 {
 
@@ -167,7 +169,7 @@ final class CallableTarget
 		return $this->className;
 	}
 
-	// Tells the targets of one site apart.
+	/** Tells the targets of one site apart. */
 	public function key(): string
 	{
 		return $this->kind . "\0" . $this->className . "\0" . $this->name . "\0"

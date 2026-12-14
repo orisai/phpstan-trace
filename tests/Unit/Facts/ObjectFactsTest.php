@@ -18,8 +18,10 @@ use PhpParser\ParserFactory;
 use PhpParser\PhpVersion;
 use PHPUnit\Framework\TestCase;
 
-// The identity facts per construct: which objects a place holds at a marker (`atN()`, pure like every constructor by
-// the fixtures' domain), aliases, the events, cloning in each of its ways.
+/**
+ * The identity facts per construct: which objects a place holds at a marker (`atN()`, pure like every constructor by
+ * the fixtures' domain), aliases, the events, cloning in each of its ways.
+ */
 final class ObjectFactsTest extends TestCase
 {
 

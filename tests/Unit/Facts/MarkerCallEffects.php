@@ -8,7 +8,7 @@ use OriPhpstan\Trace\Facts\CallEffects;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use function preg_match;
 
-// The fixtures' domain: the markers `atN()` and every constructor modify nothing; methods by name as given.
+/** The fixtures' domain: the markers `atN()` and every constructor modify nothing; methods by name as given. */
 final class MarkerCallEffects implements CallEffects
 {
 

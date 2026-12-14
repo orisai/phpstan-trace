@@ -5,10 +5,11 @@ namespace OriPhpstan\Trace\Model;
 use PHPStan\Analyser\ResultCache\ResultCacheMetaExtension;
 
 /**
+ * Drops the whole result cache when a model is changed, added or removed, or the switch tracing the bodies in full
+ * flips: either may change what any file's analysis read from a trace.
+ *
  * @internal
  */
-// A changed, added or removed model, or the switch tracing the bodies in full, may change what any file's analysis
-// read from a trace: the whole result cache goes.
 // @phpstan-ignore class.implementsDeprecatedInterface (a model is read by any trace, so no file names it)
 final class BodyModelsMetaExtension implements ResultCacheMetaExtension
 {

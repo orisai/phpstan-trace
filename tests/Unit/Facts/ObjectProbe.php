@@ -8,8 +8,10 @@ use function is_int;
 use function is_object;
 use function spl_object_id;
 
-// What the generated object bodies observe at their markers: the object each variable and its properties hold, the
-// site that created it and whether it is the latest of the site, and every object's properties at the time.
+/**
+ * What the generated object bodies observe at their markers: the object each variable and its properties hold, the
+ * site that created it and whether it is the latest of the site, and every object's properties at the time.
+ */
 final class ObjectProbe
 {
 

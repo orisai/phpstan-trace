@@ -6,9 +6,11 @@ use PHPStan\Analyser\ResultCache\ResultCacheValueExtension;
 use function bin2hex;
 use function random_bytes;
 
-// A value no two runs share. A CollectedDataNode rule that reads state outside its collected data
-// (stores, indexes, files) or writes it tracks this, so the reuseCollectedDataRuleErrors toggle never
-// replays its errors - or skips its side effects - after that state moved.
+/**
+ * A value no two runs share. A CollectedDataNode rule that reads state outside its collected data
+ * (stores, indexes, files) or writes it tracks this, so the reuseCollectedDataRuleErrors toggle never
+ * replays its errors - or skips its side effects - after that state moved.
+ */
 final class RerunValueExtension implements ResultCacheValueExtension
 {
 

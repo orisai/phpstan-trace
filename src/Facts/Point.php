@@ -4,8 +4,10 @@ namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node;
 
-// A place of a body where effects happen, numbered in evaluation order from 0, the body's entry; never compared across
-// bodies.
+/**
+ * A place of a body where effects happen, numbered in evaluation order from 0, the body's entry; never compared across
+ * bodies.
+ */
 final class Point
 {
 

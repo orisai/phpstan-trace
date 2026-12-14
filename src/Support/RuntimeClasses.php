@@ -8,10 +8,12 @@ use function interface_exists;
 use function is_a;
 use function trait_exists;
 
-// The runtime answer for a class an analysed template or a configured service names, where the analysis loads it on
-// purpose (its default properties, a factory it builds). Loading runs the class's file, so a class whose parent,
-// interface or trait is missing - a library class written for another version of a dependency - throws on the way:
-// it answers as a class that does not exist instead of aborting the analysis.
+/**
+ * The runtime answer for a class an analysed template or a configured service names, where the analysis loads it on
+ * purpose (its default properties, a factory it builds). Loading runs the class's file, so a class whose parent,
+ * interface or trait is missing - a library class written for another version of a dependency - throws on the way:
+ * it answers as a class that does not exist instead of aborting the analysis.
+ */
 final class RuntimeClasses
 {
 

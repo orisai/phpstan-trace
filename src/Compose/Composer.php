@@ -81,11 +81,13 @@ use function strncmp;
 use function strtolower;
 use function substr;
 
-// Runs summarised programs for one class over a set of paths. A call on $this, self, static or parent enters the
-// first-party method it resolves to; a call outside the first-party paths is answered by a tested model when one
-// claims it, and otherwise followed into its body - for a call on another object only when it is handed a traced
-// value. A call whose body is not read is the hooks' opaque call. Paths forking on the path variables stay
-// apart; the rest joins at the end of every branch, loop and try.
+/**
+ * Runs summarised programs for one class over a set of paths. A call on $this, self, static or parent enters the
+ * first-party method it resolves to; a call outside the first-party paths is answered by a tested model when one
+ * claims it, and otherwise followed into its body - for a call on another object only when it is handed a traced
+ * value. A call whose body is not read is the hooks' opaque call. Paths forking on the path variables stay
+ * apart; the rest joins at the end of every branch, loop and try.
+ */
 final class Composer
 {
 
@@ -93,16 +95,18 @@ final class Composer
 
 	private const MAX_DEPTH = 64;
 
-	// Vendor bodies nested in one another, and vendor bodies entered in one trace: past either, a call is opaque.
+	/** Vendor bodies nested in one another, and vendor bodies entered in one trace: past either, a call is opaque. */
 	public const MAX_VENDOR_DEPTH = 8;
 
 	public const MAX_VENDOR_ENTRIES = 512;
 
-	// The bodies one trace enters, closures included: past it the trace is spent, every further call is opaque and the
-	// hooks hear why (BudgetListener), so no runaway grows until the process dies.
+	/**
+	 * The bodies one trace enters, closures included: past it the trace is spent, every further call is opaque and the
+	 * hooks hear why (BudgetListener), so no runaway grows until the process dies.
+	 */
 	public const MAX_BODY_ENTRIES = 4_096;
 
-	// The implementations of an abstract method a call joins in a closed project: past it the call is followed as before.
+	/** The implementations of an abstract method a call joins in a closed project: past it the call is followed as before. */
 	public const MAX_IMPLEMENTATIONS = 16;
 
 	private const REFLECTION_WRITES = [
@@ -118,7 +122,7 @@ final class Composer
 		'getclosure',
 	];
 
-	// PHPStan's functions for its own tests and dumpTrace(), which run nothing, found or not.
+	/** PHPStan's functions for its own tests and dumpTrace(), which run nothing, found or not. */
 	private const ANALYSIS_ONLY_FUNCTIONS = [
 		'phpstan\\dumptype',
 		'phpstan\\dumpnativetype',
@@ -136,10 +140,10 @@ final class Composer
 
 	private const BOUND = Values::HELD . 'bound';
 
-	// The class a path leaving by a throw throws, when it is known (ThrownClass::key()).
+	/** The class a path leaving by a throw throws, when it is known (ThrownClass::key()). */
 	private const THROWN = "\0thrown";
 
-	// The magic method a property access runs where the class does not declare the property.
+	/** The magic method a property access runs where the class does not declare the property. */
 	private const MAGIC_ACCESSES = [
 		PropertyAccess::READ => '__get',
 		PropertyAccess::WRITE => '__set',
@@ -148,7 +152,7 @@ final class Composer
 		PropertyAccess::UNSET => '__unset',
 	];
 
-	// A path leaving by a throw of a position that may throw, not by a throw of the code (throwingAt()).
+	/** A path leaving by a throw of a position that may throw, not by a throw of the code (throwingAt()). */
 	private const IMPLICIT = "\0implicit";
 
 	private ReflectionProvider $reflectionProvider;
@@ -237,8 +241,11 @@ final class Composer
 	/** @var array<string, ReflectionMethod|null> */
 	private array $hookMethods = [];
 
-	// The nodes made for the driver's calls, kept for the trace: frames and memos know a call or a body by its identity.
-	/** @var list<AstNode> */
+	/**
+	 * The nodes made for the driver's calls, kept for the trace: frames and memos know a call or a body by its identity.
+	 *
+	 * @var list<AstNode>
+	 */
 	private array $driven = [];
 
 	private ?PathObserver $observer = null;
@@ -293,16 +300,18 @@ final class Composer
 		$this->handlerArguments = $arguments;
 	}
 
-	// In a closed project a call of an abstract method runs the implementation of each concrete class the class hierarchy
-	// knows, as that class; its answers become dependencies of the trace (getValueDependencies()).
+	/**
+	 * In a closed project a call of an abstract method runs the implementation of each concrete class the class hierarchy
+	 * knows, as that class; its answers become dependencies of the trace (getValueDependencies()).
+	 */
 	public function followImplementations(?Finality $finality): void
 	{
 		$this->finality = $finality;
 	}
 
-	// The class hierarchy answers the trace rests on, for the dependent to record beside getReadFiles().
-
 	/**
+	 * The class hierarchy answers the trace rests on, for the dependent to record beside getReadFiles().
+	 *
 	 * @return list<array{class-string<ClassHierarchyValueExtension>, string}>
 	 */
 	public function getValueDependencies(): array
@@ -320,16 +329,18 @@ final class Composer
 		return $this->entryClass;
 	}
 
-	// How many paths entered a body, each call and each path counted: a measure of the trace's work that does not depend
-	// on the machine.
+	/**
+	 * How many paths entered a body, each call and each path counted: a measure of the trace's work that does not depend
+	 * on the machine.
+	 */
 	public function getBodiesEntered(): int
 	{
 		return $this->bodiesEntered;
 	}
 
-	// The bodies of the traced object entered so far, by declaring class and lower-cased method name.
-
 	/**
+	 * The bodies of the traced object entered so far, by declaring class and lower-cased method name.
+	 *
 	 * @return array<string, true>
 	 */
 	public function getEntered(): array
@@ -337,9 +348,9 @@ final class Composer
 		return $this->entered;
 	}
 
-	// The bodies entered so far through a call of another body, by the same key.
-
 	/**
+	 * The bodies entered so far through a call of another body, by the same key.
+	 *
 	 * @return array<string, true>
 	 */
 	public function getCalled(): array
@@ -370,16 +381,18 @@ final class Composer
 		return 'function ' . strtolower($functionName);
 	}
 
-	// The class a function or a script's top level is composed for: one without members, so no call on $this,
-	// self, static or parent resolves.
+	/**
+	 * The class a function or a script's top level is composed for: one without members, so no call on $this,
+	 * self, static or parent resolves.
+	 */
 	public static function freeClass(ReflectionProvider $reflectionProvider): ClassReflection
 	{
 		return $reflectionProvider->getClass(stdClass::class);
 	}
 
-	// A first-party function entered from outside, without a call binding its parameters.
-
 	/**
+	 * A first-party function entered from outside, without a call binding its parameters.
+	 *
 	 * @param list<PathState> $states
 	 */
 	public function invokeFunction(string $name, string $file, Function_ $node, array $states): Flow
@@ -389,9 +402,9 @@ final class Composer
 		return $this->enterFunction($name, $file, $node, $states, null, null, $refusal) ?? Flow::of($states);
 	}
 
-	// The top-level statements of a script, named by the label.
-
 	/**
+	 * The top-level statements of a script, named by the label.
+	 *
 	 * @param list<PathState> $states
 	 */
 	public function invokeScript(Function_ $node, string $file, string $label, array $states): Flow
@@ -409,9 +422,9 @@ final class Composer
 		return self::returning($flow, self::reasonFor($frame));
 	}
 
-	// The method of that name the entry class resolves, entered as a call on $this would be.
-
 	/**
+	 * The method of that name the entry class resolves, entered as a call on $this would be.
+	 *
 	 * @param list<PathState> $states
 	 */
 	public function invokeNamed(string $methodName, array $states): Flow
@@ -424,11 +437,11 @@ final class Composer
 		return $this->invoke($native->getMethod($methodName), $states);
 	}
 
-	// A first-party method of the traced object run by the driver of the trace with arguments: each expression is what the
-	// parameter at its position holds, evaluated in the entry frame, whose $this is the traced object. A method that is not
-	// first-party is run as invoke() runs it.
-
 	/**
+	 * A first-party method of the traced object run by the driver of the trace with arguments: each expression is what the
+	 * parameter at its position holds, evaluated in the entry frame, whose $this is the traced object. A method that is not
+	 * first-party is run as invoke() runs it.
+	 *
 	 * @param list<Expr> $arguments
 	 * @param list<PathState> $states
 	 */
@@ -471,10 +484,10 @@ final class Composer
 		return $node;
 	}
 
-	// A first-party method run by the driver of the trace with its parameters bound to objects, by position, as a
-	// closure's are (invokeClosure()); null where its body is not read.
-
 	/**
+	 * A first-party method run by the driver of the trace with its parameters bound to objects, by position, as a
+	 * closure's are (invokeClosure()); null where its body is not read.
+	 *
 	 * @param array<int, array<string, true>> $parameters
 	 * @param list<PathState> $states
 	 */
@@ -501,10 +514,10 @@ final class Composer
 		);
 	}
 
-	// A method of the traced object run by the driver of the trace: entered when first-party, answered by a model, followed
-	// outside the first-party paths, and opaque - handed the traced object - when it cannot be read.
-
 	/**
+	 * A method of the traced object run by the driver of the trace: entered when first-party, answered by a model, followed
+	 * outside the first-party paths, and opaque - handed the traced object - when it cannot be read.
+	 *
 	 * @param list<PathState> $states
 	 */
 	public function invoke(ReflectionMethod $target, array $states): Flow
@@ -556,9 +569,9 @@ final class Composer
 	// A closure composed where it is written, its captured variables read in the enclosing frame, or one wired
 	// elsewhere, composed for the traced class.
 
-	// A closure the driver runs itself may have its parameters bound to objects, by position.
-
 	/**
+	 * A closure the driver runs itself may have its parameters bound to objects, by position.
+	 *
 	 * @param Closure|ArrowFunction $closure
 	 * @param list<PathState> $states
 	 * @param array<int, array<string, true>> $parameters
@@ -779,10 +792,10 @@ final class Composer
 		return $out;
 	}
 
-	// A clone or include of a split statement where it runs: a path the hooks say it always throws on leaves by the
-	// throw, a catch of the class continuing.
-
 	/**
+	 * A clone or include of a split statement where it runs: a path the hooks say it always throws on leaves by the
+	 * throw, a catch of the class continuing.
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */
@@ -809,10 +822,10 @@ final class Composer
 		return $running;
 	}
 
-	// An assignment nested in a split statement where it completes, told to the hooks (PositionEffects): the operands
-	// after it read what it wrote.
-
 	/**
+	 * An assignment nested in a split statement where it completes, told to the hooks (PositionEffects): the operands
+	 * after it read what it wrote.
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */
@@ -831,9 +844,9 @@ final class Composer
 		return $assigned;
 	}
 
-	// Paths of any way out of a body that may not run, running on: none carries a class thrown any more.
-
 	/**
+	 * Paths of any way out of a body that may not run, running on: none carries a class thrown any more.
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */
@@ -847,11 +860,11 @@ final class Composer
 		return $running;
 	}
 
-	// The paths at a position of a try that may throw (a call, a property access, a statement
-	// VariableEffectsBuilder::cannotThrow() does not take), before and after it: each may leave by a throw of an unknown
-	// class, marked as one the code does not throw itself (tryNode() drops it past the body's outermost try).
-
 	/**
+	 * The paths at a position of a try that may throw (a call, a property access, a statement
+	 * VariableEffectsBuilder::cannotThrow() does not take), before and after it: each may leave by a throw of an unknown
+	 * class, marked as one the code does not throw itself (tryNode() drops it past the body's outermost try).
+	 *
 	 * @param list<PathState> $states
 	 */
 	private static function throwingAt(Flow $out, array $states, string $reason): void
@@ -861,9 +874,9 @@ final class Composer
 		}
 	}
 
-	// The paths entering code on an outcome of the condition, as the hooks refine them (ConditionOutcomes).
-
 	/**
+	 * The paths entering code on an outcome of the condition, as the hooks refine them (ConditionOutcomes).
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */
@@ -995,9 +1008,9 @@ final class Composer
 		return $out;
 	}
 
-	// A call on the traced object of its own class (`$this->`, `static::`), whose runtime class may be a subclass.
-
 	/**
+	 * A call on the traced object of its own class (`$this->`, `static::`), whose runtime class may be a subclass.
+	 *
 	 * @param MethodCall|NullsafeMethodCall|StaticCall $call
 	 */
 	private static function isLateBound($call, Frame $frame): bool
@@ -1013,10 +1026,10 @@ final class Composer
 		return $call->var instanceof Variable && $call->var->name === 'this';
 	}
 
-	// The paths of a call that may run an override the trace does not read: those running the body it read, and those
-	// handing what the call is handed to the override.
-
 	/**
+	 * The paths of a call that may run an override the trace does not read: those running the body it read, and those
+	 * handing what the call is handed to the override.
+	 *
 	 * @param MethodCall|NullsafeMethodCall|StaticCall $call
 	 * @param list<PathState> $states
 	 */
@@ -1106,10 +1119,10 @@ final class Composer
 			: $flow;
 	}
 
-	// A call of a method the receiver's class does not declare (a magic or an extension method) the hooks model on some
-	// paths, and the paths they do not.
-
 	/**
+	 * A call of a method the receiver's class does not declare (a magic or an extension method) the hooks model on some
+	 * paths, and the paths they do not.
+	 *
 	 * @param MethodCall|NullsafeMethodCall $call
 	 * @param list<PathState> $states
 	 * @return array{Flow, list<PathState>}
@@ -1135,7 +1148,7 @@ final class Composer
 		return [$flow, $unmodelled];
 	}
 
-	// A receiver the domain typed, rather than the traced object or an allocation of a known class.
+	/** A receiver the domain typed, rather than the traced object or an allocation of a known class. */
 	private function typedByHooks(Expr $receiver, Frame $frame, PathState $state): bool
 	{
 		$ids = Values::of($receiver, $frame, $state, $this->hooks);
@@ -1152,10 +1165,10 @@ final class Composer
 		return false;
 	}
 
-	// A call on another object that hands nothing traced runs on, unless its method never returns: a static call on a
-	// named class, or a call of a name the hooks may take as terminating, is resolved to tell.
-
 	/**
+	 * A call on another object that hands nothing traced runs on, unless its method never returns: a static call on a
+	 * named class, or a call of a name the hooks may take as terminating, is resolved to tell.
+	 *
 	 * @param MethodCall|NullsafeMethodCall|StaticCall $call
 	 */
 	private function neverReturns($call, Frame $frame): bool
@@ -1191,10 +1204,10 @@ final class Composer
 			&& ($this->declaresNever($target) || $this->hooks->terminates($target, $receiver, $frame));
 	}
 
-	// The paths on which the call hands over a traced value, or calls an object holding a handler whose body the trace
-	// reads (an event it fires runs the handler), and those on which it does not.
-
 	/**
+	 * The paths on which the call hands over a traced value, or calls an object holding a handler whose body the trace
+	 * reads (an event it fires runs the handler), and those on which it does not.
+	 *
 	 * @param list<PathState> $states
 	 * @return array{list<PathState>, list<PathState>}
 	 */
@@ -1236,11 +1249,11 @@ final class Composer
 		return false;
 	}
 
-	// An event of the receiver: each handler known runs as an arm the path may skip - those its class appends and those
-	// code the trace reads appends to the object (held in its field) - and the handlers appended by code the trace does
-	// not read are handed the arguments, the receiver only when an argument is it.
-
 	/**
+	 * An event of the receiver: each handler known runs as an arm the path may skip - those its class appends and those
+	 * code the trace reads appends to the object (held in its field) - and the handlers appended by code the trace does
+	 * not read are handed the arguments, the receiver only when an argument is it.
+	 *
 	 * @param MethodCall|NullsafeMethodCall $call
 	 * @param list<PathState> $states
 	 */
@@ -1380,11 +1393,11 @@ final class Composer
 		return $state;
 	}
 
-	// An event of the traced object a framework fires where the trace does not read it: the handlers its first-party
-	// bodies append run as arms the path may skip, with the arguments evaluated in the entry frame. Handlers appended by
-	// code the trace does not read are not run.
-
 	/**
+	 * An event of the traced object a framework fires where the trace does not read it: the handlers its first-party
+	 * bodies append run as arms the path may skip, with the arguments evaluated in the entry frame. Handlers appended by
+	 * code the trace does not read are not run.
+	 *
 	 * @param list<Expr> $arguments
 	 * @param list<PathState> $states
 	 */
@@ -1411,10 +1424,10 @@ final class Composer
 		);
 	}
 
-	// The class a call on another object than $this names: an explicit class of a static call, or the receiver's
-	// class as the domain types it.
-
 	/**
+	 * The class a call on another object than $this names: an explicit class of a static call, or the receiver's
+	 * class as the domain types it.
+	 *
 	 * @param MethodCall|NullsafeMethodCall|StaticCall $call
 	 */
 	private function foreignReceiver($call, Frame $frame, PathState $state): ?ClassReflection
@@ -1435,8 +1448,10 @@ final class Composer
 		return $this->receiverClass($call->var, $frame, $state);
 	}
 
-	// A value that is the traced object dispatches on the traced class, one created with a traced value on the class
-	// it was created of.
+	/**
+	 * A value that is the traced object dispatches on the traced class, one created with a traced value on the class
+	 * it was created of.
+	 */
 	private function receiverClass(Expr $receiver, Frame $frame, PathState $state): ?ClassReflection
 	{
 		$ids = Values::of($receiver, $frame, $state, $this->hooks);
@@ -1572,12 +1587,12 @@ final class Composer
 			: $flow;
 	}
 
-	// An abstract method on a receiver of a class whose concrete subclasses a closed project's class hierarchy lists: the
-	// join of each one's implementation, entered as a call on an object of that class, and of the call not followed when
-	// a subclass's implementation cannot be told (an anonymous class, a class PHPStan does not reflect, a counted
-	// generated or unknown test double). Null where the hierarchy does not answer: the call is followed as before.
-
 	/**
+	 * An abstract method on a receiver of a class whose concrete subclasses a closed project's class hierarchy lists: the
+	 * join of each one's implementation, entered as a call on an object of that class, and of the call not followed when
+	 * a subclass's implementation cannot be told (an anonymous class, a class PHPStan does not reflect, a counted
+	 * generated or unknown test double). Null where the hierarchy does not answer: the call is followed as before.
+	 *
 	 * @param MethodCall|NullsafeMethodCall|StaticCall $call
 	 * @param list<PathState> $states
 	 */
@@ -1632,7 +1647,7 @@ final class Composer
 			: $out;
 	}
 
-	// Whether the call ran every implementation an object of the receiver's class can have, so no override is left out.
+	/** Whether the call ran every implementation an object of the receiver's class can have, so no override is left out. */
 	private function joinedAll(CallLike $call, ClassReflection $receiver): bool
 	{
 		return isset($this->joinedCalls[spl_object_id($call) . "\0" . $receiver->getName()]);
@@ -1714,10 +1729,10 @@ final class Composer
 		return $flow;
 	}
 
-	// A hooked property read or written runs its hook as a call on the object would, a write with the value assigned
-	// bound to the hook's parameter; what a `get` hook returns is the value of the read.
-
 	/**
+	 * A hooked property read or written runs its hook as a call on the object would, a write with the value assigned
+	 * bound to the hook's parameter; what a `get` hook returns is the value of the read.
+	 *
 	 * @param list<PathState> $states
 	 */
 	private function propertyAccess(PropertyAccess $node, Frame $frame, array $states): Flow
@@ -1774,10 +1789,10 @@ final class Composer
 		return $out;
 	}
 
-	// A method PHP calls by itself runs on the objects of the trace whose class declares it (the traced object, an
-	// allocation): a call on any other object is handed nothing the trace follows.
-
 	/**
+	 * A method PHP calls by itself runs on the objects of the trace whose class declares it (the traced object, an
+	 * allocation): a call on any other object is handed nothing the trace follows.
+	 *
 	 * @param list<PathState> $states
 	 */
 	private function magicCall(MagicCall $node, Frame $frame, array $states): Flow
@@ -1808,9 +1823,11 @@ final class Composer
 		return $out;
 	}
 
-	// A property the class does not declare, accessed on an object of a class declaring the magic method of the access
-	// (`__get()`, `__set()`, `__isset()`, `__unset()`), runs it; a property the domain names the getter or setter of
-	// (`TraceHooks::magicAccessor()`) runs that method where it is read or written.
+	/**
+	 * A property the class does not declare, accessed on an object of a class declaring the magic method of the access
+	 * (`__get()`, `__set()`, `__isset()`, `__unset()`), runs it; a property the domain names the getter or setter of
+	 * (`TraceHooks::magicAccessor()`) runs that method where it is read or written.
+	 */
 	private function magicAccess(ClassReflection $class, PropertyAccess $node, string $name, Frame $frame): ?MagicCall
 	{
 		$method = self::MAGIC_ACCESSES[$node->getKind()];
@@ -1884,7 +1901,7 @@ final class Composer
 		return $this->hookMethods[$key] = $reflection->hasHooks() ? ($reflection->getHooks()[$kind] ?? null) : null;
 	}
 
-	// `parent::$property::get()` and `::set()` in a hook run the parent's hook of the property.
+	/** `parent::$property::get()` and `::set()` in a hook run the parent's hook of the property. */
 	private function parentHook(StaticCall $call, Frame $frame): ?ReflectionMethod
 	{
 		$fetch = $call->class;
@@ -1904,9 +1921,9 @@ final class Composer
 		return $parent === null ? null : $this->hook($parent, $fetch->name->toString(), $call->name->toLowerString());
 	}
 
-	// A closure whose body is not read lets what it captured and its `$this` out of sight.
-
 	/**
+	 * A closure whose body is not read lets what it captured and its `$this` out of sight.
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */
@@ -1925,9 +1942,9 @@ final class Composer
 		return $out;
 	}
 
-	// A generator runs as its value is iterated: a call whose value is not iterated where it is made runs nothing there.
-
 	/**
+	 * A generator runs as its value is iterated: a call whose value is not iterated where it is made runs nothing there.
+	 *
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
 	 */
 	private function deferred($node, ?CallLike $call): bool
@@ -1937,9 +1954,9 @@ final class Composer
 			&& $this->summaries->of($node)->isGenerator();
 	}
 
-	// The value of a call creating a generator is the generator, not what its body returns.
-
 	/**
+	 * The value of a call creating a generator is the generator, not what its body returns.
+	 *
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
 	 */
 	private function generated(Flow $flow, $node, ?Frame $caller, ?CallLike $call): Flow
@@ -1958,11 +1975,11 @@ final class Composer
 		return $out;
 	}
 
-	// `clone($object, [...])` (PHP 8.5) is a clone of the object, an object of its own whose fields are copied from the
-	// original's, the properties given replacing the copy's: into the fields of an object the trace keeps, out of sight
-	// otherwise; the original keeps its own.
-
 	/**
+	 * `clone($object, [...])` (PHP 8.5) is a clone of the object, an object of its own whose fields are copied from the
+	 * original's, the properties given replacing the copy's: into the fields of an object the trace keeps, out of sight
+	 * otherwise; the original keeps its own.
+	 *
 	 * @param list<PathState> $states
 	 */
 	private function cloneWith(FuncCall $call, Frame $frame, array $states): Flow
@@ -2022,9 +2039,11 @@ final class Composer
 		return $out;
 	}
 
-	// A statement reaching the scope is handed what every local holds, what the arrays it passes to a scope function
-	// hold, and `$this` when it is evaluated code; an included file is handed what its resolver's answer names, every
-	// local and `$this` where the answer is unknown.
+	/**
+	 * A statement reaching the scope is handed what every local holds, what the arrays it passes to a scope function
+	 * hold, and `$this` when it is evaluated code; an included file is handed what its resolver's answer names, every
+	 * local and `$this` where the answer is unknown.
+	 */
 	private function exposedScope(Stmt $stmt, int $access, Frame $frame, PathState $state): PathState
 	{
 		$every = ($access & ScopeAccess::LOCALS) !== 0;
@@ -2060,7 +2079,7 @@ final class Composer
 		return $ids === [] ? $state : Values::handedOut($ids, $this->hooks->exposed($ids, $stmt, $frame, $state));
 	}
 
-	// What the includes of the statement reach, whose dependencies the trace reads.
+	/** What the includes of the statement reach, whose dependencies the trace reads. */
 	private function includeReach(Stmt $stmt, Frame $frame): IncludeReach
 	{
 		$id = spl_object_id($stmt);
@@ -2076,9 +2095,9 @@ final class Composer
 		return $this->includeReaches[$id] = $reach;
 	}
 
-	// The objects a value holds, an array literal's items included.
-
 	/**
+	 * The objects a value holds, an array literal's items included.
+	 *
 	 * @return array<string, true>
 	 */
 	private function held(Expr $expr, Frame $frame, PathState $state): array
@@ -2095,9 +2114,9 @@ final class Composer
 		return $ids;
 	}
 
-	// The clones and includes of a statement, outside the function-likes it declares.
-
 	/**
+	 * The clones and includes of a statement, outside the function-likes it declares.
+	 *
 	 * @return list<Expr>
 	 */
 	private static function terminable(Stmt $stmt): array
@@ -2157,8 +2176,10 @@ final class Composer
 		return null;
 	}
 
-	// The paths running on from a call that never returns leave by an exit (no catch, no finally block) or by a throw of
-	// an unknown class.
+	/**
+	 * The paths running on from a call that never returns leave by an exit (no catch, no finally block) or by a throw of
+	 * an unknown class.
+	 */
 	private static function ended(Flow $flow): Flow
 	{
 		$flow->addAll(Flow::THROW, $flow->states(Flow::NEXT), '');
@@ -2168,11 +2189,11 @@ final class Composer
 		return $flow;
 	}
 
-	// A modelled call handed an object holding a traced value: the calls the model says it makes on the path run first
-	// (a response sent, a factory a lazy read runs, whose result may become the call's value), and any other such object
-	// is out of sight from there on.
-
 	/**
+	 * A modelled call handed an object holding a traced value: the calls the model says it makes on the path run first
+	 * (a response sent, a factory a lazy read runs, whose result may become the call's value), and any other such object
+	 * is out of sight from there on.
+	 *
 	 * @param MethodCall|NullsafeMethodCall|StaticCall $call
 	 * @param list<PathState> $states
 	 * @return list<PathState>
@@ -2257,10 +2278,10 @@ final class Composer
 		return $holders === [] ? $state : $this->hooks->escaped($holders, $frame, $state);
 	}
 
-	// An abstract method of the traced object whose implementation the trace does not read runs nothing it sees, but
-	// that implementation is handed $this: what the object's fields hold may have changed.
-
 	/**
+	 * An abstract method of the traced object whose implementation the trace does not read runs nothing it sees, but
+	 * that implementation is handed $this: what the object's fields hold may have changed.
+	 *
 	 * @param list<PathState> $states
 	 */
 	private function unimplemented(ReflectionMethod $target, Frame $frame, array $states): Flow
@@ -2283,8 +2304,10 @@ final class Composer
 		return $this->declaresNever($target) ? self::ended($flow) : $flow;
 	}
 
-	// A body a model calls back runs on its own: an object it creates is another one than the same `new` reached by an
-	// ordinary call creates (a factory a lazy read runs, and the same factory called directly).
+	/**
+	 * A body a model calls back runs on its own: an object it creates is another one than the same `new` reached by an
+	 * ordinary call creates (a factory a lazy read runs, and the same factory called directly).
+	 */
 	private function calledBack(Frame $frame): bool
 	{
 		for ($current = $frame; $current !== null; $current = $current->getCaller()) {
@@ -2367,9 +2390,9 @@ final class Composer
 		return $out;
 	}
 
-	// A closure handed to a call may run there, later, or never: its body runs as an arm the path may skip.
-
 	/**
+	 * A closure handed to a call may run there, later, or never: its body runs as an arm the path may skip.
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */
@@ -2448,10 +2471,10 @@ final class Composer
 		return $flow;
 	}
 
-	// Everything a call whose body is not read is handed: its receiver ($this for a call on self, static or
-	// parent), its callee value, its arguments.
-
 	/**
+	 * Everything a call whose body is not read is handed: its receiver ($this for a call on self, static or
+	 * parent), its callee value, its arguments.
+	 *
 	 * @return list<Expr>
 	 */
 	private static function handedBy(CallLike $call, Frame $frame): array
@@ -2490,10 +2513,10 @@ final class Composer
 		return $call instanceof FuncCall ? $call->name instanceof Name : $call->class instanceof Name;
 	}
 
-	// The arguments an entered body does not bind to a parameter it traces: passed by reference, collected by a
-	// variadic parameter, or unpacked.
-
 	/**
+	 * The arguments an entered body does not bind to a parameter it traces: passed by reference, collected by a
+	 * variadic parameter, or unpacked.
+	 *
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
 	 * @return list<Expr>
 	 */
@@ -2669,11 +2692,11 @@ final class Composer
 		return $caller === null || $call === null ? $out : $this->unbound($out, $call, $node, $caller);
 	}
 
-	// The locals a body starts with on each path: its parameters hold what the caller's arguments hold, and the $this
-	// of a foreign body what its receiver holds in the caller. A promoted constructor parameter is stored into its field
-	// too.
-
 	/**
+	 * The locals a body starts with on each path: its parameters hold what the caller's arguments hold, and the $this
+	 * of a foreign body what its receiver holds in the caller. A promoted constructor parameter is stored into its field
+	 * too.
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */
@@ -2725,7 +2748,7 @@ final class Composer
 		return $bound;
 	}
 
-	// The paths leaving a body drop its locals; what a returning path's body returned is the result of the call.
+	/** The paths leaving a body drop its locals; what a returning path's body returned is the result of the call. */
 	private function leaving(Flow $flow, Frame $frame, ?Frame $caller, ?CallLike $call): Flow
 	{
 		$activation = $frame->activation();
@@ -2764,10 +2787,10 @@ final class Composer
 		return $out;
 	}
 
-	// The by-reference parameters of a body entered through a call that the call binds to a local of the caller:
-	// what the body leaves in the parameter is what the local holds after the call.
-
 	/**
+	 * The by-reference parameters of a body entered through a call that the call binds to a local of the caller:
+	 * what the body leaves in the parameter is what the local holds after the call.
+	 *
 	 * @return array<string, string>
 	 */
 	private static function referencedArguments(Frame $frame): array
@@ -2798,10 +2821,10 @@ final class Composer
 		return $written;
 	}
 
-	// An array whose items the trace keeps (ArrayLocals) returned to a call whose result is destructured or kept is
-	// handed to it by key; returned anywhere else, its items are out of sight.
-
 	/**
+	 * An array whose items the trace keeps (ArrayLocals) returned to a call whose result is destructured or kept is
+	 * handed to it by key; returned anywhere else, its items are out of sight.
+	 *
 	 * @param array{array<string, true>, array<array-key, array<string, true>>} $items
 	 */
 	private function returnedItems(
@@ -2826,9 +2849,9 @@ final class Composer
 		return $held === [] ? $state : $this->hooks->escaped($held, $frame, $state);
 	}
 
-	// An object holding a traced value that a body returns to a caller the trace does not read is out of sight.
-
 	/**
+	 * An object holding a traced value that a body returns to a caller the trace does not read is out of sight.
+	 *
 	 * @param array<string, true> $returned
 	 */
 	private function returnedOutside(array $returned, Frame $frame, PathState $state): PathState
@@ -2843,11 +2866,11 @@ final class Composer
 		return $holders === [] ? $state : $this->hooks->escaped($holders, $frame, $state);
 	}
 
-	// A closure starts with what it captures from the frame it is written in: its `use` variables, or every variable
-	// of an arrow function that is not its parameter, and the $this of that frame. A closure run after that frame
-	// returned (an event handler) captures what any assignment of the frame's body may have left in a variable.
-
 	/**
+	 * A closure starts with what it captures from the frame it is written in: its `use` variables, or every variable
+	 * of an arrow function that is not its parameter, and the $this of that frame. A closure run after that frame
+	 * returned (an event handler) captures what any assignment of the frame's body may have left in a variable.
+	 *
 	 * @param Closure|ArrowFunction $closure
 	 * @param list<PathState> $states
 	 * @param array<string, array<string, true>> $held
@@ -2939,9 +2962,9 @@ final class Composer
 		return $this->environments[$activation] = $environment;
 	}
 
-	// What a closure assigns to a variable it captures by reference is what the enclosing frame's variable holds after.
-
 	/**
+	 * What a closure assigns to a variable it captures by reference is what the enclosing frame's variable holds after.
+	 *
 	 * @param Closure|ArrowFunction $closure
 	 */
 	private static function capturedBack($closure, Frame $frame, Frame $enclosing, Flow $flow): Flow
@@ -3040,15 +3063,15 @@ final class Composer
 		return false;
 	}
 
-	// Why the trace stopped following calls before its end, null while it follows them.
+	/** Why the trace stopped following calls before its end, null while it follows them. */
 	public function getSpent(): ?string
 	{
 		return $this->spent;
 	}
 
-	// What the entered body cannot see of its arguments may have changed when it returns.
-
 	/**
+	 * What the entered body cannot see of its arguments may have changed when it returns.
+	 *
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
 	 */
 	private function unbound(Flow $flow, CallLike $call, $node, Frame $caller): Flow
@@ -3199,10 +3222,10 @@ final class Composer
 		);
 	}
 
-	// An internal function changes what it is handed only through a parameter taken by reference or a callable
-	// it runs; one taking a callable may hand any of its arguments to it.
-
 	/**
+	 * An internal function changes what it is handed only through a parameter taken by reference or a callable
+	 * it runs; one taking a callable may hand any of its arguments to it.
+	 *
 	 * @return list<Expr>
 	 */
 	private function nativeHanded(FunctionReflection $function, FuncCall $call, Frame $frame): array
@@ -3234,11 +3257,11 @@ final class Composer
 		return $handed;
 	}
 
-	// A method of an internal class changes what it is handed through a by-reference parameter or a callable it runs,
-	// or by keeping it: an object of the reflection family keeps only what it reads, except where it writes a property,
-	// calls a method or creates an object; any other internal object (`ArrayObject`) may hand it out again.
-
 	/**
+	 * A method of an internal class changes what it is handed through a by-reference parameter or a callable it runs,
+	 * or by keeping it: an object of the reflection family keeps only what it reads, except where it writes a property,
+	 * calls a method or creates an object; any other internal object (`ArrayObject`) may hand it out again.
+	 *
 	 * @param MethodCall|NullsafeMethodCall|StaticCall|New_ $call
 	 * @return list<Expr>
 	 */
@@ -3392,7 +3415,7 @@ final class Composer
 		return $returnType instanceof NeverType && $returnType->isExplicit();
 	}
 
-	// A body's own returns run on in its caller; a break or continue cannot leave it.
+	/** A body's own returns run on in its caller; a break or continue cannot leave it. */
 	private static function returning(Flow $flow, string $reason): Flow
 	{
 		$out = new Flow();
@@ -3483,9 +3506,9 @@ final class Composer
 		return $out;
 	}
 
-	// The arm of a branch or the body of a loop run with the recorder told of each path entering and leaving it.
-
 	/**
+	 * The arm of a branch or the body of a loop run with the recorder told of each path entering and leaving it.
+	 *
 	 * @param list<PathState> $states
 	 * @param list<Node> $program
 	 */
@@ -3511,12 +3534,12 @@ final class Composer
 		return self::outerJump($bucket);
 	}
 
-	// A while or for loop enters its body on the paths its condition may hold on, skips it on those it may fail on; each
-	// run, ended or continued, runs the step (a for loop's expressions, the condition again), and the condition decides
-	// again: a path it may hold on runs the body once more, one it may fail on leaves the loop on it false. A do loop
-	// runs its body first. A break leaves without the condition.
-
 	/**
+	 * A while or for loop enters its body on the paths its condition may hold on, skips it on those it may fail on; each
+	 * run, ended or continued, runs the step (a for loop's expressions, the condition again), and the condition decides
+	 * again: a path it may hold on runs the body once more, one it may fail on leaves the loop on it false. A do loop
+	 * runs its body first. A break leaves without the condition.
+	 *
 	 * @param list<PathState> $states
 	 */
 	private function loop(Loop $node, Frame $frame, array $states): Flow
@@ -3592,10 +3615,10 @@ final class Composer
 		return $out;
 	}
 
-	// The paths a loop's condition may hold on and those it may fail on, as the hooks decide it (TraceHooks::condition());
-	// a foreach both, a for loop without a condition never fails.
-
 	/**
+	 * The paths a loop's condition may hold on and those it may fail on, as the hooks decide it (TraceHooks::condition());
+	 * a foreach both, a for loop without a condition never fails.
+	 *
 	 * @param list<PathState> $states
 	 * @return array{list<PathState>, list<PathState>}
 	 */
@@ -3724,10 +3747,10 @@ final class Composer
 		return $out;
 	}
 
-	// Each run of the body starts with the variables the loop assigns holding nothing traced, but a foreach value
-	// one of the objects the iterated property holds.
-
 	/**
+	 * Each run of the body starts with the variables the loop assigns holding nothing traced, but a foreach value
+	 * one of the objects the iterated property holds.
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */
@@ -3763,11 +3786,11 @@ final class Composer
 		return $iterating;
 	}
 
-	// The body runs once, so a value a run going on to the next one leaves in a local is added to what the locals hold
-	// entering it, and the body runs again, until no local gains a value. The variables the loop assigns start each run
-	// anew.
-
 	/**
+	 * The body runs once, so a value a run going on to the next one leaves in a local is added to what the locals hold
+	 * entering it, and the body runs again, until no local gains a value. The variables the loop assigns start each run
+	 * anew.
+	 *
 	 * @param list<PathState> $again
 	 * @param list<PathState> $entry
 	 * @param list<string> $assigned
@@ -3858,13 +3881,13 @@ final class Composer
 		return $bucket;
 	}
 
-	// A catch is entered from the paths leaving the try by a throw it may take: a throw of the code, and every position
-	// of the try that may throw (throwingAt()), those of the bodies entered from it included, its variable holding an
-	// object the trace has no identity for. A finally block runs on
-	// every way out of the try and its catches but exit; one it leaves by itself replaces the pending one. A throw of a
-	// position leaving the outermost try open in any activation is dropped.
-
 	/**
+	 * A catch is entered from the paths leaving the try by a throw it may take: a throw of the code, and every position
+	 * of the try that may throw (throwingAt()), those of the bodies entered from it included, its variable holding an
+	 * object the trace has no identity for. A finally block runs on
+	 * every way out of the try and its catches but exit; one it leaves by itself replaces the pending one. A throw of a
+	 * position leaving the outermost try open in any activation is dropped.
+	 *
 	 * @param list<PathState> $states
 	 */
 	private function tryNode(TryNode $node, Frame $frame, array $states): Flow
@@ -3954,9 +3977,9 @@ final class Composer
 		$this->catching[$activation] = $count;
 	}
 
-	// A path leaving by a throw runs the finally block without its class or mark; running on, it throws on as before.
-
 	/**
+	 * A path leaving by a throw runs the finally block without its class or mark; running on, it throws on as before.
+	 *
 	 * @param list<Node> $finally
 	 */
 	private function finallyRun(array $finally, Flow $out, Frame $frame, string $reason): Flow
@@ -4002,10 +4025,10 @@ final class Composer
 		return $left;
 	}
 
-	// Whether a catch of the classes catches what a path throws: true when it provably does, false when it provably
-	// does not (by PhpstanCatchResolver: a class thrown exactly, or with its subclasses), null otherwise.
-
 	/**
+	 * Whether a catch of the classes catches what a path throws: true when it provably does, false when it provably
+	 * does not (by PhpstanCatchResolver: a class thrown exactly, or with its subclasses), null otherwise.
+	 *
 	 * @param list<string> $types
 	 */
 	private function catches(array $types, ?string $thrown): ?bool

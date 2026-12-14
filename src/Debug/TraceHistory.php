@@ -8,9 +8,10 @@ use function assert;
 use function count;
 use function implode;
 
-// What happened on one path of a recorded trace (TraceRecording): each event by its key, true when it happened on every
-// path joined into this one, and the arms and loops the path is inside.
 /**
+ * What happened on one path of a recorded trace (TraceRecording): each event by its key, true when it happened on every
+ * path joined into this one, and the arms and loops the path is inside.
+ *
  * @internal
  */
 final class TraceHistory implements DomainState

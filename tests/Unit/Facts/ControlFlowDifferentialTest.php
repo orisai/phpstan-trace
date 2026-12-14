@@ -27,9 +27,11 @@ use function is_string;
 use function mt_srand;
 use function sprintf;
 
-// The control flow's answers against what the generated bodies do when run: for every combination of inputs up to a
-// length, the writes each marker observes, the markers that ran before and after it and the writes between them. An
-// observation the facts exclude is a wrong (unsound) answer; a certain answer an observation contradicts too.
+/**
+ * The control flow's answers against what the generated bodies do when run: for every combination of inputs up to a
+ * length, the writes each marker observes, the markers that ran before and after it and the writes between them. An
+ * observation the facts exclude is a wrong (unsound) answer; a certain answer an observation contradicts too.
+ */
 final class ControlFlowDifferentialTest extends TestCase
 {
 
@@ -50,9 +52,11 @@ final class ControlFlowDifferentialTest extends TestCase
 		self::assertGreaterThan(5_000, $result['checks']);
 	}
 
-	// The scope tier fed what PHPStan decides of literal conditions, subjects and arrays (and of loops that surely run
-	// once) against the same runs: it must hold on every run, be more precise than the syntax tier where it decided,
-	// and feeding it must leave the syntax tier's answers as they were.
+	/**
+	 * The scope tier fed what PHPStan decides of literal conditions, subjects and arrays (and of loops that surely run
+	 * once) against the same runs: it must hold on every run, be more precise than the syntax tier where it decided,
+	 * and feeding it must leave the syntax tier's answers as they were.
+	 */
 	public function testTheScopeTierHoldsOnEveryRunWhereLiteralsDecide(): void
 	{
 		$result = self::compare(self::SEED, self::BODIES, true);
@@ -180,9 +184,11 @@ final class ControlFlowDifferentialTest extends TestCase
 		}
 	}
 
-	// What PHPStan decides of the body's literals, fed into its scope tier: a literal condition, a match arm or switch
-	// case comparing literals, a literal array iterated, a literal while condition and `$f || …` after `$f = true`
-	// (the first iteration). How many decisions were fed.
+	/**
+	 * What PHPStan decides of the body's literals, fed into its scope tier: a literal condition, a match arm or switch
+	 * case comparing literals, a literal array iterated, a literal while condition and `$f || …` after `$f = true`
+	 * (the first iteration). How many decisions were fed.
+	 */
 	private static function feedLiterals(Function_ $body, VariableEffects $effects): int
 	{
 		$scope = $effects->scope();
@@ -237,9 +243,9 @@ final class ControlFlowDifferentialTest extends TestCase
 		return $node instanceof Node\Scalar\Int_ ? $node->value : null;
 	}
 
-	// Every answer of the flow the checks ask, by question.
-
 	/**
+	 * Every answer of the flow the checks ask, by question.
+	 *
 	 * @return array<string, string>
 	 */
 	private static function answers(Function_ $body, ControlFlow $flow): array

@@ -14,7 +14,7 @@ use Throwable;
 final class PhpstanCatchResolverTest extends PHPStanTestCase
 {
 
-	// Declared by the fixture, which the analysis of the tests excludes.
+	/** Declared by the fixture, which the analysis of the tests excludes. */
 	private const FIXTURE = 'Tests\\OriPhpstan\\Trace\\Unit\\Facts\\Fixtures\\Catches\\';
 
 	/**

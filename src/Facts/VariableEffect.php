@@ -5,12 +5,14 @@ namespace OriPhpstan\Trace\Facts;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Variable;
 
-// What a point does to a local variable of its body. A name of null is a variable named at run time (`$$name`, with its
-// node) or every variable (`extract()`, an include, without one). An effect in a written place is part of computing the
-// place an assignment, a foreach, a list, an operator or unset() writes (`$i` of `$a[$i] = 1`). A global effect is on
-// a variable of the global scope (`$GLOBALS['x']`, `global $x`), listed apart from the local ones. A store writes a
-// place no local holds (`[$o->m()->p] = $x`, `C::$p = 1`). An annotation is a PHPDoc tag naming the variable on the
-// node its point names (`@var T $x`): neither a read nor a write, listed apart.
+/**
+ * What a point does to a local variable of its body. A name of null is a variable named at run time (`$$name`, with its
+ * node) or every variable (`extract()`, an include, without one). An effect in a written place is part of computing the
+ * place an assignment, a foreach, a list, an operator or unset() writes (`$i` of `$a[$i] = 1`). A global effect is on
+ * a variable of the global scope (`$GLOBALS['x']`, `global $x`), listed apart from the local ones. A store writes a
+ * place no local holds (`[$o->m()->p] = $x`, `C::$p = 1`). An annotation is a PHPDoc tag naming the variable on the
+ * node its point names (`@var T $x`): neither a read nor a write, listed apart.
+ */
 final class VariableEffect
 {
 
@@ -87,9 +89,9 @@ final class VariableEffect
 		$this->annotatedType = $annotatedType;
 	}
 
-	// The same effect as the scope tier knows it: of another kind (a may-write that is a write) or tier.
-
 	/**
+	 * The same effect as the scope tier knows it: of another kind (a may-write that is a write) or tier.
+	 *
 	 * @internal
 	 */
 	public function withScope(string $kind, int $tier): self
@@ -146,8 +148,10 @@ final class VariableEffect
 		return $this->inWrittenPlace;
 	}
 
-	// The place the effect acts on: the variable, or the offset, property or static property it reads or writes
-	// through; null for an effect on every variable or for an annotation.
+	/**
+	 * The place the effect acts on: the variable, or the offset, property or static property it reads or writes
+	 * through; null for an effect on every variable or for an annotation.
+	 */
 	public function getPlace(): ?Place
 	{
 		if ($this->place === null && $this->placeExpr !== null) {
@@ -167,7 +171,7 @@ final class VariableEffect
 		return $this->kind === self::ANNOTATED;
 	}
 
-	// The type an annotation gives the variable, as written in the tag.
+	/** The type an annotation gives the variable, as written in the tag. */
 	public function getAnnotatedType(): ?string
 	{
 		return $this->annotatedType;

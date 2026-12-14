@@ -14,16 +14,18 @@ use function md5;
 use function spl_object_id;
 use function sprintf;
 
-// The scope tier of a body's facts (the sketch's ScopeSink): what a PHPStan walk the consumer already runs knows and the
-// syntax cannot, fed per call (its callee resolved, whether it returns, which arguments it reads and writes) and per
-// condition (always true or false), kept with the body's facts and released with them. The answers depend only on what
-// was fed, never on the order: an answer fed twice joins with itself, and two answers that disagree join to POSSIBLE
-// with a reason. Feeding only refines what the syntax tier left POSSIBLE; a CERTAIN or NEVER syntax-tier effect stays.
-// Nothing fed: the answers are the syntax tier's. Anything stored from these answers keys on isScoped() and digest().
-// An answer is a function of what was fed when it is asked: a query made while the consumer's walk is still inside the
-// body sees the calls and conditions the walk has not reached yet at the syntax tier (sound: never more certain than
-// the truth, possibly less precise than after the walk). Feeding the whole body first and asking after the walk ended
-// (complete(), isComplete()) gives the body's full scope tier.
+/**
+ * The scope tier of a body's facts (the sketch's ScopeSink): what a PHPStan walk the consumer already runs knows and the
+ * syntax cannot, fed per call (its callee resolved, whether it returns, which arguments it reads and writes) and per
+ * condition (always true or false), kept with the body's facts and released with them. The answers depend only on what
+ * was fed, never on the order: an answer fed twice joins with itself, and two answers that disagree join to POSSIBLE
+ * with a reason. Feeding only refines what the syntax tier left POSSIBLE; a CERTAIN or NEVER syntax-tier effect stays.
+ * Nothing fed: the answers are the syntax tier's. Anything stored from these answers keys on isScoped() and digest().
+ * An answer is a function of what was fed when it is asked: a query made while the consumer's walk is still inside the
+ * body sees the calls and conditions the walk has not reached yet at the syntax tier (sound: never more certain than
+ * the truth, possibly less precise than after the walk). Feeding the whole body first and asking after the walk ended
+ * (complete(), isComplete()) gives the body's full scope tier.
+ */
 final class ScopeFacts
 {
 
@@ -84,7 +86,7 @@ final class ScopeFacts
 		$this->facts = $facts;
 	}
 
-	// The call site of the body at the node, null when the node is none (or one of a function-like it declares).
+	/** The call site of the body at the node, null when the node is none (or one of a function-like it declares). */
 	public function callOf(Node $node): ?Call
 	{
 		if ($this->callsByNode === null) {
@@ -118,8 +120,10 @@ final class ScopeFacts
 		}
 	}
 
-	// PHPStan's walk wrote the variable passed as an argument back after its call (WriteBackAdapter); a variable that is
-	// no argument of the body's calls (an assignment's, a foreach's) is not one and is ignored.
+	/**
+	 * PHPStan's walk wrote the variable passed as an argument back after its call (WriteBackAdapter); a variable that is
+	 * no argument of the body's calls (an assignment's, a foreach's) is not one and is ignored.
+	 */
 	public function feedWriteBack(Variable $value): void
 	{
 		if ($this->argumentsByValue === null) {
@@ -140,10 +144,10 @@ final class ScopeFacts
 		$this->writtenBack($call->getNode(), $position);
 	}
 
-	// Joins what was fed into another scope tier of these facts (a walk ScopePass staged and keeps) into this one, as if
-	// it had been fed here.
-
 	/**
+	 * Joins what was fed into another scope tier of these facts (a walk ScopePass staged and keeps) into this one, as if
+	 * it had been fed here.
+	 *
 	 * @internal
 	 */
 	public function adopt(self $staged): void
@@ -199,17 +203,21 @@ final class ScopeFacts
 		}
 	}
 
-	// Whether the node is a condition of the body whose outcome chooses a way: an if's, elseif's, while's, do-while's or
-	// for's (the last) condition, a ternary's, the left side of `&&`, `||`, `and`, `or` and `??`, a match arm's or switch
-	// case's condition.
+	/**
+	 * Whether the node is a condition of the body whose outcome chooses a way: an if's, elseif's, while's, do-while's or
+	 * for's (the last) condition, a ternary's, the left side of `&&`, `||`, `and`, `or` and `??`, a match arm's or switch
+	 * case's condition.
+	 */
 	public function knowsCondition(Expr $condition): bool
 	{
 		return $this->facts->conditionOf($condition) !== null;
 	}
 
-	// What a walk's scope says of a condition where it is evaluated: always true, always false, or either (null). With
-	// $native false the value holds by PHPDoc types only (the native types leave it open). A disagreement joins to
-	// either.
+	/**
+	 * What a walk's scope says of a condition where it is evaluated: always true, always false, or either (null). With
+	 * $native false the value holds by PHPDoc types only (the native types leave it open). A disagreement joins to
+	 * either.
+	 */
 	public function feedCondition(Expr $condition, ?bool $value, bool $native = true): void
 	{
 		if (!$this->knowsCondition($condition)) {
@@ -222,15 +230,19 @@ final class ScopeFacts
 		}
 	}
 
-	// Whether the node decides whether a loop's first iteration runs: a while or for statement (its condition where the
-	// loop starts), a foreach's iterated expression (empty or not).
+	/**
+	 * Whether the node decides whether a loop's first iteration runs: a while or for statement (its condition where the
+	 * loop starts), a foreach's iterated expression (empty or not).
+	 */
 	public function knowsLoop(Node $loop): bool
 	{
 		return $this->facts->decidesLoop($loop);
 	}
 
-	// What a walk's scope says of a loop's first iteration: it surely runs, it never does, or either (null); $native as
-	// for a condition.
+	/**
+	 * What a walk's scope says of a loop's first iteration: it surely runs, it never does, or either (null); $native as
+	 * for a condition.
+	 */
 	public function feedLoop(Node $loop, ?bool $runs, bool $native = true): void
 	{
 		if (!$this->knowsLoop($loop)) {
@@ -243,8 +255,10 @@ final class ScopeFacts
 		}
 	}
 
-	// What a clone of the body (`clone $o`, PHP 8.5's `clone($o, [...])`) does: whether the cloned classes have a
-	// `__clone()` (CallEffect::cloned([]) when none has one); two feeds join.
+	/**
+	 * What a clone of the body (`clone $o`, PHP 8.5's `clone($o, [...])`) does: whether the cloned classes have a
+	 * `__clone()` (CallEffect::cloned([]) when none has one); two feeds join.
+	 */
 	public function feedClone(Expr $clone, CallEffect $effect): void
 	{
 		$id = spl_object_id($clone);
@@ -263,8 +277,10 @@ final class ScopeFacts
 		return $known !== null && $known[0] === $clone ? $known[1] : null;
 	}
 
-	// The identity facts at the scope tier: over this tier's flow, with what was fed of each call (purity, fluent and
-	// copying results) and clone as the defaults, the assumptions' call effects first.
+	/**
+	 * The identity facts at the scope tier: over this tier's flow, with what was fed of each call (purity, fluent and
+	 * copying results) and clone as the defaults, the assumptions' call effects first.
+	 */
 	public function objects(?Assumptions $assumptions = null, ?bool $phpDocTypesAsCertain = null): ObjectFacts
 	{
 		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
@@ -294,9 +310,11 @@ final class ScopeFacts
 		return $known !== null && $known[0] === $call ? $known[1] : null;
 	}
 
-	// CERTAIN: always true, NEVER: always false, POSSIBLE: either (or the feeds disagreed), null: nothing fed; by native
-	// types, or with $phpDocTypesAsCertain by PHPDoc types too (PHPStan's treatPhpDocTypesAsCertain; null: the
-	// project's, as the feed was configured).
+	/**
+	 * CERTAIN: always true, NEVER: always false, POSSIBLE: either (or the feeds disagreed), null: nothing fed; by native
+	 * types, or with $phpDocTypesAsCertain by PHPDoc types too (PHPStan's treatPhpDocTypesAsCertain; null: the
+	 * project's, as the feed was configured).
+	 */
 	public function conditionAt(Expr $condition, ?bool $phpDocTypesAsCertain = null): ?int
 	{
 		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
@@ -305,7 +323,7 @@ final class ScopeFacts
 		return $known !== null && $known[0] === $condition ? $known[$phpDocTypesAsCertain ? 2 : 1] : null;
 	}
 
-	// CERTAIN: the loop's first iteration runs, NEVER: the loop never runs, POSSIBLE: either, null: nothing fed.
+	/** CERTAIN: the loop's first iteration runs, NEVER: the loop never runs, POSSIBLE: either, null: nothing fed. */
 	public function loopAt(Node $loop, ?bool $phpDocTypesAsCertain = null): ?int
 	{
 		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
@@ -314,26 +332,30 @@ final class ScopeFacts
 		return $known !== null && $known[0] === $loop ? $known[$phpDocTypesAsCertain ? 2 : 1] : null;
 	}
 
-	// The consumer's walk of the body ended: every call and condition it reaches was fed. ScopeFeed marks it at PHPStan's
-	// return statements node of a function, method, closure or property hook; a walk of a file's top level (or of an
-	// arrow function) says it here. It changes no answer, it says the answers are the walk's last.
-	// A trait method is walked once per class using it (PHPStan's context): each walk completes its context, and the
-	// facts hold the join of every context fed so far, whatever the order.
+	/**
+	 * The consumer's walk of the body ended: every call and condition it reaches was fed. ScopeFeed marks it at PHPStan's
+	 * return statements node of a function, method, closure or property hook; a walk of a file's top level (or of an
+	 * arrow function) says it here. It changes no answer, it says the answers are the walk's last.
+	 * A trait method is walked once per class using it (PHPStan's context): each walk completes its context, and the
+	 * facts hold the join of every context fed so far, whatever the order.
+	 */
 	public function complete(?string $context = null): void
 	{
 		$this->complete = true;
 		$this->completed[$context ?? ''] = true;
 	}
 
-	// Without a context: completed in any; with one: in that one ('' the body's own).
+	/** Without a context: completed in any; with one: in that one ('' the body's own). */
 	public function isComplete(?string $context = null): bool
 	{
 		return $context === null ? $this->complete : isset($this->completed[$context]);
 	}
 
-	// The scope tier of one context once a walk completed the body in it: a trait method's as the class using it
-	// walked it, apart from the other classes' walks (this tier joins them all, in whatever order they came), the body's
-	// own ('') for any other body; null before.
+	/**
+	 * The scope tier of one context once a walk completed the body in it: a trait method's as the class using it
+	 * walked it, apart from the other classes' walks (this tier joins them all, in whatever order they came), the body's
+	 * own ('') for any other body; null before.
+	 */
 	public function inContext(string $context): ?self
 	{
 		if ($context === '') {
@@ -345,9 +367,9 @@ final class ScopeFacts
 		return $view !== null && $view->isComplete($context) ? $view : null;
 	}
 
-	// The tier a walk in a class using the trait feeds besides this one.
-
 	/**
+	 * The tier a walk in a class using the trait feeds besides this one.
+	 *
 	 * @internal
 	 */
 	public function ofContext(string $context): self
@@ -363,9 +385,9 @@ final class ScopeFacts
 		return array_keys($this->completed);
 	}
 
-	// The files the walks that completed the body depended on (ScopeWalk::walk()), besides the body's own.
-
 	/**
+	 * The files the walks that completed the body depended on (ScopeWalk::walk()), besides the body's own.
+	 *
 	 * @return list<string>
 	 */
 	public function dependencies(): array
@@ -385,10 +407,10 @@ final class ScopeFacts
 		}
 	}
 
-	// The project's treatPhpDocTypesAsCertain, what flow(), objects(), conditionAt() and loopAt() follow without the
-	// flag: set by the feed (false until a feed configured with it feeds the body).
-
 	/**
+	 * The project's treatPhpDocTypesAsCertain, what flow(), objects(), conditionAt() and loopAt() follow without the
+	 * flag: set by the feed (false until a feed configured with it feeds the body).
+	 *
 	 * @internal
 	 */
 	public function followPhpDocTypes(bool $certain): void
@@ -418,7 +440,7 @@ final class ScopeFacts
 			|| $this->clones !== [];
 	}
 
-	// What was fed, by the nodes' positions in their file: part of every key of what is stored from these answers.
+	/** What was fed, by the nodes' positions in their file: part of every key of what is stored from these answers. */
 	public function digest(): string
 	{
 		if ($this->digest !== null) {
@@ -460,11 +482,11 @@ final class ScopeFacts
 		return $this->digest = md5($text);
 	}
 
-	// The body's effects as the scope tier knows them, in the same order: a by-reference argument's read and write
-	// resolved where a call was fed (a promised write is a WRITE, a by-value parameter writes NEVER and reads
-	// CERTAIN, a by-reference one does not read).
-
 	/**
+	 * The body's effects as the scope tier knows them, in the same order: a by-reference argument's read and write
+	 * resolved where a call was fed (a promised write is a WRITE, a by-value parameter writes NEVER and reads
+	 * CERTAIN, a by-reference one does not read).
+	 *
 	 * @return list<VariableEffect>
 	 */
 	public function effects(): array
@@ -498,15 +520,17 @@ final class ScopeFacts
 		return $scoped;
 	}
 
-	// The order the body runs its effects in at the scope tier: the scoped effects; a call that never returns ends its
-	// path (a stopping point of its own) by an exit (no catch, no finally block) or a throw of any class (to the catches
-	// around it, a catch of Throwable ending the throw's way) unless the assumptions state it; a condition's outcome it never has takes no way (its arm is dead: the writes
-	// in it reach nothing, the writes it would have replaced still reach); a loop whose first iteration surely runs has
-	// no zero-iteration path, one that never runs no way into its body. By native types; with $phpDocTypesAsCertain by
-	// PHPDoc types too, as PHPStan's own flow with treatPhpDocTypesAsCertain (a decision only PHPDoc types make is not
-	// certain: without the flag its arm may run). With assumptions, an operation they state as terminating ends its path
-	// (VariableEffects::flow()); the catches an operation stated with CallEffect::throwing() reaches are decided by
-	// PHPStan's classes when a feed fed the facts, unless the assumptions give their own (Assumptions::withCatches()).
+	/**
+	 * The order the body runs its effects in at the scope tier: the scoped effects; a call that never returns ends its
+	 * path (a stopping point of its own) by an exit (no catch, no finally block) or a throw of any class (to the catches
+	 * around it, a catch of Throwable ending the throw's way) unless the assumptions state it; a condition's outcome it never has takes no way (its arm is dead: the writes
+	 * in it reach nothing, the writes it would have replaced still reach); a loop whose first iteration surely runs has
+	 * no zero-iteration path, one that never runs no way into its body. By native types; with $phpDocTypesAsCertain by
+	 * PHPDoc types too, as PHPStan's own flow with treatPhpDocTypesAsCertain (a decision only PHPDoc types make is not
+	 * certain: without the flag its arm may run). With assumptions, an operation they state as terminating ends its path
+	 * (VariableEffects::flow()); the catches an operation stated with CallEffect::throwing() reaches are decided by
+	 * PHPStan's classes when a feed fed the facts, unless the assumptions give their own (Assumptions::withCatches()).
+	 */
 	public function flow(?bool $phpDocTypesAsCertain = null, ?Assumptions $assumptions = null): ControlFlow
 	{
 		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;

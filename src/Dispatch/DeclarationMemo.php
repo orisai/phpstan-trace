@@ -6,9 +6,11 @@ use PhpParser\Node;
 use PHPStan\Reflection\ClassReflection;
 use WeakReference;
 
-// Answers read from declarations alone, kept for the traces of one consumer in a process, each with the files whose
-// declarations it read: a trace taking an answer depends on them as the trace computing it did. An answer about a node
-// of a body, whose key names both by their identities, is taken only while both are the nodes it was computed for.
+/**
+ * Answers read from declarations alone, kept for the traces of one consumer in a process, each with the files whose
+ * declarations it read: a trace taking an answer depends on them as the trace computing it did. An answer about a node
+ * of a body, whose key names both by their identities, is taken only while both are the nodes it was computed for.
+ */
 final class DeclarationMemo
 {
 

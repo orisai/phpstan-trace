@@ -22,11 +22,13 @@ use function get_class;
 use function implode;
 use function strpos;
 
-// TracedValueHooks marking each assignment where the domain applies it: `<where>:<place> after <marks>`, where is
-// `leaf` (TraceHooks::leaf(), every assignment of Leaf::getAssignments()), `at` (PositionEffects::assigned()) or
-// `split` (PositionEffects::splitLeaf(), Leaf::getCompleted()), the marks those of mark() and the places applied
-// (`=<place>`) the path holds then; a place applied twice before its statement's leaf ended is marked `again:<place>`.
-// The hook calls are counted.
+/**
+ * TracedValueHooks marking each assignment where the domain applies it: `<where>:<place> after <marks>`, where is
+ * `leaf` (TraceHooks::leaf(), every assignment of Leaf::getAssignments()), `at` (PositionEffects::assigned()) or
+ * `split` (PositionEffects::splitLeaf(), Leaf::getCompleted()), the marks those of mark() and the places applied
+ * (`=<place>`) the path holds then; a place applied twice before its statement's leaf ended is marked `again:<place>`.
+ * The hook calls are counted.
+ */
 trait AssignmentMarks
 {
 

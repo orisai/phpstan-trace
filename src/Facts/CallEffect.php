@@ -10,14 +10,16 @@ use function ksort;
 use function sprintf;
 use function strtolower;
 
-// What a call (or a clone) does to the objects it is handed and what it returns, for the identity facts: how surely it
-// modifies its receiver and each argument, what its result is, what it does with the callables it is handed, whether it
-// may run code the body cannot see (an escaped object may be modified, a variable bound outside rebound), whether it
-// ends the path. Immutable; unknown() is the core's default for a call nothing is known of.
+/**
+ * What a call (or a clone) does to the objects it is handed and what it returns, for the identity facts: how surely it
+ * modifies its receiver and each argument, what its result is, what it does with the callables it is handed, whether it
+ * may run code the body cannot see (an escaped object may be modified, a variable bound outside rebound), whether it
+ * ends the path. Immutable; unknown() is the core's default for a call nothing is known of.
+ */
 final class CallEffect
 {
 
-	// The result.
+	/** The result. */
 	public const RETURNS_UNKNOWN = 'unknown';
 
 	public const RETURNS_RECEIVER = 'receiver';
@@ -34,7 +36,7 @@ final class CallEffect
 
 	public const RETURNS_NO_OBJECT = 'none';
 
-	// A callable argument.
+	/** A callable argument. */
 	public const RUNS_NOW = 'now';
 
 	public const RUNS_LATER = 'later';
@@ -81,14 +83,16 @@ final class CallEffect
 	{
 	}
 
-	// Nothing known: may modify the receiver and every argument, keep and run the callables, run any code; the result is
-	// an object of unknown identity.
+	/**
+	 * Nothing known: may modify the receiver and every argument, keep and run the callables, run any code; the result is
+	 * an object of unknown identity.
+	 */
 	public static function unknown(): self
 	{
 		return new self();
 	}
 
-	// Modifies nothing, keeps nothing, runs nothing the body cannot see (PHPStan's pure functions and methods).
+	/** Modifies nothing, keeps nothing, runs nothing the body cannot see (PHPStan's pure functions and methods). */
 	public static function pure(): self
 	{
 		$effect = new self();
@@ -101,10 +105,10 @@ final class CallEffect
 		return $effect;
 	}
 
-	// A clone whose `__clone()` replaces the listed fields of the copy by new objects (an empty list: a shallow copy,
-	// no `__clone()` or one leaving the fields; null: not known, every copied field may be replaced).
-
 	/**
+	 * A clone whose `__clone()` replaces the listed fields of the copy by new objects (an empty list: a shallow copy,
+	 * no `__clone()` or one leaving the fields; null: not known, every copied field may be replaced).
+	 *
 	 * @param list<string>|null $deepClonedFields
 	 */
 	public static function cloned(?array $deepClonedFields): self
@@ -158,7 +162,7 @@ final class CallEffect
 		return $copy;
 	}
 
-	// Creates a child its receiver holds and returns it (the receiver is modified).
+	/** Creates a child its receiver holds and returns it (the receiver is modified). */
 	public function creatingChild(CallPayload $child): self
 	{
 		$copy = clone $this;
@@ -195,10 +199,12 @@ final class CallEffect
 		return $copy;
 	}
 
-	// The operation never completes: with a class, it always throws an exception of exactly that class, which a catch
-	// of the body may take; without one, it never returns: it exits or throws an exception of any class, which a catch of the
-	// body, even of Throwable, may take or not. Either way the exception may reach every catch around it, whatever its
-	// class (the precise statements: throwing(), exiting()).
+	/**
+	 * The operation never completes: with a class, it always throws an exception of exactly that class, which a catch
+	 * of the body may take; without one, it never returns: it exits or throws an exception of any class, which a catch of the
+	 * body, even of Throwable, may take or not. Either way the exception may reach every catch around it, whatever its
+	 * class (the precise statements: throwing(), exiting()).
+	 */
 	public function terminating(?string $throws = null): self
 	{
 		$copy = clone $this;
@@ -211,14 +217,14 @@ final class CallEffect
 		return $copy;
 	}
 
-	// The operation always throws an exception of one of the classes (null: of any class), or, with $orExit, ends the
-	// script instead. A class given by its name is the exception's class exactly (the code throws `new X`); one it may
-	// be a subclass of is given as ThrownClass::orSubclass(). The catches around it are reached as the classes decide
-	// (Assumptions::withCatches(), at the scope tier by PHPStan's classes): a catch none of them may be of is not
-	// reached, nothing after a catch every class surely is of; a finally block on the way runs, and the path goes on
-	// from its end. An exit reaches no catch and runs no finally block.
-
 	/**
+	 * The operation always throws an exception of one of the classes (null: of any class), or, with $orExit, ends the
+	 * script instead. A class given by its name is the exception's class exactly (the code throws `new X`); one it may
+	 * be a subclass of is given as ThrownClass::orSubclass(). The catches around it are reached as the classes decide
+	 * (Assumptions::withCatches(), at the scope tier by PHPStan's classes): a catch none of them may be of is not
+	 * reached, nothing after a catch every class surely is of; a finally block on the way runs, and the path goes on
+	 * from its end. An exit reaches no catch and runs no finally block.
+	 *
 	 * @param list<string|ThrownClass>|null $classes
 	 */
 	public function throwing(?array $classes = null, bool $orExit = false): self
@@ -237,8 +243,10 @@ final class CallEffect
 		return $copy;
 	}
 
-	// The operation always ends the script (an exit, a call that always exits): no catch of the body is reached from
-	// it and no finally block runs.
+	/**
+	 * The operation always ends the script (an exit, a call that always exits): no catch of the body is reached from
+	 * it and no finally block runs.
+	 */
 	public function exiting(): self
 	{
 		$copy = clone $this;
@@ -251,7 +259,7 @@ final class CallEffect
 		return $copy;
 	}
 
-	// Why the effect is what it is, for the events' reasons (`pure`, `immutable`, `domain:<…>`).
+	/** Why the effect is what it is, for the events' reasons (`pure`, `immutable`, `domain:<…>`). */
 	public function because(string $reason): self
 	{
 		$copy = clone $this;
@@ -300,7 +308,7 @@ final class CallEffect
 		return $this->terminates;
 	}
 
-	// The one class the operation always throws, null when it may throw another or end the script.
+	/** The one class the operation always throws, null when it may throw another or end the script. */
 	public function getThrows(): ?string
 	{
 		return $this->mayThrow && !$this->mayExit && $this->thrown !== null && count($this->thrown) === 1
@@ -317,20 +325,22 @@ final class CallEffect
 		return $this->mayThrow ? $this->thrown : [];
 	}
 
-	// Whether the operation may end the script instead of throwing.
+	/** Whether the operation may end the script instead of throwing. */
 	public function mayExit(): bool
 	{
 		return $this->terminates && $this->mayExit;
 	}
 
-	// Whether the operation always ends the script (exiting()).
+	/** Whether the operation always ends the script (exiting()). */
 	public function exits(): bool
 	{
 		return $this->terminates && $this->mayExit && !$this->mayThrow;
 	}
 
-	// Whether the catches the operation reaches are decided by the classes it throws (throwing(), exiting()); false
-	// for terminating(), whose exception may reach every catch around it.
+	/**
+	 * Whether the catches the operation reaches are decided by the classes it throws (throwing(), exiting()); false
+	 * for terminating(), whose exception may reach every catch around it.
+	 */
 	public function decidesCatches(): bool
 	{
 		return $this->terminates && $this->decidesCatches;
@@ -349,7 +359,7 @@ final class CallEffect
 		return $this->reason;
 	}
 
-	// Two answers for one call (two feeds, two contexts): what both say, POSSIBLE where they disagree.
+	/** Two answers for one call (two feeds, two contexts): what both say, POSSIBLE where they disagree. */
 	public function join(self $other): self
 	{
 		if ($this->key() === $other->key()) {

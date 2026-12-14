@@ -19,9 +19,11 @@ use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Return_;
 use function is_array;
 
-// A statement a domain recognizer may read an effect off; the calls it contains precede it in the program. A split
-// statement has its clones, includes and nested assignments placed among its calls in the order PHP evaluates them
-// (Operation, Assignment): the leaf no longer asks for them.
+/**
+ * A statement a domain recognizer may read an effect off; the calls it contains precede it in the program. A split
+ * statement has its clones, includes and nested assignments placed among its calls in the order PHP evaluates them
+ * (Operation, Assignment): the leaf no longer asks for them.
+ */
 final class Leaf implements Node
 {
 
@@ -52,15 +54,15 @@ final class Leaf implements Node
 		return $this->stmt;
 	}
 
-	// Whether the statement's clones, includes and nested assignments are positions of the program before the leaf.
+	/** Whether the statement's clones, includes and nested assignments are positions of the program before the leaf. */
 	public function isSplit(): bool
 	{
 		return $this->split;
 	}
 
-	// The assignments the leaf completes: every one, or for a split statement only the statement's own expression.
-
 	/**
+	 * The assignments the leaf completes: every one, or for a split statement only the statement's own expression.
+	 *
 	 * @return list<Assign|AssignRef|AssignOp>
 	 */
 	public function getCompleted(): array
@@ -74,13 +76,13 @@ final class Leaf implements Node
 		return $expr instanceof Assign || $expr instanceof AssignRef || $expr instanceof AssignOp ? [$expr] : [];
 	}
 
-	// Whether the statement itself may throw, its calls aside (VariableEffectsBuilder::cannotThrow()).
+	/** Whether the statement itself may throw, its calls aside (VariableEffectsBuilder::cannotThrow()). */
 	public function mayThrow(): bool
 	{
 		return $this->mayThrow ??= !VariableEffectsBuilder::cannotThrow($this->stmt);
 	}
 
-	// The condition of an `assert()` the statement is, which the paths after it hold.
+	/** The condition of an `assert()` the statement is, which the paths after it hold. */
 	public function getAsserted(): ?Expr
 	{
 		if ($this->assertedRead) {
@@ -103,9 +105,9 @@ final class Leaf implements Node
 		return $this->asserted;
 	}
 
-	// The callables the statement creates.
-
 	/**
+	 * The callables the statement creates.
+	 *
 	 * @return list<Expr>
 	 */
 	public function getCreated(): array
@@ -113,10 +115,10 @@ final class Leaf implements Node
 		return $this->created ??= CallableCreation::in([$this->stmt]);
 	}
 
-	// The assignments of an expression statement or a `return`, in the order they complete, inner first, outside
-	// closures.
-
 	/**
+	 * The assignments of an expression statement or a `return`, in the order they complete, inner first, outside
+	 * closures.
+	 *
 	 * @return list<Assign|AssignRef|AssignOp>
 	 */
 	public function getAssignments(): array

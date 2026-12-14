@@ -4,9 +4,11 @@ namespace OriPhpstan\Trace\Includes;
 
 use PhpParser\Node\Expr\Include_;
 
-// An include expression as the trace meets it: the file it is written in, its line and the byte offset of the include
-// expression in that file (where the `include` keyword starts), its kind, and whether it runs in the file's top-level
-// code rather than in a function, a method or a closure.
+/**
+ * An include expression as the trace meets it: the file it is written in, its line and the byte offset of the include
+ * expression in that file (where the `include` keyword starts), its kind, and whether it runs in the file's top-level
+ * code rather than in a function, a method or a closure.
+ */
 final class IncludeSite
 {
 
@@ -44,7 +46,7 @@ final class IncludeSite
 		return $this->position;
 	}
 
-	// Include_::TYPE_INCLUDE, TYPE_INCLUDE_ONCE, TYPE_REQUIRE or TYPE_REQUIRE_ONCE.
+	/** Include_::TYPE_INCLUDE, TYPE_INCLUDE_ONCE, TYPE_REQUIRE or TYPE_REQUIRE_ONCE. */
 	public function getType(): int
 	{
 		return $this->type;

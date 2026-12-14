@@ -5,13 +5,15 @@ namespace OriPhpstan\Trace\Support;
 use function array_key_exists;
 use function explode;
 
-// The in-process memo of values computed in frames of the open questions, so no memo holds a value that depends on which
-// question ran first. A value computed with no question cut beneath it, not provisional, and consulting no question cut
-// where it ran is kept for the process; any other only within the generation it was computed in, and only where the
-// questions it consulted are cut as they were. Taking a value records into the open frame what computing it recorded:
-// the questions it consulted are asked again (a cut one joins its cycle as a fresh ask would) and a provisional value
-// makes the frame provisional. A provisional value computed with no question open is computed again at once, the cycle
-// that made it provisional known by then.
+/**
+ * The in-process memo of values computed in frames of the open questions, so no memo holds a value that depends on which
+ * question ran first. A value computed with no question cut beneath it, not provisional, and consulting no question cut
+ * where it ran is kept for the process; any other only within the generation it was computed in, and only where the
+ * questions it consulted are cut as they were. Taking a value records into the open frame what computing it recorded:
+ * the questions it consulted are asked again (a cut one joins its cycle as a fresh ask would) and a provisional value
+ * makes the frame provisional. A provisional value computed with no question open is computed again at once, the cycle
+ * that made it provisional known by then.
+ */
 final class QuestionMemo
 {
 

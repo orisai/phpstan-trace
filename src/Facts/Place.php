@@ -17,8 +17,10 @@ use PhpParser\Node\VarLikeIdentifier;
 use function array_reverse;
 use function is_string;
 
-// What an effect acts on: a base and the steps from it outwards. The base is a local variable (named, or named at run
-// time) or what no local holds: a call's result, a class of a static property, a temporary value.
+/**
+ * What an effect acts on: a base and the steps from it outwards. The base is a local variable (named, or named at run
+ * time) or what no local holds: a call's result, a class of a static property, a temporary value.
+ */
 final class Place
 {
 
@@ -85,13 +87,13 @@ final class Place
 		return new PlaceStep(PlaceStep::OFFSET, null, $dim, $fetch);
 	}
 
-	// The whole place as written.
+	/** The whole place as written. */
 	public function getExpr(): Expr
 	{
 		return $this->expr;
 	}
 
-	// A Variable, or the expression or class name the place starts from when no local holds it.
+	/** A Variable, or the expression or class name the place starts from when no local holds it. */
 	public function getBase(): Node
 	{
 		return $this->base;
@@ -115,7 +117,7 @@ final class Place
 		return $this->steps;
 	}
 
-	// The global variable `$GLOBALS['x']…` names: `x`; null for another place or a key named at run time.
+	/** The global variable `$GLOBALS['x']…` names: `x`; null for another place or a key named at run time. */
 	public function getGlobalName(): ?string
 	{
 		$first = $this->steps[0] ?? null;
@@ -128,7 +130,7 @@ final class Place
 				: null;
 	}
 
-	// Whether the place is in the global scope's variables through `$GLOBALS` (with a key named at run time too).
+	/** Whether the place is in the global scope's variables through `$GLOBALS` (with a key named at run time too). */
 	public function isInGlobals(): bool
 	{
 		$first = $this->steps[0] ?? null;

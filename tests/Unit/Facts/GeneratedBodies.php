@@ -10,9 +10,11 @@ use function sprintf;
 use function str_repeat;
 use const PHP_VERSION_ID;
 
-// Small function bodies of every construct the control flow models, generated from a seed. Conditions, subjects and
-// iterations come from inputs (`Probe`), each write's value is a token Probe logs before the write (a call, or a literal
-// written by a statement that cannot throw), each marker logs itself and the value of a variable.
+/**
+ * Small function bodies of every construct the control flow models, generated from a seed. Conditions, subjects and
+ * iterations come from inputs (`Probe`), each write's value is a token Probe logs before the write (a call, or a literal
+ * written by a statement that cannot throw), each marker logs itself and the value of a variable.
+ */
 final class GeneratedBodies
 {
 
@@ -32,8 +34,10 @@ final class GeneratedBodies
 
 	private bool $literals;
 
-	// With literals, some conditions, subjects and iterated arrays are literals PHPStan decides (`if (false)`,
-	// `foreach ([1, 2] …)`, `match (1)`), and some loops surely run once (`$f = true; while ($f || …) { $f = false; …`).
+	/**
+	 * With literals, some conditions, subjects and iterated arrays are literals PHPStan decides (`if (false)`,
+	 * `foreach ([1, 2] …)`, `match (1)`), and some loops surely run once (`$f = true; while ($f || …) { $f = false; …`).
+	 */
 	public function __construct(bool $literals = false)
 	{
 		$this->literals = $literals;
@@ -240,7 +244,7 @@ final class GeneratedBodies
 		}
 	}
 
-	// A block that may leave the loops around it (a switch counts as one).
+	/** A block that may leave the loops around it (a switch counts as one). */
 	private function inLoop(int $depth, int $indent, bool $switch): string
 	{
 		$this->loops[] = $switch;

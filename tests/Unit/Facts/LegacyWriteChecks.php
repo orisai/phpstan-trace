@@ -37,9 +37,11 @@ use function in_array;
 use function is_string;
 use function strtolower;
 
-// The write checks as they were before the variable effects (phpstan-trace 3cf21ef), kept for the differential test
-// until their answers are corrected: CallableComposition::isAssignedOnce()/writesOtherwise(),
-// DeclaredClasses::assignedOnce()/writes()/names()/capturesByReference(), SummaryBuilder::writesAny()/namesAny().
+/**
+ * The write checks as they were before the variable effects (phpstan-trace 3cf21ef), kept for the differential test
+ * until their answers are corrected: CallableComposition::isAssignedOnce()/writesOtherwise(),
+ * DeclaredClasses::assignedOnce()/writes()/names()/capturesByReference(), SummaryBuilder::writesAny()/namesAny().
+ */
 final class LegacyWriteChecks
 {
 

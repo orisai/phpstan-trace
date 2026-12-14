@@ -9,13 +9,15 @@ use function count;
 use function serialize;
 use function strncmp;
 
-// One path through the traced code: the path variables an extension sets (a framework's request state), which keep
-// two paths apart, the values each live body's locals may hold, what the fields of the objects holding a traced value may
-// hold, and the domain's state; locals, fields and the domain join.
+/**
+ * One path through the traced code: the path variables an extension sets (a framework's request state), which keep
+ * two paths apart, the values each live body's locals may hold, what the fields of the objects holding a traced value may
+ * hold, and the domain's state; locals, fields and the domain join.
+ */
 final class PathState
 {
 
-	// A local of a name with this prefix holds what it holds on every path joined: a join keeps the ids both hold.
+	/** A local of a name with this prefix holds what it holds on every path joined: a join keeps the ids both hold. */
 	public const MUST = "\0must:";
 
 	/** @var array<string, string|null> */
@@ -56,7 +58,7 @@ final class PathState
 			: '');
 	}
 
-	// The path variables alone, without the domain's partition.
+	/** The path variables alone, without the domain's partition. */
 	public function varsKey(): string
 	{
 		return serialize($this->vars);
@@ -183,10 +185,10 @@ final class PathState
 		return $this->heap;
 	}
 
-	// A field may hold what it held and what is stored into it: an object is not followed precisely enough to tell
-	// one store replacing another.
-
 	/**
+	 * A field may hold what it held and what is stored into it: an object is not followed precisely enough to tell
+	 * one store replacing another.
+	 *
 	 * @param array<string, true> $ids
 	 */
 	public function withField(string $object, string $name, array $ids): self
@@ -203,10 +205,10 @@ final class PathState
 		return new self($this->vars, $this->domain, $this->locals, $heap);
 	}
 
-	// The field holds exactly what is stored into it: the store replaced what it held (Values::assignment() decides when
-	// it may).
-
 	/**
+	 * The field holds exactly what is stored into it: the store replaced what it held (Values::assignment() decides when
+	 * it may).
+	 *
 	 * @param array<string, true> $ids
 	 */
 	public function withFieldReplaced(string $object, string $name, array $ids): self
@@ -246,7 +248,7 @@ final class PathState
 		);
 	}
 
-	// Two paths of different partitions joined past the bound (PartitionedState::joinedApart()).
+	/** Two paths of different partitions joined past the bound (PartitionedState::joinedApart()). */
 	public function joinedApart(self $other, string $reason): self
 	{
 		$domain = $this->domain;

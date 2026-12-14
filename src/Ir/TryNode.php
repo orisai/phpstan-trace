@@ -39,9 +39,9 @@ final class TryNode implements Node
 		$this->variables = $variables;
 	}
 
-	// The variable each catch assigns the caught object to, null for a catch without one (PHP 8) or of a dynamic name.
-
 	/**
+	 * The variable each catch assigns the caught object to, null for a catch without one (PHP 8) or of a dynamic name.
+	 *
 	 * @return list<string|null>
 	 */
 	public function getVariables(): array
@@ -49,9 +49,9 @@ final class TryNode implements Node
 		return $this->variables;
 	}
 
-	// The classes each catch names.
-
 	/**
+	 * The classes each catch names.
+	 *
 	 * @return list<list<string>>
 	 */
 	public function getTypes(): array

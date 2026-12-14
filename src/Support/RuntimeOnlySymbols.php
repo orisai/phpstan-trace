@@ -19,10 +19,11 @@ use function preg_match;
 use function strtolower;
 use const SORT_STRING;
 
-// The internal functions, classes and constants PHPStan reflects from the running PHP because its stubs lack them
-// (spx_profiler_stop() is unknown without the spx extension and mixed with it); every other internal symbol is
-// reflected from the stubs, whichever extensions are loaded. Lowercased: a mention is matched case-insensitively.
 /**
+ * The internal functions, classes and constants PHPStan reflects from the running PHP because its stubs lack them
+ * (spx_profiler_stop() is unknown without the spx extension and mixed with it); every other internal symbol is
+ * reflected from the stubs, whichever extensions are loaded. Lowercased: a mention is matched case-insensitively.
+ *
  * @internal
  */
 final class RuntimeOnlySymbols
@@ -78,10 +79,10 @@ final class RuntimeOnlySymbols
 		return array_keys($names);
 	}
 
-	// Every name the stubs declare, in any extension version. Null where the map cannot be found: then every internal
-	// symbol counts.
-
 	/**
+	 * Every name the stubs declare, in any extension version. Null where the map cannot be found: then every internal
+	 * symbol counts.
+	 *
 	 * @return array<string, true>|null
 	 */
 	private static function stubbed(): ?array

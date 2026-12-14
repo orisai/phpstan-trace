@@ -6,11 +6,12 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\NullsafePropertyFetch;
 use PhpParser\Node\Expr\PropertyFetch;
 
-// A property accessed by name, where a hook of the property or a magic method of its object, when it has one, runs:
-// a read (a get hook, `__get()`), a write with the value assigned (a set hook, `__set()`; no value for a compound
-// assignment, which reads the property first), the test of `isset()`, `empty()` and `??` (a get hook, `__isset()`), the
-// read of a property that test found set (`__get()` alone: a hook ran at the test) and an unset (`__unset()`).
 /**
+ * A property accessed by name, where a hook of the property or a magic method of its object, when it has one, runs:
+ * a read (a get hook, `__get()`), a write with the value assigned (a set hook, `__set()`; no value for a compound
+ * assignment, which reads the property first), the test of `isset()`, `empty()` and `??` (a get hook, `__isset()`), the
+ * read of a property that test found set (`__get()` alone: a hook ran at the test) and an unset (`__unset()`).
+ *
  * @internal
  */
 final class PropertyAccess implements Node

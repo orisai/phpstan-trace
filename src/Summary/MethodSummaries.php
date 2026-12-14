@@ -49,11 +49,13 @@ use function strpos;
 use function strtolower;
 use const DIRECTORY_SEPARATOR;
 
-// One parse per file and one summary per method body for a tracing pass; the parsed nodes are kept, so a node
-// identity names the same file and method for as long as the summaries live. A file's functions are named by
-// their fully qualified names, and its top-level statements are a body of their own. Files inside the analysed
-// paths are parsed for the configured PHP version, every other file by the parser PHPStan reads vendor code with
-// (PHP 8); a file neither parses holds no bodies, so a call into it is one whose body is not read.
+/**
+ * One parse per file and one summary per method body for a tracing pass; the parsed nodes are kept, so a node
+ * identity names the same file and method for as long as the summaries live. A file's functions are named by
+ * their fully qualified names, and its top-level statements are a body of their own. Files inside the analysed
+ * paths are parsed for the configured PHP version, every other file by the parser PHPStan reads vendor code with
+ * (PHP 8); a file neither parses holds no bodies, so a call into it is one whose body is not read.
+ */
 final class MethodSummaries
 {
 
@@ -84,8 +86,11 @@ final class MethodSummaries
 	/** @var array<int, MethodSummary> */
 	private array $summaries = [];
 
-	// Kept so that no node created later takes the identity a summary is known by.
-	/** @var array<int, ClassMethod|Function_|Closure|ArrowFunction> */
+	/**
+	 * Kept so that no node created later takes the identity a summary is known by.
+	 *
+	 * @var array<int, ClassMethod|Function_|Closure|ArrowFunction>
+	 */
 	private array $summarised = [];
 
 	/** @var array<string, array<int, array<mixed>>> */
@@ -167,8 +172,10 @@ final class MethodSummaries
 		return $this->methodNodesByFile[$file] = $index;
 	}
 
-	// A property hook as the method reflection names it (`$name::get`, `$name::set`): a short `get` returns its
-	// expression, a short `set` stores it into the property, and a `set` declaring no parameter takes `$value`.
+	/**
+	 * A property hook as the method reflection names it (`$name::get`, `$name::set`): a short `get` returns its
+	 * expression, a short `set` stores it into the property, and a `set` declaring no parameter takes `$value`.
+	 */
 	private static function hookMethod(string $property, PropertyHook $hook): ClassMethod
 	{
 		$kind = $hook->name->toLowerString();
@@ -194,16 +201,16 @@ final class MethodSummaries
 		);
 	}
 
-	// What an include site may reach of the including scope (IncludeResolver).
+	/** What an include site may reach of the including scope (IncludeResolver). */
 	public function includeAnswer(IncludeSite $site): IncludeAnswer
 	{
 		return $this->includes->answer($site);
 	}
 
-	// The model replacing the body of the method (BodyModels): the file and the model's method, null where the trace
-	// enters the body.
-
 	/**
+	 * The model replacing the body of the method (BodyModels): the file and the model's method, null where the trace
+	 * enters the body.
+	 *
 	 * @return array{string, ClassMethod}|null
 	 */
 	public function modelOf(ReflectionMethod $target): ?array
@@ -249,7 +256,7 @@ final class MethodSummaries
 		return null;
 	}
 
-	// The method of that name starting on that line: two methods of one line (a one-line anonymous class) stay apart.
+	/** The method of that name starting on that line: two methods of one line (a one-line anonymous class) stay apart. */
 	public function methodNode(string $file, int $startLine, string $name): ?ClassMethod
 	{
 		if (!array_key_exists($file, $this->methodNodesByLineAndName)) {
@@ -259,10 +266,10 @@ final class MethodSummaries
 		return $this->methodNodesByLineAndName[$file][$startLine . ':' . strtolower($name)] ?? null;
 	}
 
-	// The functions the file declares outside classes, a conditional declaration included, by lower-cased fully
-	// qualified name with the name as declared; the first declaration of a name wins.
-
 	/**
+	 * The functions the file declares outside classes, a conditional declaration included, by lower-cased fully
+	 * qualified name with the name as declared; the first declaration of a name wins.
+	 *
 	 * @return array<string, array{string, Function_}>
 	 */
 	public function functionNodes(string $file): array
@@ -285,8 +292,10 @@ final class MethodSummaries
 		return $this->functionNodes($file)[strtolower(ltrim($name, '\\'))][1] ?? null;
 	}
 
-	// The statements a file runs when it is executed, outside its declarations, as one function-like body; null for
-	// a file that only declares.
+	/**
+	 * The statements a file runs when it is executed, outside its declarations, as one function-like body; null for
+	 * a file that only declares.
+	 */
 	public function scriptNode(string $file): ?Function_
 	{
 		if (array_key_exists($file, $this->scriptNodes)) {
@@ -316,9 +325,9 @@ final class MethodSummaries
 		return $this->summaries[$id] ??= SummaryBuilder::build($node);
 	}
 
-	// What a collector collects from a body, collected once per body.
-
 	/**
+	 * What a collector collects from a body, collected once per body.
+	 *
 	 * @template T of array<mixed>
 	 * @param BodyCollector<T> $collector
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
@@ -330,9 +339,11 @@ final class MethodSummaries
 		return $this->collected[$collector->id()][spl_object_id($node)] ??= $collector->collect($this->of($node));
 	}
 
-	// Forgets the bodies and summaries read so far, all at once: a summary or collected value is keyed by its node's
-	// identity, which another node may take once the first is freed. A file of the analysed paths is then kept by the
-	// shared parse within its limits, every other one stays parsed: its parser keeps nothing.
+	/**
+	 * Forgets the bodies and summaries read so far, all at once: a summary or collected value is keyed by its node's
+	 * identity, which another node may take once the first is freed. A file of the analysed paths is then kept by the
+	 * shared parse within its limits, every other one stays parsed: its parser keeps nothing.
+	 */
 	public function release(): void
 	{
 		foreach ($this->parsed as $file => $stmts) {

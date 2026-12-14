@@ -26,15 +26,17 @@ use function strtolower;
 use function substr;
 use const SORT_STRING;
 
-// A PHPStan walk of one body PHPStan is not analysing when it is asked about (ScopeWalks): its nodes handed in
-// PHPStan's order with PHPStan's scope at each, as PHPStan's own analysis of the file would have them. No public API
-// walks a body outside FileAnalyser with its dependencies, so this is the one class of the core reaching PHPStan's
-// internals for it (docs/internals/general-semantics.md, "The scope pass"): NodeScopeResolver::processStmtNodesInternal()
-// (processFileNodes() for a file's top level), suspendNodeGatherers()/restoreNodeGatherers(),
-// MutatingScope::toWalkScope(), push/popExpressionResultStorage() with a fresh ExpressionResultStorage,
-// MutatingScope::enterTrait(), DependencyResolver::resolveFileDependencies(). A trait method is analysed under the
-// name and visibility the using class's adaptations give it, as PHPStan's TraitUseHandler does. A walk that fails
-// (PHPStan throws) walked nothing whole: null.
+/**
+ * A PHPStan walk of one body PHPStan is not analysing when it is asked about (ScopeWalks): its nodes handed in
+ * PHPStan's order with PHPStan's scope at each, as PHPStan's own analysis of the file would have them. No public API
+ * walks a body outside FileAnalyser with its dependencies, so this is the one class of the core reaching PHPStan's
+ * internals for it (docs/internals/general-semantics.md, "The scope pass"): NodeScopeResolver::processStmtNodesInternal()
+ * (processFileNodes() for a file's top level), suspendNodeGatherers()/restoreNodeGatherers(),
+ * MutatingScope::toWalkScope(), push/popExpressionResultStorage() with a fresh ExpressionResultStorage,
+ * MutatingScope::enterTrait(), DependencyResolver::resolveFileDependencies(). A trait method is analysed under the
+ * name and visibility the using class's adaptations give it, as PHPStan's TraitUseHandler does. A walk that fails
+ * (PHPStan throws) walked nothing whole: null.
+ */
 final class NodeScopeWalk implements ScopeWalk
 {
 
@@ -163,10 +165,10 @@ final class NodeScopeWalk implements ScopeWalk
 		return $files;
 	}
 
-	// The classes the last walk depended on, as PHPStan's result cache resolves them (for a caller recording values
-	// extensions declare through PHPStan's DependencyTracker).
-
 	/**
+	 * The classes the last walk depended on, as PHPStan's result cache resolves them (for a caller recording values
+	 * extensions declare through PHPStan's DependencyTracker).
+	 *
 	 * @return list<ClassReflection>
 	 */
 	public function dependedOnClasses(): array
@@ -186,7 +188,7 @@ final class NodeScopeWalk implements ScopeWalk
 		return $node instanceof Function_ ? $node->name->toString() : null;
 	}
 
-	// The last alias of the method in a `use` of the trait names it, as PHPStan's TraitUseHandler does.
+	/** The last alias of the method in a `use` of the trait names it, as PHPStan's TraitUseHandler does. */
 	private function asUsed(ClassMethod $method, string $traitName, string $usingClass): ClassMethod
 	{
 		$file = $this->reflectionProvider->getClass($usingClass)->getFileName();

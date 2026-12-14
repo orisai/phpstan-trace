@@ -5,8 +5,10 @@ namespace OriPhpstan\Trace\Facts;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 
-// One step of a place from its base outwards: an offset (`[k]`), an append (`[]`), a property (`->p`, `?->p`) or a
-// static property (`::$p`). The key is the step's constant name or offset; a step without one names it at run time.
+/**
+ * One step of a place from its base outwards: an offset (`[k]`), an append (`[]`), a property (`->p`, `?->p`) or a
+ * static property (`::$p`). The key is the step's constant name or offset; a step without one names it at run time.
+ */
 final class PlaceStep
 {
 

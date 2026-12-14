@@ -45,15 +45,16 @@ use const GLOB_ONLYDIR;
 use const PATH_SEPARATOR;
 use const SORT_STRING;
 
-// The class hierarchy of the scanned files (ScannedFiles): for a class, the classes declared to extend it, directly or
-// transitively, through a literal class_alias() too, anonymous classes included, the methods each of them declares
-// (own, aliased from a trait, from the traits it uses), and the test doubles of it. Built once per run in the main
-// process, before any worker starts (ClassHierarchyMetaExtension); the workers read that build from a snapshot the main
-// process names to them: to PHPStan's spawned workers in an ini file of a directory it adds to PHP_INI_SCAN_DIR, which
-// PHPStan keeps out of the key of its container, to a SpawnedRunner's subprocesses on their PHP command line.
-// A subclass declared in test code (TestCode::isTest()) is a hand-written test double: kept apart from the production
-// subclasses, as the generated doubles (DeclarationScanner::DOUBLES) are.
 /**
+ * The class hierarchy of the scanned files (ScannedFiles): for a class, the classes declared to extend it, directly or
+ * transitively, through a literal class_alias() too, anonymous classes included, the methods each of them declares
+ * (own, aliased from a trait, from the traits it uses), and the test doubles of it. Built once per run in the main
+ * process, before any worker starts (ClassHierarchyMetaExtension); the workers read that build from a snapshot the main
+ * process names to them: to PHPStan's spawned workers in an ini file of a directory it adds to PHP_INI_SCAN_DIR, which
+ * PHPStan keeps out of the key of its container, to a SpawnedRunner's subprocesses on their PHP command line.
+ * A subclass declared in test code (TestCode::isTest()) is a hand-written test double: kept apart from the production
+ * subclasses, as the generated doubles (DeclarationScanner::DOUBLES) are.
+ *
  * @phpstan-type Declaration array{file: string, test: bool, class: ClassLike}
  * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, byFile: array<string, array<string, true>>, children: array<string, list<int>>, aliases: array<string, string>, aliasNames: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
  * @phpstan-type TraitMembers array{methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, accesses: list<string>, foreign: list<string>}
@@ -75,8 +76,10 @@ final class ClassHierarchy
 
 	private const INI_FILE = 'orisai-trace.ini';
 
-	// How long another snapshot stays after a new one is written: a run started on the same tmpDir meanwhile still reads
-	// its own.
+	/**
+	 * How long another snapshot stays after a new one is written: a run started on the same tmpDir meanwhile still reads
+	 * its own.
+	 */
 	private const SNAPSHOT_KEPT_SECONDS = 3_600;
 
 	private ScannedFiles $files;
@@ -124,9 +127,11 @@ final class ClassHierarchy
 		$this->snapshotDirectory = $snapshotDirectory;
 	}
 
-	// Builds the index in this process and names its snapshot in the environment of the processes it starts. The snapshot
-	// is named by the digest of what the build read (the scanned files, their content and whether each is test code), so
-	// a run whose inputs did not change reuses the file the previous one wrote.
+	/**
+	 * Builds the index in this process and names its snapshot in the environment of the processes it starts. The snapshot
+	 * is named by the digest of what the build read (the scanned files, their content and whether each is test code), so
+	 * a run whose inputs did not change reuses the file the previous one wrote.
+	 */
 	public function prepare(): void
 	{
 		$index = $this->index();
@@ -242,8 +247,10 @@ final class ClassHierarchy
 		return $this->answers[$key] ??= $this->compute(strtolower($class), $withTests);
 	}
 
-	// The class a name stands for: the original of a literal class_alias() (followed through aliases of aliases), as its
-	// class_alias() spells it; the name itself otherwise.
+	/**
+	 * The class a name stands for: the original of a literal class_alias() (followed through aliases of aliases), as its
+	 * class_alias() spells it; the name itself otherwise.
+	 */
 	public function canonicalName(string $class): string
 	{
 		$index = $this->index();
@@ -259,8 +266,10 @@ final class ClassHierarchy
 		return $name;
 	}
 
-	// What resolving the name reads: the names it resolves through to its original, as spelled, and the aliases of that
-	// original. It moves when an alias for or of the name appears or goes.
+	/**
+	 * What resolving the name reads: the names it resolves through to its original, as spelled, and the aliases of that
+	 * original. It moves when an alias for or of the name appears or goes.
+	 */
 	public function aliasDigest(string $class): string
 	{
 		$index = $this->index();
@@ -290,10 +299,10 @@ final class ClassHierarchy
 		return sha1(serialize([$chain, $this->aliasesOf[$lower] ?? []]));
 	}
 
-	// The named class-likes the file declares in code that may run (lowercase), null where the index did not read the
-	// file (not scanned, unreadable): a declaration under `if (false)` or after a top-level `return` is none.
-
 	/**
+	 * The named class-likes the file declares in code that may run (lowercase), null where the index did not read the
+	 * file (not scanned, unreadable): a declaration under `if (false)` or after a top-level `return` is none.
+	 *
 	 * @return list<string>|null
 	 */
 	public function declaredIn(string $file): ?array
@@ -305,11 +314,11 @@ final class ClassHierarchy
 		return $names === null ? null : self::keys($names);
 	}
 
-	// The members a trait declared in the scanned files provides (its own methods, aliases and constants, the properties
-	// its body writes, and those of the traits it uses), and the traits it uses the index does not know; null when the
-	// trait is not declared exactly once.
-
 	/**
+	 * The members a trait declared in the scanned files provides (its own methods, aliases and constants, the properties
+	 * its body writes, and those of the traits it uses), and the traits it uses the index does not know; null when the
+	 * trait is not declared exactly once.
+	 *
 	 * @return TraitMembers|null
 	 */
 	public function traitMembers(string $trait): ?array
@@ -329,9 +338,9 @@ final class ClassHierarchy
 		return $this->traitMembers[$lower] = $this->members($index['declarations'][$declarations[0]]['class']);
 	}
 
-	// The members of a class-like with those of the traits it uses.
-
 	/**
+	 * The members of a class-like with those of the traits it uses.
+	 *
 	 * @param ClassLike $class
 	 * @return TraitMembers
 	 */
@@ -409,9 +418,9 @@ final class ClassHierarchy
 		return $keys;
 	}
 
-	// What the build read: the scanned files, the directories listed, the files hashed and the files tokenised.
-
 	/**
+	 * What the build read: the scanned files, the directories listed, the files hashed and the files tokenised.
+	 *
 	 * @return array{files: int, directories: int, hashed: int, tokenised: int, snapshot: bool, snapshotWritten: bool}
 	 */
 	public function stats(): array
@@ -721,9 +730,9 @@ final class ClassHierarchy
 		return $without;
 	}
 
-	// $runsParent: whether constructing the parent runs the asked class's constructor.
-
 	/**
+	 * $runsParent: whether constructing the parent runs the asked class's constructor.
+	 *
 	 * @param Declaration $declaration
 	 * @return Subclass
 	 */

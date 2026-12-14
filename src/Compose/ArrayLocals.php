@@ -32,13 +32,14 @@ use function strncmp;
 use function strtolower;
 use function substr;
 
-// The locals of a body holding an array literal whose items the trace keeps by key: a local only ever assigned an
-// array literal with literal keys or a call's result at statement level, and otherwise only read by a literal key,
-// destructured at statement level or returned. What such a local holds under each key is kept as a local of its own
-// (`$x['k']` reads it), a destructuring of such a local, of an array literal or of a call returning one assigns its
-// targets by key, and a returned array is handed to a call whose result is consumed so. Any other use of the local
-// leaves it as every array is otherwise: no object, its items out of sight where it is stored.
 /**
+ * The locals of a body holding an array literal whose items the trace keeps by key: a local only ever assigned an
+ * array literal with literal keys or a call's result at statement level, and otherwise only read by a literal key,
+ * destructured at statement level or returned. What such a local holds under each key is kept as a local of its own
+ * (`$x['k']` reads it), a destructuring of such a local, of an array literal or of a call returning one assigns its
+ * targets by key, and a returned array is handed to a call whose result is consumed so. Any other use of the local
+ * leaves it as every array is otherwise: no object, its items out of sight where it is stored.
+ *
  * @internal
  */
 final class ArrayLocals
@@ -50,7 +51,7 @@ final class ArrayLocals
 
 	private const PREFIX = "\0arr:";
 
-	// What a marker local holds: the local holds an array whose items are kept, or may hold one whose items are not.
+	/** What a marker local holds: the local holds an array whose items are kept, or may hold one whose items are not. */
 	public const KEPT = "\0kept";
 
 	public const UNKEPT = "\0unkept";
@@ -106,7 +107,7 @@ final class ArrayLocals
 		return $call->getAttribute(self::CONSUMED) === true;
 	}
 
-	// The key of an array literal's item or a read, as PHP casts it: a decimal integer string is that integer.
+	/** The key of an array literal's item or a read, as PHP casts it: a decimal integer string is that integer. */
 	public static function key(?Expr $key): ?string
 	{
 		if ($key instanceof Int_) {

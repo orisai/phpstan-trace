@@ -11,7 +11,7 @@ use function sha1;
 use function sha1_file;
 use function strtolower;
 
-// The models every BodyModels service names, by lower-cased modelled class; empty where the bodies are traced in full.
+/** The models every BodyModels service names, by lower-cased modelled class; empty where the bodies are traced in full. */
 final class BodyModelRegistry
 {
 
@@ -34,15 +34,15 @@ final class BodyModelRegistry
 		$this->traceInFull = $traceInFull;
 	}
 
-	// The file holding the models of the class, null where it has none.
+	/** The file holding the models of the class, null where it has none. */
 	public function fileOf(string $className): ?string
 	{
 		return $this->modelled()[strtolower(ltrim($className, '\\'))] ?? null;
 	}
 
-	// The model file of each modelled class, by lower-cased class.
-
 	/**
+	 * The model file of each modelled class, by lower-cased class.
+	 *
 	 * @return array<string, string>
 	 */
 	public function byClass(): array
@@ -50,9 +50,9 @@ final class BodyModelRegistry
 		return $this->modelled();
 	}
 
-	// The files of every model, which the stores' salt hashes.
-
 	/**
+	 * The files of every model, which the stores' salt hashes.
+	 *
 	 * @return list<string>
 	 */
 	public function files(): array
@@ -60,7 +60,7 @@ final class BodyModelRegistry
 		return array_values($this->modelled());
 	}
 
-	// What the stores and the result cache depend on: every model's class and file content, and the switch.
+	/** What the stores and the result cache depend on: every model's class and file content, and the switch. */
 	public function digest(): string
 	{
 		if ($this->digest !== null) {

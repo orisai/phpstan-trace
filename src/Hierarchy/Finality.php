@@ -11,22 +11,23 @@ use PHPStan\Reflection\ReflectionProvider;
 use function realpath;
 use function strtolower;
 
-// The decision every finality site asks: is this class (or this method or constant of it) effectively final here? Final by
-// keyword; or a closed project (`projectType: closed`) whose scanned files declare no subclass of the class (overriding
-// the method, redeclaring the constant) and, when test doubles count, double neither. Production subclasses always
-// count. Test doubles - subclasses declared in test code (TestCode) and generated doubles (createMock(), Mockery,
-// Prophecy, ...) - count when $countTestDoubles is on, and always for a question asked from test code, whose own analysis
-// sees its doubles as what they are. A generated double replaces every non-final method and redeclares no constant; a
-// declared one replaces the methods and constants it declares.
-// The index is read in every project type: evidence of a subclass (EXTENDED, DOUBLED, UNKNOWN_DOUBLES) answers the same
-// in an open project; only its absence differs, final in a closed project, open for LIBRARY in an open one, which the
-// dependents read as written.
-// An abstract class is answered from its subclasses as any class is (its code runs in them). An interface is answered
-// from its implementations: any one replaces every method. A trait is never a receiver (PHPStan reads its body as each
-// using class's), so it is answered open (NOT_A_CLASS) and asked about through the using class.
-// An answer resting on the index is tracked as a value dependency of the analysed file (ClassHierarchyValueExtension)
-// when the scope can track it; a consumer without a scope records getDependency() itself.
 /**
+ * The decision every finality site asks: is this class (or this method or constant of it) effectively final here? Final by
+ * keyword; or a closed project (`projectType: closed`) whose scanned files declare no subclass of the class (overriding
+ * the method, redeclaring the constant) and, when test doubles count, double neither. Production subclasses always
+ * count. Test doubles - subclasses declared in test code (TestCode) and generated doubles (createMock(), Mockery,
+ * Prophecy, ...) - count when $countTestDoubles is on, and always for a question asked from test code, whose own analysis
+ * sees its doubles as what they are. A generated double replaces every non-final method and redeclares no constant; a
+ * declared one replaces the methods and constants it declares.
+ * The index is read in every project type: evidence of a subclass (EXTENDED, DOUBLED, UNKNOWN_DOUBLES) answers the same
+ * in an open project; only its absence differs, final in a closed project, open for LIBRARY in an open one, which the
+ * dependents read as written.
+ * An abstract class is answered from its subclasses as any class is (its code runs in them). An interface is answered
+ * from its implementations: any one replaces every method. A trait is never a receiver (PHPStan reads its body as each
+ * using class's), so it is answered open (NOT_A_CLASS) and asked about through the using class.
+ * An answer resting on the index is tracked as a value dependency of the analysed file (ClassHierarchyValueExtension)
+ * when the scope can track it; a consumer without a scope records getDependency() itself.
+ *
  * @phpstan-import-type Subclass from HierarchyAnswer
  */
 final class Finality
@@ -63,9 +64,11 @@ final class Finality
 		$this->countTestDoubles = $countTestDoubles;
 	}
 
-	// The class a name stands for in the scanned code: the original of a literal class_alias() (ClassHierarchy), so an
-	// alias and its original are answered as one class whichever declaration PHPStan reflects for the alias. The
-	// resolution's dependency (aliasDependency()) is tracked on the scope.
+	/**
+	 * The class a name stands for in the scanned code: the original of a literal class_alias() (ClassHierarchy), so an
+	 * alias and its original are answered as one class whichever declaration PHPStan reflects for the alias. The
+	 * resolution's dependency (aliasDependency()) is tracked on the scope.
+	 */
 	public function canonicalName(string $class, ?Scope $scope = null): string
 	{
 		$this->trackAliases($class, $scope);
@@ -73,10 +76,10 @@ final class Finality
 		return $this->hierarchy->canonicalName($class);
 	}
 
-	// The value dependency of resolving the name (canonicalName(), canonicalClass()): it moves when an alias for or of the
-	// name appears or goes, in any scanned file.
-
 	/**
+	 * The value dependency of resolving the name (canonicalName(), canonicalClass()): it moves when an alias for or of the
+	 * name appears or goes, in any scanned file.
+	 *
 	 * @return array{class-string<ClassHierarchyValueExtension>, string}
 	 */
 	public function aliasDependency(string $class): array
@@ -99,7 +102,7 @@ final class Finality
 		return $this->answer($receiver, $method, null, $consumerFile, $scope);
 	}
 
-	// Whether `static::NAME` read in the class names the class's constant: no counted subclass redeclares it.
+	/** Whether `static::NAME` read in the class names the class's constant: no counted subclass redeclares it. */
 	public function ofConstant(
 		ClassReflection $class,
 		string $constant,
@@ -110,11 +113,13 @@ final class Finality
 		return $this->answer($class, null, $constant, $consumerFile, $scope);
 	}
 
-	// What the index knows of the class's subclasses, asked from the file (its test code counted as for the other
-	// answers), in either project type: their declarations, the concrete ones, their constructors, their doubles; null
-	// where the index does not answer (a final class, an enum, a trait, a class not declared once in the scanned set). The
-	// answer's dependency (dependency()) is tracked on the scope; the properties the subclasses write are not covered by
-	// it, ask writersOf().
+	/**
+	 * What the index knows of the class's subclasses, asked from the file (its test code counted as for the other
+	 * answers), in either project type: their declarations, the concrete ones, their constructors, their doubles; null
+	 * where the index does not answer (a final class, an enum, a trait, a class not declared once in the scanned set). The
+	 * answer's dependency (dependency()) is tracked on the scope; the properties the subclasses write are not covered by
+	 * it, ask writersOf().
+	 */
 	public function hierarchyOf(
 		ClassReflection $class,
 		?string $consumerFile = null,
@@ -124,10 +129,10 @@ final class Finality
 		return $this->index($class, $consumerFile, $scope, false);
 	}
 
-	// The counted subclasses that may write the property (HierarchyAnswer::getWriters()); null as for hierarchyOf(). The
-	// dependency tracked on the scope is dependency(…, true), as for accessorsOf().
-
 	/**
+	 * The counted subclasses that may write the property (HierarchyAnswer::getWriters()); null as for hierarchyOf(). The
+	 * dependency tracked on the scope is dependency(…, true), as for accessorsOf().
+	 *
 	 * @return list<Subclass>|null
 	 */
 	public function writersOf(
@@ -142,11 +147,11 @@ final class Finality
 		return $answer === null ? null : $answer->getWriters($property);
 	}
 
-	// The counted subclasses whose code accesses the property at all, read or written (HierarchyAnswer::getAccessors()):
-	// one may change what the property holds without writing it. Null as for hierarchyOf(); the dependency tracked on the
-	// scope is dependency(…, true), so a body edit moves only that one.
-
 	/**
+	 * The counted subclasses whose code accesses the property at all, read or written (HierarchyAnswer::getAccessors()):
+	 * one may change what the property holds without writing it. Null as for hierarchyOf(); the dependency tracked on the
+	 * scope is dependency(…, true), so a body edit moves only that one.
+	 *
 	 * @return list<Subclass>|null
 	 */
 	public function accessorsOf(
@@ -161,10 +166,10 @@ final class Finality
 		return $answer === null ? null : $answer->getAccessors($property);
 	}
 
-	// The value dependency an answer about the class asked from the file rests on (with $writes, one reading the
-	// properties the subclasses write); null when no index answer does.
-
 	/**
+	 * The value dependency an answer about the class asked from the file rests on (with $writes, one reading the
+	 * properties the subclasses write); null when no index answer does.
+	 *
 	 * @return array{class-string<ClassHierarchyValueExtension>, string}|null
 	 */
 	public function dependency(ClassReflection $class, ?string $consumerFile, bool $writes = false): ?array
@@ -181,8 +186,10 @@ final class Finality
 		];
 	}
 
-	// Whether the absence of evidence answers final (`projectType: closed`); in an open project only evidence of a subclass
-	// answers.
+	/**
+	 * Whether the absence of evidence answers final (`projectType: closed`); in an open project only evidence of a subclass
+	 * answers.
+	 */
 	public function isClosedProject(): bool
 	{
 		return $this->packageType->get() === PackageType::PROJECT;
@@ -302,9 +309,9 @@ final class Finality
 		);
 	}
 
-	// No evidence of a subclass: final in a closed project, read as written (LIBRARY) in an open one.
-
 	/**
+	 * No evidence of a subclass: final in a closed project, read as written (LIBRARY) in an open one.
+	 *
 	 * @param FinalityAnswer::CLOSED|FinalityAnswer::CLOSED_TESTS_UNCOUNTED $kind
 	 */
 	private function unextended(
@@ -336,10 +343,10 @@ final class Finality
 		return $this->declaredAt($answer, $this->resolved($class)) ? $answer : null;
 	}
 
-	// The named class-likes the file declares in code that may run (ClassHierarchy::declaredIn()), null where the index
-	// did not read the file. A file's own content decides it.
-
 	/**
+	 * The named class-likes the file declares in code that may run (ClassHierarchy::declaredIn()), null where the index
+	 * did not read the file. A file's own content decides it.
+	 *
 	 * @return list<string>|null
 	 */
 	public function declaredIn(string $file): ?array
@@ -347,8 +354,10 @@ final class Finality
 		return $this->hierarchy->declaredIn($file);
 	}
 
-	// The reflection of the class an alias stands for (canonicalName()); PHPStan may reflect a declaration of the alias's
-	// name that never runs (`if (false) { class Old extends New {} }` beside `class_alias(New::class, Old::class)`).
+	/**
+	 * The reflection of the class an alias stands for (canonicalName()); PHPStan may reflect a declaration of the alias's
+	 * name that never runs (`if (false) { class Old extends New {} }` beside `class_alias(New::class, Old::class)`).
+	 */
 	public function canonicalClass(ClassReflection $class, ?Scope $scope = null): ClassReflection
 	{
 		if ($class->isAnonymous()) {
@@ -368,7 +377,7 @@ final class Finality
 		}
 	}
 
-	// An answer's own dependency is on the asked name, whose digest moves with the original's and with the alias.
+	/** An answer's own dependency is on the asked name, whose digest moves with the original's and with the alias. */
 	private function resolved(ClassReflection $class): ClassReflection
 	{
 		if ($class->isAnonymous()) {
@@ -400,10 +409,10 @@ final class Finality
 		return strtolower($class) . ($this->withTests($consumerFile) ? self::TESTS : '');
 	}
 
-	// The subclasses replacing what is asked: for a class, any; for a method of an interface, any implementation (it
-	// may inherit the method from a class outside the interface's hierarchy); otherwise those declaring the member.
-
 	/**
+	 * The subclasses replacing what is asked: for a class, any; for a method of an interface, any implementation (it
+	 * may inherit the method from a class outside the interface's hierarchy); otherwise those declaring the member.
+	 *
 	 * @param list<Subclass> $subclasses
 	 * @return list<Subclass>
 	 */

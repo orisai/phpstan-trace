@@ -13,13 +13,15 @@ use function intdiv;
 use function ksort;
 use function spl_object_id;
 
-// The order a body runs its effects in, at the syntax tier: blocks of effects run in order with the blocks that may
-// follow each. Conditions are not evaluated (each branch may run), a loop's condition runs before every iteration and
-// its body may run again, a try's every position that may throw (all but those of a statement no operand makes throw)
-// may continue in its catches (and its finally), a never-returning call is not known (at the scope tier it exits or
-// throws any class, ScopeFacts::flow()). A position is before or after a node: a variable read directly as an operand
-// is read when the operation runs (`$a + ($a = 1)` reads the written `$a`). Answered from the structure built with the effects, without
-// walking the syntax again; each variable's reaching writes are computed once.
+/**
+ * The order a body runs its effects in, at the syntax tier: blocks of effects run in order with the blocks that may
+ * follow each. Conditions are not evaluated (each branch may run), a loop's condition runs before every iteration and
+ * its body may run again, a try's every position that may throw (all but those of a statement no operand makes throw)
+ * may continue in its catches (and its finally), a never-returning call is not known (at the scope tier it exits or
+ * throws any class, ScopeFacts::flow()). A position is before or after a node: a variable read directly as an operand
+ * is read when the operation runs (`$a + ($a = 1)` reads the written `$a`). Answered from the structure built with the effects, without
+ * walking the syntax again; each variable's reaching writes are computed once.
+ */
 final class ControlFlow
 {
 
@@ -31,11 +33,13 @@ final class ControlFlow
 
 	public const BLOCK = 1_048_576;
 
-	// A block's step below -1 is an operation (a call, an include, an eval) without an effect of its own: OPERATION
-	// for the first of the body, one less for each next.
+	/**
+	 * A block's step below -1 is an operation (a call, an include, an eval) without an effect of its own: OPERATION
+	 * for the first of the body, one less for each next.
+	 */
 	public const OPERATION = -2;
 
-	// A reaching write's key for a write through that defined the variable: the effect's index and this.
+	/** A reaching write's key for a write through that defined the variable: the effect's index and this. */
 	private const DEFINED = 1 << 40;
 
 	private const REBINDING = [
@@ -237,7 +241,7 @@ final class ControlFlow
 		}
 	}
 
-	// An edge of a termination's path, and its twin in a copy of the block's loop.
+	/** An edge of a termination's path, and its twin in a copy of the block's loop. */
 	private function addEdge(int $from, int $to): void
 	{
 		$pairs = [[$from, $to]];
@@ -276,12 +280,12 @@ final class ControlFlow
 		return $mapped;
 	}
 
-	// The scope tier's decisions: a loop whose first iteration surely runs gets a copy of its head for the entry, whose
-	// way past the body is gone (the zero-iteration path), and a loop that never runs loses the way into its body; the
-	// edges out of a condition's dead outcome are gone, in the copies too. Positions in a copied block stand for the copy's
-	// too (positionsOf()).
-
 	/**
+	 * The scope tier's decisions: a loop whose first iteration surely runs gets a copy of its head for the entry, whose
+	 * way past the body is gone (the zero-iteration path), and a loop that never runs loses the way into its body; the
+	 * edges out of a condition's dead outcome are gone, in the copies too. Positions in a copied block stand for the copy's
+	 * too (positionsOf()).
+	 *
 	 * @param array<int, array{Node, string, list<array{int, int, bool}>, Node|null}> $labels
 	 * @param array<int, array{Node, int, int, int, int, int, int}> $regions
 	 * @param array<int, int> $conditions
@@ -426,18 +430,18 @@ final class ControlFlow
 		return self::$reachingComputed;
 	}
 
-	// A body with `goto` is not followed: every answer is possible.
+	/** A body with `goto` is not followed: every answer is possible. */
 	public function isOpen(): bool
 	{
 		return $this->open;
 	}
 
-	// The writes of the variable that may be the last before the node runs (a variable read: before it is read). With
-	// assumptions, an assumed operation writes as assumed instead of its own effects on the variable; with $throughs,
-	// a write through an offset or property of a defined value (a modification: `$a[] = 1`) is listed too, after the
-	// write it modifies, which still reaches.
-
 	/**
+	 * The writes of the variable that may be the last before the node runs (a variable read: before it is read). With
+	 * assumptions, an assumed operation writes as assumed instead of its own effects on the variable; with $throughs,
+	 * a write through an offset or property of a defined value (a modification: `$a[] = 1`) is listed too, after the
+	 * write it modifies, which still reaches.
+	 *
 	 * @param Node|Point $at
 	 */
 	public function reachingWrites(
@@ -450,7 +454,7 @@ final class ControlFlow
 		return $this->reachingAt($this->befores($at), $name, $this->assumed($assumptions), $throughs);
 	}
 
-	// The writes of the variable that may be the last before the effect happens (of its own variable by default).
+	/** The writes of the variable that may be the last before the effect happens (of its own variable by default). */
 	public function reachingWritesBefore(
 		VariableEffect $effect,
 		?string $name = null,
@@ -471,8 +475,10 @@ final class ControlFlow
 		);
 	}
 
-	// The writes of the variable that may be the last when the body ends: at its end, a return, an exit, a throw no
-	// catch of the body takes, a call that never returns (an exception a call throws past every catch is not an end).
+	/**
+	 * The writes of the variable that may be the last when the body ends: at its end, a return, an exit, a throw no
+	 * catch of the body takes, a call that never returns (an exception a call throws past every catch is not an end).
+	 */
 	public function reachingWritesAtExit(
 		string $name,
 		?Assumptions $assumptions = null,
@@ -482,8 +488,10 @@ final class ControlFlow
 		return $this->reachingAt([self::EXIT * self::BLOCK], $name, $this->assumed($assumptions), $throughs);
 	}
 
-	// The writes of the variable that may be the last where the stopping point (of this flow's stoppingPoints()) stops
-	// the body: a return's after its value, a throw's after the thrown value, the end after the last statement.
+	/**
+	 * The writes of the variable that may be the last where the stopping point (of this flow's stoppingPoints()) stops
+	 * the body: a return's after its value, a throw's after the thrown value, the end after the last statement.
+	 */
 	public function reachingWritesAtStop(
 		StoppingPoint $stop,
 		string $name,
@@ -505,10 +513,10 @@ final class ControlFlow
 		return $this->reachingAt($positions, $name, $this->assumed($assumptions), $throughs);
 	}
 
-	// Whether $to runs after $from has run: on every path from $from that ends the body normally or by return, throw
-	// or exit (CERTAIN), on some (POSSIBLE) or on none (NEVER).
-
 	/**
+	 * Whether $to runs after $from has run: on every path from $from that ends the body normally or by return, throw
+	 * or exit (CERTAIN), on some (POSSIBLE) or on none (NEVER).
+	 *
 	 * @param Node|Point $from
 	 * @param Node|Point $to
 	 */
@@ -527,10 +535,10 @@ final class ControlFlow
 		return $this->reachAny($after, [self::EXIT * self::BLOCK], $before) ? Tier::POSSIBLE : Tier::CERTAIN;
 	}
 
-	// Whether the node runs: on every path from the body's entry that ends it normally or by return, throw or exit
-	// (CERTAIN), on some (POSSIBLE), on none (NEVER: after a stopping point, in an arm the scope tier knows is dead).
-
 	/**
+	 * Whether the node runs: on every path from the body's entry that ends it normally or by return, throw or exit
+	 * (CERTAIN), on some (POSSIBLE), on none (NEVER: after a stopping point, in an arm the scope tier knows is dead).
+	 *
 	 * @param Node|Point $at
 	 */
 	public function runs($at): int
@@ -547,10 +555,10 @@ final class ControlFlow
 		return $this->reachAny([0], [self::EXIT * self::BLOCK], $before) ? Tier::POSSIBLE : Tier::CERTAIN;
 	}
 
-	// Whether $earlier has run whenever $at runs: on every path from the body's entry to $at (CERTAIN), on some, on
-	// none (or $at never runs: NEVER).
-
 	/**
+	 * Whether $earlier has run whenever $at runs: on every path from the body's entry to $at (CERTAIN), on some, on
+	 * none (or $at never runs: NEVER).
+	 *
 	 * @param Node|Point $earlier
 	 * @param Node|Point $at
 	 */
@@ -569,11 +577,11 @@ final class ControlFlow
 		return $this->reachAny([0], $before, $after) ? Tier::POSSIBLE : Tier::CERTAIN;
 	}
 
-	// Whether the variable is written, updated, unset, bound or may be written (with $throughs also written through)
-	// between $from having run and $to running: on every path (CERTAIN), on some, on none; an assumed operation changes
-	// it as assumed.
-
 	/**
+	 * Whether the variable is written, updated, unset, bound or may be written (with $throughs also written through)
+	 * between $from having run and $to running: on every path (CERTAIN), on some, on none; an assumed operation changes
+	 * it as assumed.
+	 *
 	 * @param Node|Point $from
 	 * @param Node|Point $to
 	 */
@@ -625,10 +633,10 @@ final class ControlFlow
 		return $passed;
 	}
 
-	// Whether a path from $from having run to $to running passes one of the positions: CERTAIN when every path passes
-	// a position of a CERTAIN change, POSSIBLE when some path passes one, NEVER when none (or $to is not reached).
-
 	/**
+	 * Whether a path from $from having run to $to running passes one of the positions: CERTAIN when every path passes
+	 * a position of a CERTAIN change, POSSIBLE when some path passes one, NEVER when none (or $to is not reached).
+	 *
 	 * @param list<array{int, list<int>}> $changes a tier and the positions it happens at
 	 * @param Node|Point $from
 	 * @param Node|Point $to
@@ -772,7 +780,7 @@ final class ControlFlow
 		return $points;
 	}
 
-	// Whether the body evaluates the node (its own, not one of a function-like it declares).
+	/** Whether the body evaluates the node (its own, not one of a function-like it declares). */
 	public function knows(Node $node): bool
 	{
 		return $node === $this->node || isset($this->entries[spl_object_id($node)]);
@@ -1052,17 +1060,19 @@ final class ControlFlow
 		}
 	}
 
-	// Whether a known write leaves the variable undefined: the body's entry, an unset (an assumed operation's write
-	// counts as one, as it always has for a write through).
+	/**
+	 * Whether a known write leaves the variable undefined: the body's entry, an unset (an assumed operation's write
+	 * counts as one, as it always has for a write through).
+	 */
 	private function isUndefining(int $known): bool
 	{
 		return $known < 0
 			|| ($known < self::DEFINED && $this->effects[$known]->getKind() === VariableEffect::UNSET);
 	}
 
-	// Whether the variable may be undefined in the state; with $remove, it no longer is.
-
 	/**
+	 * Whether the variable may be undefined in the state; with $remove, it no longer is.
+	 *
 	 * @param array<int, true> $state
 	 */
 	private function undefined(array &$state, bool $remove): bool
@@ -1080,7 +1090,7 @@ final class ControlFlow
 		return $undefined;
 	}
 
-	// How surely an effect changes the variable: NEVER when it does not.
+	/** How surely an effect changes the variable: NEVER when it does not. */
 	private function change(int $index, VariableEffect $effect, string $name, bool $throughs): int
 	{
 		$kind = $effect->getKind();
@@ -1152,7 +1162,7 @@ final class ControlFlow
 		return $this->aliased;
 	}
 
-	// Whether an assumption about the operation the effect happens at replaces it for the variable.
+	/** Whether an assumption about the operation the effect happens at replaces it for the variable. */
 	private function replaced(VariableEffect $effect, string $name, Assumptions $assumptions): bool
 	{
 		$effectName = $effect->getName();
@@ -1229,10 +1239,10 @@ final class ControlFlow
 		return $index;
 	}
 
-	// Whether a path leads from one of the positions to one of the others without passing any of $avoid or an effect in
-	// $cuts.
-
 	/**
+	 * Whether a path leads from one of the positions to one of the others without passing any of $avoid or an effect in
+	 * $cuts.
+	 *
 	 * @param list<int> $from
 	 * @param list<int> $to
 	 * @param list<int> $avoid
@@ -1306,8 +1316,10 @@ final class ControlFlow
 		return false;
 	}
 
-	// Whether a position runs only after a call that never returns (in its block after it, or in a block nothing else
-	// leads to): no path starts there.
+	/**
+	 * Whether a position runs only after a call that never returns (in its block after it, or in a block nothing else
+	 * leads to): no path starts there.
+	 */
 	private function afterNeverCall(int $block, int $offset): bool
 	{
 		if ($offset > ($this->ends[$block] ?? self::BLOCK)) {
@@ -1355,10 +1367,10 @@ final class ControlFlow
 		return $seen;
 	}
 
-	// The blocks a path entering the block at the offset continues to: its successors, or the body's exit after a call
-	// that never returns.
-
 	/**
+	 * The blocks a path entering the block at the offset continues to: its successors, or the body's exit after a call
+	 * that never returns.
+	 *
 	 * @param list<int> $avoid
 	 * @param array<int, array<int, true>> $cuts
 	 * @return list<int>

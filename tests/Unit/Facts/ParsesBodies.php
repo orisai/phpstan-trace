@@ -42,9 +42,9 @@ trait ParsesBodies
 		return $list;
 	}
 
-	// The first function or method of the code, or its top level as `{main}` when it declares none.
-
 	/**
+	 * The first function or method of the code, or its top level as `{main}` when it declares none.
+	 *
 	 * @return Function_|ClassMethod
 	 */
 	private static function bodyOf(string $code, bool $resolveNames = false)

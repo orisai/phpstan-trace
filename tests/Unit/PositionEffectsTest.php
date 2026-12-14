@@ -5,8 +5,10 @@ namespace Tests\OriPhpstan\Trace\Unit;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PositionedAssignments;
 
-// A domain implementing PositionEffects is told each call and assignment of a split statement where it runs and left the
-// leaf's own assignment at the statement's end, each once; one without it reads them all at the end (AssignmentMarks).
+/**
+ * A domain implementing PositionEffects is told each call and assignment of a split statement where it runs and left the
+ * leaf's own assignment at the statement's end, each once; one without it reads them all at the end (AssignmentMarks).
+ */
 final class PositionEffectsTest extends PHPStanTestCase
 {
 
@@ -133,8 +135,10 @@ final class PositionEffectsTest extends PHPStanTestCase
 		);
 	}
 
-	// The catch is entered before and after each position that may throw, each path apart: after throwing() with $a
-	// taken and $b not.
+	/**
+	 * The catch is entered before and after each position that may throw, each path apart: after throwing() with $a
+	 * taken and $b not.
+	 */
 	public function testACatchSeesTheAssignmentsBeforeTheThrowingPosition(): void
 	{
 		self::assertSame(

@@ -4,9 +4,11 @@ namespace Tests\OriPhpstan\Trace\Unit;
 
 use function spl_object_id;
 
-// PHP gives a freed object's id to an object created later, the most recently freed first: objects are created until one
-// takes the id or every id freed is taken again (a run of new ids). Counts, never time. The creator, a closure, is made
-// before the object is freed, or the closure takes its id.
+/**
+ * PHP gives a freed object's id to an object created later, the most recently freed first: objects are created until one
+ * takes the id or every id freed is taken again (a run of new ids). Counts, never time. The creator, a closure, is made
+ * before the object is freed, or the closure takes its id.
+ */
 final class FreedIds
 {
 

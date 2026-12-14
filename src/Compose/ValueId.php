@@ -8,10 +8,12 @@ use function strlen;
 use function strncmp;
 use function substr;
 
-// The objects a value may be, by abstract identity, so the set of them stays finite: the traced object itself, an
-// object created where a traced value is handed to its constructor (one per `new` and the calls entering its body, but
-// one for every path and loop iteration reaching it), or an object a domain introduces, named by the domain without
-// the core's prefix.
+/**
+ * The objects a value may be, by abstract identity, so the set of them stays finite: the traced object itself, an
+ * object created where a traced value is handed to its constructor (one per `new` and the calls entering its body, but
+ * one for every path and loop iteration reaching it), or an object a domain introduces, named by the domain without
+ * the core's prefix.
+ */
 final class ValueId
 {
 
@@ -23,17 +25,21 @@ final class ValueId
 
 	private const CALLED_BACK = '<';
 
-	// An object the trace has no identity for, held where a local or a return may be one: a join with a path holding a
-	// known object keeps that it may be another one.
+	/**
+	 * An object the trace has no identity for, held where a local or a return may be one: a join with a path holding a
+	 * known object keeps that it may be another one.
+	 */
 	public const UNKNOWN = '@unknown';
 
 	public const THIS = "\0this";
 
 	public const RETURNED = "\0return";
 
-	// The calls entering the creating body that tell its objects apart: an object a body creates is another one for each
-	// call site the body is entered from, up to this many calls out, so a helper called twice creates two objects and a
-	// recursion still names finitely many.
+	/**
+	 * The calls entering the creating body that tell its objects apart: an object a body creates is another one for each
+	 * call site the body is entered from, up to this many calls out, so a helper called twice creates two objects and a
+	 * recursion still names finitely many.
+	 */
 	public const CONTEXT_DEPTH = 3;
 
 	public static function allocation(
@@ -48,7 +54,7 @@ final class ValueId
 			. ($frame === null ? '' : $frame->allocationContext(self::CONTEXT_DEPTH));
 	}
 
-	// The class an allocation creates.
+	/** The class an allocation creates. */
 	public static function allocatedClass(string $id): string
 	{
 		return explode('@', substr($id, strlen(self::ALLOCATION_PREFIX)), 2)[0];
@@ -59,8 +65,10 @@ final class ValueId
 		return strncmp($id, self::ALLOCATION_PREFIX, strlen(self::ALLOCATION_PREFIX)) === 0;
 	}
 
-	// A callable created where it is written - a closure, a first-class callable, a callable array - holding what it
-	// captures and the object it is bound to as its fields.
+	/**
+	 * A callable created where it is written - a closure, a first-class callable, a callable array - holding what it
+	 * captures and the object it is bound to as its fields.
+	 */
 	public static function callable(string $file, int $position): string
 	{
 		return self::CALLABLE_PREFIX . $file . ':' . $position;
@@ -71,13 +79,13 @@ final class ValueId
 		return strncmp($id, self::CALLABLE_PREFIX, strlen(self::CALLABLE_PREFIX)) === 0;
 	}
 
-	// An object whose fields the trace keeps: an allocation or a callable.
+	/** An object whose fields the trace keeps: an allocation or a callable. */
 	public static function isHolder(string $id): bool
 	{
 		return self::isAllocation($id) || self::isCallable($id);
 	}
 
-	// An object of the core rather than a domain's.
+	/** An object of the core rather than a domain's. */
 	public static function isCore(string $id): bool
 	{
 		return strncmp($id, '@', 1) === 0;

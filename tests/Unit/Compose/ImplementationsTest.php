@@ -36,8 +36,10 @@ use function strlen;
 use function strncmp;
 use function strtolower;
 
-// A call of an abstract method in a closed project runs the implementation of each concrete subclass the class hierarchy
-// knows, as that class (Composer::followImplementations()); elsewhere it is followed as before.
+/**
+ * A call of an abstract method in a closed project runs the implementation of each concrete subclass the class hierarchy
+ * knows, as that class (Composer::followImplementations()); elsewhere it is followed as before.
+ */
 final class ImplementationsTest extends PHPStanTestCase
 {
 
@@ -113,7 +115,7 @@ final class ImplementationsTest extends PHPStanTestCase
 		);
 	}
 
-	// Adding an implementation moves the value the trace depends on and the trace enters it; removing it moves both back.
+	/** Adding an implementation moves the value the trace depends on and the trace enters it; removing it moves both back. */
 	public function testAnImplementationAddedOrRemovedMovesTheDependencyAndTheJoin(): void
 	{
 		$without = $this->finality('closed', true, [self::FIXTURES . '/App/Triangle.php']);

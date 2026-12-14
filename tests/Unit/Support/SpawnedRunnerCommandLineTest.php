@@ -25,13 +25,14 @@ use function stream_get_contents;
 use function uniqid;
 use const PHP_BINARY;
 
-// A run of PHPStan where PHP cannot fork spawns the same subprocesses whatever its command line names: the paths of the
-// command line instead of the configuration's (relative to another working directory, a file outside the configured
-// paths, a single file, no paths configured, the configuration found in the working directory), the options a container
-// depends on, a baseline generated, editor mode. Each job runs once, in a subprocess, with the container of the main
-// process, which no subprocess compiles again (an empty variable and one put after the boot in the environment), and
-// answers as the main process alone does.
 /**
+ * A run of PHPStan where PHP cannot fork spawns the same subprocesses whatever its command line names: the paths of the
+ * command line instead of the configuration's (relative to another working directory, a file outside the configured
+ * paths, a single file, no paths configured, the configuration found in the working directory), the options a container
+ * depends on, a baseline generated, editor mode. Each job runs once, in a subprocess, with the container of the main
+ * process, which no subprocess compiles again (an empty variable and one put after the boot in the environment), and
+ * answers as the main process alone does.
+ *
  * @phpstan-type Result array{
  *     job: string,
  *     pid: int,

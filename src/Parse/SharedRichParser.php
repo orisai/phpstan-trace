@@ -16,11 +16,13 @@ use function is_file;
 use function realpath;
 use function spl_object_id;
 
-// The one rich parse of a file per process for every consumer reading bodies: the AST of the configured PHP version
-// with every rich-parser node visitor applied, as PHPStan analyses a file. A file PHPStan analyses in this run is
-// served from PHPStan's own AST cache, never as the nodes of another file of the same source. A file no parser reads
-// holds no statements. Kept per file until it is the least recently used past the limits PHPStan's own AST cache has
-// (a count, and the source bytes cached, never below 32 files), or until released when retained.
+/**
+ * The one rich parse of a file per process for every consumer reading bodies: the AST of the configured PHP version
+ * with every rich-parser node visitor applied, as PHPStan analyses a file. A file PHPStan analyses in this run is
+ * served from PHPStan's own AST cache, never as the nodes of another file of the same source. A file no parser reads
+ * holds no statements. Kept per file until it is the least recently used past the limits PHPStan's own AST cache has
+ * (a count, and the source bytes cached, never below 32 files), or until released when retained.
+ */
 final class SharedRichParser implements Parser
 {
 
@@ -104,7 +106,7 @@ final class SharedRichParser implements Parser
 		return $this->retained[$key] = $stmts;
 	}
 
-	// The retained parses are kept like the others from here on, within the limits.
+	/** The retained parses are kept like the others from here on, within the limits. */
 	public function release(): void
 	{
 		$retained = $this->retained;
@@ -173,9 +175,9 @@ final class SharedRichParser implements Parser
 		unset($this->sourceBytes[$key]);
 	}
 
-	// PHPStan's cache keys an AST by its source: a second file of the same source would get the first one's nodes.
-
 	/**
+	 * PHPStan's cache keys an AST by its source: a second file of the same source would get the first one's nodes.
+	 *
 	 * @param array<Stmt> $stmts
 	 */
 	private function claim(string $file, array $stmts): bool

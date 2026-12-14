@@ -96,8 +96,10 @@ final class ComposerTest extends PHPStanTestCase
 		self::assertSame(['one' => 'maybe', 'other' => 'maybe', 'two' => 'maybe'], $this->marks('switches'));
 	}
 
-	// A local holds what it was last assigned, an alias and a returned value the same object, and a value a loop's run
-	// leaves for the next one is held there.
+	/**
+	 * A local holds what it was last assigned, an alias and a returned value the same object, and a value a loop's run
+	 * leaves for the next one is held there.
+	 */
 	public function testLocalsHoldTheObjectsAssignedToThem(): void
 	{
 		self::assertSame(
@@ -111,7 +113,7 @@ final class ComposerTest extends PHPStanTestCase
 		);
 	}
 
-	// A `new` reached through different calls of its body is another object for each, and a recursion names finitely many.
+	/** A `new` reached through different calls of its body is another object for each, and a recursion names finitely many. */
 	public function testAnObjectIsCreatedPerCallSiteOfItsBody(): void
 	{
 		self::assertSame(
@@ -126,7 +128,7 @@ final class ComposerTest extends PHPStanTestCase
 		);
 	}
 
-	// A local or a return that may be an object the trace does not know keeps it through a join with a known one.
+	/** A local or a return that may be an object the trace does not know keeps it through a join with a known one. */
 	public function testAnObjectTheTraceDoesNotKnowSurvivesAJoin(): void
 	{
 		self::assertSame(

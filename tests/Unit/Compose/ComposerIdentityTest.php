@@ -79,8 +79,10 @@ final class ComposerIdentityTest extends PHPStanTestCase
 		self::assertNull(FreedIds::takenBy($recorder->calls[0], $probe));
 	}
 
-	// Within one trace a body asked whether it assigns a local once stays alive, so none created later takes its identity
-	// and its answer.
+	/**
+	 * Within one trace a body asked whether it assigns a local once stays alive, so none created later takes its identity
+	 * and its answer.
+	 */
 	public function testABodyAskedAboutAnAssignedLocalKeepsItsIdentityForTheTrace(): void
 	{
 		$composer = self::composer();

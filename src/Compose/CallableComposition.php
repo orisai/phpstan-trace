@@ -53,11 +53,12 @@ use function strpos;
 use function strtolower;
 use function substr;
 
-// Callable values: a closure, a first-class callable or a callable array is created without running anything; it runs
-// where it is invoked (`$callback()`), handed to a call (as an arm the path may skip) or run by an event. A callable
-// is named by where it is created (`ValueId::callable()`) and holds, as its fields, what it captures by value and the
-// object it is bound to when that is not the traced object.
 /**
+ * Callable values: a closure, a first-class callable or a callable array is created without running anything; it runs
+ * where it is invoked (`$callback()`), handed to a call (as an arm the path may skip) or run by an event. A callable
+ * is named by where it is created (`ValueId::callable()`) and holds, as its fields, what it captures by value and the
+ * object it is bound to when that is not the traced object.
+ *
  * @internal
  */
 trait CallableComposition
@@ -143,10 +144,10 @@ trait CallableComposition
 		return $out;
 	}
 
-	// The variables a closure captures, by value or by reference: its `use` variables, or every variable an arrow
-	// function reads that is not its parameter.
-
 	/**
+	 * The variables a closure captures, by value or by reference: its `use` variables, or every variable an arrow
+	 * function reads that is not its parameter.
+	 *
 	 * @param Closure|ArrowFunction $closure
 	 * @return array<string, bool>
 	 */
@@ -187,10 +188,10 @@ trait CallableComposition
 			&& !$frame->isFree();
 	}
 
-	// What a callable value may be on the path, and whether those are all it may be. A callable written in place is
-	// all it is; a value read from a local or a field may also be one the trace does not know.
-
 	/**
+	 * What a callable value may be on the path, and whether those are all it may be. A callable written in place is
+	 * all it is; a value read from a local or a field may also be one the trace does not know.
+	 *
 	 * @return array{list<CallableTarget>, bool}
 	 */
 	private function callableTargets(Expr $callee, Frame $frame, PathState $state): array
@@ -253,7 +254,7 @@ trait CallableComposition
 		return [$targets, $exact];
 	}
 
-	// A function name or `Class::method` naming a callable.
+	/** A function name or `Class::method` naming a callable. */
 	private function namedTarget(string $name, Frame $frame): ?CallableTarget
 	{
 		if (preg_match(
@@ -273,8 +274,10 @@ trait CallableComposition
 		return $function === null ? null : CallableTarget::function($function->getName());
 	}
 
-	// A local holding a callable written once in the body, never written another way, aliased, passed on or reached
-	// as any local: wherever it holds that callable, it holds only that one.
+	/**
+	 * A local holding a callable written once in the body, never written another way, aliased, passed on or reached
+	 * as any local: wherever it holds that callable, it holds only that one.
+	 */
 	private function isAssignedOnce(Frame $frame, string $name): bool
 	{
 		$node = $frame->getNode();
@@ -290,8 +293,10 @@ trait CallableComposition
 		return $assigned;
 	}
 
-	// A closure handed where its `$this` may be bound to another object (`Closure::bind()` to anything but `$this`, a
-	// parameter PHPStan knows binds it, `@param-closure-this`) is not run as written: what it captured is out of sight.
+	/**
+	 * A closure handed where its `$this` may be bound to another object (`Closure::bind()` to anything but `$this`, a
+	 * parameter PHPStan knows binds it, `@param-closure-this`) is not run as written: what it captured is out of sight.
+	 */
 	private function rebinds(CallLike $call, Arg $arg, int $position, Frame $frame, PathState $state): bool
 	{
 		if (
@@ -397,9 +402,9 @@ trait CallableComposition
 		return $this->reflectionProvider->hasClass($name) ? $this->reflectionProvider->getClass($name) : null;
 	}
 
-	// call_user_func() and call_user_func_array() invoke the callable they are given, once, with the arguments given.
-
 	/**
+	 * call_user_func() and call_user_func_array() invoke the callable they are given, once, with the arguments given.
+	 *
 	 * @param list<PathState> $states
 	 */
 	private function userFunction(FunctionReflection $function, FuncCall $call, Frame $frame, array $states): ?Flow
@@ -447,9 +452,9 @@ trait CallableComposition
 		return $out;
 	}
 
-	// The arguments an array literal spreads into, null when its items cannot be read as arguments.
-
 	/**
+	 * The arguments an array literal spreads into, null when its items cannot be read as arguments.
+	 *
 	 * @return list<Arg>|null
 	 */
 	private static function spread(Array_ $array): ?array
@@ -478,12 +483,12 @@ trait CallableComposition
 		return $args;
 	}
 
-	// A callable handed to code the trace does not read that it keeps to run later (PHPStan's later-invoked callable
-	// parameters; a method's callable parameter by default) lets what the callable holds out of sight; one it invokes
-	// before it returns runs as the arm at the call alone. A function or class method named by a string runs as an
-	// arm at the call too.
-
 	/**
+	 * A callable handed to code the trace does not read that it keeps to run later (PHPStan's later-invoked callable
+	 * parameters; a method's callable parameter by default) lets what the callable holds out of sight; one it invokes
+	 * before it returns runs as the arm at the call alone. A function or class method named by a string runs as an
+	 * arm at the call too.
+	 *
 	 * @param list<ParameterReflection> $parameters
 	 * @param list<PathState> $states
 	 * @return list<PathState>
@@ -537,11 +542,11 @@ trait CallableComposition
 		return $states;
 	}
 
-	// What a callable kept by unread code lets out of sight: code holding a callable whose body the trace reads can only
-	// invoke it, which the arm at the call runs, so only what it captures by reference may change later; one whose body
-	// is not read lets everything it holds out.
-
 	/**
+	 * What a callable kept by unread code lets out of sight: code holding a callable whose body the trace reads can only
+	 * invoke it, which the arm at the call runs, so only what it captures by reference may change later; one whose body
+	 * is not read lets everything it holds out.
+	 *
 	 * @return array<string, true>
 	 */
 	private function releasedBy(string $id, PathState $state): array
@@ -564,8 +569,10 @@ trait CallableComposition
 		return $released;
 	}
 
-	// The body of what a callable runs is one the trace reads: a first-party closure without `goto`, a first-party
-	// method or function with a body.
+	/**
+	 * The body of what a callable runs is one the trace reads: a first-party closure without `goto`, a first-party
+	 * method or function with a body.
+	 */
 	private function readsTarget(?CallableTarget $target, Frame $creation): bool
 	{
 		if ($target === null) {
@@ -606,10 +613,10 @@ trait CallableComposition
 		return $file !== null && $this->boundary->isFirstParty($file);
 	}
 
-	// A store into a property of the traced object, whose class runs what it keeps there (its events, its signals), or
-	// of objects whose fields the trace keeps.
-
 	/**
+	 * A store into a property of the traced object, whose class runs what it keeps there (its events, its signals), or
+	 * of objects whose fields the trace keeps.
+	 *
 	 * @param list<PathState> $states
 	 */
 	private function followsStoresInto(Expr $holder, Frame $frame, array $states): bool
@@ -628,11 +635,11 @@ trait CallableComposition
 		return true;
 	}
 
-	// A callable whose body the trace reads, stored where the trace does not follow it (a property of an object it
-	// does not keep, a static or global, an element, a value returned to code it does not read), is kept like one
-	// unread code holds: it may run at any later point, approximated by an arm where it is stored.
-
 	/**
+	 * A callable whose body the trace reads, stored where the trace does not follow it (a property of an object it
+	 * does not keep, a static or global, an element, a value returned to code it does not read), is kept like one
+	 * unread code holds: it may run at any later point, approximated by an arm where it is stored.
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */
@@ -701,10 +708,10 @@ trait CallableComposition
 		return $out;
 	}
 
-	// A callable value handed to code the trace does not read is handed as what it lets out of sight (`releasedBy()`):
-	// the arm at the call runs a body the trace reads.
-
 	/**
+	 * A callable value handed to code the trace does not read is handed as what it lets out of sight (`releasedBy()`):
+	 * the arm at the call runs a body the trace reads.
+	 *
 	 * @param list<Expr> $handed
 	 * @return array{list<Expr>, PathState, list<string>}
 	 */
@@ -882,12 +889,12 @@ trait CallableComposition
 			: null;
 	}
 
-	// A callable value invoked or run where a call hands it over. Invoked once (`$callback()`), a callable known to be
-	// the only one the value may be runs certainly; otherwise each one it may be runs as an arm the path may skip, and an
-	// invocation of a value that may be another callable is also an opaque call handed its arguments. An event's handlers
-	// are handed the arguments the event's HandlerArguments gives each of them.
-
 	/**
+	 * A callable value invoked or run where a call hands it over. Invoked once (`$callback()`), a callable known to be
+	 * the only one the value may be runs certainly; otherwise each one it may be runs as an arm the path may skip, and an
+	 * invocation of a value that may be another callable is also an opaque call handed its arguments. An event's handlers
+	 * are handed the arguments the event's HandlerArguments gives each of them.
+	 *
 	 * @param array<Arg> $args
 	 * @param list<PathState> $states
 	 */
@@ -1035,8 +1042,10 @@ trait CallableComposition
 		return $out;
 	}
 
-	// The value a synthesized call returns is the value of the call it stands for; the receiver it was handed through
-	// is dropped.
+	/**
+	 * The value a synthesized call returns is the value of the call it stands for; the receiver it was handed through
+	 * is dropped.
+	 */
 	private function resultOf(Flow $flow, CallLike $synthesized, Expr $site, Frame $frame): Flow
 	{
 		if ($synthesized === $site) {
@@ -1064,11 +1073,11 @@ trait CallableComposition
 		return $out;
 	}
 
-	// A closure value run by a call: what it captured by value where it was created (its fields; a literal at the
-	// call reads the frame's locals), what it captures by reference as the creating frame holds it while that runs,
-	// and its parameters bound to the call's arguments.
-
 	/**
+	 * A closure value run by a call: what it captured by value where it was created (its fields; a literal at the
+	 * call reads the frame's locals), what it captures by reference as the creating frame holds it while that runs,
+	 * and its parameters bound to the call's arguments.
+	 *
 	 * @param Closure|ArrowFunction $closure
 	 * @param list<PathState> $states
 	 * @param array<string, array<string, true>> $held
@@ -1160,9 +1169,9 @@ trait CallableComposition
 		return $this->unbound($out, $call, $closure, $frame);
 	}
 
-	// The callables a call is handed as arguments may run there, later or never: each runs as an arm the path may skip.
-
 	/**
+	 * The callables a call is handed as arguments may run there, later or never: each runs as an arm the path may skip.
+	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
 	 */

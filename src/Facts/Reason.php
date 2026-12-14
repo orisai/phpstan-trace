@@ -2,8 +2,10 @@
 
 namespace OriPhpstan\Trace\Facts;
 
-// The construct a fact comes from; where it is not certain, the construct is why. The detail names the variant: the
-// operator, the called function, the kind of call or include, `&` and `...` of a parameter.
+/**
+ * The construct a fact comes from; where it is not certain, the construct is why. The detail names the variant: the
+ * operator, the called function, the kind of call or include, `&` and `...` of a parameter.
+ */
 final class Reason
 {
 

@@ -8,8 +8,10 @@ use OriPhpstan\Trace\Facts\Tier;
 use function interface_exists;
 use function is_a;
 
-// A consumer's catches decided by the runtime's classes: a parent catches surely; a subclass of a class thrown exactly
-// never, of one thrown with its subclasses possibly; others never (an interface on either side possibly).
+/**
+ * A consumer's catches decided by the runtime's classes: a parent catches surely; a subclass of a class thrown exactly
+ * never, of one thrown with its subclasses possibly; others never (an interface on either side possibly).
+ */
 final class ClassHierarchyCatches implements CatchResolver
 {
 

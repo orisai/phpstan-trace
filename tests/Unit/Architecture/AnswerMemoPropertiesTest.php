@@ -15,9 +15,11 @@ use function str_replace;
 use function strlen;
 use function substr;
 
-// Every in-process memo of a value derived from an answer goes through Support\QuestionMemo. Which array property is such
-// a memo is no static fact, so every empty-initialised private array property of the core is listed here with why it is
-// none or how it keeps the questions' rules: a new one, or one removed, fails until it is decided.
+/**
+ * Every in-process memo of a value derived from an answer goes through Support\QuestionMemo. Which array property is such
+ * a memo is no static fact, so every empty-initialised private array property of the core is listed here with why it is
+ * none or how it keeps the questions' rules: a new one, or one removed, fails until it is decided.
+ */
 final class AnswerMemoPropertiesTest extends TestCase
 {
 

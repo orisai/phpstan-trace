@@ -8,12 +8,14 @@ use PhpParser\Node\Expr\Variable;
 use function count;
 use function is_string;
 
-// The identity facts of a body (VariableEffects::objects(), ScopeFacts::objects()): which objects each variable,
-// property or array element of a local may hold at a point, which places must or may hold one object, what happens to
-// each object (modifications through any alias, method calls, handing to calls, unknown code reaching it once escaped,
-// escapes, returns, clones), whether a place holds the same, unmodified object between two points, which copies are
-// discarded. Every answer is looked up from the state the build recorded before each position: no query evaluates
-// syntax. A body with `goto` is open: no object is known, every place may hold anything and may be modified.
+/**
+ * The identity facts of a body (VariableEffects::objects(), ScopeFacts::objects()): which objects each variable,
+ * property or array element of a local may hold at a point, which places must or may hold one object, what happens to
+ * each object (modifications through any alias, method calls, handing to calls, unknown code reaching it once escaped,
+ * escapes, returns, clones), whether a place holds the same, unmodified object between two points, which copies are
+ * discarded. Every answer is looked up from the state the build recorded before each position: no query evaluates
+ * syntax. A body with `goto` is open: no object is known, every place may hold anything and may be modified.
+ */
 final class ObjectFacts
 {
 
@@ -90,10 +92,10 @@ final class ObjectFacts
 		return $this->objects[$id] ?? null;
 	}
 
-	// The objects the place (a variable's name, or a Place of the body: `$a`, `$a->p`, `$a['k']`, `$this->p`) may
-	// hold before the node runs.
-
 	/**
+	 * The objects the place (a variable's name, or a Place of the body: `$a`, `$a->p`, `$a['k']`, `$this->p`) may
+	 * hold before the node runs.
+	 *
 	 * @param string|Place $place
 	 * @param Node|Point $at
 	 */
@@ -162,9 +164,9 @@ final class ObjectFacts
 		return $this->byObject[ObjectFlow::base($id)] ?? [];
 	}
 
-	// The events that may modify the object on a path between $from having run and $to running.
-
 	/**
+	 * The events that may modify the object on a path between $from having run and $to running.
+	 *
 	 * @param LocalObject|string $object
 	 * @param Node|Point $from
 	 * @param Node|Point $to
@@ -189,10 +191,10 @@ final class ObjectFacts
 		return $events;
 	}
 
-	// Whether the place holds the same object at $to as at $from, and whether that object may be modified between
-	// (by an event of the objects it held at $from).
-
 	/**
+	 * Whether the place holds the same object at $to as at $from, and whether that object may be modified between
+	 * (by an event of the objects it held at $from).
+	 *
 	 * @param string|Place $place
 	 * @param Node|Point $from
 	 * @param Node|Point $to
@@ -251,10 +253,10 @@ final class ObjectFacts
 		return new ObjectChange($heldFrom, $heldTo, $same, $modified, $events);
 	}
 
-	// Whether the object has escaped before the node runs: it is reachable by code the body cannot see (stored outside,
-	// handed to a call that may keep it, returned, thrown, from outside in the first place).
-
 	/**
+	 * Whether the object has escaped before the node runs: it is reachable by code the body cannot see (stored outside,
+	 * handed to a call that may keep it, returned, thrown, from outside in the first place).
+	 *
 	 * @param LocalObject|string $object
 	 * @param Node|Point $before
 	 */
@@ -276,11 +278,11 @@ final class ObjectFacts
 		return $escaped[$id] ?? Tier::NEVER;
 	}
 
-	// The calls whose result is a copy of their receiver, which they do not modify, used as a statement: the copy is
-	// lost (`$url->withHost('x');`). The reason's detail says whether the result is surely a copy (`copy`) or may be the
-	// receiver (`copyOrReceiver`).
-
 	/**
+	 * The calls whose result is a copy of their receiver, which they do not modify, used as a statement: the copy is
+	 * lost (`$url->withHost('x');`). The reason's detail says whether the result is surely a copy (`copy`) or may be the
+	 * receiver (`copyOrReceiver`).
+	 *
 	 * @return list<ObjectEvent>
 	 */
 	public function discardedCopies(): array

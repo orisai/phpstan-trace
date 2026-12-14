@@ -2,8 +2,10 @@
 
 namespace OriPhpstan\Trace\Facts;
 
-// A walk of a body ScopePass::stage() ran: what it fed, held apart from the facts until the caller keeps it; kept, it
-// joins the body's scope tier and, for a trait method, makes the tier of the class it was walked for.
+/**
+ * A walk of a body ScopePass::stage() ran: what it fed, held apart from the facts until the caller keeps it; kept, it
+ * joins the body's scope tier and, for a trait method, makes the tier of the class it was walked for.
+ */
 final class ScopeStage
 {
 
@@ -33,9 +35,9 @@ final class ScopeStage
 		$this->facts = $facts;
 	}
 
-	// The files the walk depended on besides the body's own.
-
 	/**
+	 * The files the walk depended on besides the body's own.
+	 *
 	 * @return list<string>
 	 */
 	public function dependencies(): array
@@ -43,10 +45,10 @@ final class ScopeStage
 		return $this->dependencies;
 	}
 
-	// Feeds the body and the closures it declares what the walk fed and completes them in the context: the files the
-	// walks completing the body depended on.
-
 	/**
+	 * Feeds the body and the closures it declares what the walk fed and completes them in the context: the files the
+	 * walks completing the body depended on.
+	 *
 	 * @return list<string>
 	 */
 	public function keep(): array

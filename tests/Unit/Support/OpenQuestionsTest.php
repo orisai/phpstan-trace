@@ -63,9 +63,11 @@ final class OpenQuestionsTest extends BaseTestCase
 		self::assertFalse($questions->isCut('b'));
 	}
 
-	// A guard re-entering itself directly (through a computation that is no question) is cut for itself only: what the
-	// frames above it computed is provisional while it is open, and the guard's own frame is not. Re-entered through a
-	// question, it runs again nested, so the question is answered as where it is asked first, and joins no cycle.
+	/**
+	 * A guard re-entering itself directly (through a computation that is no question) is cut for itself only: what the
+	 * frames above it computed is provisional while it is open, and the guard's own frame is not. Re-entered through a
+	 * question, it runs again nested, so the question is answered as where it is asked first, and joins no cycle.
+	 */
 	public function testAGuardIsCutForItselfOnlyAndMakesWhatItsCutReachesProvisionalWhileOpen(): void
 	{
 		$questions = new OpenQuestions();
@@ -189,8 +191,10 @@ final class OpenQuestionsTest extends BaseTestCase
 		self::assertNotSame([], $questions->lastTaint());
 	}
 
-	// A member of a completed cycle answers with the cuts of its cycle the same whoever asks first: the frame asking it
-	// takes back what leaving it raised and stays storable, but keeps a cut it met itself.
+	/**
+	 * A member of a completed cycle answers with the cuts of its cycle the same whoever asks first: the frame asking it
+	 * takes back what leaving it raised and stays storable, but keeps a cut it met itself.
+	 */
 	public function testTheCutsOfACompletedCycleAreAbsorbedByTheFrameAskingAMember(): void
 	{
 		$questions = new OpenQuestions();

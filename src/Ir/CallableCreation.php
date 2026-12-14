@@ -19,8 +19,10 @@ use PhpParser\Node\Stmt\Function_;
 use function count;
 use function is_array;
 
-// An expression creating a callable value: a closure, an arrow function, a first-class callable, or an array naming an
-// object's or a class's method (`[$this, 'method']`, `[Foo::class, 'method']`). Creating one runs nothing.
+/**
+ * An expression creating a callable value: a closure, an arrow function, a first-class callable, or an array naming an
+ * object's or a class's method (`[$this, 'method']`, `[Foo::class, 'method']`). Creating one runs nothing.
+ */
 final class CallableCreation
 {
 
@@ -41,9 +43,9 @@ final class CallableCreation
 		return $expr instanceof Array_ && self::methodArray($expr) !== null;
 	}
 
-	// The receiver and the method name of a callable array.
-
 	/**
+	 * The receiver and the method name of a callable array.
+	 *
 	 * @return array{Expr, string}|null
 	 */
 	public static function methodArray(Array_ $array): ?array
@@ -73,10 +75,10 @@ final class CallableCreation
 		return $named ? [$receiver, $method->value->value] : null;
 	}
 
-	// The callables the nodes create where they are evaluated, not those created inside a closure, which are created
-	// when it runs.
-
 	/**
+	 * The callables the nodes create where they are evaluated, not those created inside a closure, which are created
+	 * when it runs.
+	 *
 	 * @param array<mixed> $nodes
 	 * @return list<Expr>
 	 */

@@ -18,7 +18,7 @@ use function sort;
 trait DescribesObjects
 {
 
-	// The call `name()` of the body, a marker the facts are asked at.
+	/** The call `name()` of the body, a marker the facts are asked at. */
 	private static function marker(Node $body, string $name): FuncCall
 	{
 		$found = (new NodeFinder())->findFirst(

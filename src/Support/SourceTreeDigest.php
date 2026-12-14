@@ -21,7 +21,7 @@ final class SourceTreeDigest
 	{
 	}
 
-	// The sources of the tracing core, which the salt of a store keeping traced answers covers.
+	/** The sources of the tracing core, which the salt of a store keeping traced answers covers. */
 	public static function traceSources(): string
 	{
 		return dirname(__DIR__);

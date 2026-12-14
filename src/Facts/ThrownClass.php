@@ -4,9 +4,11 @@ namespace OriPhpstan\Trace\Facts;
 
 use function ltrim;
 
-// A class of exceptions an operation throws: exactly that class (the code throws `new X`), or that class or any of its
-// subclasses (a class from a type: a declared @throws, PHPStan's type of a thrown expression; an interface or an
-// abstract class is never exact).
+/**
+ * A class of exceptions an operation throws: exactly that class (the code throws `new X`), or that class or any of its
+ * subclasses (a class from a type: a declared @throws, PHPStan's type of a thrown expression; an interface or an
+ * abstract class is never exact).
+ */
 final class ThrownClass
 {
 
@@ -53,7 +55,7 @@ final class ThrownClass
 		return $this->exact ? new self($this->name, false) : $this;
 	}
 
-	// `X` exactly, `X+` with its subclasses.
+	/** `X` exactly, `X+` with its subclasses. */
 	public function key(): string
 	{
 		return $this->name . ($this->exact ? '' : '+');

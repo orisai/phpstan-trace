@@ -4,11 +4,13 @@ namespace OriPhpstan\Trace\Includes;
 
 use function array_keys;
 
-// What an include site may do to the including scope. The targets are the files it may run (null: not known, an empty
-// list: none exists). The variables are the names of the locals the targets may read or write, transitively over what
-// they include into the same scope, `this` standing for `$this` (null: any local and `$this`). The dependencies are
-// the files whose content decided the answer, the targets among them: the trace reads them, so an answer kept by a
-// store is valid while they are unchanged.
+/**
+ * What an include site may do to the including scope. The targets are the files it may run (null: not known, an empty
+ * list: none exists). The variables are the names of the locals the targets may read or write, transitively over what
+ * they include into the same scope, `this` standing for `$this` (null: any local and `$this`). The dependencies are
+ * the files whose content decided the answer, the targets among them: the trace reads them, so an answer kept by a
+ * store is valid while they are unchanged.
+ */
 final class IncludeAnswer
 {
 

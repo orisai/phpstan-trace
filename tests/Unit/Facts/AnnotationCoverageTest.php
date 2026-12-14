@@ -28,9 +28,11 @@ use function preg_match_all;
 use function spl_object_id;
 use function sprintf;
 
-// A doc tag naming a variable is annotated at the node PHP-Parser hands the comment to, wherever the body evaluates
-// it: a statement, an expression, an argument, an array or list item, a match arm, a parameter or closure use, a
-// static or global variable, a branch, a case, a catch or finally.
+/**
+ * A doc tag naming a variable is annotated at the node PHP-Parser hands the comment to, wherever the body evaluates
+ * it: a statement, an expression, an argument, an array or list item, a match arm, a parameter or closure use, a
+ * static or global variable, a branch, a case, a catch or finally.
+ */
 final class AnnotationCoverageTest extends TestCase
 {
 

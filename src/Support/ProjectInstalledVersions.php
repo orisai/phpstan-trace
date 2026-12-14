@@ -9,9 +9,11 @@ use function realpath;
 use function strlen;
 use function strncmp;
 
-// Composer\InstalledVersions answers from the FIRST registered install that knows a package, and
-// PHPStan's phar registers its own bundled dependencies (nette/di, nette/utils, ...) before the
-// analysed project's. The install an extension belongs to is the one that lists its package.
+/**
+ * Composer\InstalledVersions answers from the FIRST registered install that knows a package, and
+ * PHPStan's phar registers its own bundled dependencies (nette/di, nette/utils, ...) before the
+ * analysed project's. The install an extension belongs to is the one that lists its package.
+ */
 final class ProjectInstalledVersions
 {
 
@@ -42,7 +44,7 @@ final class ProjectInstalledVersions
 		$this->rootInstallPath = $rootInstallPath;
 	}
 
-	// The install listing the package.
+	/** The install listing the package. */
 	public static function get(string $package): self
 	{
 		return self::$instances[$package] ??= self::fromRawData(InstalledVersions::getAllRawData(), $package);
@@ -70,7 +72,7 @@ final class ProjectInstalledVersions
 		return new self([], null);
 	}
 
-	// The directory of the root composer.json, null when the install does not name it.
+	/** The directory of the root composer.json, null when the install does not name it. */
 	public function getRootInstallPath(): ?string
 	{
 		return $this->rootInstallPath;
@@ -104,8 +106,10 @@ final class ProjectInstalledVersions
 		return is_string($reference) ? $reference : null;
 	}
 
-	// The installed package whose install root is or holds the path (the deepest one), never the
-	// root package: a file of the project itself is first-party.
+	/**
+	 * The installed package whose install root is or holds the path (the deepest one), never the
+	 * root package: a file of the project itself is first-party.
+	 */
 	public function packageContaining(string $file): ?string
 	{
 		$real = realpath($file);

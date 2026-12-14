@@ -40,13 +40,15 @@ use const T_NAME_QUALIFIED;
 use const T_NAME_RELATIVE;
 use const T_STRING;
 
-// What a file's tokens say (SourceTokenDigest, ClassLikeDeclarations), kept per file under the hash of the content
-// they were read from: a run tokenises only the files whose content it has not seen. The token ids differ between
-// PHP versions, so each version keeps its own store.
+/**
+ * What a file's tokens say (SourceTokenDigest, ClassLikeDeclarations), kept per file under the hash of the content
+ * they were read from: a run tokenises only the files whose content it has not seen. The token ids differ between
+ * PHP versions, so each version keeps its own store.
+ */
 final class TokenFactsStore
 {
 
-	// Bumped whenever SourceTokenDigest or ClassLikeDeclarations answer differently for the same tokens.
+	/** Bumped whenever SourceTokenDigest or ClassLikeDeclarations answer differently for the same tokens. */
 	public const FORMAT_VERSION = 1;
 
 	private ?string $directory;
@@ -86,8 +88,10 @@ final class TokenFactsStore
 		return $this->factsOf($file)[1];
 	}
 
-	// Whether the file names the symbol (lowercased) anywhere in its code: an over-approximation, a name in a namespace or
-	// a use statement counts too.
+	/**
+	 * Whether the file names the symbol (lowercased) anywhere in its code: an over-approximation, a name in a namespace or
+	 * a use statement counts too.
+	 */
 	public function mentions(string $file, string $lowercaseName): bool
 	{
 		return strpos($this->factsOf($file)[2], "\n" . $lowercaseName . "\n") !== false;

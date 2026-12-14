@@ -30,10 +30,12 @@ use function mt_srand;
 use function sprintf;
 use function str_repeat;
 
-// Small generated bodies with `new`, aliases, clones, property writes and reads, branches and loops, run for every
-// input; at each marker the objects the variables and their properties hold (spl_object_id, the site that created
-// them, whether the latest of it) are compared with identitiesAt(), mustAlias(), mayAlias(), and between consecutive
-// markers of a run with modifiedBetween() (the same object, its properties unchanged when NEVER modified).
+/**
+ * Small generated bodies with `new`, aliases, clones, property writes and reads, branches and loops, run for every
+ * input; at each marker the objects the variables and their properties hold (spl_object_id, the site that created
+ * them, whether the latest of it) are compared with identitiesAt(), mustAlias(), mayAlias(), and between consecutive
+ * markers of a run with modifiedBetween() (the same object, its properties unchanged when NEVER modified).
+ */
 final class ObjectDifferentialTest extends TestCase
 {
 

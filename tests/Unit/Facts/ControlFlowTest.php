@@ -365,9 +365,9 @@ final class ControlFlowTest extends TestCase
 		self::assertSame($flow, VariableEffects::of($body)->flow());
 	}
 
-	// The writes reaching the variable each `echo $name;` prints, in order; with a second name, the echoes of it.
-
 	/**
+	 * The writes reaching the variable each `echo $name;` prints, in order; with a second name, the echoes of it.
+	 *
 	 * @return list<string>
 	 */
 	private static function reaching(string $code, string $name = 'x', ?string $second = null): array
@@ -391,9 +391,9 @@ final class ControlFlowTest extends TestCase
 		return $answers;
 	}
 
-	// The writes reaching each read of `$x` the code makes outside an echo, in the order of the reads' statements.
-
 	/**
+	 * The writes reaching each read of `$x` the code makes outside an echo, in the order of the reads' statements.
+	 *
 	 * @return list<string>
 	 */
 	private static function reachingReads(string $code): array

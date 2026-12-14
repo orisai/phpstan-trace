@@ -15,8 +15,10 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Identifier;
 use function assert;
 
-// A domain reading a statement's assignments and calls where they run (PositionEffects): a call of render() in a split
-// statement is marked `render:after <marks>` and `rendered`, every call told is counted.
+/**
+ * A domain reading a statement's assignments and calls where they run (PositionEffects): a call of render() in a split
+ * statement is marked `render:after <marks>` and `rendered`, every call told is counted.
+ */
 final class PositionAssignmentHooks implements TraceHooks, TerminatingOperations, ConditionOutcomes, PositionEffects
 {
 

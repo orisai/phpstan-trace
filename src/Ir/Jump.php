@@ -35,7 +35,7 @@ final class Jump implements Node
 		$this->thrown = $thrown;
 	}
 
-	// The class a throw throws, when it is created in place.
+	/** The class a throw throws, when it is created in place. */
 	public function getThrown(): ?string
 	{
 		return $this->thrown;

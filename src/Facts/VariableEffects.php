@@ -23,11 +23,13 @@ use function ltrim;
 use function spl_object_id;
 use function strtolower;
 
-// The effects of a body on its local variables in evaluation order (the syntax tier: no scope), computed once per body
-// node and analysed PHP version and kept on the node, so they live as long as the parsed file. The entry (point 0)
-// binds the parameters and what a closure or an arrow function captures; a function-like declared inside the body is a
-// body of its own. Without a PHP version an effect whose existence depends on it (`assert('…')` below PHP 8) is
-// possible.
+/**
+ * The effects of a body on its local variables in evaluation order (the syntax tier: no scope), computed once per body
+ * node and analysed PHP version and kept on the node, so they live as long as the parsed file. The entry (point 0)
+ * binds the parameters and what a closure or an arrow function captures; a function-like declared inside the body is a
+ * body of its own. Without a PHP version an effect whose existence depends on it (`assert('…')` below PHP 8) is
+ * possible.
+ */
 final class VariableEffects
 {
 
@@ -173,11 +175,12 @@ final class VariableEffects
 	}
 
 	/**
+	 * The facts of one body: a shallow clone of a method (PHPStan analyses a trait method as one, per using class) shares
+	 * its statements and gets the facts of the node they were built for.
+	 *
 	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $node
 	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format), null when unknown
 	 */
-	// One body has one set of facts: a shallow clone of a method (PHPStan analyses a trait method as one, per using
-	// class) shares its statements and gets the facts of the node they were built for.
 	public static function of($node, ?int $phpVersionId = null): self
 	{
 		$key = $phpVersionId ?? 0;
@@ -210,11 +213,11 @@ final class VariableEffects
 		return $effects;
 	}
 
-	// The facts of statements no function-like holds (a file's top level), the body of a function named `{main}` holding
-	// exactly them: one per list and PHP version, kept on its first statement, so the consumers of one parsed file share
-	// them (ScopeFeed::completeFile(), a ScopePass over ScopeWalks::ofFile()).
-
 	/**
+	 * The facts of statements no function-like holds (a file's top level), the body of a function named `{main}` holding
+	 * exactly them: one per list and PHP version, kept on its first statement, so the consumers of one parsed file share
+	 * them (ScopeFeed::completeFile(), a ScopePass over ScopeWalks::ofFile()).
+	 *
 	 * @param array<Stmt> $stmts
 	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format), null when unknown
 	 */
@@ -237,7 +240,7 @@ final class VariableEffects
 		return self::of($main, $phpVersionId);
 	}
 
-	// Whether two function-like nodes are one body: the same node, or a shallow clone of a method sharing its statements.
+	/** Whether two function-like nodes are one body: the same node, or a shallow clone of a method sharing its statements. */
 	public static function sameBody(Node $one, Node $other): bool
 	{
 		return $one === $other
@@ -310,9 +313,9 @@ final class VariableEffects
 		return ($this->points[$point->getId()] ?? null) === $point ? $this->byPoint[$point->getId()] : [];
 	}
 
-	// The effects naming the variable and those on every variable or on one named at run time.
-
 	/**
+	 * The effects naming the variable and those on every variable or on one named at run time.
+	 *
 	 * @return list<VariableEffect>
 	 */
 	public function effectsOn(string $name): array
@@ -327,9 +330,9 @@ final class VariableEffects
 		return $effects;
 	}
 
-	// The effects of consecutive statements of the body, in the order they are given.
-
 	/**
+	 * The effects of consecutive statements of the body, in the order they are given.
+	 *
 	 * @param array<Stmt> $stmts
 	 * @return list<VariableEffect>
 	 */
@@ -348,9 +351,11 @@ final class VariableEffects
 		return array_slice($this->effects, $first[0], $last[1] - $first[0]);
 	}
 
-	// The order the body runs its effects in: reaching writes, what reaches what, what changes between, how it ends.
-	// With assumptions, an operation they state as terminating (CallEffect::terminating(): a call, `new`, a clone, an
-	// include, an eval) ends its path there: a stopping point that throws the stated class to the catches around it.
+	/**
+	 * The order the body runs its effects in: reaching writes, what reaches what, what changes between, how it ends.
+	 * With assumptions, an operation they state as terminating (CallEffect::terminating(): a call, `new`, a clone, an
+	 * include, an eval) ends its path there: a stopping point that throws the stated class to the catches around it.
+	 */
 	public function flow(?Assumptions $assumptions = null): ControlFlow
 	{
 		$terminations = $assumptions !== null ? $this->terminations($assumptions) : [];
@@ -422,9 +427,9 @@ final class VariableEffects
 		return $terminations;
 	}
 
-	// A call the scope says never returns: it exits (no catch, no finally block) or throws an exception of any class.
-
 	/**
+	 * A call the scope says never returns: it exits (no catch, no finally block) or throws an exception of any class.
+	 *
 	 * @return array{Node, string, int, null, list<int>, list<array{int, int}>}
 	 *
 	 * @internal
@@ -436,11 +441,11 @@ final class VariableEffects
 		return [$call, StoppingPoint::NEVER_CALL, $caught, null, $targets, $edges];
 	}
 
-	// Where an operation throwing the classes (null: any; empty: none, it exits) goes: the catches of the tries around it
-	// each class may be taken by, until every class is surely taken; a finally block on the way, whose end goes on
-	// outwards; the body's exit when a class may leave the body or the operation may exit (which runs no finally).
-
 	/**
+	 * Where an operation throwing the classes (null: any; empty: none, it exits) goes: the catches of the tries around it
+	 * each class may be taken by, until every class is surely taken; a finally block on the way, whose end goes on
+	 * outwards; the body's exit when a class may leave the body or the operation may exit (which runs no finally).
+	 *
 	 * @param list<ThrownClass>|null $classes
 	 * @return array{int, list<int>, list<array{int, int}>} how surely a catch of the body takes it, the blocks it
 	 *     goes to, the edges from the ends of the finally blocks it runs
@@ -575,8 +580,10 @@ final class VariableEffects
 		return $tier;
 	}
 
-	// How surely a catch of the body takes what the node throws: by the class's name, as a throw at the syntax tier;
-	// without a class it may exit, so not even a Throwable catch takes it surely.
+	/**
+	 * How surely a catch of the body takes what the node throws: by the class's name, as a throw at the syntax tier;
+	 * without a class it may exit, so not even a Throwable catch takes it surely.
+	 */
 	private function caught(Node $node, ?string $class): int
 	{
 		$class = $class !== null ? strtolower($class) : null;
@@ -605,8 +612,10 @@ final class VariableEffects
 		return $caught;
 	}
 
-	// The statements holding each node the body evaluates: the lists and indexes from the body to it, the loops and
-	// tries around it.
+	/**
+	 * The statements holding each node the body evaluates: the lists and indexes from the body to it, the loops and
+	 * tries around it.
+	 */
 	public function structure(): Structure
 	{
 		return $this->structure ??= new Structure(
@@ -617,9 +626,11 @@ final class VariableEffects
 		);
 	}
 
-	// The objects the body names at the syntax tier: what each place may hold where, aliases, what modifies them,
-	// escapes, copies; with assumptions, what a domain says its calls do (Assumptions::withCall()) replaces the core's
-	// defaults (a call of unknown effect). The scope tier's: scope()->objects().
+	/**
+	 * The objects the body names at the syntax tier: what each place may hold where, aliases, what modifies them,
+	 * escapes, copies; with assumptions, what a domain says its calls do (Assumptions::withCall()) replaces the core's
+	 * defaults (a call of unknown effect). The scope tier's: scope()->objects().
+	 */
 	public function objects(?Assumptions $assumptions = null): ObjectFacts
 	{
 		$key = $assumptions !== null ? spl_object_id($assumptions) : 0;
@@ -634,7 +645,7 @@ final class VariableEffects
 		return $objects;
 	}
 
-	// The scope tier of these facts: what a PHPStan walk feeds (ScopeFeed) and the answers with it.
+	/** The scope tier of these facts: what a PHPStan walk feeds (ScopeFeed) and the answers with it. */
 	public function scope(): ScopeFacts
 	{
 		return $this->scope ??= new ScopeFacts($this);
@@ -689,12 +700,12 @@ final class VariableEffects
 		return new ControlFlow($this->node, $effects, $this->flowData, $scope, $terminations);
 	}
 
-	// The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates
-	// (a statement, an expression, an argument, an item, a match arm, a parameter, a closure use, a branch), in
-	// evaluation order: the point's node is the node carrying the comment, whose position the flow knows. A mention
-	// that types the variable there, neither a read nor a write; what it means is the consumer's.
-
 	/**
+	 * The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates
+	 * (a statement, an expression, an argument, an item, a match arm, a parameter, a closure use, a branch), in
+	 * evaluation order: the point's node is the node carrying the comment, whose position the flow knows. A mention
+	 * that types the variable there, neither a read nor a write; what it means is the consumer's.
+	 *
 	 * @return list<VariableEffect>
 	 */
 	public function annotations(): array
@@ -702,9 +713,9 @@ final class VariableEffects
 		return $this->annotations;
 	}
 
-	// The effects of the body on variables of the global scope: through `$GLOBALS` and by `global`.
-
 	/**
+	 * The effects of the body on variables of the global scope: through `$GLOBALS` and by `global`.
+	 *
 	 * @return list<VariableEffect>
 	 */
 	public function globals(): array
@@ -712,9 +723,9 @@ final class VariableEffects
 		return $this->globals;
 	}
 
-	// The function-likes declared in the body, in order, without the bodies nested in them; nothing is computed.
-
 	/**
+	 * The function-likes declared in the body, in order, without the bodies nested in them; nothing is computed.
+	 *
 	 * @return list<Declaration>
 	 */
 	public function declarations(): array
@@ -722,11 +733,11 @@ final class VariableEffects
 		return $this->declarations;
 	}
 
-	// The function-likes of the body holding the span of file positions, outermost first, through the declarations of
-	// each (a method of a class the body declares, then a closure of the method): what a position of a file's top level
-	// belongs to. Computes the facts of each declaration holding it.
-
 	/**
+	 * The function-likes of the body holding the span of file positions, outermost first, through the declarations of
+	 * each (a method of a class the body declares, then a closure of the method): what a position of a file's top level
+	 * belongs to. Computes the facts of each declaration holding it.
+	 *
 	 * @return list<Declaration>
 	 */
 	public function declarationsAt(int $start, int $end): array
@@ -741,10 +752,10 @@ final class VariableEffects
 		return [];
 	}
 
-	// The call sites of the body (functions, methods, static methods, `new`), in the order the calls run; those of the
-	// function-likes it declares are theirs.
-
 	/**
+	 * The call sites of the body (functions, methods, static methods, `new`), in the order the calls run; those of the
+	 * function-likes it declares are theirs.
+	 *
 	 * @return list<Call>
 	 */
 	public function calls(): array
@@ -765,9 +776,9 @@ final class VariableEffects
 		return $closures;
 	}
 
-	// The closures and arrow functions created while computing a place the statements write (`$a[fn () => 1] = 2`).
-
 	/**
+	 * The closures and arrow functions created while computing a place the statements write (`$a[fn () => 1] = 2`).
+	 *
 	 * @param array<Stmt> $stmts
 	 * @return list<self>
 	 */
