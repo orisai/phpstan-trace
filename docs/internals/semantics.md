@@ -97,7 +97,8 @@ A direct variable argument is a possible read at the syntax tier because a by-re
   closures, arrow functions and property hooks, in walk order, without the bodies nested in them; `Declaration::effects()`
   builds a body when asked. Closures of constant expressions (attributes, property defaults, class constants, enum
   cases, parameter defaults) are listed with `getConstantExpression()` and never walked as code: a parameter default
-  is the function-like's own, the rest the declaring body's. `declarationsAt($start, $end)`: the function-likes holding
+  (and a parameter's attribute) is the function-like's own, since it runs when the function-like is called; the rest
+  is the declaring body's. A promoted property's hooks follow their constructor. `declarationsAt($start, $end)`: the function-likes holding
   a span of file positions, outermost first.
 - **Calls.** `calls()`: every call site (`Call`): kind, node, callee, name, the function candidates in PHP's order
   (`N\f`, then `f`), the class of a static call or `new` (resolved; `self`/`static`/`parent` as written), arguments with
@@ -136,8 +137,9 @@ variable with literal names). Unsound today (a certain answer can be wrong): the
 ### Control flow
 
 `VariableEffects::flow(?Assumptions)` (`ControlFlow`), built in the same pass. Blocks of effects run in order; each has
-successors and, inside a try, the handler an exception goes to. Every statement and expression has a position before
-and after it.
+successors and, inside a try, the handler an exception goes to; a position is a block and how many of its effects
+ran. Every statement and expression has a position before and after it. The syntax tier evaluates no condition (each
+branch may run) and knows no never-returning call; [the scope tier](#the-scope-tier) decides both.
 
 | Construct | Flow |
 |---|---|
@@ -230,8 +232,10 @@ syntax tier. With nothing fed it answers as the syntax tier. `ScopeFacts::effect
   the left side of `&&`, `||`, `and`, `or`, `??` (set and not null: the right side is dead), a `while`'s, `do-while`'s
   and `for`'s last condition, a `match` arm (identical to the subject), a `switch` case (loose equality). The scope
   tier removes the edges of an outcome never taken: writes in a dead arm reach nothing, a `never` call inside one ends
-  nothing. `instanceof` is a condition like any other. Not decided: nullsafe short-circuits, `??=`, `assert()`'s
-  branch, and a `for` with an initialisation's first iteration (no public node carries the scope after it).
+  nothing. `instanceof` is a condition like any other. Not decided: nullsafe short-circuits, `??=`, and a `for` with
+  an initialisation's first iteration (no public node carries the scope after it). `assert()` has nothing to decide:
+  whether it runs is `zend.assertions`, a runtime setting; the code after it is entered on its condition true, as
+  PHPStan narrows ([branch outcomes](#branch-outcomes)).
 - **Loops that run.** A `while` is decided at its statement's scope, a `for` only without initialisation, a `foreach` by
   `isIterableAtLeastOnce()`. A loop that never runs loses the way into its body; one whose first iteration surely runs
   gets, in the scoped flow only, a copy of its head blocks for the entry whose way past the body is removed (a position
@@ -246,7 +250,10 @@ syntax tier. With nothing fed it answers as the syntax tier. `ScopeFacts::effect
 - **Asking.** An answer is a function of what was fed when it is asked; a query mid-walk sees the parts not reached yet
   at the syntax tier (sound, less precise). Feed the whole walk, then ask: `ScopeFacts::complete()`/`isComplete()`
   mark it, `ScopeFeed` at PHPStan's return statements node of a function-like; a file's top level has no such node in
-  PHPStan, so its consumer calls `ScopeFeed::completeFile($stmts, $facts)` when its walk returned.
+  PHPStan (`FileNode` comes before the walk, `ExecutionEndNode` and the return statements nodes end function-likes
+  only), so its consumer calls `ScopeFeed::completeFile($stmts, $facts)` when its walk returned: the facts of exactly
+  these statements (`ofStatements()`) and the closures and arrow functions they declare; the functions and classes
+  they declare are bodies of their own.
 - **Store keys.** `isScoped()` and `digest()` (what was fed, by file positions and canonical keys) are part of the key
   of anything stored from scope-tier answers, beside `Assumptions::digest()`; the dependents salt every core source,
   so the facts' format moves the keys with the code.
@@ -275,7 +282,8 @@ a body's facts. `run()` is `stage()` then `keep()`.
   the body's own left out), null when PHPStan threw; `ScopePass` returns them, accumulated per body
   (`ScopeFacts::dependencies()`), for the consumer's result cache.
 - **Trait methods.** PHPStan analyses a trait method once per using class; the facts of the method are fed from each.
-  The joined tier (what an asker not knowing the class reads) joins them in arrival order; `ScopeFacts::inContext($class)`
+  The joined tier (what an asker not knowing the class reads) is the join of every context fed so far, whatever the
+  order; `ScopeFacts::inContext($class)`
   is the tier one class's walks fed alone, null until a walk completed the body there (`''` a body's own context).
 - **AST lifetime.** The facts and the scope tier live on the body node, so a consumer parsing an AST itself must keep
   the node objects as long as it asks, never share one node between two sources, and feed and ask with the nodes it
@@ -287,8 +295,8 @@ a body's facts. `run()` is `stage()` then `keep()`.
 
 `VariableEffects::objects(?Assumptions)` and `ScopeFacts::objects(?Assumptions, ?bool $phpDocTypesAsCertain)`
 (`ObjectFacts`): one forward pass over the control flow to a fixpoint (`ObjectFlow`, internal), then a pass recording
-the state before every position and the events; queries are lookups. The state per path: the objects each variable may
-hold, the known elements of arrays (literal keys, `*` the others), objects' fields (unlisted: unknown), escaped objects,
+the state before every position and the events; queries are lookups and never evaluate syntax. The state per path:
+the objects each variable may hold (`-` for no object or undefined), the known elements of arrays (literal keys, `*` the others), objects' fields (unlisted: unknown), escaped objects,
 reference groups, variables bound outside, closures' by-reference captures.
 
 | Construct | Identity |
@@ -312,6 +320,12 @@ reference groups, variables bound outside, closures' by-reference captures.
 | `catch (E $e)`, `foreach ($unknown as $v)` | from outside (`CAUGHT`, `ITERATED`); iterating an object is a POSSIBLE CALL running unknown code |
 | `include`, `eval`, `extract()` | unknown code; the variables they may write hold an object from outside |
 | `goto` | open: anything anywhere |
+
+A `LocalObject` is created by the body (`NEW`, `CLONE`, `COPY`, `CHILD`, `FRESH_RESULT`, `CLOSURE`) or comes from
+outside (`THIS`, `PARAMETER`, `CAPTURED`, `RESULT`, `CAUGHT`, `ITERATED`, and `OPAQUE`: a value read from a place the
+body does not follow, such as a field of an object from outside, a global or a variable unknown code may have rebound).
+One from outside stands for the value whatever it is, possibly no object; a site's summary stands for the objects its
+earlier runs created, never one object.
 
 Queries: `identitiesAt($place, $at)` (`HeldObjects`: objects with tiers, `mayHoldOther()`, `single()`),
 `mustAlias()`/`mayAlias()` per pair (groups are not transitive under may-alias; two objects may be one only when both
@@ -367,6 +381,8 @@ default for a callee the call binds:
   handed callable does.
 - A list of only output, I/O, reads of global state, time, randomness, sleeping, warnings and the named global states
   holding no objects is `pure()`; `exit` and `writes-global.session` (a session handler runs) are not among them.
+  This is PHPStan's own reading for its pure functions, accepted although a warning may reach an error handler, I/O a
+  stream wrapper and output an output buffer's callback (`ScopeFeed::OBJECTLESS_EFFECTS`).
 - Otherwise the receiver is NEVER modified without `writes-this`, an argument NEVER without a write of its parameter;
   unknown code still runs.
 - A dynamic side-effects extension may answer more widely; their registry is internal and not asked.
@@ -399,7 +415,7 @@ Only a position that may throw leads into a try's catches; a quiet statement doe
 variable a literal write before it overwrote. `VariableEffectsBuilder::cannotThrow()` is a whitelist, sound by
 construction: a plain variable (not `$this`) assigned or `??=` a literal, `true`/`false`/`null`, a written
 `X::class`, or an array of these with literal keys; `$a = &$b`; `unset()` and `global` of plain variables; `static` of
-plain variables with such defaults; an empty statement. Not on it: a copy of a variable (an undefined one warns and a
+plain variables with such defaults; an empty statement. It matches what PHPStan gives no throw point. Not on it: a copy of a variable (an undefined one warns and a
 handler may throw), any constant (autoload), `static::class`, compound assignments, offsets, properties, conditions.
 The accepted gap: overwriting or unsetting a variable may run a throwing destructor, which PHPStan does not model
 either.
@@ -659,8 +675,9 @@ hand-written test doubles when they count, anonymous classes and enums), resolve
 dispatched as on an object of that class, and joins the paths. In an `open` project a subclass outside the scanned code
 is not read, so the call stays as before (strict), as for components' subclass evidence.
 
-- **Joins "opaque" too** (the call as before) when a concrete subclass is not reflected or still abstract, or a
-  generated or unknown double counts; without one `mayOverride()` is not asked again.
+- **Joins "opaque" too** (the call as before, `Composer::implemented()`) when a subclass's implementation cannot be
+  told: an anonymous class (never reflected by name), a class PHPStan does not reflect or whose implementation is
+  still abstract, a counted generated or unknown double; without one `mayOverride()` is not asked again.
 - **As before**: an `open` project, no `Finality` (the default: `Composer::followImplementations()` not called), no
   hierarchy answer (vendor, a class not declared once), no concrete subclass, past `Composer::MAX_IMPLEMENTATIONS` (16).
   A model (`TraceHooks::models()`) still wins on another receiver; a non-abstract method a subclass may override runs
@@ -678,7 +695,8 @@ A store replaces only where it certainly writes the one place it names; every ot
 - **A field store replaces** (`Values::assignment()`, `PathState::withFieldReplaced()`) when all hold: a plain `=` of a
   property named by an identifier; the receiver one id on the path, the traced object (`ValueId::ENTRY`) or an
   allocation whose `new` ran once on the path (`once`, not `many`); the object not escaped; the property declared on its
-  class, non-static, without hooks, the class without `__set()`. It stores the value as an assignment does
+  class, non-static, without hooks, the class without `__set()` (which runs instead where the property is
+  inaccessible or unset) (`Values::replaced()`). It stores the value as an assignment does
   (`Values::stored()`).
 - **It adds** everywhere else: two or more ids, an allocation whose `new` ran again, a clone (one id for every clone a
   statement makes), a domain's object, `__set()`, a hooked or undeclared property, an escaped object. A static property
