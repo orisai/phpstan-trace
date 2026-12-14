@@ -7,8 +7,7 @@ use function serialize;
 use function sha1;
 
 /**
- * Every IncludeResolver service, asked in order; a site none answers is the unknown answer, today's exposure of the
- * whole scope.
+ * Every IncludeResolver service, asked in order; a site none answers is the unknown answer, exposing the whole scope.
  *
  * @internal
  */

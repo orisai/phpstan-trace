@@ -50,11 +50,8 @@ use function strtolower;
 use const DIRECTORY_SEPARATOR;
 
 /**
- * One parse per file and one summary per method body for a tracing pass; the parsed nodes are kept, so a node
- * identity names the same file and method for as long as the summaries live. A file's functions are named by
- * their fully qualified names, and its top-level statements are a body of their own. Files inside the analysed
- * paths are parsed for the configured PHP version, every other file by the parser PHPStan reads vendor code with
- * (PHP 8); a file neither parses holds no bodies, so a call into it is one whose body is not read.
+ * One parse per file and one summary per method body for a tracing pass, the parsed nodes kept: a node identity names
+ * the same file and method for as long as the summaries live.
  */
 final class MethodSummaries
 {
@@ -87,7 +84,7 @@ final class MethodSummaries
 	private array $summaries = [];
 
 	/**
-	 * Kept so that no node created later takes the identity a summary is known by.
+	 * The summarised nodes, held so that no node created later takes the identity a summary is known by.
 	 *
 	 * @var array<int, ClassMethod|Function_|Closure|ArrowFunction>
 	 */
@@ -340,9 +337,8 @@ final class MethodSummaries
 	}
 
 	/**
-	 * Forgets the bodies and summaries read so far, all at once: a summary or collected value is keyed by its node's
-	 * identity, which another node may take once the first is freed. A file of the analysed paths is then kept by the
-	 * shared parse within its limits, every other one stays parsed: its parser keeps nothing.
+	 * Forgets the bodies and summaries read so far, all at once, as each is keyed by its node's identity, which another
+	 * node may take once the first is freed; the shared parse keeps a file of the analysed paths within its limits.
 	 */
 	public function release(): void
 	{

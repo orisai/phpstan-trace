@@ -14,10 +14,8 @@ use function is_string;
 use function strtolower;
 
 /**
- * A statement reaching the locals of its body by other means than their names: a variable variable, a function reading
- * or writing the scope (`extract()`, `compact()`, `get_defined_vars()`), code evaluated in it, which also reaches
- * `$this`, and a file included in it, which reaches what its IncludeResolver answer says. What it reaches is handed to
- * it; a local it may replace keeps what it held, which the statement was handed.
+ * A statement reaching the locals of its body by other means than their names: a variable variable, a scope function
+ * (`extract()`, `compact()`, `get_defined_vars()`), code evaluated in it (`$this` too) or a file included in it.
  *
  * @internal
  */

@@ -85,12 +85,8 @@ use const T_WHITESPACE;
 use const T_XOR_EQUAL;
 
 /**
- * What a file declares of the class hierarchy and what it doubles, read from its tokens: every class-like (anonymous
- * classes included) with its parent, interfaces, used traits, declared methods and constants, the properties its body
- * writes (WRITES) and accesses (ACCESSES), modifiers and whether it is declared conditionally; the literal class_alias() pairs (one with an
- * argument it cannot read is not read, as an eval is not); the classes test-double APIs are handed by name. Code that
- * cannot run is not read: the block of an `if (false)` / `if (0)`, and what follows an unconditional return or exit at
- * the top level of the file.
+ * What a file declares of the class hierarchy and what it doubles, read from its tokens in code that may run: every
+ * class-like with what it declares and writes, the literal class_alias() pairs, the classes test-double APIs are handed.
  *
  * @phpstan-type Method array{string, string, bool, bool, bool}
  * @phpstan-type Constant array{string, bool}
@@ -138,15 +134,14 @@ final class DeclarationScanner
 	private const SECOND_ARGUMENT_DOUBLES = ['namedmock' => true];
 
 	/**
-	 * The property a body may write, by name (`*` for a dynamic name): `->p` or `::$p` assigned (any assignment operator,
-	 * through offsets too), incremented or decremented, taken by reference (`&`), a `foreach` target, an element of a
-	 * destructuring (`[...] =`, `list(...)`) or a bare call argument (it may be passed by reference; `unset()` included).
+	 * The properties a body may write, by name (`*` for a dynamic name): assigned, incremented or decremented, taken by
+	 * reference, a `foreach` or destructuring target, or a bare call argument (`unset()` included).
 	 */
 	public const WRITES = 'writes';
 
 	/**
-	 * The property a body accesses at all, by name (`*` for a dynamic name): every `->p`, `?->p` or `::$p` that is no
-	 * method call, read or written; a write (WRITES) is an access.
+	 * The properties a body accesses at all, read or written, by name (`*` for a dynamic name): every `->p`, `?->p` or
+	 * `::$p` that is no method call.
 	 */
 	public const ACCESSES = 'accesses';
 

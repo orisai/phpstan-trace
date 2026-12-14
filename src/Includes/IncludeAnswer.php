@@ -5,11 +5,8 @@ namespace OriPhpstan\Trace\Includes;
 use function array_keys;
 
 /**
- * What an include site may do to the including scope. The targets are the files it may run (null: not known, an empty
- * list: none exists). The variables are the names of the locals the targets may read or write, transitively over what
- * they include into the same scope, `this` standing for `$this` (null: any local and `$this`). The dependencies are
- * the files whose content decided the answer, the targets among them: the trace reads them, so an answer kept by a
- * store is valid while they are unchanged.
+ * What an include site may do to the including scope; an answer kept by a store is valid while its dependencies are
+ * unchanged.
  */
 final class IncludeAnswer
 {
@@ -43,9 +40,10 @@ final class IncludeAnswer
 	}
 
 	/**
-	 * @param list<string>|null $targets
-	 * @param list<string>|null $variables
-	 * @param list<string> $dependencies
+	 * @param list<string>|null $targets the files the site may run; null: not known, an empty list: none exists
+	 * @param list<string>|null $variables the locals the targets may read or write, transitively over what they include
+	 *                                      into the same scope, `this` standing for `$this`; null: any local and `$this`
+	 * @param list<string> $dependencies the files whose content decided the answer, the targets among them
 	 */
 	public static function of(?array $targets, ?array $variables, array $dependencies = []): self
 	{

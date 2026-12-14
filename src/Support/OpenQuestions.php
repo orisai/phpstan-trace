@@ -9,14 +9,7 @@ use function count;
 
 /**
  * The questions the stores of one analysis are computing, shared by them: a question asked again while it is open, or
- * asked while another question of its cycle is open, is cut, its asker gets no answer. The questions of a cycle answer
- * each other as cut whichever of them is asked first, so no answer depends on the order of the asks; what was computed
- * before the cycle was known is provisional, kept by its store only until no question is open. A frame may be a
- * computation that is no question (a scope pass): it is never cut, and records what it consulted. A guard is a
- * computation that is no question but has no answer when it re-enters itself with no question asked in between
- * (guard()): its cut is its own, it joins no cycle, and what the frames above it computed with it cut is provisional
- * while it is open (taint reasons, valid()); re-entered through a question it runs again, nested, as it would where the
- * question is asked first, so the question's answer is the same whoever asked first.
+ * while another question of its cycle is open, is cut and its asker gets no answer.
  */
 final class OpenQuestions
 {
@@ -240,9 +233,7 @@ final class OpenQuestions
 
 	/**
 	 * Whether the value of the frame left last is the answer of its key for every asker in every order, so a store may
-	 * keep it across runs: it is not provisional, and nothing was cut beneath it but the frame's own question (its cut of
-	 * itself is a property of its key). The cuts of a completed cycle beneath it are absorbed by the member answering
-	 * with them (absorb()), the dependencies of every member in that answer.
+	 * keep it across runs: not provisional, and nothing cut beneath it but the frame's own question.
 	 */
 	public function lastStorable(?string $own = null): bool
 	{
@@ -270,11 +261,10 @@ final class OpenQuestions
 	}
 
 	/**
-	 * The questions of a completed cycle, cut while a member was computed: its answer is the same whoever asks first, so
-	 * for the open frame, which asked that member, they are no cut of its own. The caller passes only what leaving the
-	 * member raised (lastRaised()), never a cut the open frame met itself.
+	 * Takes the questions of a completed cycle, cut while a member was computed, as no cut of the open frame's own: the
+	 * member's answer is the same whoever asks first.
 	 *
-	 * @param list<string> $keys
+	 * @param list<string> $keys only what leaving the member raised (lastRaised()), never a cut the open frame met itself
 	 */
 	public function absorb(array $keys): void
 	{
@@ -285,9 +275,8 @@ final class OpenQuestions
 	}
 
 	/**
-	 * Computes as if no question were open, the cycles known: a member of a cycle asked to complete the cycle is answered
-	 * as where it is asked first. The frames open here record nothing of it, and what they computed before is valid for
-	 * one generation, which ends here.
+	 * Computes as if no question were open, the cycles known; the frames open here record nothing of it, and the
+	 * generation of what they computed before ends here.
 	 *
 	 * @template T
 	 * @param callable(): T $compute
@@ -326,8 +315,8 @@ final class OpenQuestions
 	}
 
 	/**
-	 * An answer computed earlier with these questions cut, reused by the open frame: the frame depends on them as if it
-	 * had cut them itself.
+	 * Records that the open frame reuses an answer computed with these questions cut: it depends on them as if it had cut
+	 * them itself.
 	 *
 	 * @param list<string> $cut
 	 */
@@ -344,10 +333,9 @@ final class OpenQuestions
 	}
 
 	/**
-	 * Why the frame left last is provisional: a cycle, or the guards open beneath it that were cut above them; empty
-	 * when it is not.
+	 * Why the frame left last is provisional: a cycle, or the guards open beneath it that were cut above them.
 	 *
-	 * @return list<string>
+	 * @return list<string> empty when it is not provisional
 	 */
 	public function lastTaint(): array
 	{
@@ -355,7 +343,7 @@ final class OpenQuestions
 	}
 
 	/**
-	 * A provisional value reused by the open frame makes what the frame computes provisional too, for the same reasons.
+	 * Makes what the open frame computes provisional, for the reasons of a provisional value it reused.
 	 *
 	 * @param list<string> $reasons
 	 */
@@ -368,10 +356,8 @@ final class OpenQuestions
 	}
 
 	/**
-	 * A value of a frame of the open questions, computed once more where it came out provisional with no question open:
-	 * the cycle that made it so is known by then, so the second computation cuts its members at their first ask. The
-	 * second value is the answer whatever it is, so a computation runs at most twice (a provisional value is kept only
-	 * within its generation, which ends as the computation leaves the outermost frame).
+	 * A value of a frame of the open questions, computed once more where it came out provisional with no question open;
+	 * the second value is the answer whatever it is.
 	 *
 	 * @template T
 	 * @param callable(): array{T, bool} $attempt

@@ -41,9 +41,8 @@ use const T_NAME_RELATIVE;
 use const T_STRING;
 
 /**
- * What a file's tokens say (SourceTokenDigest, ClassLikeDeclarations), kept per file under the hash of the content
- * they were read from: a run tokenises only the files whose content it has not seen. The token ids differ between
- * PHP versions, so each version keeps its own store.
+ * What a file's tokens say (SourceTokenDigest, ClassLikeDeclarations), kept per file under the hash of the content they
+ * were read from; each PHP version keeps its own store, as the token ids differ between versions.
  */
 final class TokenFactsStore
 {

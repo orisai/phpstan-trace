@@ -13,14 +13,8 @@ use function spl_autoload_functions;
 use function sprintf;
 
 /**
- * PHPStan 2.2 defers %bootstrapFiles% until right before the analysis, but
- * ResultCacheManager::restore() already parses every changed file to compare exported nodes. A
- * .latte parse resolves {templateType} through runtime class_exists(), so a class made loadable by
- * a bootstrap-registered autoloader is unknown in that early parse, and the memoized result (this
- * process, or a worker forked from it) then disagrees with a cold run. require_once keeps the
- * later PHPStan run of the same files a no-op. Without the runner's publishing hook the files are
- * left to PHPStan: loading them here would register their autoloaders before PHPStan snapshots
- * spl_autoload_functions(), and BetterReflection would never learn about them.
+ * Loads PHPStan's bootstrapFiles before the result cache is restored, publishing their autoloaders through the
+ * bootstrap runner's hook; without the hook it leaves them to PHPStan.
  */
 final class BootstrapFilesLoader
 {

@@ -68,10 +68,9 @@ final class Loop implements Node
 
 	/**
 	 * What runs after each run of the body, continue included, before the condition decides on the next: a for loop's
-	 * step expressions and conditions, a while or do loop's condition; null for a foreach. Without a condition (`for
-	 * (;;)`) the loop is left only by a jump.
+	 * step expressions and conditions, a while or do loop's condition.
 	 *
-	 * @return list<Node>|null
+	 * @return list<Node>|null null for a foreach; without a condition (`for (;;)`) the loop is left only by a jump
 	 */
 	public function getStep(): ?array
 	{

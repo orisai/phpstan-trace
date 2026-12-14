@@ -15,11 +15,7 @@ use function sha1;
 
 /**
  * The container of the PHPStan process a SpawnedRunner spawns from, as a subprocess builds it again: the arguments of
- * PHPStan's ContainerFactory::create() its command line gave (the analysed paths of the command line, the paths of the
- * configuration, the level, the autoload file, the baseline generated, the files of editor mode), all of them its
- * parameters, and a digest of all its parameters but the environment. The diagnose command of the subprocess builds
- * the container its options give; where that one differs, the subprocess builds this one, and refuses a container
- * whose digest differs.
+ * PHPStan's ContainerFactory::create() its command line gave, and a digest of all its parameters but the environment.
  *
  * @phpstan-type Arguments array{
  *     currentWorkingDirectory: string,
@@ -103,11 +99,10 @@ final class SpawnedContainer
 	}
 
 	/**
-	 * What to put into the environment of this process (null removes a variable) for a process it starts to inherit the
-	 * environment the container was built in, which names its compiled class; the variables PHPStan leaves out of a
-	 * container stay as they are.
+	 * What to put into the environment of this process for a process it starts to inherit the environment the container
+	 * was built in, which names its compiled class; the variables PHPStan leaves out of a container stay as they are.
 	 *
-	 * @return array<string, string|null>
+	 * @return array<string, string|null> null removes a variable
 	 */
 	public function environmentChanges(): array
 	{

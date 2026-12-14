@@ -20,9 +20,8 @@ use function strtolower;
 use const SORT_STRING;
 
 /**
- * The internal functions, classes and constants PHPStan reflects from the running PHP because its stubs lack them
- * (spx_profiler_stop() is unknown without the spx extension and mixed with it); every other internal symbol is
- * reflected from the stubs, whichever extensions are loaded. Lowercased: a mention is matched case-insensitively.
+ * The internal functions, classes and constants, lowercased, PHPStan reflects from the running PHP because its stubs
+ * lack them; every other internal symbol is reflected from the stubs, whichever extensions are loaded.
  *
  * @internal
  */
@@ -80,10 +79,9 @@ final class RuntimeOnlySymbols
 	}
 
 	/**
-	 * Every name the stubs declare, in any extension version. Null where the map cannot be found: then every internal
-	 * symbol counts.
+	 * Every name the stubs declare, in any extension version.
 	 *
-	 * @return array<string, true>|null
+	 * @return array<string, true>|null null where the map cannot be found: then every internal symbol counts
 	 */
 	private static function stubbed(): ?array
 	{

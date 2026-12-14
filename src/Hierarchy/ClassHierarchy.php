@@ -46,14 +46,8 @@ use const PATH_SEPARATOR;
 use const SORT_STRING;
 
 /**
- * The class hierarchy of the scanned files (ScannedFiles): for a class, the classes declared to extend it, directly or
- * transitively, through a literal class_alias() too, anonymous classes included, the methods each of them declares
- * (own, aliased from a trait, from the traits it uses), and the test doubles of it. Built once per run in the main
- * process, before any worker starts (ClassHierarchyMetaExtension); the workers read that build from a snapshot the main
- * process names to them: to PHPStan's spawned workers in an ini file of a directory it adds to PHP_INI_SCAN_DIR, which
- * PHPStan keeps out of the key of its container, to a SpawnedRunner's subprocesses on their PHP command line.
- * A subclass declared in test code (TestCode::isTest()) is a hand-written test double: kept apart from the production
- * subclasses, as the generated doubles (DeclarationScanner::DOUBLES) are.
+ * The class hierarchy of the scanned files (ScannedFiles), built once per run in the main process and read by the
+ * workers from a snapshot it names to them: for a class, its subclasses with what they declare, and its test doubles.
  *
  * @phpstan-type Declaration array{file: string, test: bool, class: ClassLike}
  * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, byFile: array<string, array<string, true>>, children: array<string, list<int>>, aliases: array<string, string>, aliasNames: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
@@ -128,9 +122,8 @@ final class ClassHierarchy
 	}
 
 	/**
-	 * Builds the index in this process and names its snapshot in the environment of the processes it starts. The snapshot
-	 * is named by the digest of what the build read (the scanned files, their content and whether each is test code), so
-	 * a run whose inputs did not change reuses the file the previous one wrote.
+	 * Builds the index in this process and names its snapshot, named by the digest of what the build read, in the
+	 * environment of the processes it starts.
 	 */
 	public function prepare(): void
 	{
@@ -268,7 +261,7 @@ final class ClassHierarchy
 
 	/**
 	 * What resolving the name reads: the names it resolves through to its original, as spelled, and the aliases of that
-	 * original. It moves when an alias for or of the name appears or goes.
+	 * original; it moves when an alias for or of the name appears or goes.
 	 */
 	public function aliasDigest(string $class): string
 	{
@@ -300,10 +293,10 @@ final class ClassHierarchy
 	}
 
 	/**
-	 * The named class-likes the file declares in code that may run (lowercase), null where the index did not read the
-	 * file (not scanned, unreadable): a declaration under `if (false)` or after a top-level `return` is none.
+	 * The named class-likes the file declares in code that may run (lowercase): a declaration under `if (false)` or after
+	 * a top-level `return` is none.
 	 *
-	 * @return list<string>|null
+	 * @return list<string>|null null where the index did not read the file (not scanned, unreadable)
 	 */
 	public function declaredIn(string $file): ?array
 	{
@@ -316,10 +309,9 @@ final class ClassHierarchy
 
 	/**
 	 * The members a trait declared in the scanned files provides (its own methods, aliases and constants, the properties
-	 * its body writes, and those of the traits it uses), and the traits it uses the index does not know; null when the
-	 * trait is not declared exactly once.
+	 * its body writes, and those of the traits it uses), and the traits it uses the index does not know.
 	 *
-	 * @return TraitMembers|null
+	 * @return TraitMembers|null null when the trait is not declared exactly once
 	 */
 	public function traitMembers(string $trait): ?array
 	{
@@ -731,9 +723,8 @@ final class ClassHierarchy
 	}
 
 	/**
-	 * $runsParent: whether constructing the parent runs the asked class's constructor.
-	 *
 	 * @param Declaration $declaration
+	 * @param bool $runsParent whether constructing the parent runs the asked class's constructor
 	 * @return Subclass
 	 */
 	private function subclass(array $declaration, bool $runsParent): array

@@ -5,9 +5,8 @@ namespace OriPhpstan\Trace\Includes;
 use PhpParser\Node\Expr\Include_;
 
 /**
- * An include expression as the trace meets it: the file it is written in, its line and the byte offset of the include
- * expression in that file (where the `include` keyword starts), its kind, and whether it runs in the file's top-level
- * code rather than in a function, a method or a closure.
+ * An include expression as the trace meets it: its file, line and byte offset (where the `include` keyword starts), its
+ * kind, and whether it runs in the file's top-level code rather than in a function, a method or a closure.
  */
 final class IncludeSite
 {

@@ -6,8 +6,7 @@ use function sprintf;
 
 /**
  * Whether no other code can replace a class (no subclass), a method of it (no override) or a constant of it (no
- * redeclaration): by the `final` keyword, or in a closed project because no scanned file declares a subclass (overriding
- * the method, redeclaring the constant) and, when test doubles count, none doubles it.
+ * redeclaration), and why.
  */
 final class FinalityAnswer
 {

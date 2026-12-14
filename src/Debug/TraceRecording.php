@@ -61,9 +61,8 @@ use function substr;
 use function trim;
 
 /**
- * The trace a dumpTrace() call asks for: a domain of its own following the objects of the dumped expression's classes,
- * which records on each path what happens to them (TraceHistory) and, beside the paths, what each event was, how each
- * call resolved and where each object came from. It also observes the paths reaching the dump call.
+ * The trace a dumpTrace() call asks for: a domain following the objects of the dumped expression's classes, recording
+ * on each path what happens to them (TraceHistory), what each event was, how each call resolved and where each came from.
  *
  * @phpstan-type Event array{seq: int, where: string, text: string, ids: array<string, true>, frame: string, context: list<string>, call: CallLike|null}
  *
@@ -580,9 +579,8 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 	}
 
 	/**
-	 * A vendor body no model replaces is not read: the dump follows what first-party code does with an object, and a
-	 * domain answers a vendor call by its own models. The call skipped is the one the composer dispatches right after
-	 * telling the hooks it reaches it (beforeCall()).
+	 * Whether the call is skipped: a vendor body no model replaces is not read. The call is the one the composer
+	 * dispatches right after telling the hooks it reaches it (beforeCall()).
 	 */
 	public function skipsCall(ReflectionMethod $target, Frame $frame): bool
 	{

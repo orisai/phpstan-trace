@@ -4,8 +4,7 @@ namespace OriPhpstan\Trace\Includes;
 
 /**
  * What an outside party knows of an include site: the files it may run and the locals of the including scope they may
- * reach (docs/internals/tracing.md#includes). A service tagged orisai.trace.includeResolver; the first one
- * answering a site decides, none answering is the unknown answer.
+ * reach. A service tagged orisai.trace.includeResolver; the first one answering a site decides.
  */
 interface IncludeResolver
 {

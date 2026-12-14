@@ -7,16 +7,8 @@ use function in_array;
 use function strtolower;
 
 /**
- * What the class hierarchy index knows of one class: where it is declared and what it declares, the classes declared to
- * extend it (production code and test code apart) with what each declares, its test doubles and the test doubles of a
- * class it cannot read.
- * A subclass entry: its kind (DeclarationScanner::CLASS_, ...), `abstract`, its parent as written, where it is declared,
- * its methods (lowercase name => [name, visibility, final, abstract, static]) and constants (name => [visibility,
- * final]) with those of the traits it uses, the properties it may write (DeclarationScanner::WRITES; `*` a dynamic
- * name) and those it accesses (DeclarationScanner::ACCESSES), the traits the index does not know (which may declare or write anything), whether it declares a constructor
- * calling parent::__construct() (null: none declared) and whether constructing it runs the asked class's constructor
- * (every constructor between calls its parent's; an inherited one counts as calling, one from a trait as not).
- * The digest covers everything but the writes and accesses; the writes digest covers them too.
+ * What the class hierarchy index knows of one class: where it is declared and what it declares, its subclasses
+ * (production and test code apart) with what each declares, its test doubles and those of a class it cannot read.
  *
  * @phpstan-type Subclass array{name: string, kind: string, abstract: bool, parent: string|null, file: string, line: int, conditional: bool, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, accesses: list<string>, foreignTraits: list<string>, constructor: bool|null, runsConstructor: bool}
  * @phpstan-import-type Method from DeclarationScanner
@@ -249,7 +241,7 @@ final class HierarchyAnswer
 
 	/**
 	 * The counted subclasses that may write the property (by name, case-sensitive): writing it or a dynamic name, or using
-	 * a trait the index does not know. Covered by the writes digest only.
+	 * a trait the index does not know; covered by the writes digest only.
 	 *
 	 * @return list<Subclass>
 	 */
@@ -270,9 +262,8 @@ final class HierarchyAnswer
 	}
 
 	/**
-	 * The counted subclasses whose code accesses the property at all (by name, case-sensitive; read or written): naming it
-	 * or a dynamic name, or using a trait the index does not know. A subclass may change the object a property holds
-	 * without writing the property (`$this->form->addText('x')`). Covered by the writes digest only.
+	 * The counted subclasses whose code accesses the property at all, read or written, as getWriters() matches them: a
+	 * subclass may change the object a property holds without writing it (`$this->form->addText('x')`).
 	 *
 	 * @return list<Subclass>
 	 */

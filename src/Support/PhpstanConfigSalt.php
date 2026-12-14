@@ -38,12 +38,7 @@ use const SORT_STRING;
 
 /**
  * What PHPStan's own result-cache metadata (ResultCacheManager::getMeta()) holds about the configuration types depend
- * on, without what names one run (the analysed paths, the environment, the level of output) and without the meta
- * extensions, the library's own pre-analysis build among them: the PHPStan and PHP versions, the PHP version analysed
- * for, the parameters minus parametersNotInvalidatingCache, the installed packages, the bootstrap, stub and scanned
- * files, and the files of the type extensions the configuration registers. Of the loaded PHP extensions only what
- * changes a reflection: the extension versions selecting PHPStan's stubs, and the symbols missing from the stubs that
- * the configured paths mention (RuntimeOnlySymbols) - a profiler loaded for one run keeps the stores.
+ * on, without what names one run and without the meta extensions.
  */
 final class PhpstanConfigSalt
 {

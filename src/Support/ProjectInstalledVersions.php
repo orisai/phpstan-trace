@@ -10,9 +10,8 @@ use function strlen;
 use function strncmp;
 
 /**
- * Composer\InstalledVersions answers from the FIRST registered install that knows a package, and
- * PHPStan's phar registers its own bundled dependencies (nette/di, nette/utils, ...) before the
- * analysed project's. The install an extension belongs to is the one that lists its package.
+ * The installed versions of the Composer install that lists the package, not of the first registered install knowing
+ * a package, which may be PHPStan's phar.
  */
 final class ProjectInstalledVersions
 {
@@ -107,8 +106,8 @@ final class ProjectInstalledVersions
 	}
 
 	/**
-	 * The installed package whose install root is or holds the path (the deepest one), never the
-	 * root package: a file of the project itself is first-party.
+	 * The installed package whose install root is or holds the path (the deepest one), never the root package: a file of
+	 * the project itself is first-party.
 	 */
 	public function packageContaining(string $file): ?string
 	{

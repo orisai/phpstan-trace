@@ -103,9 +103,10 @@ final class SummaryBuilder
 
 	private const PIPED_CALL = 'orisaiPipedCall';
 
-	/** isset() tests its place; empty() and `??` read it where the test holds. */
+	/** isset(): the place only tested. */
 	private const TEST_ONLY = 'test';
 
+	/** empty() and `??`: the place read where the test holds. */
 	private const TEST_AND_READ = 'read';
 
 	/** Arrays of strings and arrays PHP fills, never objects. */
@@ -454,12 +455,12 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * A statement's clones, includes and nested assignments stay positions of its program where a later position or an
-	 * arm would otherwise see them done too early or on a path that does not run them; otherwise the leaf, which comes
-	 * right after them, completes them itself.
+	 * Keeps a statement's clones, includes and nested assignments as positions of its program where a later position or
+	 * an arm would otherwise see them done too early or on a path that does not run them.
 	 *
 	 * @param list<Node> $program
-	 * @return array{list<Node>, bool}
+	 * @return array{list<Node>, bool} the program, and whether any stays placed; where none does, the leaf right after
+	 *                                 them completes them
 	 */
 	private static function placed(array $program): array
 	{
@@ -1006,10 +1007,8 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * A place isset(), empty() or `??` tests: its base and the operands of its fetches evaluated first, then from the
-	 * outermost container on each container's test of the element (offsetExists(), a property's isset test) and, where
-	 * it holds, the read of the element (offsetGet(), `__get()`), which is the next container; the place itself is read
-	 * only to be used (TEST_AND_READ).
+	 * A place isset(), empty() or `??` tests: its base and operands first, then from the outermost container on each
+	 * container's test of the element and, where it holds, the read of the element, which is the next container.
 	 *
 	 * @param self::TEST_* $mode
 	 * @param list<Closure|ArrowFunction> $closures

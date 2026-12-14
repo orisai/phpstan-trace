@@ -11,9 +11,8 @@ use function strpos;
 use const DIRECTORY_SEPARATOR;
 
 /**
- * Where first-party code ends: a body inside the first-party paths is entered and may be reported on; a body
- * outside them is followed only when a traced value flows into it and no tested model answers for it, and nothing
- * in it is ever reported.
+ * Where first-party code ends: a body inside the first-party paths is entered and may be reported on; a body outside
+ * them is followed only when a traced value flows into it and no tested model answers for it, and never reported.
  */
 final class VendorBoundary
 {

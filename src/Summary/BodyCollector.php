@@ -4,7 +4,7 @@ namespace OriPhpstan\Trace\Summary;
 
 /**
  * A pass an extension runs over a body's summary: MethodSummaries runs it once per body and keeps what it collects
- * beside the summary (MethodSummaries::collected()), so every trace reading the body gets it without reading it again.
+ * beside the summary (MethodSummaries::collected()).
  *
  * @template T of array<mixed>
  */

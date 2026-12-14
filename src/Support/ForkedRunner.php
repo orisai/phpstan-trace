@@ -161,14 +161,14 @@ final class ForkedRunner
 	}
 
 	/**
-	 * Runs the jobs in that many workers, and $meanwhile in this process while they run; the results are in the order
-	 * of $jobs. With fewer than two workers everything runs here, $meanwhile first.
+	 * Runs the jobs in that many workers, and $meanwhile in this process while they run; with fewer than two workers
+	 * everything runs here, $meanwhile first.
 	 *
 	 * @template T
 	 * @param list<string> $jobs
 	 * @param callable(string): T $work
 	 * @param (callable(): void)|null $meanwhile
-	 * @return array<string, T>
+	 * @return array<string, T> in the order of $jobs
 	 */
 	public function run(array $jobs, callable $work, int $workers, ?callable $meanwhile = null): array
 	{

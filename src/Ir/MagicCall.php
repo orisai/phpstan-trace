@@ -5,9 +5,8 @@ namespace OriPhpstan\Trace\Ir;
 use PhpParser\Node\Expr\MethodCall;
 
 /**
- * A method PHP calls on an object by itself — `__toString()` of a converted object, `count()` of a counted one, the
- * iterator methods of an iterated one, `offsetGet()`/`offsetSet()`/`offsetExists()`/`offsetUnset()` of an element
- * access: it runs when the object's class declares it.
+ * A method PHP calls on an object by itself (`__toString()`, `count()`, the iterator methods, the `offset*()` methods of
+ * an element access), run when the object's class declares it.
  *
  * @internal
  */

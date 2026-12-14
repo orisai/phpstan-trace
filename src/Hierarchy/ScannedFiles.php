@@ -21,11 +21,8 @@ use const DIRECTORY_SEPARATOR;
 use const SORT_STRING;
 
 /**
- * The files the class hierarchy index reads: the configured paths (whatever the command line analyses), scanFiles and
- * scanDirectories (code PHPStan is told exists), and the test paths of TestCode (test doubles live there), never a
- * Composer vendor directory (a directory holding composer/installed.php) nor PHPStan's tmpDir. Only files with one of
- * PHPStan's fileExtensions. A file found in a directory is left out when PHPStan's scan excluder (excludePaths
- * analyseAndScan) matches its path as PHPStan walks it; a file listed by name stays, as PHPStan scans it all the same.
+ * The files the class hierarchy index reads: those of PHPStan's fileExtensions in the configured paths, scanFiles,
+ * scanDirectories and the test paths, outside Composer vendor directories, PHPStan's tmpDir and its scan exclusions.
  *
  * @internal
  */

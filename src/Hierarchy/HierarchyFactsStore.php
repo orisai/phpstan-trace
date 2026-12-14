@@ -25,9 +25,8 @@ use function unserialize;
 use const PHP_VERSION_ID;
 
 /**
- * What DeclarationScanner reads of each file, kept across runs under the hash of the content it was read from: a run
- * tokenises only the files whose content it has not seen. The token ids differ between PHP versions, so each version
- * keeps its own store.
+ * What DeclarationScanner reads of each file, kept across runs under the hash of the content it was read from; each PHP
+ * version keeps its own store, as the token ids differ between versions.
  *
  * @phpstan-import-type Facts from DeclarationScanner
  *

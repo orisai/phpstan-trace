@@ -21,8 +21,7 @@ use function is_array;
 
 /**
  * A statement a domain recognizer may read an effect off; the calls it contains precede it in the program. A split
- * statement has its clones, includes and nested assignments placed among its calls in the order PHP evaluates them
- * (Operation, Assignment): the leaf no longer asks for them.
+ * statement has its clones, includes and nested assignments placed among its calls (Operation, Assignment).
  */
 final class Leaf implements Node
 {

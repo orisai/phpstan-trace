@@ -7,9 +7,8 @@ use PHPStan\DependencyInjection\Container;
 use PHPStan\Diagnose\DiagnoseExtension;
 
 /**
- * A subprocess of a SpawnedRunner is PHPStan's diagnose command, the one command booting the project's container and
- * handing it to extensions without analysing: with its command line naming a share, its jobs run, and the process ends
- * before any other extension prints. Without, it prints nothing.
+ * Runs the jobs of a SpawnedRunner's subprocess, PHPStan's diagnose command with a share named on its command line, and
+ * ends the process before any other extension prints; without a share, it prints nothing.
  *
  * @internal
  */

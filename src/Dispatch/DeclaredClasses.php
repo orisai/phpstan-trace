@@ -36,10 +36,8 @@ use function spl_object_id;
 use function strtolower;
 
 /**
- * The class an expression is declared to hold, without a scope: `$this`, a `new`, a parameter by its declared type, a
- * local the body assigns once and writes no other way, a property, a method or static call by its declared type
- * (PHPDoc included, `static` the class it is called on). Null where one class is not declared. The classes whose
- * declarations were read are recorded: an answer depends on their files.
+ * The class an expression is declared to hold, without a scope: `$this`, a `new`, a local assigned once, a parameter,
+ * property or call by its declared type (PHPDoc included); the classes whose declarations were read are recorded.
  */
 final class DeclaredClasses
 {
@@ -76,6 +74,9 @@ final class DeclaredClasses
 		$this->boundary = $boundary;
 	}
 
+	/**
+	 * @return ClassReflection|null null where one class is not declared
+	 */
 	public function classOf(Expr $expr, Frame $frame, int $depth = 0): ?ClassReflection
 	{
 		return self::classIn(

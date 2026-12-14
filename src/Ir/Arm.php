@@ -5,11 +5,8 @@ namespace OriPhpstan\Trace\Ir;
 use PhpParser\Node\Expr;
 
 /**
- * One arm of a branch: taken when every earlier arm's condition is false and its own is true (none: always - in an
- * expression branch, maybe). Its test (an `elseif` condition, a `case` or a `match` arm's condition) runs only on the
- * paths no earlier arm took. A switch case without a break falls through into the next arm. An arm of an expression
- * branch may be entered on known outcomes of conditions it does not decide (a ternary's arms, the right operand of
- * `&&`, `||` and `??`).
+ * One arm of a branch: taken when every earlier arm's condition is false and its own is true (none: always; in an
+ * expression branch, maybe).
  *
  * @internal
  */
@@ -50,7 +47,8 @@ final class Arm
 	}
 
 	/**
-	 * The conditions and the outcomes they had on every path entering the arm, besides its own condition.
+	 * The conditions and the outcomes they had on every path entering the arm, besides its own condition (in an
+	 * expression branch: a ternary's arms, the right operand of `&&`, `||` and `??`).
 	 *
 	 * @return list<array{Expr, bool}>
 	 */
@@ -60,6 +58,9 @@ final class Arm
 	}
 
 	/**
+	 * The arm's test (an `elseif` condition, a `case` or a `match` arm's condition), run only on the paths no earlier
+	 * arm took.
+	 *
 	 * @return list<Node>
 	 */
 	public function getTest(): array
@@ -80,6 +81,7 @@ final class Arm
 		return $this->body;
 	}
 
+	/** A switch case without a break, falling through into the next arm. */
 	public function fallsThrough(): bool
 	{
 		return $this->fallsThrough;

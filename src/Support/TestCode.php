@@ -16,9 +16,8 @@ use function strncmp;
 use const DIRECTORY_SEPARATOR;
 
 /**
- * Whether code in test files counts as evidence for an area (rulings of 2026-11-25 and 2026-11-26): by default not in a
- * project (whose tests are probes) and in a library, unless the area's option says; test code is testPaths, by default
- * the root package's autoload-dev paths.
+ * Whether code in test files (testPaths, by default the root package's autoload-dev paths) counts as evidence for an
+ * area: by default not in a project, whose tests are probes, and in a library, unless the area's option says.
  */
 final class TestCode
 {

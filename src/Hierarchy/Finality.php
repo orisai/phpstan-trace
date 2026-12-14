@@ -12,21 +12,8 @@ use function realpath;
 use function strtolower;
 
 /**
- * The decision every finality site asks: is this class (or this method or constant of it) effectively final here? Final by
- * keyword; or a closed project (`projectType: closed`) whose scanned files declare no subclass of the class (overriding
- * the method, redeclaring the constant) and, when test doubles count, double neither. Production subclasses always
- * count. Test doubles - subclasses declared in test code (TestCode) and generated doubles (createMock(), Mockery,
- * Prophecy, ...) - count when $countTestDoubles is on, and always for a question asked from test code, whose own analysis
- * sees its doubles as what they are. A generated double replaces every non-final method and redeclares no constant; a
- * declared one replaces the methods and constants it declares.
- * The index is read in every project type: evidence of a subclass (EXTENDED, DOUBLED, UNKNOWN_DOUBLES) answers the same
- * in an open project; only its absence differs, final in a closed project, open for LIBRARY in an open one, which the
- * dependents read as written.
- * An abstract class is answered from its subclasses as any class is (its code runs in them). An interface is answered
- * from its implementations: any one replaces every method. A trait is never a receiver (PHPStan reads its body as each
- * using class's), so it is answered open (NOT_A_CLASS) and asked about through the using class.
- * An answer resting on the index is tracked as a value dependency of the analysed file (ClassHierarchyValueExtension)
- * when the scope can track it; a consumer without a scope records getDependency() itself.
+ * The decision every finality site asks: is this class (or a method or constant of it) effectively final here? Final by
+ * keyword, or in a closed project whose scanned files declare no counted subclass replacing it and no counted double.
  *
  * @phpstan-import-type Subclass from HierarchyAnswer
  */
@@ -65,9 +52,8 @@ final class Finality
 	}
 
 	/**
-	 * The class a name stands for in the scanned code: the original of a literal class_alias() (ClassHierarchy), so an
-	 * alias and its original are answered as one class whichever declaration PHPStan reflects for the alias. The
-	 * resolution's dependency (aliasDependency()) is tracked on the scope.
+	 * The class a name stands for in the scanned code: the original of a literal class_alias(), so an alias and its
+	 * original are answered as one class; the resolution's dependency (aliasDependency()) is tracked on the scope.
 	 */
 	public function canonicalName(string $class, ?Scope $scope = null): string
 	{
@@ -114,11 +100,11 @@ final class Finality
 	}
 
 	/**
-	 * What the index knows of the class's subclasses, asked from the file (its test code counted as for the other
-	 * answers), in either project type: their declarations, the concrete ones, their constructors, their doubles; null
-	 * where the index does not answer (a final class, an enum, a trait, a class not declared once in the scanned set). The
-	 * answer's dependency (dependency()) is tracked on the scope; the properties the subclasses write are not covered by
-	 * it, ask writersOf().
+	 * What the index knows of the class's subclasses, asked from the file, in either project type; the answer's
+	 * dependency (dependency()) is tracked on the scope, which does not cover the properties they write (writersOf()).
+	 *
+	 * @return HierarchyAnswer|null null where the index does not answer: a final class, an enum, a trait, a class not
+	 *                              declared once in the scanned set
 	 */
 	public function hierarchyOf(
 		ClassReflection $class,
@@ -130,10 +116,10 @@ final class Finality
 	}
 
 	/**
-	 * The counted subclasses that may write the property (HierarchyAnswer::getWriters()); null as for hierarchyOf(). The
-	 * dependency tracked on the scope is dependency(…, true), as for accessorsOf().
+	 * The counted subclasses that may write the property (HierarchyAnswer::getWriters()); the dependency tracked on the
+	 * scope is dependency(…, true), as for accessorsOf().
 	 *
-	 * @return list<Subclass>|null
+	 * @return list<Subclass>|null null as for hierarchyOf()
 	 */
 	public function writersOf(
 		ClassReflection $class,
@@ -148,11 +134,10 @@ final class Finality
 	}
 
 	/**
-	 * The counted subclasses whose code accesses the property at all, read or written (HierarchyAnswer::getAccessors()):
-	 * one may change what the property holds without writing it. Null as for hierarchyOf(); the dependency tracked on the
-	 * scope is dependency(…, true), so a body edit moves only that one.
+	 * The counted subclasses whose code accesses the property at all, read or written (HierarchyAnswer::getAccessors());
+	 * the dependency tracked on the scope is dependency(…, true), so a body edit moves only that one.
 	 *
-	 * @return list<Subclass>|null
+	 * @return list<Subclass>|null null as for hierarchyOf()
 	 */
 	public function accessorsOf(
 		ClassReflection $class,
@@ -167,10 +152,10 @@ final class Finality
 	}
 
 	/**
-	 * The value dependency an answer about the class asked from the file rests on (with $writes, one reading the
-	 * properties the subclasses write); null when no index answer does.
+	 * The value dependency an answer about the class asked from the file rests on.
 	 *
-	 * @return array{class-string<ClassHierarchyValueExtension>, string}|null
+	 * @param bool $writes for an answer reading the properties the subclasses write
+	 * @return array{class-string<ClassHierarchyValueExtension>, string}|null null when no index answer does
 	 */
 	public function dependency(ClassReflection $class, ?string $consumerFile, bool $writes = false): ?array
 	{
@@ -344,10 +329,10 @@ final class Finality
 	}
 
 	/**
-	 * The named class-likes the file declares in code that may run (ClassHierarchy::declaredIn()), null where the index
-	 * did not read the file. A file's own content decides it.
+	 * The named class-likes the file declares in code that may run (ClassHierarchy::declaredIn()); the file's own content
+	 * decides it.
 	 *
-	 * @return list<string>|null
+	 * @return list<string>|null null where the index did not read the file
 	 */
 	public function declaredIn(string $file): ?array
 	{

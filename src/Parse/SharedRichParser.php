@@ -17,11 +17,8 @@ use function realpath;
 use function spl_object_id;
 
 /**
- * The one rich parse of a file per process for every consumer reading bodies: the AST of the configured PHP version
- * with every rich-parser node visitor applied, as PHPStan analyses a file. A file PHPStan analyses in this run is
- * served from PHPStan's own AST cache, never as the nodes of another file of the same source. A file no parser reads
- * holds no statements. Kept per file until it is the least recently used past the limits PHPStan's own AST cache has
- * (a count, and the source bytes cached, never below 32 files), or until released when retained.
+ * The one rich parse of a file per process for every consumer reading bodies, as PHPStan analyses a file: the AST of
+ * the configured PHP version with every rich-parser node visitor applied.
  */
 final class SharedRichParser implements Parser
 {
@@ -125,7 +122,9 @@ final class SharedRichParser implements Parser
 	}
 
 	/**
-	 * @return array<Stmt>
+	 * A file PHPStan analyses in this run is served from PHPStan's own AST cache.
+	 *
+	 * @return array<Stmt> no statements for a file no parser reads
 	 */
 	private function parse(string $file): array
 	{
@@ -148,6 +147,9 @@ final class SharedRichParser implements Parser
 	}
 
 	/**
+	 * Keeps the parse until it is the least recently used past the limits of PHPStan's own AST cache (a count, and the
+	 * source bytes cached, never below SOURCE_BYTES_EVICTION_FLOOR files).
+	 *
 	 * @param array<Stmt> $stmts
 	 */
 	private function keepRecent(string $key, array $stmts): void
@@ -176,7 +178,8 @@ final class SharedRichParser implements Parser
 	}
 
 	/**
-	 * PHPStan's cache keys an AST by its source: a second file of the same source would get the first one's nodes.
+	 * Whether the nodes PHPStan's AST cache served are the file's own: the cache keys an AST by its source, so a second
+	 * file of the same source would get the first one's nodes.
 	 *
 	 * @param array<Stmt> $stmts
 	 */

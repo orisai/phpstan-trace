@@ -58,15 +58,8 @@ use const PHP_OS_FAMILY;
 use const STDERR;
 
 /**
- * Runs jobs in subprocesses booting the container of this PHPStan process, where it cannot fork (ForkedRunner): each
- * takes its share of the jobs, every n-th of them, and runs it with the job service of that container. A subprocess is
- * PHPStan's main script with the diagnose command and the options of this process's command line a container depends
- * on, started with the PHP binary and settings PHPStan's own spawned workers get (ProcessHelper::getWorkerCommand()) and
- * the environment this process built its container in, and SpawnedJobs runs its jobs. Where
- * the container of the diagnose command is not this process's (paths of the command line, a baseline generated, editor
- * mode), the subprocess builds this one again (SpawnedContainer). Jobs and results travel through files named by a
- * digest of the share; a job of a subprocess that failed is run again in this process. A job's result travels as a
- * serialized scalar or array.
+ * Runs jobs in subprocesses booting the container of this PHPStan process, where it cannot fork (ForkedRunner), each
+ * taking every n-th job; a job of a subprocess that failed is run again in this process.
  */
 final class SpawnedRunner
 {
@@ -108,11 +101,9 @@ final class SpawnedRunner
 	private $notify = null;
 
 	/**
-	 * $command: the command line of the PHPStan process whose container ($container) the subprocesses boot, as
-	 * $_SERVER['argv'] holds it; null where it is none.
-	 *
 	 * @param int|string $maximumProcesses
-	 * @param list<string>|null $command
+	 * @param list<string>|null $command the command line of the PHPStan process whose container the subprocesses boot, as
+	 *                                   $_SERVER['argv'] holds it; null where it is none
 	 */
 	public function __construct(
 		?int $workers,
@@ -226,12 +217,12 @@ final class SpawnedRunner
 	}
 
 	/**
-	 * Runs the jobs in that many subprocesses, and $meanwhile in this process while they run; the results are in the
-	 * order of $jobs. With fewer than two workers everything runs here, $meanwhile first.
+	 * Runs the jobs in that many subprocesses, and $meanwhile in this process while they run; with fewer than two workers
+	 * everything runs here, $meanwhile first.
 	 *
 	 * @param list<string> $jobs
 	 * @param (callable(): void)|null $meanwhile
-	 * @return array<string, mixed>
+	 * @return array<string, mixed> in the order of $jobs
 	 */
 	public function run(array $jobs, SpawnedJob $job, int $workers, ?callable $meanwhile = null): array
 	{
@@ -533,11 +524,11 @@ final class SpawnedRunner
 	}
 
 	/**
-	 * Puts the variables into the environment of this process (null removes one) and returns those they replaced. A
-	 * process started meanwhile inherits them; proc_open() with an environment of its own would leave out the empty ones.
+	 * Puts the variables into the environment of this process, for a process started meanwhile to inherit them:
+	 * proc_open() with an environment of its own would leave out the empty ones.
 	 *
-	 * @param array<string, string|null> $variables
-	 * @return array<string, string|null>
+	 * @param array<string, string|null> $variables null removes one
+	 * @return array<string, string|null> those they replaced
 	 */
 	private static function putEnvironment(array $variables): array
 	{
