@@ -57,7 +57,7 @@ internals; a target only PHPStan reads) is marked where it is, with the reason i
 
 ## The weekly run
 
-`.github/workflows/coverage.yaml` runs on Mondays on `v1.x` and on demand (`workflow_dispatch`, also on another
+`.github/workflows/coverage.yaml` runs on Thursdays on `v1.x` and on demand (`workflow_dispatch`, also on another
 branch): it records the coverage of each profile, checks their merge against the backlog, uploads the clover report to
 Coveralls and lists the result in the run's summary. The backlog is held to the commit of the last green run on
 `v1.x`. Pushes and pull requests run no coverage.
