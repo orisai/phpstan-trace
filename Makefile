@@ -71,6 +71,33 @@ tests-tooling: ## Run the shell tests of the tooling in tools/ (make gates)
 shellcheck: ## Check the shell scripts in tools/
 	shellcheck --severity=warning tools/gates/*.sh
 
+## Coverage
+
+coverage: ## Run all tests with pcov, the processes they spawn included, into var/coverage/executed-<id>.json: make coverage [PROFILE=…] [COVERAGE_ID=…]
+	rm -rf $(COVERAGE_DIR)/ini $(COVERAGE_DIR)/parts
+	mkdir -p $(COVERAGE_DIR)/ini $(COVERAGE_DIR)/parts var/tools/PHPUnit
+	$(PRE_PHP) $(PROFILE_PHP) tools/coverage/ini.php "$(VENDOR_DIR)/phpstan/phpstan/phpstan.phar" $(COVERAGE_DIR)/ini/coverage.ini
+	$(PROFILE_ENV) PHP_INI_SCAN_DIR=":$(CURDIR)/$(COVERAGE_DIR)/ini" COVERAGE_PARTS_DIR="$(CURDIR)/$(COVERAGE_DIR)/parts" $(PRE_PHP) $(PROFILE_PHP) "$(VENDOR_DIR)/bin/paratest" -c $(PHPUNIT_CONFIG) --runner=WrapperRunner -p$(LOGICAL_CORES) $(ARGS)
+	$(PRE_PHP) $(PROFILE_PHP) tools/coverage/collect.php $(COVERAGE_DIR)/parts $(COVERAGE_ID) $(COVERAGE_DIR)/executed-$(COVERAGE_ID).json
+	rm -rf $(COVERAGE_DIR)/parts
+
+coverage-check: ## Run make coverage, then make coverage-gaps: make coverage-check [COVERAGE_RUN=0] [BASE=<rev>]
+	test "$(COVERAGE_RUN)" = 0 || make coverage
+	make coverage-gaps
+
+coverage-gaps: ## Check every uncovered gap of COVERAGE_RUNS (default the primary profile's) is justified in tools/coverage/gaps.json, the baseline held to its version on BASE (default the merge base with origin/v1.x)
+	git show "$(COVERAGE_BASE):tools/coverage/gaps.json" > $(COVERAGE_DIR)/gaps.base.json 2> /dev/null || rm -f $(COVERAGE_DIR)/gaps.base.json
+	$(PRE_PHP) php tools/coverage/check.php check vendor --base=$(COVERAGE_DIR)/gaps.base.json $(COVERAGE_RUNS)
+
+coverage-report: ## Print the coverage of COVERAGE_RUNS per namespace, write the gaps with their classes to var/coverage/gaps.json, clover.xml and html/: [DEPENDENTS=<executed.json>,…]
+	$(PRE_PHP) php tools/coverage/check.php report vendor --report=$(COVERAGE_DIR)/gaps.json --clover=$(COVERAGE_DIR)/clover.xml --html=$(COVERAGE_DIR)/html $(if $(DEPENDENTS),--dependents=$(DEPENDENTS)) $(COVERAGE_RUNS)
+
+coverage-baseline: ## Rewrite tools/coverage/gaps.json to the gaps of COVERAGE_RUNS: classifications kept, new gaps unclassified, stale entries dropped
+	$(PRE_PHP) php tools/coverage/check.php baseline vendor $(COVERAGE_RUNS)
+
+tests-coverage-tool: ## Run the tests of tools/coverage
+	$(PRE_PHP) php tools/coverage/tests/run.php vendor
+
 ## Gates
 
 gates: ## Run every gate (or the set SET=<name>) on the committed HEAD and record the results in var/gates/<tree>: make gates [SET=local] [ALLOW_DIRTY=1] [REUSE=0] [ONLY_MISSING=1]
@@ -101,5 +128,9 @@ list:
 
 PRE_PHP=XDEBUG_MODE=off
 
+COVERAGE_DIR=var/coverage
+COVERAGE_ID ?= $(or $(PROFILE),default)
+COVERAGE_RUNS ?= $(COVERAGE_DIR)/executed-default.json
+COVERAGE_BASE=$(or $(filter-out 0000000000000000000000000000000000000000,$(BASE)),$(shell git merge-base HEAD origin/v1.x 2> /dev/null))
 
 LOGICAL_CORES=$(shell nproc || sysctl -n hw.logicalcpu || wmic cpu get NumberOfLogicalProcessors || echo 4)

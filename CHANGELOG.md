@@ -98,3 +98,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   exit reaches no catch and no `finally`, a throw the catches its classes may be taken by, decided by a consumer's
   `Facts\CatchResolver` or at the scope tier by PHPStan's classes; the composer's catches decided the same way
   (`Compose\TerminatingOperations`); a call the composer knows never returns leaves by an exit or by a throw
+
+### Internal
+
+- Code coverage (`make coverage`, `tools/coverage/`) records every PHP process of the tests with pcov (or turbocov),
+  spawned PHPStan processes, their workers and the core's `diagnose` subprocesses included, merged over the CI
+  profiles; `make coverage-gaps` (CI's job `Coverage gaps`) fails on uncovered code of `src/` that
+  `tools/coverage/gaps.json` does not justify, the baseline of the existing gaps only shrinking
+  ([coverage-gaps.md](docs/internals/coverage-gaps.md)); `make coverage-report` writes the clover CI uploads to Coveralls
+  and an HTML report
