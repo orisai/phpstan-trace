@@ -4,12 +4,12 @@ namespace Tests\OriPhpstan\Trace\Unit\Support;
 
 use PHPUnit\Framework\TestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use Tests\OriPhpstan\Trace\Unit\Support\Spawned\ContainerJob;
 use Tests\OriPhpstan\Trace\Unit\Support\Spawned\SpawningMetaExtension;
 use function fclose;
 use function file_get_contents;
 use function getenv;
-use function getmypid;
 use function glob;
 use function implode;
 use function is_dir;
@@ -61,7 +61,7 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/spawned-command-line-' . getmypid() . '-' . uniqid();
+		$this->directory = TempDirectory::inProject('spawned-command-line');
 		FileSystem::createDir($this->directory);
 		$this->directory = (string) realpath($this->directory);
 		FileSystem::write($this->directory . '/src/A.php', "<?php\n\nclass A\n{\n\n}\n");

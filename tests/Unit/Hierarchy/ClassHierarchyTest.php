@@ -14,6 +14,7 @@ use OriPhpstan\Trace\Support\TestCode;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
+use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function array_column;
 use function file_get_contents;
 use function getenv;
@@ -25,8 +26,6 @@ use function str_replace;
 use function strlen;
 use function substr;
 use function symlink;
-use function sys_get_temp_dir;
-use function uniqid;
 use const PATH_SEPARATOR;
 
 final class ClassHierarchyTest extends BaseTestCase
@@ -42,7 +41,7 @@ final class ClassHierarchyTest extends BaseTestCase
 		parent::setUp();
 		$this->scanDirectories = getenv('PHP_INI_SCAN_DIR');
 
-		$this->dir = sys_get_temp_dir() . '/class-hierarchy-' . getmypid() . '-' . uniqid();
+		$this->dir = TempDirectory::path('class-hierarchy');
 		FileSystem::createDir($this->dir . '/src');
 		FileSystem::createDir($this->dir . '/tests');
 		$this->write('src/Base.php', 'class Base { public function helper() {} public function other() {} }');

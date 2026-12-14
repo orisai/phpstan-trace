@@ -10,11 +10,9 @@ use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\BetterReflection\SourceStubber\ExtensionVersionProvider;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function dirname;
 use function function_exists;
-use function getmypid;
-use function sys_get_temp_dir;
-use function uniqid;
 
 // A parameter parametersNotInvalidatingCache names, at any depth, is no part of the salt; any other one is.
 final class PhpstanConfigSaltTest extends PHPStanTestCase
@@ -60,7 +58,7 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 
 	public function testASymbolMissingFromTheStubsCountsOnlyWhereTheConfiguredPathsMentionIt(): void
 	{
-		$dir = sys_get_temp_dir() . '/phpstan-config-salt-' . getmypid() . '-' . uniqid();
+		$dir = TempDirectory::path('phpstan-config-salt');
 		FileSystem::write(
 			$dir . '/src/Profiled.php',
 			"<?php\nnamespace App;\nfinal class Profiled { public function stop(): void { spx_profiler_stop(); } }\n",

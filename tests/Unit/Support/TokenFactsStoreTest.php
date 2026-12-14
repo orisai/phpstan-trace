@@ -6,14 +6,12 @@ use OriPhpstan\Trace\Support\SourceTokenDigest;
 use OriPhpstan\Trace\Support\TokenFactsStore;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function clearstatcache;
 use function filemtime;
 use function filesize;
-use function getmypid;
 use function glob;
-use function sys_get_temp_dir;
 use function touch;
-use function uniqid;
 use const PHP_VERSION_ID;
 
 final class TokenFactsStoreTest extends BaseTestCase
@@ -25,7 +23,7 @@ final class TokenFactsStoreTest extends BaseTestCase
 	{
 		parent::setUp();
 
-		$this->dir = sys_get_temp_dir() . '/token-facts-store-' . getmypid() . '-' . uniqid();
+		$this->dir = TempDirectory::path('token-facts-store');
 		FileSystem::createDir($this->dir . '/src');
 		FileSystem::write(
 			$this->dir . '/src/A.php',

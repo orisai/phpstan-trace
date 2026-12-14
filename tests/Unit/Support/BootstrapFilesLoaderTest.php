@@ -9,12 +9,12 @@ use PHPStan\Testing\PHPStanTestCase;
 use RuntimeException;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function array_filter;
 use function array_values;
 use function class_exists;
 use function method_exists;
 use function spl_autoload_unregister;
-use function sys_get_temp_dir;
 use function uniqid;
 
 final class BootstrapFilesLoaderTest extends BaseTestCase
@@ -25,7 +25,7 @@ final class BootstrapFilesLoaderTest extends BaseTestCase
 	protected function setUp(): void
 	{
 		parent::setUp();
-		$this->dir = sys_get_temp_dir() . '/latte-bootstrap-loader-' . uniqid('', true);
+		$this->dir = TempDirectory::path('latte-bootstrap-loader');
 		FileSystem::createDir($this->dir);
 	}
 

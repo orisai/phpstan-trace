@@ -7,6 +7,7 @@ use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
 use RuntimeException;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function array_keys;
 use function array_unique;
 use function array_values;
@@ -18,8 +19,6 @@ use function min;
 use function posix_kill;
 use function preg_quote;
 use function range;
-use function sys_get_temp_dir;
-use function uniqid;
 use const SIGKILL;
 
 final class ForkedRunnerTest extends PHPStanTestCase
@@ -37,7 +36,7 @@ final class ForkedRunnerTest extends PHPStanTestCase
 			self::markTestSkipped('Forking needs the pcntl and posix extensions.');
 		}
 
-		$this->directory = sys_get_temp_dir() . '/forked-runner-' . getmypid() . '-' . uniqid();
+		$this->directory = TempDirectory::path('forked-runner');
 	}
 
 	protected function tearDown(): void

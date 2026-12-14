@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Trace\Unit\Hierarchy;
 use OriPhpstan\Trace\Hierarchy\ClassHierarchy;
 use PHPUnit\Framework\TestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Workers\HierarchyProbeRule;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Workers\HierarchyStatsMetaExtension;
 use function array_search;
@@ -26,7 +27,6 @@ use function putenv;
 use function realpath;
 use function serialize;
 use function stream_get_contents;
-use function uniqid;
 use const FILE_IGNORE_NEW_LINES;
 use const PATH_SEPARATOR;
 use const PHP_BINARY;
@@ -49,7 +49,7 @@ final class WorkerSnapshotSpawnTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/worker-snapshot-' . uniqid();
+		$this->directory = TempDirectory::inProject('worker-snapshot');
 		FileSystem::createDir($this->directory);
 		$this->directory = (string) realpath($this->directory);
 		FileSystem::write($this->directory . '/src/A.php', "<?php\n\nclass A\n{\n\n}\n");

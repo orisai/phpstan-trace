@@ -11,10 +11,9 @@ use PHPStan\Parser\PathRoutingParser;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\CountingParser;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function realpath;
 use function str_repeat;
-use function sys_get_temp_dir;
-use function uniqid;
 
 final class SharedRichParserTest extends PHPStanTestCase
 {
@@ -60,7 +59,7 @@ final class SharedRichParserTest extends PHPStanTestCase
 
 	public function testTheLeastRecentlyUsedFilesAreParsedAgainPastTheSourceBytesLimitNeverBelowThirtyTwo(): void
 	{
-		$dir = sys_get_temp_dir() . '/shared-rich-parser-' . uniqid('', true);
+		$dir = TempDirectory::path('shared-rich-parser');
 		$files = [];
 		for ($i = 0; $i < 34; $i++) {
 			$files[] = $file = $dir . '/F' . $i . '.php';

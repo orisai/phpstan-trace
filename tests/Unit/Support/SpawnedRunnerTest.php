@@ -8,6 +8,7 @@ use OriPhpstan\Trace\Support\SpawnedRunner;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use Tests\OriPhpstan\Trace\Unit\Support\Spawned\EchoJob;
 use function array_keys;
 use function array_map;
@@ -24,8 +25,6 @@ use function is_dir;
 use function mkdir;
 use function range;
 use function scandir;
-use function sys_get_temp_dir;
-use function uniqid;
 
 final class SpawnedRunnerTest extends PHPStanTestCase
 {
@@ -38,7 +37,7 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 	protected function setUp(): void
 	{
 		parent::setUp();
-		$this->directory = sys_get_temp_dir() . '/spawned-runner-' . getmypid() . '-' . uniqid();
+		$this->directory = TempDirectory::path('spawned-runner');
 		mkdir($this->directory . '/tmp', 0777, true);
 		file_put_contents(
 			$this->config(),
