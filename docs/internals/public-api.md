@@ -307,3 +307,9 @@ most as many items each) as of an array literal in its head; a value variable de
 unrolled too, each variable bound to the item's value at its keys; a literal's key written again keeps its place and
 takes the later value, a numeric string key is the integer PHP makes of it. Hooks answering null see no change but
 those two.
+
+Changed 2026-12-14 (the class hierarchy's snapshot named to PHPStan's workers in an ini file of `PHP_INI_SCAN_DIR`,
+[class-hierarchy.md](class-hierarchy.md#invalidation)): `Hierarchy\ClassHierarchy::ENVIRONMENT` removed; internal
+`ClassHierarchy::reference()` (the snapshot this process prepared, `<pid>:<path>`), `ClassHierarchy::WORKER_SETTING`,
+`ClassHierarchy::scanDirectories()`. Behaviour: no environment variable is put, a spawned worker loads the main
+process's container.

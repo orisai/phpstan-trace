@@ -241,3 +241,18 @@ loop's head was unrolled. The owner's answer, 2026-12-14: "Agreed".
 - **A value is an expression evaluating to the same anywhere** (a literal, a class constant of a class named, an enum
   case, an array of them) or unknown: the hooks' answer is read where the loop runs, so a value written elsewhere and
   depending on its place is not handed over.
+
+## No per-run value enters the key of PHPStan's container (OWNER-CONFIRMED 2026-12-14)
+
+PHPStan folds the environment into the key of its compiled container. The class hierarchy's snapshot was named to the
+workers in `ORISAI_TRACE_CLASS_HIERARCHY=<pid>:<path>`, so every run's spawned workers compiled a container of their
+own (one more per run in the cache directory). The owner's answer, 2026-12-14: "Agreed" to naming it where no per-run
+value reaches the key.
+
+- **The channel**: an ini file in a directory the main process adds to `PHP_INI_SCAN_DIR`, which PHPStan leaves out of
+  the key (its own restart points it at a temporary file); a `SpawnedRunner`'s subprocesses keep `-d`.
+- **What the pid was for still holds**: the main process never reads a snapshot (the setting is read only in
+  `phpstan worker`), neither its own nor one an inherited ini file names, and takes any other out of
+  `PHP_INI_SCAN_DIR` before naming its own; a worker reads only its main process's.
+- Pinned by `WorkerSnapshotSpawnTest` (forked and spawned workers: the second of two runs compiles no container, a
+  stale snapshot an inherited ini file names is read by none, the workers read their main process's).

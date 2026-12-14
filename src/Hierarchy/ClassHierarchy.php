@@ -8,6 +8,7 @@ use function array_key_exists;
 use function array_shift;
 use function bin2hex;
 use function count;
+use function explode;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
@@ -15,16 +16,20 @@ use function get_cfg_var;
 use function getenv;
 use function getmypid;
 use function glob;
+use function implode;
 use function is_array;
 use function is_dir;
 use function is_file;
 use function is_string;
 use function ksort;
 use function mkdir;
+use function preg_match;
 use function putenv;
 use function random_bytes;
 use function realpath;
+use function register_shutdown_function;
 use function rename;
+use function rmdir;
 use function serialize;
 use function sha1;
 use function sort;
@@ -34,13 +39,16 @@ use function substr;
 use function time;
 use function unlink;
 use function unserialize;
+use const GLOB_ONLYDIR;
+use const PATH_SEPARATOR;
 use const SORT_STRING;
 
 // The class hierarchy of the scanned files (ScannedFiles): for a class, the classes declared to extend it, directly or
 // transitively, through a literal class_alias() too, anonymous classes included, the methods each of them declares
 // (own, aliased from a trait, from the traits it uses), and the test doubles of it. Built once per run in the main
 // process, before any worker starts (ClassHierarchyMetaExtension); the workers read that build from a snapshot the main
-// process names in the environment it hands them.
+// process names to them: to PHPStan's spawned workers in an ini file of a directory it adds to PHP_INI_SCAN_DIR, which
+// PHPStan keeps out of the key of its container, to a SpawnedRunner's subprocesses on their PHP command line.
 // A subclass declared in test code (TestCode::isTest()) is a hand-written test double: kept apart from the production
 // subclasses, as the generated doubles (DeclarationScanner::DOUBLES) are.
 /**
@@ -55,10 +63,16 @@ use const SORT_STRING;
 final class ClassHierarchy
 {
 
-	public const ENVIRONMENT = 'ORISAI_TRACE_CLASS_HIERARCHY';
-
-	// The same, as a setting of the PHP command line (`-d`), which a SpawnedRunner's subprocesses get in its place.
+	// The snapshot `<pid>:<path>` on the PHP command line (`-d`) of a SpawnedRunner's subprocess.
 	public const SETTING = 'orisai_trace.class_hierarchy';
+
+	// The same in the ini file a PHPStan worker scans, read only in a worker: a process inherits the file from whatever
+	// started it, and only a worker's main process is the one that named it.
+	public const WORKER_SETTING = 'orisai_trace.worker_class_hierarchy';
+
+	private const INI_DIRECTORY = 'orisai-trace-ini-';
+
+	private const INI_FILE = 'orisai-trace.ini';
 
 	// How long another snapshot stays after a new one is written: a run started on the same tmpDir meanwhile still reads
 	// its own.
@@ -82,6 +96,8 @@ final class ClassHierarchy
 	private ?string $inputs = null;
 
 	private bool $snapshotWritten = false;
+
+	private ?string $reference = null;
 
 	/** @var array<string, HierarchyAnswer> */
 	private array $answers = [];
@@ -113,11 +129,16 @@ final class ClassHierarchy
 	public function prepare(): void
 	{
 		$index = $this->index();
-		if ($this->fromSnapshot || $this->snapshotDirectory === null || $this->inputs === null) {
+		if ($this->fromSnapshot) {
 			return;
 		}
 
-		if (!is_dir($this->snapshotDirectory) && !@mkdir($this->snapshotDirectory, 0777, true)) {
+		putenv(self::scanDirectories(getenv('PHP_INI_SCAN_DIR'), null));
+		if (
+			$this->snapshotDirectory === null
+			|| $this->inputs === null
+			|| (!is_dir($this->snapshotDirectory) && !@mkdir($this->snapshotDirectory, 0777, true))
+		) {
 			return;
 		}
 
@@ -140,7 +161,74 @@ final class ClassHierarchy
 			}
 		}
 
-		putenv(self::ENVIRONMENT . '=' . getmypid() . ':' . $path);
+		$this->reference = getmypid() . ':' . $path;
+		$this->nameToWorkers($this->snapshotDirectory, $this->reference);
+	}
+
+	// The snapshot this process prepared, `<pid>:<path>`; null where it prepared none.
+	public function reference(): ?string
+	{
+		return $this->reference;
+	}
+
+	// The value of PHP_INI_SCAN_DIR without the directories of the snapshot names other processes added, with the one of
+	// this process (null for none) last: an unset variable keeps PHP's compiled-in directory as a blank entry, an empty
+	// one stays empty (the restart of PHPStan's main process scans nothing more), and nothing but a blank entry left
+	// unsets the variable again. A `putenv()` argument.
+
+	/**
+	 * @param string|false $current
+	 */
+	public static function scanDirectories($current, ?string $own): string
+	{
+		$kept = $current === false ? [''] : [];
+		foreach ($current === false || $current === '' ? [] : explode(PATH_SEPARATOR, $current) as $directory) {
+			if (preg_match('~(?:^|[/\\\\])' . self::INI_DIRECTORY . '\\d+$~', $directory) !== 1) {
+				$kept[] = $directory;
+			}
+		}
+
+		if ($own !== null) {
+			$kept[] = $own;
+		}
+
+		return $kept === [''] ? 'PHP_INI_SCAN_DIR' : 'PHP_INI_SCAN_DIR=' . implode(PATH_SEPARATOR, $kept);
+	}
+
+	// Writes the ini file naming the snapshot into a directory of this process and adds it to PHP_INI_SCAN_DIR, which the
+	// processes it starts inherit; the directory goes when this process ends, one left by a process that did not end
+	// cleanly when it is an hour old.
+	private function nameToWorkers(string $snapshotDirectory, string $reference): void
+	{
+		$pid = getmypid();
+		$directory = $snapshotDirectory . '/' . self::INI_DIRECTORY . $pid;
+		if (
+			strpos($reference, "'") !== false
+			|| (!is_dir($directory) && !@mkdir($directory, 0777, true))
+			|| @file_put_contents(
+				$directory . '/' . self::INI_FILE,
+				self::WORKER_SETTING . " = '" . $reference . "'\n",
+			) === false
+		) {
+			return;
+		}
+
+		putenv(self::scanDirectories(getenv('PHP_INI_SCAN_DIR'), $directory));
+		$others = glob($snapshotDirectory . '/' . self::INI_DIRECTORY . '*', GLOB_ONLYDIR);
+		foreach ($others === false ? [] : $others as $other) {
+			$modified = @filemtime($other);
+			if ($other !== $directory && $modified !== false && $modified < time() - self::SNAPSHOT_KEPT_SECONDS) {
+				@unlink($other . '/' . self::INI_FILE);
+				@rmdir($other);
+			}
+		}
+
+		register_shutdown_function(static function () use ($directory, $pid): void {
+			if (getmypid() === $pid) {
+				@unlink($directory . '/' . self::INI_FILE);
+				@rmdir($directory);
+			}
+		});
 	}
 
 	public function answer(string $class, bool $withTests): HierarchyAnswer
@@ -426,8 +514,8 @@ final class ClassHierarchy
 	private function snapshot(): ?array
 	{
 		$reference = get_cfg_var(self::SETTING);
-		if (!is_string($reference) || $reference === '') {
-			$reference = getenv(self::ENVIRONMENT);
+		if ((!is_string($reference) || $reference === '') && self::inWorker()) {
+			$reference = get_cfg_var(self::WORKER_SETTING);
 		}
 
 		if (!is_string($reference) || $reference === '') {
@@ -445,6 +533,14 @@ final class ClassHierarchy
 		return is_array($index) && isset($index['declarations'], $index['byName'], $index['byFile'], $index['children'])
 			? self::trusted($index)
 			: null;
+	}
+
+	// A worker PHPStan's main process spawned (`phpstan worker`), the only process the ini file it scans is meant for.
+	private static function inWorker(): bool
+	{
+		$arguments = $_SERVER['argv'] ?? null;
+
+		return is_array($arguments) && ($arguments[1] ?? null) === 'worker';
 	}
 
 	/**

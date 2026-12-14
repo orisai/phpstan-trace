@@ -59,7 +59,9 @@ the name of the compiled class. So (2026-12-13):
   out for the moment of spawning, through `putenv()`, because `proc_open()` with an environment of its own drops the
   empty ones. Each subprocess then loads the main process's compiled container instead of compiling one. The share and
   the class hierarchy's snapshot reach the subprocess as settings on the PHP command line, read with `get_cfg_var()`
-  (`-d orisai_trace.spawned_jobs`, `-d orisai_trace.class_hierarchy`), not as environment variables. Before, every
+  (`-d orisai_trace.spawned_jobs`, `-d orisai_trace.class_hierarchy`), not as environment variables (PHPStan's own
+  spawned workers find the snapshot in an ini file of `PHP_INI_SCAN_DIR`, which PHPStan keeps out of the container's
+  key, [class-hierarchy.md](class-hierarchy.md#invalidation)). Before, every
   subprocess compiled a container of its own, because its environment named its share: about 0.43 s of CPU each on
   phpstan-nette-benchmark, 28 subprocesses on a first run there.
 - `--memory-limit` reaches the subprocesses as the main process's `memory_limit`, `--autoload-file` and `--level`

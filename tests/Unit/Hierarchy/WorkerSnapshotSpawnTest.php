@@ -1,0 +1,233 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Trace\Unit\Hierarchy;
+
+use OriPhpstan\Trace\Hierarchy\ClassHierarchy;
+use PHPUnit\Framework\TestCase;
+use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Workers\HierarchyProbeRule;
+use Tests\OriPhpstan\Trace\Unit\Hierarchy\Workers\HierarchyStatsMetaExtension;
+use function fclose;
+use function file;
+use function file_get_contents;
+use function getenv;
+use function glob;
+use function implode;
+use function is_dir;
+use function is_file;
+use function is_resource;
+use function json_decode;
+use function json_encode;
+use function proc_close;
+use function proc_open;
+use function putenv;
+use function realpath;
+use function serialize;
+use function stream_get_contents;
+use function uniqid;
+use const FILE_IGNORE_NEW_LINES;
+use const PATH_SEPARATOR;
+use const PHP_BINARY;
+
+// PHPStan's workers, forked or spawned, read the class hierarchy their main process built - a spawned one from the
+// snapshot the main process names in an ini file of PHP_INI_SCAN_DIR, which PHPStan keeps out of the container's key -,
+// never one an inherited ini file names, which the main process does not read either; a second run compiles no
+// container, as the workers load the main process's.
+/**
+ * @phpstan-type Stats array{files: int, directories: int, hashed: int, tokenised: int, snapshot: bool, snapshotWritten: bool}
+ * @phpstan-type Main array{pid: int, stats: Stats, reference: string|null, scanDirectories: string|false}
+ * @phpstan-type Probe array{pid: int, command: string|null, stats: Stats, setting: string|false}
+ */
+final class WorkerSnapshotSpawnTest extends TestCase
+{
+
+	private const Root = __DIR__ . '/../../..';
+
+	private const Classes = 4;
+
+	private string $directory;
+
+	protected function setUp(): void
+	{
+		$this->directory = self::Root . '/var/tests/worker-snapshot-' . uniqid();
+		FileSystem::createDir($this->directory);
+		$this->directory = (string) realpath($this->directory);
+		FileSystem::write($this->directory . '/src/A.php', "<?php\n\nclass A\n{\n\n}\n");
+		FileSystem::write($this->directory . '/src/B.php', "<?php\n\nclass B extends A\n{\n\n}\n");
+		FileSystem::write($this->directory . '/src/C.php', "<?php\n\nclass C extends A\n{\n\n}\n");
+		FileSystem::write($this->directory . '/src/D.php', "<?php\n\nclass D extends B\n{\n\n}\n");
+
+		$stale = $this->directory . '/stale.ser';
+		FileSystem::write($stale, serialize([
+			'declarations' => [],
+			'byName' => [],
+			'byFile' => [],
+			'children' => [],
+			'aliases' => [],
+			'aliasNames' => [],
+			'doubles' => [],
+			'unknownDoubles' => [],
+			'files' => 999,
+		]));
+		FileSystem::write(
+			$this->directory . '/inherited/orisai-trace-ini-1/orisai-trace.ini',
+			ClassHierarchy::WORKER_SETTING . " = '1:" . $stale . "'\n",
+		);
+	}
+
+	protected function tearDown(): void
+	{
+		FileSystem::delete($this->directory);
+	}
+
+	/**
+	 * @return iterable<string, array{bool}>
+	 */
+	public static function provideWorkers(): iterable
+	{
+		yield 'forked workers' => [false];
+		yield 'spawned workers' => [true];
+	}
+
+	/**
+	 * @dataProvider provideWorkers
+	 */
+	public function testTheWorkersReadTheirMainProcessesHierarchyAndASecondRunCompilesNoContainer(bool $spawned): void
+	{
+		$first = $this->analyse($spawned);
+		$containers = $this->containers();
+		self::assertCount(1, $containers, 'a worker compiles no container of its own');
+
+		FileSystem::delete($this->directory . '/tmp/resultCache.php');
+		$second = $this->analyse($spawned);
+		self::assertSame($containers, $this->containers(), 'the second run compiles no container');
+
+		foreach ([$first, $second] as [$main, $probes]) {
+			$dump = (string) json_encode([$main, $probes]);
+			self::assertFalse($main['stats']['snapshot'], $dump);
+			self::assertNotSame(999, $main['stats']['files'], $dump);
+			self::assertIsString($main['reference'], $dump);
+			self::assertStringStartsWith($main['pid'] . ':', $main['reference'], $dump);
+			self::assertIsString($main['scanDirectories'], $dump);
+			self::assertStringNotContainsString('/inherited/', $main['scanDirectories'], $dump);
+
+			$workers = [];
+			foreach ($probes as $probe) {
+				self::assertNotSame($main['pid'], $probe['pid'], $dump);
+				self::assertSame($main['stats']['files'], $probe['stats']['files'], $dump);
+				self::assertSame($spawned, $probe['stats']['snapshot'], $dump);
+				if ($spawned) {
+					self::assertSame('worker', $probe['command'], $dump);
+					self::assertSame($main['reference'], $probe['setting'], $dump);
+					self::assertSame(0, $probe['stats']['tokenised'], $dump);
+				}
+
+				$workers[$probe['pid']] = true;
+			}
+
+			self::assertCount(self::Classes, $probes, $dump);
+			self::assertCount(2, $workers, $dump);
+		}
+	}
+
+	/**
+	 * @return array{Main, list<Probe>}
+	 */
+	private function analyse(bool $spawned): array
+	{
+		$mainLog = $this->directory . '/main.json';
+		$probeLog = $this->directory . '/probe.jsonl';
+		FileSystem::delete($mainLog);
+		FileSystem::delete($probeLog);
+		FileSystem::write($this->directory . '/phpstan.neon', implode("\n", [
+			'includes:',
+			"\t- " . realpath(self::Root) . '/extension.neon',
+			'parameters:',
+			"\tlevel: 0",
+			"\ttmpDir: " . $this->directory . '/tmp',
+			"\tpaths:",
+			"\t\t- " . $this->directory . '/src',
+			"\tparallel:",
+			"\t\tmaximumNumberOfProcesses: 2",
+			"\t\tminimumNumberOfJobsPerProcess: 1",
+			"\t\tjobSize: 1",
+			'services:',
+			"\t-",
+			"\t\tclass: " . HierarchyProbeRule::class,
+			"\t\targuments:",
+			"\t\t\thierarchy: @orisai.trace.classHierarchy",
+			"\t\t\tlog: " . $probeLog,
+			"\t\ttags: [phpstan.rules.rule]",
+			"\t-",
+			"\t\tclass: " . HierarchyStatsMetaExtension::class,
+			"\t\targuments:",
+			"\t\t\thierarchy: @orisai.trace.classHierarchy",
+			"\t\t\tlog: " . $mainLog,
+			"\t\ttags: [phpstan.resultCacheMetaExtension]",
+		]) . "\n");
+
+		// The working directory a shell starting the process would name, as the one starting a spawned worker does.
+		$workingDirectory = getenv('PWD');
+		putenv('PWD=' . $this->directory);
+		$scanDirectories = getenv('PHP_INI_SCAN_DIR');
+		putenv(
+			'PHP_INI_SCAN_DIR=' . ($scanDirectories === false ? '' : $scanDirectories) . PATH_SEPARATOR
+			. $this->directory . '/inherited/orisai-trace-ini-1',
+		);
+		$process = proc_open(
+			[
+				PHP_BINARY,
+				...($spawned ? ['-d', 'disable_functions=pcntl_fork'] : []),
+				self::Root . '/' . self::vendorDirectory() . '/bin/phpstan',
+				'analyse',
+				'--no-progress',
+				'--error-format=raw',
+				'-c',
+				$this->directory . '/phpstan.neon',
+			],
+			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+			$pipes,
+			$this->directory,
+		);
+		putenv($scanDirectories === false ? 'PHP_INI_SCAN_DIR' : 'PHP_INI_SCAN_DIR=' . $scanDirectories);
+		putenv($workingDirectory === false ? 'PWD' : 'PWD=' . $workingDirectory);
+		self::assertTrue(is_resource($process));
+		$output = (string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]);
+		fclose($pipes[1]);
+		fclose($pipes[2]);
+		proc_close($process);
+
+		self::assertTrue(is_file($mainLog), $output);
+		self::assertTrue(is_file($probeLog), $output);
+		$main = json_decode((string) file_get_contents($mainLog), true);
+		$probes = [];
+		foreach ((array) file($probeLog, FILE_IGNORE_NEW_LINES) as $line) {
+			$probes[] = json_decode((string) $line, true);
+		}
+
+		/** @var array{Main, list<Probe>} $run */
+		$run = [$main, $probes];
+
+		return $run;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function containers(): array
+	{
+		$containers = glob($this->directory . '/tmp/cache/nette.configurator/Container_*.php');
+
+		return $containers === false ? [] : $containers;
+	}
+
+	private static function vendorDirectory(): string
+	{
+		$vendorDirectory = getenv('COMPOSER_VENDOR_DIR');
+
+		return $vendorDirectory === false || $vendorDirectory === '' || !is_dir(self::Root . '/' . $vendorDirectory)
+			? 'vendor'
+			: $vendorDirectory;
+	}
+
+}

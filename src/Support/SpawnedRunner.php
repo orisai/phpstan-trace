@@ -251,13 +251,13 @@ final class SpawnedRunner
 			@mkdir($this->directory, 0777, true);
 		}
 
-		// Names the snapshot of the class hierarchy in the environment of the processes this one starts, PHPStan's spawned
-		// workers, and on the command line of the subprocesses, so none of them builds it.
+		// Names the snapshot of the class hierarchy to PHPStan's spawned workers and on the command line of the
+		// subprocesses, so none of them builds it.
+		$hierarchy = null;
 		if ($this->hierarchy !== null) {
 			$this->hierarchy->prepare();
+			$hierarchy = $this->hierarchy->reference();
 		}
-
-		$hierarchy = getenv(ClassHierarchy::ENVIRONMENT);
 
 		$shares = [];
 		foreach ($jobs as $index => $name) {
@@ -281,7 +281,7 @@ final class SpawnedRunner
 						'result' => $base . '.result',
 						'container' => $this->container->toArray(),
 					]));
-					$process = $this->spawn($base, $index + 1, is_string($hierarchy) ? $hierarchy : null);
+					$process = $this->spawn($base, $index + 1, $hierarchy);
 					if ($process === null) {
 						@unlink($base . '.jobs');
 
@@ -410,8 +410,8 @@ final class SpawnedRunner
 
 		$command[] = '-d';
 		$command[] = self::SHARE . '=\'' . $share . '\'';
-		// The snapshot of the class hierarchy PHPStan's own spawned workers find in their environment.
-		if ($hierarchy !== null && $hierarchy !== '') {
+		// The snapshot of the class hierarchy this process prepared.
+		if ($hierarchy !== null) {
 			$command[] = '-d';
 			$command[] = ClassHierarchy::SETTING . '=\'' . $hierarchy . '\'';
 		}

@@ -15,6 +15,7 @@ use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
 use function array_column;
+use function file_get_contents;
 use function getenv;
 use function getmypid;
 use function ksort;
@@ -26,15 +27,20 @@ use function substr;
 use function symlink;
 use function sys_get_temp_dir;
 use function uniqid;
+use const PATH_SEPARATOR;
 
 final class ClassHierarchyTest extends BaseTestCase
 {
 
 	private string $dir;
 
+	/** @var string|false */
+	private $scanDirectories;
+
 	protected function setUp(): void
 	{
 		parent::setUp();
+		$this->scanDirectories = getenv('PHP_INI_SCAN_DIR');
 
 		$this->dir = sys_get_temp_dir() . '/class-hierarchy-' . getmypid() . '-' . uniqid();
 		FileSystem::createDir($this->dir . '/src');
@@ -76,7 +82,9 @@ final class ClassHierarchyTest extends BaseTestCase
 
 	protected function tearDown(): void
 	{
-		putenv(ClassHierarchy::ENVIRONMENT);
+		putenv(
+			$this->scanDirectories === false ? 'PHP_INI_SCAN_DIR' : 'PHP_INI_SCAN_DIR=' . $this->scanDirectories,
+		);
 		FileSystem::delete($this->dir);
 
 		parent::tearDown();
@@ -602,51 +610,75 @@ final class ClassHierarchyTest extends BaseTestCase
 		);
 	}
 
-	public function testAnotherProcessReadsTheSnapshotOfThePreparingProcess(): void
+	public function testThePreparingProcessNamesTheSnapshotInAnIniFileOfTheScanDirectoriesAndReadsItNot(): void
 	{
 		$hierarchy = $this->hierarchy();
 		$hierarchy->prepare();
-		$own = $this->hierarchy();
-		self::assertFalse($own->stats()['snapshot']);
+		$reference = (string) $hierarchy->reference();
+		self::assertStringStartsWith(getmypid() . ':', $reference);
+		self::assertFileExists(substr($reference, strlen(getmypid() . ':')));
 
-		$environment = (string) getenv(ClassHierarchy::ENVIRONMENT);
-		self::assertStringStartsWith(getmypid() . ':', $environment);
-		putenv(ClassHierarchy::ENVIRONMENT . '=1:' . substr($environment, strlen(getmypid() . ':')));
-		$worker = $this->hierarchy();
+		$directory = $this->dir . '/var/hierarchy/orisai-trace-ini-' . getmypid();
 		self::assertSame(
-			[
-				'files' => 17,
-				'directories' => 0,
-				'hashed' => 0,
-				'tokenised' => 0,
-				'snapshot' => true,
-				'snapshotWritten' => false,
-			],
-			$worker->stats(),
+			ClassHierarchy::WORKER_SETTING . " = '" . $reference . "'\n",
+			file_get_contents($directory . '/orisai-trace.ini'),
 		);
-		self::assertSame(
-			$hierarchy->answer('App\Base', false)->getDigest(),
-			$worker->answer('App\Base', false)->getDigest(),
-		);
+		self::assertStringEndsWith($directory, (string) getenv('PHP_INI_SCAN_DIR'));
+		self::assertFalse($this->hierarchy()->stats()['snapshot']);
+	}
+
+	/**
+	 * @return iterable<string, array{string|false, string|null, string}>
+	 */
+	public static function provideScanDirectories(): iterable
+	{
+		$own = '/tmp/hierarchy/orisai-trace-ini-2';
+
+		yield 'unset' => [false, null, 'PHP_INI_SCAN_DIR'];
+		yield 'unset, the compiled-in directory kept' => [false, $own, 'PHP_INI_SCAN_DIR=' . PATH_SEPARATOR . $own];
+		yield 'empty' => ['', null, 'PHP_INI_SCAN_DIR='];
+		yield 'empty, nothing scanned besides' => ['', $own, 'PHP_INI_SCAN_DIR=' . $own];
+		yield 'another process\'s replaced' => [
+			PATH_SEPARATOR . '/tmp/other/orisai-trace-ini-1',
+			$own,
+			'PHP_INI_SCAN_DIR=' . PATH_SEPARATOR . $own,
+		];
+
+		yield 'another process\'s withdrawn' => [PATH_SEPARATOR . '/tmp/other/orisai-trace-ini-1', null, 'PHP_INI_SCAN_DIR'];
+		yield 'the rest kept' => [
+			'/etc/php' . PATH_SEPARATOR . '/tmp/other/orisai-trace-ini-1' . PATH_SEPARATOR . '/etc/orisai-trace-ini-x',
+			null,
+			'PHP_INI_SCAN_DIR=/etc/php' . PATH_SEPARATOR . '/etc/orisai-trace-ini-x',
+		];
+	}
+
+	/**
+	 * @param string|false $current
+	 *
+	 * @dataProvider provideScanDirectories
+	 */
+	public function testTheScanDirectoriesNameOneSnapshotOnly($current, ?string $own, string $expected): void
+	{
+		self::assertSame($expected, ClassHierarchy::scanDirectories($current, $own));
 	}
 
 	public function testARunWithTheSameInputsReusesTheSnapshot(): void
 	{
 		$first = $this->hierarchy();
 		$first->prepare();
-		$path = (string) getenv(ClassHierarchy::ENVIRONMENT);
+		$path = (string) $first->reference();
 		self::assertTrue($first->stats()['snapshotWritten']);
 
 		$second = $this->hierarchy();
 		$second->prepare();
 		self::assertFalse($second->stats()['snapshotWritten']);
-		self::assertSame($path, (string) getenv(ClassHierarchy::ENVIRONMENT));
+		self::assertSame($path, (string) $second->reference());
 
 		$this->write('src/Added.php', 'class Added extends Base {}');
 		$changed = $this->hierarchy();
 		$changed->prepare();
 		self::assertTrue($changed->stats()['snapshotWritten']);
-		self::assertNotSame($path, (string) getenv(ClassHierarchy::ENVIRONMENT));
+		self::assertNotSame($path, (string) $changed->reference());
 	}
 
 	/**
