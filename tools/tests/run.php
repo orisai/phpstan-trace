@@ -1,8 +1,10 @@
 #!/usr/bin/env php
 <?php declare(strict_types = 1);
 
-// Usage: tools/tests/run.php <command...>
+// Usage: tools/tests/run.php <phpstan.phar> <command...>
 // Runs the command with every temporary file of the run under var/tests, removed when it ends.
+
+use PHPStan\Turbo\TurboExtensionSelector;
 
 const LEFTOVER_SECONDS = 6 * 3600;
 const CONTAINERS_KEPT = 1000;
@@ -49,10 +51,12 @@ function removeOlderThan(string $directory, string $pattern, int $seconds): void
 	}
 }
 
-$command = array_slice($argv, 1);
+[, $phar] = $argv;
+$command = array_slice($argv, 2);
+$phar = realpath($phar);
 $tests = getcwd() . '/var/tests';
-if ($command === [] || !is_dir($tests)) {
-	fail('Usage: tools/tests/run.php <command...>, from the project root with var/tests created.');
+if ($phar === false || $command === [] || !is_dir($tests)) {
+	fail('Usage: tools/tests/run.php <phpstan.phar> <command...>, from the project root with var/tests created.');
 }
 
 // Leftovers of killed runs: older random run directories, and the scratch of direct PHPUnit runs.
@@ -86,9 +90,27 @@ if ($lock !== false && flock($lock, LOCK_EX | LOCK_NB)) {
 	makeDirectory($run . '/tmp');
 }
 
+$lines = [];
+$coverageIni = (string) getenv('COVERAGE_INI_DIR');
+require 'phar://' . $phar . '/src/Turbo/TurboExtensionSelector.php';
+
+// PHPStan's restart would start it again without the run's ini, in a process of its own.
+$turbo = TurboExtensionSelector::findExtension($phar);
+if ($turbo !== null) {
+	$lines[] = 'extension="' . $turbo . '"';
+}
+
+if ($turbo !== null || $coverageIni !== '') {
+	$lines[] = 'phpstan.restarted=1';
+}
+
+makeDirectory($run . '/ini');
+file_put_contents($run . '/ini/tests.ini', implode("\n", $lines) . "\n");
+
 $containersBefore = $containers === null ? [] : (glob($containers . '/*.php') ?: []);
 
 $env = getenv();
+$env['PHP_INI_SCAN_DIR'] = ':' . $run . '/ini' . ($coverageIni !== '' ? ':' . $coverageIni : '');
 $env['TMPDIR'] = $run . '/tmp';
 $process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes, null, $env);
 $status = $process === false ? 1 : proc_close($process);

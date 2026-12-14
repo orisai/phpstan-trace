@@ -72,8 +72,13 @@ CI fails on uncovered code that is new and not justified there.
 ## How it records
 
 - `tools/coverage/ini.php` writes an ini that enables pcov for `src/` and the orisai PHPStan packages in vendor
-  directories, prepends `tools/coverage/prepend.php`, stops PHPStan's restart and loads PHPStan's turbo extension.
-- The tests run with `PHP_INI_SCAN_DIR` pointing at that ini, which every child process inherits.
+  directories and prepends `tools/coverage/prepend.php`.
+- `make coverage` runs the tests through `tools/tests/run.php` as `make tests` does, with `COVERAGE_INI_DIR` naming
+  that ini's directory: the run adds it to `PHP_INI_SCAN_DIR`, which every child process inherits.
+- A coverage run stops PHPStan's restart even without the turbo extension, as the restarted process would not record.
+- A coverage run shares no OPcache file cache: OPcache's optimizer drops and moves the lines pcov records.
+- The PHPStan test containers of coverage runs are kept like those of `make tests`, under keys of their own, as the
+  environment differs.
 - `prepend.php` records in every process where `COVERAGE_PARTS_DIR` names a directory: PHPUnit's workers, spawned
   PHPStan processes, their workers, the core's `SpawnedRunner` subprocesses and fixture scripts.
 - Each process writes one part, `<pid>-<random>.part`, from a shutdown function registered before any other code runs.

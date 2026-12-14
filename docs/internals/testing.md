@@ -17,3 +17,6 @@ Maintainer documentation; the user-facing guide is ../../README.md.
   the container again.
 - A run first removes this repository's leftovers older than six hours: `var/tests/run-*` and the `TempDirectory`
   roots of direct PHPUnit runs.
+- The run passes every process an ini through `PHP_INI_SCAN_DIR`: where PHPStan ships one for the running PHP, its
+  turbo extension and `phpstan.restarted=1`, so a spawned PHPStan does not restart.
+- `make coverage` runs through the same script and adds its own ini ([coverage-gaps.md](coverage-gaps.md)).

@@ -57,7 +57,7 @@ phpstan-baseline: ## Add PHPStan errors to baseline
 .PHONY: tests
 tests: ## Run all tests, spawned analyses included, with a dependency profile on its PHP: make tests [PROFILE=php74|lowest|php74-lowest]
 	mkdir -p var/tools/PHPUnit var/tests
-	$(PROFILE_ENV) $(PRE_PHP) $(PROFILE_PHP) tools/tests/run.php $(PROFILE_PHP) "$(VENDOR_DIR)/bin/paratest" -c $(PHPUNIT_CONFIG) --runner=WrapperRunner -p$(LOGICAL_CORES) --no-test-tokens $(ARGS)
+	$(PROFILE_ENV) $(PRE_PHP) $(PROFILE_PHP) tools/tests/run.php "$(VENDOR_DIR)/phpstan/phpstan/phpstan.phar" $(PROFILE_PHP) "$(VENDOR_DIR)/bin/paratest" -c $(PHPUNIT_CONFIG) --runner=WrapperRunner -p$(LOGICAL_CORES) --no-test-tokens $(ARGS)
 
 tests-profiles: ## Run all tests with the newest and the lowest dependencies on PHP 8.4 and 7.4 (make profile PROFILE=… of each first)
 	make tests
@@ -75,9 +75,9 @@ shellcheck: ## Check the shell scripts in tools/
 
 coverage: ## Run all tests with pcov, the processes they spawn included, into var/coverage/executed-<id>.json: make coverage [PROFILE=…] [COVERAGE_ID=…]
 	rm -rf $(COVERAGE_DIR)/ini $(COVERAGE_DIR)/parts
-	mkdir -p $(COVERAGE_DIR)/ini $(COVERAGE_DIR)/parts var/tools/PHPUnit
-	$(PRE_PHP) $(PROFILE_PHP) tools/coverage/ini.php "$(VENDOR_DIR)/phpstan/phpstan/phpstan.phar" $(COVERAGE_DIR)/ini/coverage.ini
-	$(PROFILE_ENV) PHP_INI_SCAN_DIR=":$(CURDIR)/$(COVERAGE_DIR)/ini" COVERAGE_PARTS_DIR="$(CURDIR)/$(COVERAGE_DIR)/parts" $(PRE_PHP) $(PROFILE_PHP) "$(VENDOR_DIR)/bin/paratest" -c $(PHPUNIT_CONFIG) --runner=WrapperRunner -p$(LOGICAL_CORES) $(ARGS)
+	mkdir -p $(COVERAGE_DIR)/ini $(COVERAGE_DIR)/parts var/tools/PHPUnit var/tests
+	$(PRE_PHP) $(PROFILE_PHP) tools/coverage/ini.php $(COVERAGE_DIR)/ini/coverage.ini
+	$(PROFILE_ENV) COVERAGE_INI_DIR="$(CURDIR)/$(COVERAGE_DIR)/ini" COVERAGE_PARTS_DIR="$(CURDIR)/$(COVERAGE_DIR)/parts" $(PRE_PHP) $(PROFILE_PHP) tools/tests/run.php "$(VENDOR_DIR)/phpstan/phpstan/phpstan.phar" $(PROFILE_PHP) "$(VENDOR_DIR)/bin/paratest" -c $(PHPUNIT_CONFIG) --runner=WrapperRunner -p$(LOGICAL_CORES) --no-test-tokens $(ARGS)
 	$(PRE_PHP) $(PROFILE_PHP) tools/coverage/collect.php $(COVERAGE_DIR)/parts $(COVERAGE_ID) $(COVERAGE_DIR)/executed-$(COVERAGE_ID).json
 	rm -rf $(COVERAGE_DIR)/parts
 
