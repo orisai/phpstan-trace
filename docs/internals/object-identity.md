@@ -22,15 +22,15 @@ spl_object_id($b) === $id; // true
 So a map keyed by the id of an object that is gone answers for whichever object takes the id next. Nothing fails: the
 answer is simply another object's — rare, dependent on the order of allocations, and wrong.
 
-The worked example (fixed 2026-12-08, core 52c745d, `MethodSummariesIdentityTest`): `MethodSummaries::of()` was
+The worked example (`MethodSummariesIdentityTest`), a `MethodSummaries::of()` keeping no holder:
 
 ```php
 return $this->summaries[spl_object_id($node)] ??= SummaryBuilder::build($node);
 ```
 
-A consumer handed it a short-lived node (a construction script made for one trace); after the trace the node was freed,
-a node created later — another body — took its id, and `of()` gave it the script's summary. Which body was hit, and
-whether any was, depended on what the process allocated in between.
+A consumer hands it a short-lived node (a construction script made for one trace); after the trace the node is freed,
+a node created later — another body — takes its id, and `of()` gives it the script's summary. Which body is hit, and
+whether any is, depends on what the process allocated in between.
 
 `spl_object_hash()` is no way out: it is derived from the same slot, so it is reused exactly the same way (checked on
 PHP 7.4.33 and 8.4.27: freeing an object and creating another gives the new one both the old id and the old hash). It
@@ -129,7 +129,8 @@ return $this->answers[$node] ??= $this->compute($node);
 
 ## WeakMap
 
-Evaluated 2026-12-11 for the core and its dependents (the owner asked, since `orisai/object-mapper` uses the polyfill).
+Whether a `WeakMap` (or its PHP 7 polyfill, which `orisai/object-mapper` uses) fits the maps of the core and its
+dependents.
 
 **How the polyfill works.** On PHP 7 it declares a global `WeakMap` class (on PHP 8 the file declares nothing and the
 native class is used): two arrays keyed by `spl_object_id()`, a `WeakReference` per key and the value, every
@@ -160,7 +161,7 @@ would come from the analysed project's vendor (one copy, through Composer) and o
 its own unscoped copy would make the first loaded win — the same API, so no break, but nothing guarantees which.
 On PHP 8 the dependency is dead weight.
 
-**Decision, per lifetime class.**
+**Per lifetime class.**
 
 - Within a call, a trace, a body's facts (b, c): int-keyed arrays. The holder is there anyway, a `WeakMap` frees
   nothing earlier, and on PHP 7.4 it costs 70 times as much.
@@ -172,8 +173,8 @@ On PHP 8 the dependency is dead weight.
   these maps are small, a stale slot is overwritten by its key's next write, and `AssignedValueTyper`'s are released
   with the summaries; not worth a dependency for three packages.
 
-Revisit when PHP 7.4 support is dropped: then the native `WeakMap` is the right tool for the process-long maps keyed by
-nodes others hold, at the cost of an int-keyed array.
+The choice rests on PHP 7.4 support: on PHP 8 alone the native `WeakMap` is the right tool for the process-long maps
+keyed by nodes others hold, at the cost of an int-keyed array.
 
 ## Testing it
 
@@ -252,9 +253,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Facts/VariableEffects::conditionOf`, `decidesLoop`, `flow`, `objects` | node, assumptions | flow data, `$terminatedFlows`, `$objects` | body | a |
 | `Facts/VariableEffectsBuilder::*` ×27 | node of the body, `Doc` | the builder's maps, handed to `VariableEffects` | body | b: the body walked |
 
-Counts: 130 calls; a 39, b 83, c 8; no d, no e. Before this audit (131 calls) d were `DeclaredClasses::frameKey()` ×2
-(the memo's body), `DeclaredClasses::assignedOnce()`, `CallableComposition::isAssignedOnce()`, and the calls naming the
-nodes made for the driver (`Frame::__construct()`, `ValueId::result()`, `runTarget()`, `TraceRecording`), fixed below.
+No call is d or e; the counts per class are the test's.
 
 ## Output order
 
@@ -263,16 +262,17 @@ No id orders output. Where a map keyed by ids is iterated, its order is the orde
 `$events` and `$sites` (a site's number is its first occurrence, not its id). Sorted outputs sort by file positions
 (`ScopeFacts::digest()`, `Assumptions::digest()`) or by sequence numbers (`TraceDump`).
 
-## Fixed with this audit (2026-12-11)
+## Holders that are easy to miss
 
-- `DeclarationMemo` (d): the consumer's memo lives for the process; its key named the body by its id and only the
-  expression was kept and compared. A body freed after a release, and one created later taking its id, got the freed
-  body's answer for a shared expression (a trait method's statements under another clone, an entry frame's empty body
-  of a driver). Both nodes are kept as `WeakReference`s and compared (`DeclaredClassesIdentityTest`); holding them
+- `DeclarationMemo` (a): the consumer's memo lives for the process and is keyed by an expression and its body. Keeping
+  only the expression is not enough: a body freed after a release, and one created later taking its id, would get the
+  freed body's answer for a shared expression (a trait method's statements under another clone, an entry frame's empty
+  body of a driver). Both nodes are kept as `WeakReference`s and compared (`DeclaredClassesIdentityTest`); holding them
   would keep released bodies alive for the process.
-- `DeclaredClasses::$assigned`, `CallableComposition::$assignedOnce` (d): keyed by a body's id without keeping it; a
-  frame's body made by the driver (`new ClassMethod('entry')`) freed within a trace gave its answer to a body taking its
-  id. The entry keeps the body (`DeclaredClassesIdentityTest`, `ComposerIdentityTest`).
-- `Composer::invokeWith()`, `invoke()`, `fireEvent()` (d): the frame body and the call made for the driver were freed
-  when the call returned, while frame keys (`Frame::getCallSite()`, `activation()`), local names, `$synthesized` keys and
-  the recording named them by id for the rest of the trace. `$driven` keeps them (`ComposerIdentityTest`).
+- `DeclaredClasses::$assigned`, `CallableComposition::$assignedOnce` (a): a frame's body made by the driver
+  (`new ClassMethod('entry')`) may be freed within a trace, so the entry keeps the body (`DeclaredClassesIdentityTest`,
+  `ComposerIdentityTest`).
+- `Composer::$driven` (b): the frame body and the call `invokeWith()`, `invoke()` and `fireEvent()` make for the driver
+  would be freed when the call returns, while frame keys (`Frame::getCallSite()`, `activation()`), local names,
+  `$synthesized` keys and the recording name them by id for the rest of the trace; `$driven` keeps them
+  (`ComposerIdentityTest`).

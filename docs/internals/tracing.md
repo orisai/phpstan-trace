@@ -1,33 +1,15 @@
 Maintainer documentation; the user-facing guide is ../../README.md.
 
-Moved from orisai/phpstan-nette with the core (2026-11-29); the domains named here are that package's.
-
 # Path tracing
+
+The domains named here (the Nette lifecycle and model, Latte, the components, forms) are orisai/phpstan-nette's.
 
 `src/` (`OriPhpstan\Trace`) reads what first-party PHP code does to an object across methods and files, in the order it runs. The
 core (`Ir`, `Summary`, `Dispatch`, `Compose`, `Parse`, `Model`, `Includes`, `VendorBoundary`) knows control flow,
 calls and the identity of objects, nothing of a framework: it offers extension points ([Extending the tracer](#extending-the-tracer)), and
-framework support lives outside and implements them. `src/NetteTracing/` adds the nette/application lifecycle and the
-vendor calls it models, and a domain (the Latte render contexts, `src/Latte/Bridge/Tracing/`) says which statements
-are effects on its objects.
-
-## Direction
-
-The core is to move into a repository of its own, `phpstan-trace`, which this library and phpstan-spaghetti both
-depend on (owner, 2026-11-28: "When we are completely done with phpstan-nette and phpstan-spaghetti, it will become
-time to separate tracing into new repository phpstan-trace so both can depend on the shared core."), and a later
-domain — a query builder's SQL, "something like staabm/phpstan-dba with our tracing and cache invalidation mechanics"
-— may collect its data on the same run as the others ("we already walk the legacy files and components that build the
-queries, so we might as well collect data for these queries at the same time"). What follows for the code, in the
-coordinator's reading ([design rulings](https://github.com/orisai/phpstan-nette/blob/v1.x/docs/internals/design-rulings.md#the-profile-of-2026-11-27-owners-answers)):
-
-- nothing under `src/` (`OriPhpstan\Trace`) names Nette, forms or Latte; a new neutral contract is added there, domain behaviour
-  stays in the hooks;
-- a new core interface or store does not assume one domain per walk: per-domain state keyed by domain and a per-domain
-  "opaque here" answer, so several domains' states can ride one walk later, even while each domain runs its own;
-- a store of traced results below a finished answer is keyed by owner or body, never by a domain's question;
-- the merged owner walk is the last step of the [profile's sequence](profile-2026-11-27.md#recommended-sequence),
-  expected, not optional.
+framework support lives outside and implements them ([architecture.md](architecture.md#boundary)). phpstan-nette's
+`NetteTracing` adds the nette/application lifecycle and the vendor calls it models, and a domain (the Latte render
+contexts, its `Latte\Bridge\Tracing`) says which statements are effects on its objects.
 
 ## Extending the tracer
 
@@ -61,8 +43,8 @@ through `invoke()`/`invokeNamed()`, the Nette model (`NetteTracing\NetteModel`) 
 (`NetteTracing\SmartObjectEvents`) answer `eventHandlers()`. An extension is composed in code by the area that
 needs it, as the Latte domain composes `LatteTraceHooks` over the Nette model and the component attachment domain
 `AttachmentTraceHooks` ([below](#the-component-attachment-domain)) and the component tree `ComponentTreeTraceHooks`
-([below](#the-component-tree)); there is no registry of extensions through DI yet, so another cross-method concept
-(forms) is added the same way, by its own hooks over the same core.
+([below](#the-component-tree)). Extensions are not registered through DI: another cross-method concept (forms) is added
+the same way, by its own hooks over the same core.
 
 ## Method summaries
 
@@ -81,7 +63,7 @@ ordered program of `Ir` nodes, built from the syntax alone — no `Scope`, no as
 | `MagicCall` | a method PHP calls on a value by itself: `__toString()` of a string conversion (a cast, a concatenation, an interpolation, `echo`, `print`), `count()` of `count()`, the iterator methods of a `foreach` (`getIterator()`, `rewind()`, `valid()`, and maybe `current()`, `key()`, `next()`), `offsetGet()`/`offsetSet()`/`offsetExists()`/`offsetUnset()` of an element access (`unset($a['x'])` calls `offsetUnset()` alone, after
 the reads of `$a` and `'x'`; it reads no element; `isset()`, `empty()`, `??` and `??=` call `offsetExists()` and only
 where it held `offsetGet()`, an expression `Branch` with the arms entered on `isset($a['x'])` true and false,
-[general-semantics.md](general-semantics.md#the-protocol-of-a-presence-test-2026-12-11)); run, as a call would be, on the traced object or an allocation whose class declares it — `__get()`/`__set()` run the same way for a property no class of the chain declares (`PropertyAccess`), a read or write the domain names a getter or setter of (`TraceHooks::magicAccessor()`) running that method — the attachment and Latte domains answer nette/utils' SmartObject properties (`Support\MagicProperties`) |
+[semantics.md](semantics.md)); run, as a call would be, on the traced object or an allocation whose class declares it — `__get()`/`__set()` run the same way for a property no class of the chain declares (`PropertyAccess`), a read or write the domain names a getter or setter of (`TraceHooks::magicAccessor()`) running that method — the attachment and Latte domains answer nette/utils' SmartObject properties (`Support\MagicProperties`) |
 | `PropertyAccess` | a property accessed by name: read, written (`$x->p = …`, a compound assignment reading first), tested by `isset()`, `empty()` or `??` (a get hook or `__isset()`), read after that test held (`__get()` alone), unset (`__unset()`); where its hook runs when it has one, else the magic method of a property no class of the chain declares |
 
 A body yielding is a generator (`MethodSummary::isGenerator()`): calling it runs nothing, its value is the generator,
@@ -121,7 +103,7 @@ function's.
 ## Variable effects
 
 `Facts\VariableEffects::of($body)` is what a body does to its local variables, in evaluation order, from the syntax
-alone (no scope yet: the scope tier is step 4 of [general-semantics.md](general-semantics.md#5-migration-order)). One
+alone (what PHPStan's walk adds is the scope tier, `ScopeFacts`, [semantics.md](semantics.md)). One
 pass per body node (`VariableEffectsBuilder`), kept as an attribute of the node, so it lives and is released with the
 parsed file; a closure or an arrow function inside is a body of its own (`closures()`). Each `VariableEffect` has a kind
 (read, guarded read, write, update, unset, bind, write through an offset or property, may-write, exposed), the name
@@ -131,8 +113,8 @@ that the point runs, a `Reason` (the construct and its variant: `assignOperator:
 `scopeByName:extract`), the assigned value and whether it is part of computing a written place (`$i` of
 `$a[$i] = 1`). The core's own write checks are named selections over it (`Facts\Selection`): the callable local
 assigned once (`CallableComposition`), the one declaring assignment of a local (`DeclaredClasses`) and a foreach
-unrolling's writes (`SummaryBuilder`), each answering as the walk it replaced, which disagree with each other
-([general-semantics.md](general-semantics.md#step-1-landed-2026-11-30)).
+unrolling's writes (`SummaryBuilder`), each with the answer its consumer needs, so they disagree with each other
+([semantics.md](semantics.md)).
 
 ## Parses
 
@@ -155,54 +137,53 @@ nodes there; a consumer keying a fact by node identity would then attribute it t
 parsed on its own (`SharedRichParserTest`). Reusing PHPStan's nodes is safe because nothing mutates them: the rich
 visitors set their attributes while parsing, Forms clones a method before it rewrites one (`PropertyFormAccess`,
 `ExternalComponentAccess`), and the Latte postprocessors change only the compiled template's own AST, which
-`currentPhpVersionSimpleDirectParser` parses apart. Forms already read the analysed file of its scope from that cache.
+`currentPhpVersionSimpleDirectParser` parses apart. Forms reads the analysed file of its scope from that cache too.
 
 A file is kept until it is the least recently used past the limits of PHPStan's own AST cache
 (`cache.nodesByStringCountMax` files and `cache.nodesByStringSourceBytesMax` bytes of source, never below 32 files),
 then parsed again when asked for. The summaries keep every file they read until they are released; they read through
 `RetainingParser`, which keeps the file in the service too, so Forms gets the same nodes for no extra memory. Each
-process — a worker, the coordinator — has its own service; nothing is shared across processes or runs, and no persisted
-format changed.
+process — a worker, the coordinator — has its own service; nothing is shared across processes or runs.
 
 The coordinator releases them when the pre-analysis discovery build is over (`PreAnalysisIndexBuilder::build()`): the
 build walked every class of the configured paths, its facts are in the Latte analysis cache, and the workers walk on
-their own, so keeping its parses and summaries only raised the coordinator's peak for the rest of the run. A release
+their own, so keeping its parses and summaries would only raise the coordinator's peak for the rest of the run. A release
 forgets every node, summary and collected value at once, with the memos keyed by node identity outside the summaries
 (`AssignedValueTyper`'s locals and declarations, `SmartObjectEvents`' handlers): a freed node's identity can be taken by
 a new node, so a memo outliving its nodes would answer for another body. The released files of the analysed paths stay
 in the shared service as recent ones, within its limits, so a `--debug` run, which analyses in the coordinator, parses
 again only what fell out of them; a file outside them stays in the summaries, its parser keeps nothing. The build also
 releases between two classes once the walks read more files since the last release than PHPStan's AST cache keeps
-(`cache.nodesByStringCountMax`), so its own peak no longer grows with the project; the ancestors the next classes share
-are then usually still among the recent parses. On the `tests/Unit` tree as one project (1718 files), the coordinator
-kept 403 MB after the build before and 267 MB after, the build peaked at 400 MB before and 292 MB after, as fast, with
-2 of 1451 files parsed once more, and a `--debug` analysis of it peaked at 818 MB before and 635 MB after; findings and
-the persisted caches unchanged.
+(`cache.nodesByStringCountMax`), so its own peak does not grow with the project; the ancestors the next classes share
+are then usually still among the recent parses. Measured on phpstan-nette's `tests/Unit` tree as one project (1718
+files), without / with the releases: the coordinator kept 403 / 267 MB after the build, the build peaked at 400 / 292
+MB, as fast, with 2 of 1451 files parsed once more, and a `--debug` analysis of it peaked at 818 / 635 MB; findings and
+the persisted caches the same.
 
 Before its walks the build reads every first-party file once, in the order of its path
-(`PreAnalysisIndexBuilder::readAhead()`): each area reading every file (`Tracing\Support\FirstPartyFileReader`, tagged
-`orisai.nette.firstPartyFileReader`) gets the file while its parse is the recent one, and is told when every file was
+(`PreAnalysisIndexBuilder::readAhead()`): each area reading every file (`Support\FirstPartyFileReader`, tagged
+phpstan-nette's `orisai.nette.firstPartyFileReader`) gets the file while its parse is the recent one, and is told when every file was
 read (`finish()`, where the component adds write their one cache entry), and the classes and the script it
 declares that render nothing get their facts there (`DiscoveryRecordSource::nonRenderingFactsFor()`; a computation
 returning null keeps nothing, `PhpFactsCache::rememberUnlessDeferred()`). A renderer is walked afterwards, in the order
 it always was. Forms reads its registration facts there (`RegistrationFactsReader`, `RegistrationIndex::prime()`, the
 files of its universe in the order of the fold, so the first of two files of one source records the shared entry's
 dependencies as in the fold), and the fold a template value reading a form component needs during the walks parses
-nothing; before, it parsed every file, and the walks parsed again those that fell out of the kept files. A file no
+nothing (without the pass it would parse every file, and the walks again those that fell out of the kept files). A file no
 renderer reads is parsed once however few files are kept, and nothing is parsed twice while the kept files hold the
-project (`DiscoveryBuildParseCountTest`); a renderer's file they no longer hold when its walk comes is parsed again.
-Each reader keeps what it takes under its own keys and salts, so no persisted format changed; Forms writes its per-file
-entries also when nothing folds, as the first folding worker would.
+project (`DiscoveryBuildParseCountTest`); a renderer's file that fell out of them before its walk comes is parsed again.
+Each reader keeps what it takes under its own keys and salts; Forms writes its per-file entries also when nothing
+folds, as the first folding worker would.
 
-On `tests/Unit` (1760 files, folding through `Fixtures/ReadAhead`), interleaved three times at load 4 → 2: 21.6–21.9 s
-before and 18.7–18.9 s after, peak 303 → 261 MB, held after 275 → 222 MB, files parsed twice 1268 → 674. Without the
-fold (the same tree minus that fixture, 1746 files, load 1–1.4): 15.8–16.4 s before and 19.5–19.7 s after, the price of
-reading ahead (the registration facts of every file, and 670 walked files parsed in the pass and again in their walk),
-peak 295 → 262 MB; a whole `--debug` analysis of it took 93.4 s before and 93.1 s after, its fold no longer parsing, and
-persisted the same caches.
+Measured on phpstan-nette's `tests/Unit` (1760 files, folding through `Fixtures/ReadAhead`), without / with the pass,
+interleaved three times at load 4 → 2: 21.6–21.9 / 18.7–18.9 s, peak 303 / 261 MB, held after 275 / 222 MB, files
+parsed twice 1268 / 674. Without the fold (the same tree minus that fixture, 1746 files, load 1–1.4): 15.8–16.4 /
+19.5–19.7 s, the price of reading ahead (the registration facts of every file, and 670 walked files parsed in the pass
+and again in their walk), peak 295 / 262 MB; a whole `--debug` analysis of it took 93.4 / 93.1 s, its fold parsing
+nothing, and persisted the same caches.
 
 Forms' `RecordingParser` sits above the service and records every read file, a parse served from memory included, so
-what a shape depends on is recorded as before.
+what a shape depends on is recorded whichever parse serves it.
 
 The tracing core and Forms read a file outside the first-party paths differently: tracing with `php8Parser` (PHP 8
 grammar, no rich visitors), Forms with the shared rich parse (the configured grammar). Such a file is parsed once per
@@ -345,25 +326,27 @@ leaves early nowhere and writes no loop variable runs its body once per item ins
 known: those of an array literal in its head, or of each array the hooks know the iterated expression to be
 (`TraceHooks::iteratedItems()`), at most eight arrays of at most eight items; each run binds the loop's variables, a
 destructured one by the literal keys leading to it, to the item's key and value (`Frame::boundLocal()`), so what the
-body does under them happens for certain ([design-rulings.md](design-rulings.md#a-foreach-over-known-items-runs-once-per-item)). The domain reads a
+body does under them happens for certain ([semantics.md](semantics.md)). The domain reads a
 statement against these locals: its readings are memoized by the statement, the frame and the locals of the body
 (`PathState::localsKey()`).
 
-Fields are kept only for allocations and for the objects of a domain its hooks name (`holdsFields()`: a component the
-tree names by its parent and name) (the heap of `PathState`): a value stored into a field of one (`$this->grid =
-$grid` in its constructor, `$column->next = $other`, an element of an array field) is added to what the field may hold,
-never replacing it; reading the field gives them back. An allocation holding a traced value is itself a value the
+Fields are kept (the heap of `PathState`) for the traced object, for allocations and for the objects of a domain its
+hooks name (`holdsFields()`: a component the tree names by its parent and name): a value stored into a field of one
+(`$this->grid = $grid` in its constructor, `$column->next = $other`, an element of an array field) replaces what the
+field held where the store certainly writes the one place it names, and is added to what it may hold everywhere else
+([semantics.md](semantics.md)); reading the field gives them back. A field of the traced object whose read the domain
+answers (`TraceHooks::value()`, the renderer's own template) is the domain's: the core keeps nothing stored into it. An allocation holding a traced value is itself a value the
 domain follows: a call on it is handed what it reaches (`Values::reachable()`), so its body runs with `$this` bound to
 it and `$this->grid` there is the traced object again. A cycle of holders terminates, as reachability keeps a visited
 set and a body already on the stack is not entered again.
 
-Whatever identity cannot represent stays open, as before it existed. An object holding a traced value leaves the
-trace's sight - and every domain object it reaches opens, through the hooks' `escaped()` or the domain's own store
-handling - where it is stored anywhere but in a local or a field of an allocation (a property of the traced object, a
-static property, an array, a closure), handed to code whose body is not read (an opaque call, a by-reference parameter
-of unread code), handed to a modelled call (`addComponent()`), or returned to a caller the trace does not read. The
-traced object's own fields are not kept: a method an outside caller runs starts from no path's state, so what one path
-stores there is not what another reads. A modelled method may name calls it makes on its arguments that the trace runs
+Whatever identity cannot represent stays open. An object holding a traced value leaves the trace's sight - and every
+domain object it reaches opens, through the hooks' `escaped()` or the domain's own store handling - where it is stored
+anywhere but in a local or a field the core keeps (a field the domain names, a static property, an array, a closure),
+handed to code whose body is not read (an opaque call, a by-reference parameter of unread code), handed to a modelled
+call (`addComponent()`), or returned to a caller the trace does not read. A method an outside caller runs starts from
+the state its driver hands, nothing for the fields no path wrote: a driver wanting the constructor's fields runs the
+constructor on the path first. A modelled method may name calls it makes on its arguments that the trace runs
 first (`callsBack()`), asked per path, each with its arguments and whether what it returns becomes the modelled call's
 value: Nette's `sendResponse($response)` runs the response's `send()`, so a response whose readable `send()` renders the
 template it keeps is a render of that template where it is sent, and the component tree's lazy read runs
@@ -386,7 +369,7 @@ domain takes it as possibly replaced (poisoned), each one the include's answer n
 ## Includes
 
 An outside party tells the trace what an include site may reach of the including scope
-(`Tracing\Includes\IncludeResolver`, services tagged `orisai.trace.includeResolver`, asked in order through
+(`Includes\IncludeResolver`, services tagged `orisai.trace.includeResolver`, asked in order through
 `IncludeResolvers`, service `orisai.trace.includeResolvers`, the first answer deciding; `MethodSummaries::
 includeAnswer()` is the seam, as `modelOf()` is for models). The contract, all framework-neutral:
 
@@ -410,7 +393,7 @@ IncludeAnswer::unknown();
 What the trace does with an answer (`IncludeReach`, the union over the includes of one statement, computed once per
 statement and trace):
 
-- variables null, or no resolver answering: today's exposure, every local and `$this`;
+- variables null, or no resolver answering: the whole scope, every local and `$this`;
 - a list: only the locals named there are handed to `exposed()` (and with them whatever they reach: the hooks open
   what is reachable from a handed value), `$this` only where `this` is named; a local not named keeps its value and
   stays closed. An include in a method shares the method's `$this` with the included file, as PHP does, so a
@@ -430,11 +413,6 @@ renderer's own template) and the component attachment domain (its poisoning of l
 `IncludeResolverSpawnTest` with a fixture resolver (targets named by a comment on the include's line, variables those
 the targets spell), one fixture per domain, and `IncludeAnswerInvalidationSpawnTest` (an edit of a target changing
 the answer reaches the warm run as the cold one, a target PHPStan analyses and one it does not).
-
-Not built yet (phpstan-spaghetti's design, `docs/internals/forms-bridge.md` there, step 2): running the targets'
-code in the including frame, which needs the targets only and so no change of this contract; the answer of an
-included file's own reads from the traces of its includers would come through a separate contract (the bodies
-running a file), not through this one.
 
 A clone (`clone $holder`, `clone($holder, [...])` with properties in PHP 8.5) of an object whose fields the trace keeps
 is followed as that object, as a clone shares what its fields hold; properties a clone with is given are stored into
@@ -507,7 +485,7 @@ and `hands itself …` or `stores itself …` (`CallableFact::OPEN_RENDERER_*`) 
 
 ## Vendor bodies
 
-`VendorBoundary` knows the first-party paths (`the first-party paths (the configured `paths`)` for the Latte domain); nothing in a
+`VendorBoundary` knows the first-party paths (the configured `paths`); nothing in a
 body outside them is ever reported, and a context observed there is labelled with the vendor method. A vendor body is
 followed when the traced object runs it (a call on `$this`, `self`, `static`, `parent`, a lifecycle method the vendor
 base class declares) or a traced value is handed to it, unless a tested model answers for it:
@@ -552,14 +530,14 @@ something else, which `dumpComponent()` names), `TracedComponentChildren` opens 
 attachment and template domains keep the opaque calls' answers. `TraceBoundsTest` pins a fixture entering more than the
 budget (`TracedFormShapes::spentTraces()` counts the spent traces). The cap is a guard, not a tuning knob: the largest
 legitimate traces enter 1,371 bodies (the Forms inference fixtures) and 151 (a generated application with a vendor data
-grid per two grid controls); a runaway used to grow until PHP died. A
+grid per two grid controls); without it a runaway trace grows until PHP runs out of memory. A
 followed body's file joins the facts' read set like any entered body (`getReadFiles()`), so a vendor update recomputes
 the facts and a warm run over unchanged files re-reads nothing; declarations a typed expression reads in vendor (a
 return type) are not in the read set. Vendor files are parsed and summarised by the same `MethodSummaries` as first-party
 ones. A followed vendor file is an input of the facts but never a class a generated template references: the
 template's discovery references name first-party read-set files only (a vendor update re-analyses everything anyway),
 so nothing about vendor is reported and no vendor class is loaded at runtime. Where the analysis does load a class at
-runtime on purpose — a `{templateType}` class, a template factory's class — it goes through `Tracing\Support\RuntimeClasses`,
+runtime on purpose — a `{templateType}` class, a template factory's class — it goes through `Support\RuntimeClasses`,
 which answers a class whose file fails to load (a parent another version of a package provides) as one that does not
 exist instead of aborting (`VendorFollowingWarmRunTest` runs a consumer-like project cold and warm).
 
@@ -573,8 +551,7 @@ own classes declare is the floor, one any other class declares — a library's b
 
 ## Body models
 
-A model replaces the body of a method (owner's ruling of 2026-11-27, [design rulings](https://github.com/orisai/phpstan-nette/blob/v1.x/docs/internals/design-rulings.md)): the core
-contract is `Tracing\Model\BodyModels` (public, a service tagged `orisai.trace.bodyModels` naming per modelled
+A model replaces the body of a method: the core contract is `Model\BodyModels` (public, a service tagged `orisai.trace.bodyModels` naming per modelled
 class a file of one class whose methods are the models, `FileBodyModels` taking the map from the configuration), the
 registry `BodyModelRegistry` (service `orisai.trace.bodyModels`), and one seam: `Composer::enter()` asks
 `MethodSummaries::modelOf()` for the method and, where a model exists, enters the model's `ClassMethod` from the model
@@ -584,7 +561,7 @@ Everything else is unchanged: every domain's hooks see the model's statements as
 domain-specific is in the contract, and a model's calls are traced or modelled again. A model matches the method the
 modelled class declares, so a subclass inheriting it runs it and a subclass overriding it runs its own body, unless
 the model's method has `@trace-model-overrides`. A model stands in for the body it replaces and carries that body's
-standing (owner's ruling of 2026-11-27): the frame of a model keeps the modelled body's file as its standing
+standing: the frame of a model keeps the modelled body's file as its standing
 (`Frame::getStandingFile()`, inherited by a closure written in the model), which decides the budget and every
 first-party judgement a hook makes of the frame (the forms domain types a written value only in first-party code), so
 a model of a first-party method is first-party code and a model of a vendor method vendor code. The add index reads it
@@ -593,7 +570,7 @@ model replaces are not read (`ComponentAddExtractor`'s replaced methods), and th
 read as that class's code (its class named as the modelled one), so an object of the class read where no trace reaches
 it may hold what the model adds (`ModelMaker::create() adds it`) and not what the replaced body adds.
 
-A model states what is uncertain with a small vocabulary (`Tracing\Model\ModelVocabulary`, declared in
+A model states what is uncertain with a small vocabulary (`Model\ModelVocabulary`, declared in
 `src/Model/functions.php`, a `scanFiles` entry so PHPStan reading a model file knows them): `maybe()` (a
 condition both arms of which run; `while (maybe())` is the loop of zero or more runs), `anyName()` (a value of no known
 name, so a child added under it opens its container for a dynamic name), `unread(...$values)` (the values handed to
@@ -615,8 +592,8 @@ green. The model set salts every store: `PhpstanConfigSalt` hashes the model fil
 code version takes `BodyModelRegistry::digest()`, and `BodyModelsMetaExtension` puts the digest into the result-cache
 meta, so a changed, added or removed model re-analyses the project (`BodyModelSpawnTest`).
 
-The library's own models are the contract's first consumers (`NetteTracing\Model\NetteBodyModels`, files under
-`models/`): Kdyby's replicator (`createOne()`, `createDefault()`, `getContainers()`, `attached()`, `loadHttpData()`:
+phpstan-nette's own models are the contract's first consumers (`NetteTracing\Model\NetteBodyModels`, files under
+its `models/`): Kdyby's replicator (`createOne()`, `createDefault()`, `getContainers()`, `attached()`, `loadHttpData()`:
 the next free index `anyName()`, the forced rows of a submitted form a `while (maybe())` loop, the rows by the
 package's own filter, the attach guard of an application form as the body has it with `getForm()` for the
 SmartObject `$this->form`, the rows the submitted data names a `while (maybe())` loop of `anyName()` rows), pinned against
@@ -675,7 +652,7 @@ domain's terminating call (`abort:<kind>`):
   `joinedApart()`, which drops the correlation the partitions kept rather than inventing one.
 
 A domain whose state is a `ConvergingState` (`covers()`) gets every way into a loop body: it runs again while its
-entry does not cover the domain state a run leaves for the next one (as it already does for locals and fields). The
+entry does not cover the domain state a run leaves for the next one (as the composer does for locals and fields). The
 component attachment domain asks for it; the Latte domain does not (its observations are created per run, so a re-run
 would duplicate them). A `catch` is entered from the positions of its `try` for every domain (above).
 
@@ -709,7 +686,7 @@ Rules: a recording is made on demand, by `Debug\TraceDump` for one `dumpTrace()`
 nowhere (no shape or answer store); domains label calls through `Debug\TraceLabeller` services (tag
 `orisai.trace.traceLabeller`: `Forms\Tracing\FormsTraceLabeller`, `NetteTracing\ComponentTree\
 ComponentTreeTraceLabeller`), which see only the call and the method the trace resolved it to, never a domain's state.
-`dumpTrace()` is declared in `config/component.neon`'s `scanFiles` and listed in `Composer::ANALYSIS_ONLY_FUNCTIONS`,
+`dumpTrace()` is declared in `extension.neon`'s `scanFiles` and listed in `Composer::ANALYSIS_ONLY_FUNCTIONS`,
 so the domains' own traces run nothing for it and a file with dumps gives every other rule the same findings
 (`TraceDumpNeutralityTest`). The dump traces the body holding the call again; it follows first-party bodies and the
 library's models of vendor bodies and reads no other vendor body, and only methods bind their parameters
@@ -791,8 +768,7 @@ arguments) reads the statements for the hooks.
   A held child is the object its factory returned; a child the path does not hold names no object of the domain.
   Every factory the class declares also runs as a signal arm (`in a signal of the component <name> of Class, which not
   every request runs`): a signal of the child creates it before the render, so a factory no lifecycle path reads
-  still reaches the render as `maybe`, as `in Class::createComponent<Name>(), which no lifecycle path of Class calls`
-  did before (`LazyReadFactoryTest`). A form's `onSuccess` closure a factory appends also runs in that arm, so a
+  still reaches the render as `maybe` (`LazyReadFactoryTest`). A form's `onSuccess` closure a factory appends also runs in that arm, so a
   `setView()` in it is effective as one in a handler method is.
 
 - `LatteTraceHooks` keeps the methods of the traced object a path ran (`getBodies()`): `TemplateClassCandidates` reads
@@ -849,7 +825,7 @@ arguments) reads the statements for the hooks.
   joining two files into an unknown one; a non-literal argument is the opaque file. Another template object (the
   one `createTemplate()` builds included) keeps its file in the domain's partition (`TemplateTraceState` is a
   `PartitionedState`): paths setting different files on it stay apart, so each file renders with what the path
-  setting it assigned; past the bound they join with the file unknown, as before the partition. The paths returning
+  setting it assigned; past the bound they join with the file unknown. The paths returning
   from the `createTemplate()` override join as the alternatives of their files.
 - A method no path entered that sets the view or the own template's file is a render-target opener: a caller outside
   may make any path render what it sets ([latte.md](https://github.com/orisai/phpstan-nette/blob/v1.x/docs/internals/latte.md#which-paths-render-a-candidate)).
@@ -940,7 +916,7 @@ method chain; `TraceHooks::receiverClass()`), and when its body is not entered i
 class, an allocation positioned at the method name for the core, open (`UNREAD_CREATOR`).
 
 The hooks (`NetteTracing\ComponentTree\ComponentTreeTraceHooks`) type a receiver without a scope through the core's
-`Tracing\Dispatch\DeclaredClasses` (`$this`, a `new`, a parameter by its declaration, a local assigned once, a
+`Dispatch\DeclaredClasses` (`$this`, a `new`, a parameter by its declaration, a local assigned once, a
 property, a method or static call by its declared result; in the forms domain, a local of a script or function in
 first-party code it declares no class for is the class PHPStan's scope gives it at the read, `ExpressionTypes`, so a
 service an included bootstrap's container gives — `$f = $container->getByType(F::class); $f->create()->createForm()`
@@ -956,16 +932,16 @@ declare reaches them through `TraceHooks::undeclaredCall()`. The forms domain ru
 ([forms.md](https://github.com/orisai/phpstan-nette/blob/v1.x/docs/internals/forms.md#the-forms-domain-on-the-tracing-core)).
 
 The receivers they type are declarations only, so `TracedComponentChildren` keeps them for all its answers in a
-process (`Tracing\Dispatch\DeclarationMemo`: the class of an expression per class and body, a method's declared
+process (`Dispatch\DeclarationMemo`: the class of an expression per class and body, a method's declared
 result per class, and whether a call creates a container, each with the files it read, which a later answer taking
-it depends on too). Measured at the hooks' move (cold `--debug` analyses, interleaved, load below 3): on the `DumpType`
-fixtures 460 answers took 3.12–3.19 ms each before the move, 3.36–3.45 ms after it and 3.07–3.11 ms with the memo
-(bodies entered 12,887, 12,129, 12,129, of them vendor 10,146, 9,304, 9,304; paths kept apart by partitions 9,945
-each); on a generated application of 150 presenters, each with a form from a generated factory, one a trait method
-builds, one a static factory returns and a control with a form (1,653 answers), 0.91–0.94, 1.07–1.11 and 0.97–0.98
-ms. The rest is reflection PHPStan does anyway: the whole analysis of that application with 16 workers took
-15.85–16.09 s of CPU before, 16.04–16.09 s after the move and 15.71–15.76 s with the memo, `tests/Unit` as one
-project 44.2, 43.8–44.5 and 43.5–43.7 s.
+it depends on too). Measured with the hooks in phpstan-nette's forms area, with them on the core without the memo,
+and with the memo (cold `--debug` analyses, interleaved, load below 3): on the `DumpType` fixtures 460 answers took
+3.12–3.19, 3.36–3.45 and 3.07–3.11 ms each (bodies entered 12,887, 12,129, 12,129, of them vendor 10,146, 9,304,
+9,304; paths kept apart by partitions 9,945 each); on a generated application of 150 presenters, each with a form from
+a generated factory, one a trait method builds, one a static factory returns and a control with a form (1,653
+answers), 0.91–0.94, 1.07–1.11 and 0.97–0.98 ms. The rest is reflection PHPStan does anyway: the whole analysis of that
+application with 16 workers took 15.85–16.09, 16.04–16.09 and 15.71–15.76 s of CPU, `tests/Unit` as one project 44.2,
+43.8–44.5 and 43.5–43.7 s.
 
 The tree's operations are `NetteTracing\ComponentTree\ComponentTreeModel`, which any domain whose state carries the
 tree (`ComponentTreeHolder`) runs: the tree domain itself, and the Latte and attachment domains, which each embed a
@@ -989,22 +965,22 @@ or followed, through other methods of the package of that name too; every `add*(
 `SELF_CALLED` and the returns of the receiver) and `FormFactoriesParityTest` (the real forms: each factory's class
 and name, also on a subclass; every claimed public method of a form, a container, each control and the rules leaves
 the form's tree as it was and returns its receiver exactly where the model says). On the DumpType fixtures of the
-Forms suite, the tree's answers entered 37,093 vendor bodies and spent the budget 52 times before, 13,233 and never
-after; the answers took 10.4–10.9 ms each before and 4.9–5.1 ms after (469 answers, three cold runs interleaved,
-load below 0.4), the whole analysis 10.1–10.6 s of CPU before and 7.6–7.7 s after.
+Forms suite, following nette/forms / modelling it: the tree's answers entered 37,093 / 13,233 vendor bodies and spent
+the budget 52 times / never; the answers took 10.4–10.9 / 4.9–5.1 ms each (469 answers, three cold runs interleaved,
+load below 0.4), the whole analysis 10.1–10.6 / 7.6–7.7 s of CPU.
 
 ## Handlers other classes append
 
 `Component\Tracing\Events\CrossClassEventHandlers` is the second `NetteTracing\EventHandlerSource` beside the DI
 bridge: a handler first-party code of any class appends to an event of an object other than `$this` runs where a traced
-class fires the event, at every fire, as an arm the event may skip, a method no path calls included (ruling 2026-11-22,
-an over-approximation until a call index exists). `EventAppendIndex` keeps, per project file (`%paths%`), plain facts
+class fires the event, at every fire, as an arm the event may skip, a method no path calls included (an
+over-approximation: without a project-wide call index nothing tells which appending methods run). `EventAppendIndex` keeps, per project file (`%paths%`), plain facts
 of every `$x->on<Event>[] = <callable>`, `$x->on<Event> = [<callable>, …]` and `array_push($x->on<Event>, …)` in a
 method body (not in a closure of it): the class, the method and its line, the event, the handler's position, the
 variable holding `$x`, and where `$x` may come from — a `new`, a child of `$this` (`$this['grid']`,
 `getComponent('grid')`), a property of `$this`, a parameter's declared type, a call's declared result
 (`$this->gridFactory->create()`, a static call), and in a `createComponent<Name>()` returning the variable the child
-`<name>`. The read-ahead pass hands it every first-party file (`EventAppendsReader`, a `Tracing\Support\FirstPartyFileReader`);
+`<name>`. The read-ahead pass hands it every first-party file (`EventAppendsReader`, a `Support\FirstPartyFileReader`);
 the facts are kept in PHPStan's cache directory under the file's content hash (`EventAppendIndex::FORMAT_VERSION`
 and the PHP version salt them), so a worker and a warm run parse nothing, and a file without `->on` is not parsed.
 
@@ -1044,16 +1020,16 @@ receivers of the calls whose declared results it read, each class named) with th
 they import PHPDoc types from — and the classes it found absent; it is valid while each file has its hash and each
 absent class is still absent, and its key's variable part is `ResolvedAppendStore::FORMAT_VERSION`, the code
 version of the areas the resolution can load (`ComponentTracingCodeVersion`: `Component`, `Configuration`, `NetteTracing`,
-`Support`, `Tracing`) and the PHPStan configuration salt (`Tracing\Support\PhpstanConfigSalt`, the installed packages
-included). A validation of unchanged facts so hashes files — once per run for every kept answer, `Tracing\Support\FileHashes`,
+`Support`, `Tracing`) and the PHPStan configuration salt (`Support\PhpstanConfigSalt`, the installed packages
+included). A validation of unchanged facts so hashes files — once per run for every kept answer, `Support\FileHashes`,
 shared with the facts' read sets — and reflects and traces nothing; a changed file resolves again only the appends
 that read it (`ResolvedAppendStoreTest`, `CrossClassEventHandlersTest`, and in
 `CrossClassEventHandlersInvalidationTest` the hierarchy of an appended class and a file the tree answer read). On a
 generated application of 150 presenters appending to their forms' `onSuccess` and their grids' `onReload` in the
-factories (warm library caches, PHPStan's result cache deleted, 16 workers, A/B ×3 at load below 3), the
-coordinator's validation of those values took 314–328 ms and 55 MB before and 15 ms and 2 MB after, its memory at the
-fork 94.5 MB and 49.7 MB, the largest worker 988 MB and 954 MB, the run 4.99–5.07 s and 4.86–4.98 s; a run with every
-cache warm 1.72–1.73 s and 1.62–1.67 s, the coordinator's peak 146 MB and 114 MB.
+factories (warm library caches, PHPStan's result cache deleted, 16 workers, without / with the store, A/B ×3 at load
+below 3), the coordinator's validation of those values took 314–328 ms and 55 MB / 15 ms and 2 MB, its memory at the
+fork 94.5 / 49.7 MB, the largest worker 988 / 954 MB, the run 4.99–5.07 / 4.86–4.98 s; a run with every cache warm
+1.72–1.73 / 1.62–1.67 s, the coordinator's peak 146 / 114 MB.
 
 On `tests/Unit` as one project (1,596 files): 132 files hold `->on`, 157 appends of 11 events (`onSuccess` 124), 67.6 KB
 of facts; a cold index without the shared parse 379 ms, warm 6.8 ms. Over the Latte fixture corpora (`App`, 229
@@ -1080,7 +1056,7 @@ classes; `Fleet`, 70) the source was asked 242 times and answered one handler; n
   (`getByType()`), a class or an object created there runs as a method of an object of that class, a static method as
   itself, each as an arm the event may skip, and the compiled container joins the read set. A handler the compiled code
   does not name that way — a closure, an expression, a dynamically built setup — and a handler appended by other code
-  the trace does not read are not run, as before: no opaque arm stands for them. nette/application's
+  the trace does not read are not run: no opaque arm stands for them. nette/application's
   `PresenterFactoryCallback` creates a presenter from the one service `findByType()` names (the one of the exact class when
   several fit; up to 3.2 a presenter of no service by `createInstance()`, without any setup), which the match by created
   class covers; a replaced `IPresenterFactory` is not read, so handlers of a presenter it creates otherwise are not run.
@@ -1108,16 +1084,15 @@ classes; `Fleet`, 70) the source was asked 242 times and answered one handler; n
 
 - A value a call whose body is not entered returns is not traced as the object it may be: `$this->getPresenter()` in
   a control is not the traced renderer's presenter.
-- The traced object's own fields are not kept: a column stored in the grid's property (`$this->columns[] = new
-  Column($this)`) and called later through it opens the grid's template, as a method an outside caller runs starts
-  from no path's state. Objects created without a traced value handed to their constructor and arrays are not followed
-  either: a template in one opens.
+- A field store adds to what the field may hold instead of replacing it for a field of a clone, of an allocation whose
+  `new` ran again on the path, of a domain's object, through `__set()` or a set hook, an element of a property and a
+  static property. Objects created without a traced value handed to their constructor (unless the hooks'
+  `allocation()` claims them) and arrays are not followed: a template in one opens.
 - A name a reference binds (`$a = &$b`) only gains what the other is assigned: a later assignment does not replace it.
   What a callee writes into a by-reference argument that is not a local (`$this->items`, `$list['x']`) is not read.
 - A destructor is not run, and an allocation is one object for every loop iteration reaching its `new` through the
   same calls, and for every chain of calls agreeing in the last three.
-- A `throw` or `exit` nested in an expression (`$a ?: throw …`, `$ok or die()`) ends no path: the paths taking it run
-  on, which only adds paths. A closure handed to `new Fiber()` runs as an arm where the fiber is created, not where it
+- A closure handed to `new Fiber()` runs as an arm where the fiber is created, not where it
   is started or resumed. A closure in a constant expression (a parameter's default) is no callable the trace created:
   invoking it is an opaque call handed its arguments.
 - A body using `goto` is not read: its effects open what it is handed, and its own calls are not judged.
@@ -1136,57 +1111,52 @@ classes; `Fleet`, 70) the source was asked 242 times and answered one handler; n
 - A response a presenter sends is run only through `sendResponse()`; one handed to the application another way, or
   whose `send()` is not read, opens the template it keeps.
 - A handler a `createComponent<Name>()` factory appends to the child it creates (`$grid->onReload[] = function () {…}`)
-  runs in the signal step from its own frame, as before (`SignalWiring`), not with what the factory's run captured: the
+  runs in the signal step from its own frame (`SignalWiring`), not with what the factory's run captured: the
   child's event fires in the child's trace, not in the renderer's.
 - The Latte domain's tree of `$this` is open from the start (`ComponentTreeState::LATER`): a read of a name with no
   factory may throw, never certainly does, and a child the path does not hold is no object the domain follows.
 - A signal of a nested component (`grid-filter-submit`) runs the factory of the first level only.
 - Every public method no lifecycle path calls is run as a way to render (`Lifecycle::external()`), as a library's
-  method may be called by a package depending on it. The package type is known (`Tracing\Support\PackageType`: PHPStan's
-  `projectType`, `closed` a project, part of the facts' envelope), but a project still gets the
-  library treatment: telling that no call to such a method exists in the project needs a call index over the whole
-  project, which is not built yet.
+  method may be called by a package depending on it. The package type is known (`Support\PackageType`: PHPStan's
+  `projectType`, `closed` a project, part of the facts' envelope), but a project still gets the library treatment:
+  telling that no call to such a method exists in the project needs a project-wide call index
+  ([follow-ups.md](follow-ups.md)).
 - The vendor budget is per trace: which call spends it depends on the order the lifecycle reaches the calls in, which
-  is deterministic. A budget per call would bound each call but no longer the trace (a trace of n calls could enter n
+  is deterministic. A budget per call would bound each call but not the trace (a trace of n calls could enter n
   times as many bodies); the tested models (`NetteModel`, `FormFactories`) keep the common vendor bodies out of it
   instead.
 
 ## Cost
 
-The share of each trace in a whole analysis of an application (first run, cold, warm) and what recurs: [the profile
-of 2026-11-27](profile-2026-11-27.md). Below, the cost of single steps on the fixtures.
+The cost of single features, measured on phpstan-nette's fixture corpus (`tests/Unit/Latte/Bridge/Fixtures/App`, 159
+classes, and the generated `Fleet`, 70 classes) with a fresh `RenderFactsAssembler` computing every class's facts, PHP
+8.4, no Xdebug, 10 passes, without / with the feature. Facts are persisted per class (`PhpFactsCache`), so a warm run
+pays none of it for an unchanged class.
 
-Measured on the library's fixture corpus (`tests/Unit/Latte/Bridge/Fixtures/App`, 159 classes, and the generated
-`Fleet`, 70 classes): a fresh `RenderFactsAssembler` computing every class's facts, PHP 8.4, no Xdebug, 10 passes, mean per
-pass. Before the render contexts: 112 ms and 45 ms; with them: 146 ms and 53 ms — parsing stays the largest share
-(about half of the walk). With the own template's file as a path variable and template variables in the contexts,
-interleaved against the step before them: 146 ms and 52 ms before, 149 ms and 52 ms after (the 159 classes, without
-`StressPresenter`, which alone adds about 80 ms per pass: forty paths through twenty-four branches). With opaque calls,
-foreign bodies, closure arms and vendor following, interleaved A/B/A/B/A/B against the step before them (the 151
-classes of `App`'s top level with `StressPresenter`, and `Fleet`; median of 10 passes): 207–220 ms before and 230–248 ms
-after for `App` (about +14 %: the vendor replicas it now reads and the receivers it types), 69–80 ms before and
-70–78 ms after for `Fleet` (no change). Facts are persisted per class (`PhpFactsCache`), so a warm run pays none of it
-for an unchanged class.
-
-With object identity (per-path locals, the fields of allocations, returns), interleaved A/B ×6 against the step before
-it, PHP 8.4, the garbage collector off as PHPStan runs, a fresh `RenderFactsAssembler` over every class, median of 10 passes:
-`App` without `StressPresenter` 297 ms before and 304 ms after (+2.5 %), `Fleet` 60 ms and 61 ms (+1 %),
-`StressPresenter` alone 130 ms and 141 ms (+8 %: its forty paths carry their locals and the reruns of loops whose locals
-grow); path states created over both corpora +9 %, peak memory unchanged. The Latte hooks hold their effects' back
-reference weakly (`TemplateEffects::attach()`): a reference cycle per traced class would otherwise stay in memory under
-PHPStan, which disables the collector (it did: 250 MB instead of 90 MB over the measured passes).
-
-Allocations told apart per call site and objects the trace does not know (both of slice 8e), interleaved A/B ×2 at
-load below 2, cold `--debug` analyses of the Forms `DumpType` fixtures: the component tree's 460 answers took 3.02–3.13
-ms each before and 3.25–3.29 ms after (each half about half of it: 3.13–3.17 ms with the unknown objects alone,
-3.14–3.15 ms with the call sites alone), the bodies entered 12,129 and 12,133, the analysis 6.79–6.98 s and 6.93–7.00 s
-wall. Without leaving out the variables a loop assigns when it compares what a run leaves for the next one (they start
-each run anew), a foreach value holding the unknown object reran every such loop: 13,733 bodies.
+- **Render contexts** (mean per pass): `App` 112 / 146 ms, `Fleet` 45 / 53 ms; parsing stays the largest share (about
+  half of the walk).
+- **The own template's file as a path variable and template variables in the contexts** (interleaved, mean per pass):
+  `App` without `StressPresenter` 146 / 149 ms, `Fleet` 52 / 52 ms. `StressPresenter` alone adds about 80 ms per pass:
+  forty paths through twenty-four branches.
+- **Opaque calls, foreign bodies, closure arms and vendor following** (interleaved A/B ×3, the 151 classes of `App`'s
+  top level with `StressPresenter`, median of 10 passes): `App` 207–220 / 230–248 ms (about +14 %: the vendor replicas
+  it reads and the receivers it types), `Fleet` 69–80 / 70–78 ms (no change).
+- **Object identity** (per-path locals, the fields of allocations, returns; interleaved A/B ×6, the garbage collector
+  off as PHPStan runs, median of 10 passes): `App` without `StressPresenter` 297 / 304 ms (+2.5 %), `Fleet` 60 / 61 ms
+  (+1 %), `StressPresenter` alone 130 / 141 ms (+8 %: its forty paths carry their locals and the reruns of loops whose
+  locals grow); path states created over both corpora +9 %, peak memory the same. The Latte hooks hold their effects'
+  back reference weakly (`TemplateEffects::attach()`): a reference cycle per traced class would otherwise stay in
+  memory under PHPStan, which disables the collector (250 MB instead of 90 MB over the measured passes).
+- **Allocations told apart per call site, and objects the trace does not know** (interleaved A/B ×2 at load below 2,
+  cold `--debug` analyses of the Forms `DumpType` fixtures): the component tree's 460 answers took 3.02–3.13 /
+  3.25–3.29 ms each (each half about half of it: 3.13–3.17 ms with the unknown objects alone, 3.14–3.15 ms with the
+  call sites alone), the bodies entered 12,129 / 12,133, the analysis 6.79–6.98 / 6.93–7.00 s wall. The variables a
+  loop assigns are left out when the composer compares what a run leaves for the next one (they start each run anew):
+  with them, a foreach value holding the unknown object reruns every such loop (13,733 bodies).
 
 ### Per-process reuse of traces
 
-Measured 2026-11-29, not built (deferred by the owner, the two designs in [follow-ups.md](follow-ups.md#deferred-by-the-owner)). Counts of a
-first run of the generated application `30 50 15 30 300` in one process (instrumented snapshot: every body entry with
+Not built; the two reuse designs are in [follow-ups.md](follow-ups.md). Counts of a first run of the generated application `30 50 15 30 300` in one process (instrumented snapshot: every body entry with
 its hooks, entry class, body, depth, state digest with and without the path variables, and the body entries below it;
 every tree and forms root trace with its post-constructor state):
 
@@ -1203,7 +1173,8 @@ every tree and forms root trace with its post-constructor state):
     (class, path) key with the same tree, 853 entries (10 % of the tree). Example: `P19Presenter` path `grid` traced 7
     times, identical every time. These are provisional answers (computed while a question of their cycle was cut,
     `grid`'s `onReload` closure asks forms) dropped at the end of their generation by rule ("kept only within one
-    generation of the open questions, where the same ones are cut"). Reusing them across generations needs a ruling.
+    generation of the open questions, where the same ones are cut"); reusing them across generations would change
+    that rule.
   - **The same constructor prefix per path**: `AppForm` traced 253 times by the tree (253 paths), each trace only
     its constructor (3 entries, 759 in all) with one post-constructor state; presenters 12–13 traces each with one
     post-constructor state. Over all tree and forms root traces: 746 traces, 169 distinct post-constructor states,
@@ -1211,7 +1182,7 @@ every tree and forms root trace with its post-constructor state):
   - **Vendor and helper bodies at depth**: Kdyby's `attached`/`createDefault`/`loadHttpData` (228 repeats of 392),
     `Container::getForm`/`createOne` (730 of 1,256), `Form::__construct` (323 of 634), `SharedMethods::addSubmit`
     (87 of 550), `BaseGrid::addColumn` (565 of 779), `BaseForm4Control`'s closure (273 of 355).
-- What it would save: 7,105 entries at the profile's 0.18–0.25 s per 1,000 entries is 1.3–1.8 s of a ≈70 s first
+- What it would save: 7,105 entries at 0.18–0.25 s per 1,000 entries (a profile of a first run) is 1.3–1.8 s of a ≈70 s first
   run (2–2.5 %), the constructor prefix ≈0.2–0.3 s; a cold run traces nothing (answers stored). A root-body memo must
   replay everything a body records into its `Composer` besides the returned states (the read files, entered and
   called bodies, callbacks and callback calls, environments, tries, iterated, scope accesses, include reaches, magic

@@ -4,10 +4,10 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 ## Boundary
 
-This package is the framework-neutral tracing core, extracted from orisai/phpstan-nette (`src/Tracing/` there, with its
-history) on 2026-11-29 and depended on by orisai/phpstan-nette and orisai/phpstan-spaghetti. How it works:
-[tracing.md](tracing.md); what the extensions may use: [public-api.md](public-api.md); its rulings:
-[design-rulings.md](design-rulings.md).
+This package is the framework-neutral tracing core, depended on by orisai/phpstan-nette and orisai/phpstan-spaghetti;
+its history before the extraction is in orisai/phpstan-nette (`src/Tracing/` there). How it works:
+[tracing.md](tracing.md); what the dependents may use: [public-api.md](public-api.md); the semantics of its facts:
+[semantics.md](semantics.md).
 
 May live here:
 
@@ -23,19 +23,47 @@ May not live here:
 
 The core depends only on itself, PHPStan (with the PHP-Parser it bundles) and PHP. `Unit\Architecture\BoundaryTest`
 fails on a reference to `Nette`, `Latte`, `Kdyby`, `Symfony`, `Doctrine`, `OriPhpstan\Nette` or `OriPhpstan\Spaghetti` in
-`src/`: a qualified
-name or an import in code, a qualified name in a PHPDoc comment or a string.
+`src/`: a qualified name or an import in code, a qualified name in a PHPDoc comment or a string.
 Its configuration, `extension.neon`, names no framework and no `orisai.nette` key either (`BoundaryTest`).
+
+### Contracts for several domains
+
+Several domains are to share one walk of a body later (the merged walk, a new domain collecting its data on the same
+run), so the core's contracts do not assume one domain per walk:
+
+- a new neutral contract is added to the core; domain behaviour stays in the domain's hooks;
+- a new core interface or store keeps per-domain state keyed by domain and asks a per-domain "opaque here" answer, so
+  several domains' states can ride one walk, even while each domain runs its own;
+- a store of traced results below a finished answer is keyed by the traced class or body, never by a domain's question.
 
 ## Configuration
 
 `extension.neon` defines every service under `orisai.trace.*` and the options under `parameters.orisai.trace`
-(`testPaths`, `traceModelledBodies`, `buildWorkers`), validated by `TraceConfiguration`; a project or a library is
-PHPStan's `%projectType%` (`Support\PackageType`). Every service
-is named, so an analysis including the file twice (each dependent includes it) merges the definitions instead of
-registering a service twice. The first-party code is the configured `paths` (`orisai.trace.projectPaths`). An extension
-contributes through tags: `orisai.trace.bodyModels`, `orisai.trace.includeResolver`, `orisai.trace.traceLabeller`.
+(`testPaths`, `traceModelledBodies`, `buildWorkers`, `countTestDoubles`), validated by `TraceConfiguration`. Every
+service is named, so an analysis including the file twice (each dependent includes it) merges the definitions instead
+of registering a service twice. An extension contributes through tags: `orisai.trace.bodyModels`,
+`orisai.trace.includeResolver`, `orisai.trace.traceLabeller`. The names and their rules: [public-api.md](public-api.md#names-and-options).
 
+### The first-party code is the configured `paths`
+
+One core service, `orisai.trace.projectPaths` (`ProjectPaths`, `%paths%`), gives every domain its first-party code;
+there is no option for it, and a test overrides the service's argument. It is not PHPStan's analysed set:
+
+- paths given on the command line do not narrow it: a run over a few files must draw the line where a whole-project
+  run does, and the stores key on it;
+- `excludePaths` stay inside it: a vendored library excluded from the analysis is first-party code all the same, and
+  subtracting it would change answers.
+
+### A project or a library is PHPStan's `projectType`
+
+PHPStan's `parameters.projectType`, `closed` a project and `open` (its default) a library, is the one setting;
+`Support\PackageType` answers `PROJECT` or `LIBRARY` from it. `TraceConfiguration` rejects an `orisai.trace.packageType`
+item with a message naming `projectType`. The value is part of every store's salt as a PHPStan parameter
+(`PhpstanConfigSalt`; PHPStan does not list it in `parametersNotInvalidatingCache`).
+
+An application keeping the default `open` is read as a library, so its tests count as usage (in orisai/phpstan-nette a
+`new Probed()` in a test makes an inject not configured possible); the READMEs tell an application to set
+`projectType: closed`.
 
 ## Spawned workers
 
@@ -47,7 +75,7 @@ whose `CommandHelper::begin()` builds the container with them; `diagnose` takes 
 no editor-mode files, and PHPStan 2.4 has no `--paths-file`. A container is fully named by the arguments of
 `ContainerFactory::create()`, each of them one of its parameters (`analysedPaths`, `analysedPathsFromConfig` and the
 editor-mode files dynamic, the rest static), and by the environment it was built in, which `Configurator` folds into
-the name of the compiled class. So (2026-12-13):
+the name of the compiled class. So:
 
 - The main process writes those arguments and a digest of all its parameters but `env` into each share
   (`Support\SpawnedContainer`). A subprocess compares the digest with the container its `diagnose` built from the
@@ -59,11 +87,9 @@ the name of the compiled class. So (2026-12-13):
   out for the moment of spawning, through `putenv()`, because `proc_open()` with an environment of its own drops the
   empty ones. Each subprocess then loads the main process's compiled container instead of compiling one. The share and
   the class hierarchy's snapshot reach the subprocess as settings on the PHP command line, read with `get_cfg_var()`
-  (`-d orisai_trace.spawned_jobs`, `-d orisai_trace.class_hierarchy`), not as environment variables (PHPStan's own
-  spawned workers find the snapshot in an ini file of `PHP_INI_SCAN_DIR`, which PHPStan keeps out of the container's
-  key, [class-hierarchy.md](class-hierarchy.md#invalidation)). Before, every
-  subprocess compiled a container of its own, because its environment named its share: about 0.43 s of CPU each on
-  phpstan-nette-benchmark, 28 subprocesses on a first run there.
+  (`-d orisai_trace.spawned_jobs`, `-d orisai_trace.class_hierarchy`), not as environment variables
+  ([below](#no-per-run-value-enters-the-key-of-phpstans-container)). A subprocess compiling a container of its own
+  costs about 0.43 s of CPU; a first run of orisai/phpstan-ext-bench spawns 28 subprocesses.
 - `--memory-limit` reaches the subprocesses as the main process's `memory_limit`, `--autoload-file` and `--level`
   as options of `diagnose`; `--xdebug` changes no container.
 - Nothing is spawned outside PHPStan's command line, because a test's container has no main script a subprocess
@@ -74,3 +100,26 @@ parameters, class hierarchy (from its snapshot), memory limit and autoload file,
 `buildWorkers: 1`. The tmpDir holds one compiled container (two when a baseline is generated, because `diagnose`
 builds its own container without the baseline), and a configuration edited after the boot sends the jobs back. Also
 pinned by `SpawnedRunnerTest`.
+
+## No per-run value enters the key of PHPStan's container
+
+PHPStan folds the environment into the key of its compiled container, so a per-run value there makes every run's
+spawned workers compile a container of their own.
+
+- **The channel**: an ini file in a directory the main process adds to `PHP_INI_SCAN_DIR`, which PHPStan leaves out of
+  the key (its own restart points it at a temporary file); a `SpawnedRunner`'s subprocesses keep `-d`. The class
+  hierarchy's snapshot reaches PHPStan's workers this way ([class-hierarchy.md](class-hierarchy.md#invalidation)).
+- **Only the naming process's workers read it**: the main process never reads a snapshot, neither its own nor one an
+  inherited ini file names, and takes any other out of `PHP_INI_SCAN_DIR` before naming its own; a worker reads only
+  its main process's.
+- **A worker is a process the naming process spawned running PHPStan's worker command**: the pid of the setting is
+  the parent of the process or the parent's parent (PHPStan starts a worker through a shell), and the command line is
+  `worker` with the `--port` and `--identifier` options PHPStan's worker command requires; PHPStan has no container
+  parameter telling a worker. Where the system tells no parent (no `posix` and no `/proc`) the command line alone
+  decides. A setting of a finished run or one a nested main process inherits is read by none.
+- **A snapshot directory with the path separator is not named**: `PHP_INI_SCAN_DIR` splits at it, so the workers
+  build the hierarchy of their own.
+- Pinned by `WorkerSnapshotSpawnTest` (forked and spawned workers: the second of two runs compiles no container, a
+  stale snapshot an inherited ini file names is read by none, the workers read their main process's, PHPStan's worker
+  command line, a snapshot directory with the separator) and `WorkerSnapshotBindingSpawnTest` (the processes reading
+  a snapshot, directly and through a shell, of a finished run, not a worker).
