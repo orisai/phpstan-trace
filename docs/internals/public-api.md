@@ -297,7 +297,7 @@ Behaviour: none for a composer not handed a `Finality`; with one, in a closed pr
 the traced object or a receiver of a known class runs the join of the implementations the class hierarchy lists, and
 `TraceHooks::mayOverride()` is not asked for a call whose join is complete.
 
-Added 2026-12-14 (a foreach over known items unrolled, [design-rulings.md](design-rulings.md#a-foreach-over-known-items-runs-once-per-item-owner-confirmed-2026-12-14)):
+Added (a foreach over known items unrolled, [design-rulings.md](design-rulings.md#a-foreach-over-known-items-runs-once-per-item)):
 `Compose\TraceHooks::iteratedItems(Expr $expr, Frame $frame): ?array` (the items, key and value, of each array a
 foreach over anything but a literal of literal keys may iterate (one with an unpacked item included), `list<list<array{Expr, Expr|null}>>`, null when unknown);
 `Frame::withBoundLocals()` takes null for a local bound to nothing; internal `Ir\Unrolling` (replacing the array
@@ -308,7 +308,7 @@ unrolled too, each variable bound to the item's value at its keys; a literal's k
 takes the later value, a numeric string key is the integer PHP makes of it. Hooks answering null see no change but
 those two.
 
-Changed 2026-12-14 (the class hierarchy's snapshot named to PHPStan's workers in an ini file of `PHP_INI_SCAN_DIR`,
+Changed (the class hierarchy's snapshot named to PHPStan's workers in an ini file of `PHP_INI_SCAN_DIR`,
 [class-hierarchy.md](class-hierarchy.md#invalidation)): `Hierarchy\ClassHierarchy::ENVIRONMENT` removed; internal
 `ClassHierarchy::reference()` (the snapshot this process prepared, `<pid>:<path>`), `ClassHierarchy::WORKER_SETTING`,
 `ClassHierarchy::scanDirectories()`. Behaviour: no environment variable is put, a spawned worker loads the main

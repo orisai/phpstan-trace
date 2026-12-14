@@ -199,9 +199,6 @@ final class ComposerTest extends PHPStanTestCase
 		self::assertSame(['ranMaybe' => 'maybe', 'ranNow' => 'always'], $this->marks('invokedParameter'));
 	}
 
-	// A foreach over an array the hooks know item by item runs its body once per item, for each array it may be, its
-	// variables bound to the item's key and value; one whose body may skip an item or writes a loop variable is not
-	// unrolled.
 	public function testAForeachOverKnownItemsRunsOncePerItem(): void
 	{
 		self::assertSame(

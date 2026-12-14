@@ -206,10 +206,8 @@ final class Frame
 
 	// The same body with locals bound to the expressions an unrolled run of a loop gives them (Loop::getUnrolled()).
 
-	// A local given null is bound to nothing, whatever an outer run bound it to.
-
 	/**
-	 * @param array<string, Expr|null> $locals
+	 * @param array<string, Expr|null> $locals null binds a local to nothing
 	 */
 	public function withBoundLocals(array $locals): self
 	{

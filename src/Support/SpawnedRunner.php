@@ -410,7 +410,6 @@ final class SpawnedRunner
 
 		$command[] = '-d';
 		$command[] = self::SHARE . '=\'' . $share . '\'';
-		// The snapshot of the class hierarchy this process prepared.
 		if ($hierarchy !== null) {
 			$command[] = '-d';
 			$command[] = ClassHierarchy::SETTING . '=\'' . $hierarchy . '\'';

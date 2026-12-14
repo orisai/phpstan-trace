@@ -3622,12 +3622,10 @@ final class Composer
 		return [$holding, $failing];
 	}
 
-	// The arrays a foreach may iterate, each item by item: the literal in its head, or the arrays the hooks know the
-	// iterated expression to be (TraceHooks::iteratedItems()), a few of a few items each with literal keys, where the
-	// body writes no loop variable; null where the loop is not unrolled.
-
 	/**
-	 * @return list<list<array{Int_|String_, Expr|null}>>|null
+	 * The arrays a foreach may iterate, item by item: the literal in its head or the hooks' answer.
+	 *
+	 * @return list<list<array{Int_|String_, Expr|null}>>|null null where the loop is not unrolled
 	 */
 	private function unrolledItems(Unrolling $unrolling, Frame $frame): ?array
 	{
@@ -3667,12 +3665,9 @@ final class Composer
 		) ? null : $variants;
 	}
 
-	// A foreach whose items are known runs the body once per item in their order, for each array it may iterate, each
-	// run with the loop's variables bound to the item's key and value (Frame::boundLocal()), so what the body adds under
-	// them is added for certain. A plain value variable over a literal in the loop's head holds what the item's value
-	// holds; otherwise each run starts as a run of a loop that is not unrolled does (iterating()).
-
 	/**
+	 * Runs the body once per item of each array, the loop's variables bound to the item's key and value.
+	 *
 	 * @param list<list<array{Int_|String_, Expr|null}>> $variants
 	 * @param list<PathState> $states
 	 */

@@ -15,8 +15,9 @@ use function json_encode;
 use const FILE_APPEND;
 use const LOCK_EX;
 
-// Logs, for each class analysed, the process analysing it and what its class hierarchy was read from.
 /**
+ * Logs, for each class analysed, the process analysing it and what its class hierarchy was read from.
+ *
  * @implements Rule<InClassNode>
  */
 final class HierarchyProbeRule implements Rule

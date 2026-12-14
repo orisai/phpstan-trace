@@ -1276,13 +1276,9 @@ final class SummaryBuilder
 		]);
 	}
 
-
-	// A foreach running its body once per item, one after another (Ir\Unrolling): only where the body leaves early
-	// nowhere (no break, continue, return, throw, goto or yield of its own) and writes no variable the loop assigns, the
-	// value variable is plain or destructured under literal keys, and the iterated array is a literal of a few items
-	// with literal keys or any other expression, whose items the hooks may know; null otherwise.
-
 	/**
+	 * A foreach whose body leaves early nowhere and writes no loop variable, run once per item.
+	 *
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $owner
 	 */
 	private static function unrolled(Foreach_ $stmt, $owner): ?Unrolling
@@ -1331,8 +1327,7 @@ final class SummaryBuilder
 			true,
 		);
 
-		// Whether the body writes a loop variable is asked of a loop over any other expression only once the hooks know
-		// its items (Composer::unrolled()).
+		// A loop over any other expression is checked for writes once the hooks know its items (Composer::unrolled()).
 		return $leaves === [] && ($items === null || !Selection::writesAnyAsForeachUnrolling(
 			VariableEffects::of($owner),
 			$stmt->stmts,
@@ -1342,12 +1337,11 @@ final class SummaryBuilder
 			: null;
 	}
 
-	// The variables a foreach value target assigns, each with the keys a destructuring takes it at; null where a key is
-	// computed or negative, an item is by reference or a target is no plain variable.
-
 	/**
+	 * The variables a foreach value target assigns, each with the destructuring keys leading to it.
+	 *
 	 * @param list<int|string> $path
-	 * @return list<array{string, list<int|string>}>|null
+	 * @return list<array{string, list<int|string>}>|null null for a computed key or an unplain target
 	 */
 	private static function destructured(Expr $target, array $path): ?array
 	{

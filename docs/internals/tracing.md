@@ -345,7 +345,7 @@ leaves early nowhere and writes no loop variable runs its body once per item ins
 known: those of an array literal in its head, or of each array the hooks know the iterated expression to be
 (`TraceHooks::iteratedItems()`), at most eight arrays of at most eight items; each run binds the loop's variables, a
 destructured one by the literal keys leading to it, to the item's key and value (`Frame::boundLocal()`), so what the
-body does under them happens for certain ([design-rulings.md](design-rulings.md#a-foreach-over-known-items-runs-once-per-item-owner-confirmed-2026-12-14)). The domain reads a
+body does under them happens for certain ([design-rulings.md](design-rulings.md#a-foreach-over-known-items-runs-once-per-item)). The domain reads a
 statement against these locals: its readings are memoized by the statement, the frame and the locals of the body
 (`PathState::localsKey()`).
 

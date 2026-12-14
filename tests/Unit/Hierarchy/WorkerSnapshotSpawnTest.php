@@ -29,11 +29,9 @@ use const FILE_IGNORE_NEW_LINES;
 use const PATH_SEPARATOR;
 use const PHP_BINARY;
 
-// PHPStan's workers, forked or spawned, read the class hierarchy their main process built - a spawned one from the
-// snapshot the main process names in an ini file of PHP_INI_SCAN_DIR, which PHPStan keeps out of the container's key -,
-// never one an inherited ini file names, which the main process does not read either; a second run compiles no
-// container, as the workers load the main process's.
 /**
+ * PHPStan's workers read their main process's class hierarchy, never one an inherited ini file names.
+ *
  * @phpstan-type Stats array{files: int, directories: int, hashed: int, tokenised: int, snapshot: bool, snapshotWritten: bool}
  * @phpstan-type Main array{pid: int, stats: Stats, reference: string|null, scanDirectories: string|false}
  * @phpstan-type Probe array{pid: int, command: string|null, stats: Stats, setting: string|false}

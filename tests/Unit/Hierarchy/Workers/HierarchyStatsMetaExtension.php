@@ -9,7 +9,9 @@ use function getenv;
 use function getmypid;
 use function json_encode;
 
-// Logs what the main process's class hierarchy was read from and the snapshot it names to the workers.
+/**
+ * Logs what the main process's class hierarchy was read from and the snapshot it names to the workers.
+ */
 // @phpstan-ignore class.implementsDeprecatedInterface (the only pre-analysis seam, as ClassHierarchyMetaExtension)
 final class HierarchyStatsMetaExtension implements ResultCacheMetaExtension
 {

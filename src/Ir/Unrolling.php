@@ -10,17 +10,15 @@ use PhpParser\Node\Stmt;
 use function count;
 use function max;
 
-// A foreach whose body runs once per item of the iterated array, one after another: the body leaves early nowhere and
-// writes no variable the loop assigns. The items are those of the array literal written in the loop's head, or, for
-// any other iterated expression, those the hooks know (TraceHooks::iteratedItems()).
-
 /**
+ * A foreach whose body runs once per item of the iterated array, from a literal in its head or the hooks' items.
+ *
  * @internal
  */
 final class Unrolling
 {
 
-	// The most items an array is unrolled over, and the most arrays a loop's hooks may know it to be.
+	/** The most items an array is unrolled over, and the most arrays the hooks may answer. */
 	public const MAX_ITEMS = 8;
 
 	/** @var list<array{string, list<int|string>}> */
@@ -50,10 +48,8 @@ final class Unrolling
 		$this->statements = $statements;
 	}
 
-	// The variables the loop assigns.
-
 	/**
-	 * @return list<string>
+	 * @return list<string> the variables the loop assigns
 	 */
 	public function getNames(): array
 	{
@@ -69,21 +65,16 @@ final class Unrolling
 		return $names;
 	}
 
-	// The loop's body as written.
-
 	/**
-	 * @return array<Stmt>
+	 * @return array<Stmt> the loop's body as written
 	 */
 	public function getStatements(): array
 	{
 		return $this->statements;
 	}
 
-	// Each variable the loop assigns an item's value to, with the keys a destructuring takes it at, outermost first
-	// (none for a plain value variable).
-
 	/**
-	 * @return list<array{string, list<int|string>}>
+	 * @return list<array{string, list<int|string>}> each value variable with the destructuring keys leading to it
 	 */
 	public function getValues(): array
 	{
@@ -95,10 +86,8 @@ final class Unrolling
 		return $this->key;
 	}
 
-	// The items of the literal in the loop's head, null where the hooks are asked.
-
 	/**
-	 * @return list<array{Int_|String_, Expr}>|null
+	 * @return list<array{Int_|String_, Expr}>|null the literal's items, null where the hooks are asked
 	 */
 	public function getItems(): ?array
 	{
@@ -110,18 +99,18 @@ final class Unrolling
 		return $this->iterated;
 	}
 
-	// A plain value variable, no destructuring.
+	/**
+	 * Whether the value variable is plain, not destructured.
+	 */
 	public function isPlain(): bool
 	{
 		return count($this->values) === 1 && $this->values[0][1] === [];
 	}
 
-	// The items of an array literal as PHP builds the array: a key written again keeps its place and takes the later
-	// value, a numeric string key is an integer, an item without a key takes the next integer. Null where a key is not
-	// a literal string or a non-negative integer, or an item is unpacked or by reference.
-
 	/**
-	 * @return list<array{Int_|String_, Expr}>|null
+	 * The items of an array literal as PHP builds the array.
+	 *
+	 * @return list<array{Int_|String_, Expr}>|null null for a computed or negative key, an unpacked or by-reference item
 	 */
 	public static function literalItems(Array_ $literal): ?array
 	{
@@ -147,14 +136,12 @@ final class Unrolling
 		return self::deduplicated($items);
 	}
 
-	// Items a key is given to again keep the place of the first and take the later value; numeric string keys are the
-	// integers PHP makes of them. Null where a key is negative: the next integer key PHP gives after it depends on the
-	// PHP version.
-
 	/**
+	 * The items with a repeated key merged into the first place with the later value, numeric string keys as integers.
+	 *
 	 * @template T of Expr|null
 	 * @param list<array{Int_|String_, T}> $items
-	 * @return list<array{Int_|String_, T}>|null
+	 * @return list<array{Int_|String_, T}>|null null for a negative key, after which PHP versions number differently
 	 */
 	public static function deduplicated(array $items): ?array
 	{
@@ -181,11 +168,11 @@ final class Unrolling
 		return $deduplicated;
 	}
 
-	// What a destructuring takes from an item's value at the keys, null where the value is unknown or no array literal
-	// holding them.
-
 	/**
+	 * What a destructuring takes from an item's value at the keys.
+	 *
 	 * @param list<int|string> $path
+	 * @return Expr|null null where the value is unknown or no array literal holding them
 	 */
 	public static function element(?Expr $value, array $path): ?Expr
 	{

@@ -217,17 +217,16 @@ Coordinator's defaults, reported to the owner 2026-12-05 ([general-semantics.md]
   classes exist for PHPStan and a subclass declared there counts; a file of a walked directory the scan excluder
   matches is left out, as PHPStan ignores it ([class-hierarchy.md](class-hierarchy.md#excludepaths)).
 
-## A foreach over known items runs once per item (OWNER-CONFIRMED 2026-12-14)
+## A foreach over known items runs once per item
 
-Asked by phpstan-nette (its follow-ups, Forms "Loops over a known array"): a form adding a field per item of a local
-array, a class constant or an enum's cases gave each field optional, because only an array literal written in the
-loop's head was unrolled. The owner's answer, 2026-12-14: "Agreed".
+A field added per item of a known array is added for certain only when the loop is run once per item.
 
 - **The domain answers the items, the core unrolls** (`TraceHooks::iteratedItems()`): nothing domain-specific in the
-  core; it asks for the items of any iterated expression but a literal of literal keys (`[...$a, ...$b]` is asked), and the domain knows them scope-free (a class
-  constant, a local or parameter it can prove holds one array) or by PHPStan's type of the expression at the loop. An
-  answer is several arrays where the array may be one of several: the body runs once per item of each, and the paths
-  of all arrays join, so an item in every array is run on every path and one in some on some.
+  core; it asks for the items of any iterated expression but a literal of literal keys (`[...$a, ...$b]` is asked), and
+  the domain knows them scope-free (a class constant, a local or parameter it can prove holds one array) or by PHPStan's
+  type of the expression at the loop. An answer is several arrays where the array may be one of several: the body runs
+  once per item of each, and the paths of all arrays join, so an item in every array is run on every path and one in
+  some on some.
 - **Only under the conditions the unrolling already checks**: the body leaves early nowhere (no `break`, `continue`,
   `return`, `throw`, `goto` or `yield` of its own) and writes no loop variable; at most `Unrolling::MAX_ITEMS` (8)
   arrays of at most as many items. A call in the body that may throw ends the path, as anywhere: a path after the loop
@@ -242,12 +241,10 @@ loop's head was unrolled. The owner's answer, 2026-12-14: "Agreed".
   case, an array of them) or unknown: the hooks' answer is read where the loop runs, so a value written elsewhere and
   depending on its place is not handed over.
 
-## No per-run value enters the key of PHPStan's container (OWNER-CONFIRMED 2026-12-14)
+## No per-run value enters the key of PHPStan's container
 
-PHPStan folds the environment into the key of its compiled container. The class hierarchy's snapshot was named to the
-workers in `ORISAI_TRACE_CLASS_HIERARCHY=<pid>:<path>`, so every run's spawned workers compiled a container of their
-own (one more per run in the cache directory). The owner's answer, 2026-12-14: "Agreed" to naming it where no per-run
-value reaches the key.
+PHPStan folds the environment into the key of its compiled container, so a per-run value there makes every run's
+spawned workers compile a container of their own.
 
 - **The channel**: an ini file in a directory the main process adds to `PHP_INI_SCAN_DIR`, which PHPStan leaves out of
   the key (its own restart points it at a temporary file); a `SpawnedRunner`'s subprocesses keep `-d`.

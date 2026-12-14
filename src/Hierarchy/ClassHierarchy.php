@@ -63,11 +63,10 @@ use const SORT_STRING;
 final class ClassHierarchy
 {
 
-	// The snapshot `<pid>:<path>` on the PHP command line (`-d`) of a SpawnedRunner's subprocess.
+	/** The snapshot `<pid>:<path>` on the PHP command line (`-d`) of a SpawnedRunner's subprocess. */
 	public const SETTING = 'orisai_trace.class_hierarchy';
 
-	// The same in the ini file a PHPStan worker scans, read only in a worker: a process inherits the file from whatever
-	// started it, and only a worker's main process is the one that named it.
+	/** The snapshot `<pid>:<path>` in the ini file a PHPStan worker scans, read only in a worker. */
 	public const WORKER_SETTING = 'orisai_trace.worker_class_hierarchy';
 
 	private const INI_DIRECTORY = 'orisai-trace-ini-';
@@ -165,19 +164,19 @@ final class ClassHierarchy
 		$this->nameToWorkers($this->snapshotDirectory, $this->reference);
 	}
 
-	// The snapshot this process prepared, `<pid>:<path>`; null where it prepared none.
+	/**
+	 * @return string|null the snapshot this process prepared, `<pid>:<path>`
+	 */
 	public function reference(): ?string
 	{
 		return $this->reference;
 	}
 
-	// The value of PHP_INI_SCAN_DIR without the directories of the snapshot names other processes added, with the one of
-	// this process (null for none) last: an unset variable keeps PHP's compiled-in directory as a blank entry, an empty
-	// one stays empty (the restart of PHPStan's main process scans nothing more), and nothing but a blank entry left
-	// unsets the variable again. A `putenv()` argument.
-
 	/**
-	 * @param string|false $current
+	 * The `putenv()` argument of PHP_INI_SCAN_DIR with other processes' snapshot directories replaced by this one's.
+	 *
+	 * @param string|false $current false keeps PHP's compiled-in directory as a blank entry, an empty one stays empty
+	 * @param string|null $own null adds none
 	 */
 	public static function scanDirectories($current, ?string $own): string
 	{
@@ -195,9 +194,9 @@ final class ClassHierarchy
 		return $kept === [''] ? 'PHP_INI_SCAN_DIR' : 'PHP_INI_SCAN_DIR=' . implode(PATH_SEPARATOR, $kept);
 	}
 
-	// Writes the ini file naming the snapshot into a directory of this process and adds it to PHP_INI_SCAN_DIR, which the
-	// processes it starts inherit; the directory goes when this process ends, one left by a process that did not end
-	// cleanly when it is an hour old.
+	/**
+	 * Writes the ini file naming the snapshot into a directory of this process added to PHP_INI_SCAN_DIR.
+	 */
 	private function nameToWorkers(string $snapshotDirectory, string $reference): void
 	{
 		$pid = getmypid();
@@ -223,6 +222,7 @@ final class ClassHierarchy
 			}
 		}
 
+		// A forked worker runs the shutdown functions too.
 		register_shutdown_function(static function () use ($directory, $pid): void {
 			if (getmypid() === $pid) {
 				@unlink($directory . '/' . self::INI_FILE);
@@ -535,7 +535,9 @@ final class ClassHierarchy
 			: null;
 	}
 
-	// A worker PHPStan's main process spawned (`phpstan worker`), the only process the ini file it scans is meant for.
+	/**
+	 * Whether this process is a worker PHPStan's main process spawned (`phpstan worker`).
+	 */
 	private static function inWorker(): bool
 	{
 		$arguments = $_SERVER['argv'] ?? null;

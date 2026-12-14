@@ -265,22 +265,18 @@ read through PHPStan's reflection.
 
 The index is built in the main process before analysis: `ClassHierarchyMetaExtension::getHash()` (PHPStan calls it
 once in the coordinator) prepares it in every project type (since 2026-12-08) and returns a constant, so the meta hash
-never throws the result cache away. The build is written to a snapshot the workers read, named `<pid>:<path>`
-(`ClassHierarchy::reference()`). PHPStan's spawned workers find it as the setting
-`orisai_trace.worker_class_hierarchy` of an ini file `orisai-trace-ini-<pid>/orisai-trace.ini` in the snapshot
-directory, which the main process adds to `PHP_INI_SCAN_DIR` (`ClassHierarchy::scanDirectories()`: an unset variable
-keeps PHP's compiled-in directory as a blank entry, an empty one stays empty besides it, the directory of another
-process's snapshot is taken out). PHPStan leaves `PHP_INI_SCAN_DIR` out of the key of its container, so a spawned
-worker loads the main process's container: before 2026-12-14 the snapshot was named in an environment variable
-holding the main process's pid, which PHPStan folds into the key, and every run's workers compiled a container of
-their own. The setting is read only in a worker (`phpstan worker`): any process inherits the scanned ini file from
-whatever started it, a main process too, which builds its own hierarchy and names its own snapshot in place of the
-inherited one (`prepare()` takes any other out of `PHP_INI_SCAN_DIR` first, also where it names none); a worker's main
-process is the one that named it. The directory goes when the main process ends, one left by a process that did not
-end cleanly when it is an hour old. A `SpawnedRunner`'s subprocesses get the snapshot as the setting
-`-d orisai_trace.class_hierarchy` ([architecture.md](architecture.md#spawned-workers)); a forked worker has the build
-in memory. So no worker rebuilds (`WorkerSnapshotSpawnTest`: forked and spawned workers, an inherited ini file naming
-a stale snapshot, the second of two runs compiling no container). The snapshot is named by a digest of its inputs (each scanned file's path, facts-store version and content
+never throws the result cache away.
+The build is written to a snapshot the workers read, named `<pid>:<path>` (`ClassHierarchy::reference()`).
+PHPStan's spawned workers find it as `orisai_trace.worker_class_hierarchy` in an ini file of a directory the main
+process adds to `PHP_INI_SCAN_DIR` (`ClassHierarchy::scanDirectories()`). PHPStan keeps `PHP_INI_SCAN_DIR` out of its
+container's key, so a spawned worker loads the main process's container; an environment variable would enter the key.
+The setting is read only in `phpstan worker`, because every process inherits the scanned ini file from its parent.
+A main process takes any other process's directory out of `PHP_INI_SCAN_DIR` before naming its own.
+The directory is deleted when the main process ends, a leftover one after an hour.
+A `SpawnedRunner`'s subprocesses get the snapshot as `-d orisai_trace.class_hierarchy`
+([architecture.md](architecture.md#spawned-workers)); a forked worker has the build in memory.
+Pinned by `WorkerSnapshotSpawnTest`.
+The snapshot is named by a digest of its inputs (each scanned file's path, facts-store version and content
 hash, and whether it is test code: `snapshot-<sha1>.ser`); a run whose inputs did not change keeps the file instead of
 writing it again (`stats()['snapshotWritten']`), and a run writing a new one deletes the other snapshots older than an
 hour (`ClassHierarchyTest::testARunWithTheSameInputsReusesTheSnapshot`).
