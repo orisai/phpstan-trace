@@ -7,6 +7,8 @@ use PHPUnit\Framework\TestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Workers\HierarchyProbeRule;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Workers\HierarchyStatsMetaExtension;
+use function array_search;
+use function array_slice;
 use function fclose;
 use function file;
 use function file_get_contents;
@@ -34,7 +36,7 @@ use const PHP_BINARY;
  *
  * @phpstan-type Stats array{files: int, directories: int, hashed: int, tokenised: int, snapshot: bool, snapshotWritten: bool}
  * @phpstan-type Main array{pid: int, stats: Stats, reference: string|null, scanDirectories: string|false}
- * @phpstan-type Probe array{pid: int, command: string|null, stats: Stats, setting: string|false}
+ * @phpstan-type Probe array{pid: int, command: string|null, arguments: list<string>, stats: Stats, setting: string|false}
  */
 final class WorkerSnapshotSpawnTest extends TestCase
 {
@@ -117,6 +119,13 @@ final class WorkerSnapshotSpawnTest extends TestCase
 				self::assertFalse($spawned && $forked, $dump);
 				self::assertSame(!$forked, $probe['stats']['snapshot'], $dump);
 				if (!$forked) {
+					$options = array_slice(
+						$probe['arguments'],
+						2,
+						(int) array_search('--', $probe['arguments'], true) - 2,
+					);
+					self::assertContains('--port', $options, $dump);
+					self::assertContains('--identifier', $options, $dump);
 					self::assertSame($main['reference'], $probe['setting'], $dump);
 					self::assertSame(0, $probe['stats']['tokenised'], $dump);
 				}
@@ -126,10 +135,28 @@ final class WorkerSnapshotSpawnTest extends TestCase
 		}
 	}
 
+	public function testWorkersOfASnapshotDirectoryWithThePathSeparatorBuildTheirOwnHierarchy(): void
+	{
+		[$main, $probes] = $this->analyse(true, $this->directory . '/tmp' . PATH_SEPARATOR . 'run');
+		$dump = (string) json_encode([$main, $probes]);
+		self::assertStringNotContainsString('orisai-trace-ini-', (string) $main['scanDirectories'], $dump);
+
+		$reads = 0;
+		foreach ($probes as $probe) {
+			self::assertSame('worker', $probe['command'], $dump);
+			self::assertFalse($probe['setting'], $dump);
+			self::assertSame($main['stats']['files'], $probe['stats']['files'], $dump);
+			$reads += $probe['stats']['snapshot'] ? 1 : 0;
+		}
+
+		self::assertCount(self::Classes, $probes, $dump);
+		self::assertSame(0, $reads, $dump);
+	}
+
 	/**
 	 * @return array{Main, list<Probe>}
 	 */
-	private function analyse(bool $spawned): array
+	private function analyse(bool $spawned, ?string $tmpDir = null): array
 	{
 		$mainLog = $this->directory . '/main.json';
 		$probeLog = $this->directory . '/probe.jsonl';
@@ -140,7 +167,7 @@ final class WorkerSnapshotSpawnTest extends TestCase
 			"\t- " . realpath(self::Root) . '/extension.neon',
 			'parameters:',
 			"\tlevel: 0",
-			"\ttmpDir: " . $this->directory . '/tmp',
+			"\ttmpDir: " . ($tmpDir ?? $this->directory . '/tmp'),
 			"\tpaths:",
 			"\t\t- " . $this->directory . '/src',
 			"\tparallel:",

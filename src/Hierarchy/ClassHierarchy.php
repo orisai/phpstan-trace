@@ -12,6 +12,7 @@ use function explode;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
+use function function_exists;
 use function get_cfg_var;
 use function getenv;
 use function getmypid;
@@ -23,6 +24,7 @@ use function is_file;
 use function is_string;
 use function ksort;
 use function mkdir;
+use function posix_getppid;
 use function preg_match;
 use function putenv;
 use function random_bytes;
@@ -201,8 +203,10 @@ final class ClassHierarchy
 	{
 		$pid = getmypid();
 		$directory = $snapshotDirectory . '/' . self::INI_DIRECTORY . $pid;
+		// PHP_INI_SCAN_DIR splits the directory at the separator: the workers build the hierarchy of their own.
 		if (
-			strpos($reference, "'") !== false
+			strpos($directory, PATH_SEPARATOR) !== false
+			|| strpos($reference, "'") !== false
 			|| (!is_dir($directory) && !@mkdir($directory, 0777, true))
 			|| @file_put_contents(
 				$directory . '/' . self::INI_FILE,
@@ -514,8 +518,10 @@ final class ClassHierarchy
 	private function snapshot(): ?array
 	{
 		$reference = get_cfg_var(self::SETTING);
-		if ((!is_string($reference) || $reference === '') && self::inWorker()) {
+		$worker = false;
+		if (!is_string($reference) || $reference === '') {
 			$reference = get_cfg_var(self::WORKER_SETTING);
+			$worker = true;
 		}
 
 		if (!is_string($reference) || $reference === '') {
@@ -523,7 +529,12 @@ final class ClassHierarchy
 		}
 
 		$separator = strpos($reference, ':');
-		if ($separator === false || substr($reference, 0, $separator) === (string) getmypid()) {
+		if ($separator === false) {
+			return null;
+		}
+
+		$pid = substr($reference, 0, $separator);
+		if ($pid === (string) getmypid() || ($worker && !self::workerOf((int) $pid))) {
 			return null;
 		}
 
@@ -536,13 +547,55 @@ final class ClassHierarchy
 	}
 
 	/**
-	 * Whether this process is a worker PHPStan's main process spawned (`phpstan worker`).
+	 * Whether this process is a worker the process of the pid spawned, through a shell or not; by the command alone where
+	 * the system tells no parent.
 	 */
-	private static function inWorker(): bool
+	private static function workerOf(int $pid): bool
 	{
-		$arguments = $_SERVER['argv'] ?? null;
+		$parent = self::parentOf(null);
 
-		return is_array($arguments) && ($arguments[1] ?? null) === 'worker';
+		return self::workerCommand($_SERVER['argv'] ?? null)
+			&& ($parent === null || $parent === $pid || self::parentOf($parent) === $pid);
+	}
+
+	/**
+	 * Whether the arguments are PHPStan's worker command, which requires the port and the identifier of its main process.
+	 *
+	 * @param mixed $arguments
+	 */
+	private static function workerCommand($arguments): bool
+	{
+		if (!is_array($arguments) || ($arguments[1] ?? null) !== 'worker') {
+			return false;
+		}
+
+		$options = [];
+		foreach ($arguments as $argument) {
+			if ($argument === '--') {
+				break;
+			}
+
+			if (is_string($argument) && preg_match('~^--(port|identifier)(?:=|$)~', $argument, $match) === 1) {
+				$options[$match[1]] = true;
+			}
+		}
+
+		return count($options) === 2;
+	}
+
+	/**
+	 * @param int|null $pid null for this process
+	 * @return int|null null where the system does not tell
+	 */
+	private static function parentOf(?int $pid): ?int
+	{
+		if ($pid === null && function_exists('posix_getppid')) {
+			return posix_getppid();
+		}
+
+		$stat = @file_get_contents('/proc/' . ($pid ?? 'self') . '/stat');
+
+		return $stat !== false && preg_match('~\) \S+ (\d+) [^)]*$~D', $stat, $match) === 1 ? (int) $match[1] : null;
 	}
 
 	/**

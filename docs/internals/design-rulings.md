@@ -248,8 +248,17 @@ spawned workers compile a container of their own.
 
 - **The channel**: an ini file in a directory the main process adds to `PHP_INI_SCAN_DIR`, which PHPStan leaves out of
   the key (its own restart points it at a temporary file); a `SpawnedRunner`'s subprocesses keep `-d`.
-- **What the pid was for still holds**: the main process never reads a snapshot (the setting is read only in
-  `phpstan worker`), neither its own nor one an inherited ini file names, and takes any other out of
-  `PHP_INI_SCAN_DIR` before naming its own; a worker reads only its main process's.
+- **What the pid was for still holds**: the main process never reads a snapshot, neither its own nor one an inherited
+  ini file names, and takes any other out of `PHP_INI_SCAN_DIR` before naming its own; a worker reads only its main
+  process's.
+- **A worker is a process the naming process spawned running PHPStan's worker command**: the pid of the setting is
+  the parent of the process or the parent's parent (PHPStan starts a worker through a shell), and the command line is
+  `worker` with the `--port` and `--identifier` options PHPStan's worker command requires; PHPStan has no container
+  parameter telling a worker. Where the system tells no parent (no `posix` and no `/proc`) the command line alone
+  decides. A setting of a finished run or one a nested main process inherits is read by none.
+- **A snapshot directory with the path separator is not named**: `PHP_INI_SCAN_DIR` splits at it, so the workers
+  build the hierarchy of their own.
 - Pinned by `WorkerSnapshotSpawnTest` (forked and spawned workers: the second of two runs compiles no container, a
-  stale snapshot an inherited ini file names is read by none, the workers read their main process's).
+  stale snapshot an inherited ini file names is read by none, the workers read their main process's, PHPStan's worker
+  command line, a snapshot directory with the separator) and `WorkerSnapshotBindingSpawnTest` (the processes reading
+  a snapshot, directly and through a shell, of a finished run, not a worker).

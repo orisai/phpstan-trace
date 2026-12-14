@@ -45,6 +45,7 @@ final class HierarchyProbeRule implements Rule
 		file_put_contents($this->log, json_encode([
 			'pid' => getmypid(),
 			'command' => is_array($arguments) ? ($arguments[1] ?? null) : null,
+			'arguments' => $arguments,
 			'stats' => $this->hierarchy->stats(),
 			'setting' => get_cfg_var(ClassHierarchy::WORKER_SETTING),
 		]) . "\n", FILE_APPEND | LOCK_EX);

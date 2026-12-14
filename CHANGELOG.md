@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   per class as a value dependency (`Hierarchy\ClassHierarchyValueExtension`), handed to the workers in a snapshot
   named by its inputs and kept while they do not change (named to PHPStan's spawned workers in an ini file of
   `PHP_INI_SCAN_DIR`, which PHPStan keeps out of its container's key, so a worker loads the main process's container
-  instead of compiling one per run, and read only by a worker); the decision whether a class, a method
+  instead of compiling one per run, and read only by a worker its main process spawned); the decision whether a class, a method
   or a constant is effectively final (`Hierarchy\Finality`, service `orisai.trace.finality`): by keyword, or in a
   closed project no scanned subclass (overriding the method, redeclaring the constant; for an abstract class its
   subclasses, for an interface its implementations) and, when test doubles count, no test double; evidence of a
