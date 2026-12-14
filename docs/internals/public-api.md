@@ -82,7 +82,8 @@ Why each is public where it is not obvious; the signatures are the code's, the s
 - The call sites: `Facts\Call` (`VariableEffects::calls()`: names, function candidates, arguments).
 - The control flow: `Facts\{ControlFlow, ReachingWrites, ReachingWrite, StoppingPoint}` (`VariableEffects::flow()`).
 - What a consumer knows a call or include does: `Facts\Assumptions` (given to the flow queries; `withCall()`,
-  `withCallEffects()`, `withCatches()`, `callEffectAt()`, `catchResolver()`, `calls()`), with `Facts\{CallEffect,
+  `withCallEffects()`, `withCatches()`, `callEffectAt()`, `catchResolver()`, `calls()`; immutable, the answers memoised
+  per object, and held by the answers of one body, so its nodes must be that body's), with `Facts\{CallEffect,
   CallEffects, CallPayload, ThrownClass}` and the catch contract `Facts\{CatchResolver, PhpstanCatchResolver}`.
 - The structure: `Facts\{Structure, StatementPosition}` (`VariableEffects::structure()`: the statement lists holding a
   node, earlier siblings, the loop, try and closure around).

@@ -123,7 +123,9 @@ that the point runs, a `Reason` (the construct and its variant: `assignOperator:
 `$a[$i] = 1`). The core's own write checks are named selections over it (`Facts\Selection`): the callable local
 assigned once (`CallableComposition`), the one declaring assignment of a local (`DeclaredClasses`) and a foreach
 unrolling's writes (`SummaryBuilder`), each with the answer its consumer needs, so they disagree with each other
-([semantics.md](semantics.md#variable-effects)).
+([semantics.md](semantics.md#variable-effects)). A call's position is its node's (`ControlFlow::before()`/`after()`);
+`VariableEffects::calls()` lists the call sites in the order the calls run, after their receivers and arguments, and a
+first-class callable (`f(...)`) creates a closure and calls nothing.
 
 ## Parses
 

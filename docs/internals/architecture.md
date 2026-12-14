@@ -99,6 +99,24 @@ default the root package's `autoload-dev` paths.
   for one run keeps the stores. The symbols are lowercased because a mention matches case-insensitively; where PHPStan's
   stubs map cannot be found, every internal symbol counts.
 
+## PHPStan internals
+
+The core uses PHPStan's public API except where none exists; the internal symbols are listed in
+[phpstan-2.4.md](phpstan-2.4.md#internal-phpstan-symbols-the-core-uses). In `Facts`, only `NodeScopeWalk` and
+`WriteBackAdapter` reach internals:
+
+- **`Facts\NodeScopeWalk`**: no public API walks a body outside `FileAnalyser` with its dependencies, so it uses
+  `NodeScopeResolver::processStmtNodesInternal()` (`processFileNodes()` for a file's top level),
+  `suspendNodeGatherers()`/`restoreNodeGatherers()`, `MutatingScope::toWalkScope()`,
+  `pushExpressionResultStorage()`/`popExpressionResultStorage()` with a fresh `ExpressionResultStorage`,
+  `MutatingScope::enterTrait()` and `DependencyResolver::resolveFileDependencies()`. A trait method is walked under the
+  name and visibility the using class's adaptations give it, as PHPStan's `TraitUseHandler` does. A walk PHPStan throws
+  in walked nothing whole and answers null ([semantics.md](semantics.md#the-scope-pass)).
+- **`Facts\WriteBackAdapter`**: the one reader of PHPStan's `VariableAssignNode`.
+- **`Facts\ScopeFeed`** uses only the public API: the scope's types and method reflections, the reflection provider,
+  the parameter acceptor selection and the parameter-out extensions by their tags; PHPStan's first-class callable nodes
+  stand for their calls.
+
 ## Spawned workers
 
 Where PHP cannot fork, `Support\SpawnedRunner` runs the jobs of a dependent's `Support\SpawnedJob` service in
