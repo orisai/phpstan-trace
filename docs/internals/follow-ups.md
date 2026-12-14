@@ -210,5 +210,5 @@ T4 and T5):
 - **The merged walk** (step 12): the last step, expected but not before everything else ("only bring back the 5th
   (merged walk) as very last", phpstan-nette's design rulings, "The profile of 2026-11-27, owner's answers"); it would
   save at most 12 % of the core's body walks ([general-semantics.md](general-semantics.md#4-the-shared-walk-revisited-counted)).
-- **The query-builder domain** (step 13, database packages; phpstan-nette's `query-tracing-study.md`): a feature for
+- **The query-builder domain** (step 13, database packages; phpstan-nette's `trace-extraction.md`): a feature for
   later ("some features that we might build later", 2026-11-28), the first new consumer of the facts when it comes.

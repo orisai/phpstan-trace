@@ -804,7 +804,7 @@ one is deleted. Counts are pinned by unit tests on counters (`tools/semantics/` 
     a constructor), together, as the owner said; with facts the memo key is smaller (no domain re-derivation in the
     state).
 12. **The merged walk**, last (expected ≤ 12 % of walks, section 4).
-13. **The query-builder domain** (phpstan-nette `docs/internals/query-tracing-study.md`) as the first new consumer.
+13. **The query-builder domain** (phpstan-nette `docs/internals/trace-extraction.md`) as the first new consumer.
     From the facts, beyond what forms need: entry points at every body creating a builder (`objects()` with
     `CREATED_BY_CALL` from a `CallEffects` of `select()`/`command()`), a caller index for returned builders (call sites
     and `RETURNED` events), `CallEffect` models for every builder method (modifies the receiver, returns it), "a
