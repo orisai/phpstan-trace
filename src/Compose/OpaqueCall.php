@@ -7,8 +7,7 @@ use PhpParser\Node\Expr\CallLike;
 
 /**
  * A call whose body is not read, or the arguments an entered body cannot bind: every value it is handed may be
- * changed by it in any way. The handed values are the receiver, the arguments and the callee value of a whole
- * call, or only the arguments passed by reference, collected by a variadic parameter or unpacked.
+ * changed by it in any way.
  */
 final class OpaqueCall
 {
@@ -66,14 +65,19 @@ final class OpaqueCall
 		return $this->reason;
 	}
 
-	/** The method or function the call names, `Class::method()` or `function()`, when it is known. */
+	/**
+	 * The method or function the call names.
+	 *
+	 * @return string|null `Class::method()` or `function()`, null when unknown
+	 */
 	public function getCallee(): ?string
 	{
 		return $this->callee;
 	}
 
 	/**
-	 * @return list<Expr>
+	 * @return list<Expr> the receiver, the arguments and the callee value of a whole call, or only the arguments passed
+	 *     by reference, collected by a variadic parameter or unpacked
 	 */
 	public function getHanded(): array
 	{

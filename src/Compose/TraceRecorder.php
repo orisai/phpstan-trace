@@ -13,15 +13,21 @@ interface TraceRecorder
 {
 
 	/**
-	 * A body the trace enters, through the frame's call when it has one; $model is the file of the model run in place of
-	 * the body.
+	 * A body the trace enters, through the frame's call when it has one.
+	 *
+	 * @param string|null $model the file of the model run in place of the body
 	 */
 	public function entered(Frame $frame, ?string $model): void;
 
 	/** A call of a body already running on the path, which the trace does not enter again. */
 	public function recursionCut(string $callee, ?CallLike $call): void;
 
-	/** A path entering ($entering) or leaving an arm of a branch, or the body of a loop ($arm null). */
+	/**
+	 * A path entering or leaving an arm of a branch, or the body of a loop.
+	 *
+	 * @param int|null $arm null for the body of a loop
+	 * @return PathState the path, which the recorder may change
+	 */
 	public function block(Node $node, ?int $arm, bool $entering, Frame $frame, PathState $state): PathState;
 
 }

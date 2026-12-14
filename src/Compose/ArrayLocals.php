@@ -33,12 +33,8 @@ use function strtolower;
 use function substr;
 
 /**
- * The locals of a body holding an array literal whose items the trace keeps by key: a local only ever assigned an
- * array literal with literal keys or a call's result at statement level, and otherwise only read by a literal key,
- * destructured at statement level or returned. What such a local holds under each key is kept as a local of its own
- * (`$x['k']` reads it), a destructuring of such a local, of an array literal or of a call returning one assigns its
- * targets by key, and a returned array is handed to a call whose result is consumed so. Any other use of the local
- * leaves it as every array is otherwise: no object, its items out of sight where it is stored.
+ * The locals of a body holding an array literal whose items the trace keeps by key, each item as a local of its own
+ * (`$x['k']` reads it).
  *
  * @internal
  */
@@ -122,10 +118,10 @@ final class ArrayLocals
 	}
 
 	/**
-	 * The items of an array literal by key, null when one is spread, by reference, under a key that is no literal or
-	 * itself an array literal (whose items Values does not keep).
+	 * The items of an array literal by key.
 	 *
-	 * @return array<array-key, Expr>|null
+	 * @return array<array-key, Expr>|null null when an item is spread, by reference, under a key that is no literal or
+	 *     itself an array literal (whose items Values does not keep)
 	 */
 	public static function literal(Expr $array): ?array
 	{
@@ -161,9 +157,9 @@ final class ArrayLocals
 	}
 
 	/**
-	 * The locals a destructuring assigns by key, null when one is no plain local, by reference or nested.
+	 * The locals a destructuring assigns by key.
 	 *
-	 * @return array<array-key, string>|null
+	 * @return array<array-key, string>|null null when one is no plain local, by reference or nested
 	 */
 	public static function targets(Expr $target): ?array
 	{

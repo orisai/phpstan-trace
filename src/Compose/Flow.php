@@ -7,9 +7,8 @@ use function array_values;
 use function count;
 
 /**
- * The paths leaving a piece of code, by how they leave it: running on, returning, throwing, exiting, breaking
- * out of or continuing a loop, or aborted by a domain's terminating call (`abort:<kind>`). Paths leaving the same
- * way with the same path variables join.
+ * The paths leaving a piece of code, by how they leave it: running on, returning, throwing, exiting, breaking out of or
+ * continuing a loop, or aborted by a domain's terminating call (`abort:<kind>`).
  */
 final class Flow
 {

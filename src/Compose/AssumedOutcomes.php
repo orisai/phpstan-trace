@@ -112,10 +112,10 @@ final class AssumedOutcomes
 	}
 
 	/**
-	 * `$c == true`, `$c != false` and `$c === true` true (and `false` the other way round): `$c` with an outcome. A strict
-	 * comparison's other outcome leaves `$c` any value but that one, which is no outcome of `$c`.
+	 * The operand and its outcome of `$c == true`, `$c != false` and `$c === true` true (and `false` the other way round).
 	 *
-	 * @return array{Expr, bool}|null
+	 * @return array{Expr, bool}|null null for any other condition and for a strict comparison's other outcome, which
+	 *     leaves the operand any value but one
 	 */
 	private static function comparedWithBool(Expr $condition, bool $outcome): ?array
 	{

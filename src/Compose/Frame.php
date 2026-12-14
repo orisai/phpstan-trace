@@ -18,9 +18,7 @@ use function substr;
 
 /**
  * The body being composed: for which class, in which class's source, under which name for messages - and, for a body
- * entered through a call, the caller's frame and the call. A function or a script's top level has no class of its own:
- * it is composed for a class without members, and named by its label. A foreign body runs on another object than the
- * traced one; a closure keeps the frame it is written in.
+ * entered through a call, the caller's frame and the call.
  */
 final class Frame
 {
@@ -112,8 +110,8 @@ final class Frame
 	}
 
 	/**
-	 * The file whose code the body stands for: a model's frame is the modelled body's, so it is first-party code where
-	 * that body is (owner's ruling of 2026-11-27); a closure keeps its enclosing body's.
+	 * The file whose code the body stands for, which decides whether it is first-party code: a model's frame stands for
+	 * the modelled body, a closure for its enclosing body.
 	 */
 	public function getStandingFile(): string
 	{
@@ -134,19 +132,27 @@ final class Frame
 		return $this->node;
 	}
 
-	/** The frame of the body calling this one, null for a body entered from outside or a closure. */
+	/**
+	 * @return self|null null for a body entered from outside or a closure
+	 */
 	public function getCaller(): ?self
 	{
 		return $this->caller;
 	}
 
-	/** The call entering this body, null for a body entered from outside or a closure. */
+	/**
+	 * @return CallLike|null null for a body entered from outside or a closure
+	 */
 	public function getCall(): ?CallLike
 	{
 		return $this->call;
 	}
 
-	/** The chain of calls this body was entered through, empty for a body entered from outside. */
+	/**
+	 * The chain of calls this body was entered through.
+	 *
+	 * @return string empty for a body entered from outside
+	 */
 	public function getCallSite(): string
 	{
 		return $this->callSite;
@@ -154,10 +160,10 @@ final class Frame
 
 	/**
 	 * The value the call passes to a parameter, with the frame it is read in: the argument in the caller, or the
-	 * parameter's default here. Null when nothing binds it - the body was entered from outside, the arguments cannot
-	 * be matched, or the parameter takes its argument by reference and that is not asked for.
+	 * parameter's default here.
 	 *
-	 * @return array{Expr, Frame}|null
+	 * @return array{Expr, Frame}|null null when nothing binds it: the body was entered from outside, the arguments
+	 *     cannot be matched, or the parameter takes its argument by reference and $byReference is false
 	 */
 	public function boundParameter(string $name, bool $byReference = false): ?array
 	{
@@ -227,7 +233,11 @@ final class Frame
 		return $frame;
 	}
 
-	/** The expression an unrolled run of a loop binds the local to, null where none does. */
+	/**
+	 * The expression an unrolled run of a loop binds the local to.
+	 *
+	 * @return Expr|null null where none does
+	 */
 	public function boundLocal(string $name): ?Expr
 	{
 		return $this->boundLocals[$name] ?? null;
@@ -250,7 +260,7 @@ final class Frame
 		return $this->context = $parts === [] ? '' : '#' . substr(md5(implode('#', $parts)), 0, 12);
 	}
 
-	/** The body runs on another object than the traced one. */
+	/** Whether the body runs on another object than the traced one. */
 	public function isForeign(): bool
 	{
 		return $this->foreign;
@@ -262,7 +272,7 @@ final class Frame
 		return $this->activation ??= $this->callSite . '>' . $this->key;
 	}
 
-	/** A function or a script's top level: no class, and no $this. */
+	/** Whether the body is a function or a script's top level: no class, and no $this. */
 	public function isFree(): bool
 	{
 		return $this->label !== null;

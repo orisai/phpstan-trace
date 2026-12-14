@@ -33,18 +33,15 @@ use function is_string;
 use function strncmp;
 
 /**
- * The objects an expression may evaluate to on a path, read off the locals of the body: a local holds what it was
- * last assigned (a join holds what either path assigned), a call what its entered body returned unless the domain
- * names the object, a field what was stored into it, `$this` the traced object or the receiver a foreign body runs
- * on. What the core cannot read the domain answers.
+ * The objects an expression may evaluate to on a path, read off the locals of the body and the fields the trace keeps;
+ * what the core cannot read the domain answers.
  */
 final class Values
 {
 
 	/**
 	 * A field of a callable whose body the trace reads holding what it captures by value or the object it is bound to,
-	 * and the field marking such a callable: code holding the callable can only run the body, so what it holds this way
-	 * is not reached through it.
+	 * and the field marking such a callable.
 	 */
 	public const HELD = "\0held:";
 
@@ -191,9 +188,8 @@ final class Values
 	}
 
 	/**
-	 * A clone is an object of its own, created at the clone (one per source object's class): an allocation whose fields
-	 * are copied from the source's where the clone is assigned or returned (a clone is shallow: the copy's fields hold
-	 * the same objects).
+	 * A clone: an allocation of its own created at the clone (one per source object's class), whose fields are copied
+	 * shallowly from the source's where the clone is assigned or returned.
 	 */
 	public static function cloneOf(string $source, Expr $clone, Frame $frame): string
 	{
@@ -233,8 +229,6 @@ final class Values
 	}
 
 	/**
-	 * The allocations among ids.
-	 *
 	 * @param array<string, true> $ids
 	 * @return array<string, true>
 	 */
@@ -250,7 +244,10 @@ final class Values
 		return $allocations;
 	}
 
-	/** An object whose fields the trace keeps besides a callable's: an allocation, or a domain's object its hooks say so of. */
+	/**
+	 * Whether the trace keeps the object's fields, a callable aside: an allocation, or a domain's object its hooks say so
+	 * of.
+	 */
 	public static function holdsFields(string $id, TraceHooks $hooks): bool
 	{
 		return ValueId::isAllocation($id) || (!ValueId::isCore($id) && $hooks->holdsFields($id));
@@ -277,8 +274,8 @@ final class Values
 	}
 
 	/**
-	 * A field of the traced object the domain names the objects of (TraceHooks::value() answers its read, such as the
-	 * renderer's own template) is the domain's: the core keeps nothing stored into it and its read answers the domain.
+	 * Whether the domain names the objects of a field of the traced object (TraceHooks::value() answers its read): the
+	 * core then keeps nothing stored into it.
 	 *
 	 * @param PropertyFetch|NullsafePropertyFetch $fetch
 	 */
@@ -373,9 +370,8 @@ final class Values
 	}
 
 	/**
-	 * The locals a statement assigns, after the domain read it: an assignment replaces what a local held, a list,
-	 * `unset`, `static` or `global` leave it holding nothing traced, and a `return` gives the body's returned value.
-	 * The results of the statement's calls are consumed.
+	 * The locals a statement assigns after the domain read it, its calls' results consumed: an assignment replaces what
+	 * a local held, a list, `unset`, `static` or `global` leave it holding nothing traced.
 	 */
 	public static function assigned(
 		Leaf $leaf,
@@ -435,8 +431,8 @@ final class Values
 	}
 
 	/**
-	 * What one assignment writes, read when it completes. A store into a property replaces what it held where the store
-	 * certainly writes one object's own property (replaced()), with the reflection to tell; it adds to it otherwise.
+	 * What one assignment writes, read when it completes: a store into a property replaces what it held where
+	 * replaced() finds the one object it certainly writes, and adds to it otherwise.
 	 *
 	 * @param Assign|AssignRef|AssignOp $node
 	 *
@@ -540,13 +536,10 @@ final class Values
 	}
 
 	/**
-	 * The one object a store into its property certainly writes, whose earlier value the store replaces: the receiver is
-	 * one object on the path - the traced object, or an object whose `new` ran once on the path - that no code the trace
-	 * does not read was handed, and the property is its declared, non-static, unhooked property of a class with no
-	 * `__set()` (which runs instead where the property is inaccessible or unset). Null where the store may write another
-	 * object or another place: it adds to the field.
+	 * The one object a store into its property certainly writes, whose earlier value the store replaces.
 	 *
 	 * @param array<string, true> $objects
+	 * @return string|null null where the store may write another object or another place: it adds to the field
 	 */
 	private static function replaced(
 		array $objects,
@@ -585,7 +578,7 @@ final class Values
 		return $property->isStatic() || $property->hasHooks() ? null : $object;
 	}
 
-	/** An object whose fields the core keeps: one of an allocation or a domain's (holdsFields()), and the traced object's. */
+	/** Whether the core keeps the object's fields: those holdsFields() says so of, and the traced object. */
 	private static function keepsFields(string $id, TraceHooks $hooks): bool
 	{
 		return $id === ValueId::ENTRY || self::holdsFields($id, $hooks);
@@ -608,8 +601,7 @@ final class Values
 
 	/**
 	 * Objects handed to code the trace does not read, with every object they reach: the traced object and allocations
-	 * are marked escaped. That code may keep them and store into them at any later point, so no later store into one
-	 * replaces what it held (what that code stores is the domain's to say, TraceHooks::opaqueCall()).
+	 * are marked escaped, so no later store into one replaces what it held.
 	 *
 	 * @param array<string, true> $ids
 	 */
@@ -689,7 +681,7 @@ final class Values
 	 * What a local of the body keeps of an array by a literal key (ArrayLocals): what was stored under the key, and what
 	 * the domain answers where the local may hold an array whose items are not kept.
 	 *
-	 * @return array<string, true>|null
+	 * @return array<string, true>|null null when the read is of no kept local
 	 */
 	private static function keptItem(
 		ArrayDimFetch $expr,
@@ -722,9 +714,9 @@ final class Values
 
 	/**
 	 * The items an array value keeps by key with its marker: of an array literal, of a local keeping them, of a call
-	 * whose body returned such an array; null for any other value.
+	 * whose body returned such an array.
 	 *
-	 * @return array{array<string, true>, array<array-key, array<string, true>>}|null
+	 * @return array{array<string, true>, array<array-key, array<string, true>>}|null null for any other value
 	 */
 	public static function items(Expr $expr, Frame $frame, PathState $state, TraceHooks $hooks): ?array
 	{
@@ -840,7 +832,7 @@ final class Values
 			->withLocal($activation, self::MUST_REFERENCE . $name, isset($group[self::UNTRACKED]) ? [] : $must);
 	}
 
-	/** A static or global variable is a reference to what outlives the body. */
+	/** The path with a static or global variable marked as a reference to what outlives the body. */
 	private static function untracked(Node $target, string $activation, PathState $state): PathState
 	{
 		return $target instanceof Variable && is_string($target->name)

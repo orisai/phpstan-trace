@@ -9,7 +9,7 @@ namespace OriPhpstan\Trace\Compose;
 interface ConvergingState extends DomainState
 {
 
-	/** True when joining the other state into this one changes nothing. */
+	/** Whether joining the other state into this one changes nothing. */
 	public function covers(DomainState $other): bool;
 
 }

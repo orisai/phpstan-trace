@@ -10,9 +10,8 @@ use function serialize;
 use function strncmp;
 
 /**
- * One path through the traced code: the path variables an extension sets (a framework's request state), which keep
- * two paths apart, the values each live body's locals may hold, what the fields of the objects holding a traced value may
- * hold, and the domain's state; locals, fields and the domain join.
+ * One path through the traced code: the path variables an extension sets (a framework's request state), what each live
+ * body's locals and the fields of the objects holding a traced value may hold, and the domain's state.
  */
 final class PathState
 {
@@ -186,8 +185,7 @@ final class PathState
 	}
 
 	/**
-	 * A field may hold what it held and what is stored into it: an object is not followed precisely enough to tell
-	 * one store replacing another.
+	 * The field may hold what it held and what is stored into it.
 	 *
 	 * @param array<string, true> $ids
 	 */

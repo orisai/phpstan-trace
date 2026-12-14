@@ -6,14 +6,13 @@ use PhpParser\Node\Expr;
 use PHPStan\Type\Type;
 
 /**
- * PHPStan's type of an expression of a body the trace reads, at its place in the body, with the files the type depends
- * on added to the read set.
+ * PHPStan's type of an expression of a body the trace reads, at its place in the body.
  */
 interface ExpressionTypes
 {
 
 	/**
-	 * @param list<string> $readSet
+	 * @param list<string> $readSet gets the files the type depends on
 	 */
 	public function typeOf(Expr $expr, Frame $frame, array &$readSet): Type;
 
