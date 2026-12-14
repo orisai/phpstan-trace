@@ -64,9 +64,8 @@ final class OpenQuestionsTest extends BaseTestCase
 	}
 
 	/**
-	 * A guard re-entering itself directly (through a computation that is no question) is cut for itself only: what the
-	 * frames above it computed is provisional while it is open, and the guard's own frame is not. Re-entered through a
-	 * question, it runs again nested, so the question is answered as where it is asked first, and joins no cycle.
+	 * A guard re-entering itself directly is cut for itself only, the frames above it provisional while it is open;
+	 * re-entered through a question, it runs again nested and joins no cycle.
 	 */
 	public function testAGuardIsCutForItselfOnlyAndMakesWhatItsCutReachesProvisionalWhileOpen(): void
 	{

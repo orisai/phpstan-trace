@@ -11,9 +11,8 @@ use function str_repeat;
 use const PHP_VERSION_ID;
 
 /**
- * Small function bodies of every construct the control flow models, generated from a seed. Conditions, subjects and
- * iterations come from inputs (`Probe`), each write's value is a token Probe logs before the write (a call, or a literal
- * written by a statement that cannot throw), each marker logs itself and the value of a variable.
+ * Small function bodies of every construct the control flow models, generated from a seed, whose conditions come from
+ * inputs and whose writes and markers log themselves (Probe).
  */
 final class GeneratedBodies
 {

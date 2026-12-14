@@ -3,7 +3,7 @@
 
 // Usage: tools/coverage/check.php <check|report|baseline> <vendor dir> [--base=<gaps.json of the base revision>]
 //   [--report=<file>] [--clover=<file>] [--html=<dir>] [--dependents=<executed.json>,...] <executed.json>...
-// check: fails on an uncovered gap of src/ the data file does not justify, and on an entry that no longer matches one.
+// check: fails on an uncovered gap of src/ the data file does not justify, and on an entry that matches none.
 // report: prints the coverage per namespace and writes every gap with its classification to --report.
 // baseline: rewrites the data file to the gaps of the run, keeping the classifications, new gaps unclassified.
 

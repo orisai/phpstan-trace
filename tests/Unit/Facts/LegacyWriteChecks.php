@@ -38,9 +38,8 @@ use function is_string;
 use function strtolower;
 
 /**
- * The write checks as they were before the variable effects (phpstan-trace 3cf21ef), kept for the differential test
- * until their answers are corrected: CallableComposition::isAssignedOnce()/writesOtherwise(),
- * DeclaredClasses::assignedOnce()/writes()/names()/capturesByReference(), SummaryBuilder::writesAny()/namesAny().
+ * The syntax walks the selections over the variable effects replace, the reference of the differential test: of
+ * CallableComposition, DeclaredClasses and SummaryBuilder, the known wrong answers included.
  */
 final class LegacyWriteChecks
 {

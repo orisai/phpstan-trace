@@ -47,10 +47,8 @@ final class QuestionMemoTest extends BaseTestCase
 	}
 
 	/**
-	 * The asker of a value computed before its cycle was known is provisional too, so it is asked again once the cycle is
-	 * known instead of keeping what the order of the asks made of it.
-	 * A value computed with a guard cut is provisional while the guard is open, taken there without making the guard's
-	 * asker provisional, and computed again once the guard is closed.
+	 * A value computed with a guard cut is provisional while the guard is open, without making the guard's asker
+	 * provisional, and computed again once it closes; an asker before its cycle was known is asked again too.
 	 */
 	public function testAValueComputedWithAGuardCutHoldsOnlyWhileTheGuardIsOpen(): void
 	{

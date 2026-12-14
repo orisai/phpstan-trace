@@ -1,7 +1,7 @@
 <?php declare(strict_types = 1);
 
 // Instruments a scratch copy of phpstan-nette (argv[1], extracted by git archive, with a copied vendor whose
-// orisai/phpstan-trace/src is this repository's) for the counts of docs/internals/general-semantics.md section 4.
+// orisai/phpstan-trace/src is this repository's) for the counts of the syntax walks and body walks.
 // Then: phpstan-nette's tools/profiling/generate.php <app> <lib> 30 50 15 30 300, a config including the app's
 // phpstan.neon with orisai.trace.buildWorkers: 1, and tools/profiling/run.sh with GSX_OUT=<prefix> and
 // --autoload-file=tools/semantics/gsx/autoload.php; report.php, groups.php <analysed nodes> and merge-bound.php read
@@ -128,7 +128,7 @@ if (is_file("$trace/Facts/ScopeFeed.php")) {
 	$entries["$trace/Facts/VariableEffects.php"] = ['scopedFlow'];
 }
 
-// The identity facts (step 6): one build per body and assumptions, the expressions it evaluates counted as calls (no
+// The identity facts: one build per body and assumptions, the expressions it evaluates counted as calls (no
 // query evaluates syntax); the constant-expression closures listed and the statement lists recorded by the effects pass;
 // the scope passes run.
 if (is_file("$trace/Facts/ObjectFlow.php")) {

@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-// Scratch instrumentation of the general-semantics study (not part of any library): counts library syntax walks over
+// Instrumentation for measuring the walks (not part of any library): counts library syntax walks over
 // PHP nodes and the core's body walks; GSX_OUT receives JSON at shutdown.
 
 spl_autoload_register(static function (string $class): void {

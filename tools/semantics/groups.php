@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-// Groups the node visits of a report (argv[1] = Gsx JSON files glob joined) into the study's categories.
+// Groups the node visits of a report (argv[1] = Gsx JSON files glob joined) into categories.
 
 $nodes = [];
 foreach (array_slice($argv, 2) as $file) {

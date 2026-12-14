@@ -28,9 +28,8 @@ use function mt_srand;
 use function sprintf;
 
 /**
- * The control flow's answers against what the generated bodies do when run: for every combination of inputs up to a
- * length, the writes each marker observes, the markers that ran before and after it and the writes between them. An
- * observation the facts exclude is a wrong (unsound) answer; a certain answer an observation contradicts too.
+ * The control flow's answers against what the generated bodies do when run with every combination of inputs up to a
+ * length: an observation the facts exclude, or one contradicting a certain answer, is a wrong answer.
  */
 final class ControlFlowDifferentialTest extends TestCase
 {
@@ -53,9 +52,8 @@ final class ControlFlowDifferentialTest extends TestCase
 	}
 
 	/**
-	 * The scope tier fed what PHPStan decides of literal conditions, subjects and arrays (and of loops that surely run
-	 * once) against the same runs: it must hold on every run, be more precise than the syntax tier where it decided,
-	 * and feeding it must leave the syntax tier's answers as they were.
+	 * The scope tier fed what PHPStan decides of literals against the same runs: it holds on every run, is more precise
+	 * than the syntax tier where it decides, and leaves the syntax tier's answers unchanged.
 	 */
 	public function testTheScopeTierHoldsOnEveryRunWhereLiteralsDecide(): void
 	{
@@ -185,9 +183,10 @@ final class ControlFlowDifferentialTest extends TestCase
 	}
 
 	/**
-	 * What PHPStan decides of the body's literals, fed into its scope tier: a literal condition, a match arm or switch
-	 * case comparing literals, a literal array iterated, a literal while condition and `$f || …` after `$f = true`
-	 * (the first iteration). How many decisions were fed.
+	 * Feeds what PHPStan decides of the body's literals into its scope tier: conditions, match arms and switch cases,
+	 * iterated arrays, while conditions and `$f || …` after `$f = true` (the first iteration).
+	 *
+	 * @return int how many decisions were fed
 	 */
 	private static function feedLiterals(Function_ $body, VariableEffects $effects): int
 	{

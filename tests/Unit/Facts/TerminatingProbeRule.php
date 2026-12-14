@@ -24,9 +24,8 @@ use function implode;
 use function sprintf;
 
 /**
- * Feeds each function's scope tier and reports, at its end, how the flow ends and which echoes run with its clone
- * stated as throwing NotImplementedException: at the scope tier (PHPStan's classes decide the catches) and at the
- * syntax tier (names).
+ * Feeds each function's scope tier and reports, at its end and at both tiers, how the flow ends and which echoes run
+ * with its clone stated as throwing NotImplementedException.
  *
  * @implements Rule<Node>
  */

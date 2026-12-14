@@ -38,7 +38,7 @@ use function strtolower;
 
 /**
  * A call of an abstract method in a closed project runs the implementation of each concrete subclass the class hierarchy
- * knows, as that class (Composer::followImplementations()); elsewhere it is followed as before.
+ * knows, as that class (Composer::followImplementations()); elsewhere it is traced as without the class hierarchy.
  */
 final class ImplementationsTest extends PHPStanTestCase
 {

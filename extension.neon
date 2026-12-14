@@ -80,7 +80,7 @@ services:
 		factory: OriPhpstan\Trace\Support\ProjectInstalledVersions::get('orisai/phpstan-trace')
 		autowired: false
 
-	# Runs %bootstrapFiles% for a reader the coordinator asks before PHPStan does (see BootstrapFilesLoader).
+	# Runs %bootstrapFiles% for a reader a dependent asks before PHPStan does (BootstrapFilesLoader).
 	orisai.trace.bootstrapFilesLoader:
 		factory: OriPhpstan\Trace\Support\BootstrapFilesLoader::create
 		arguments:
@@ -101,7 +101,7 @@ services:
 		autowired: false
 
 	# The tracing core's method summaries, one per process for every consumer tracing bodies. First-party files come from
-	# the shared rich parse, kept as long as the summaries are (the coordinator releases them after the discovery build),
+	# the shared rich parse, kept as long as the summaries are (a dependent releases them after its discovery build),
 	# every other file from PHPStan's PHP 8 parser, as PHPStan reads vendor code.
 	orisai.trace.methodSummaries:
 		class: OriPhpstan\Trace\Summary\MethodSummaries

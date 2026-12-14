@@ -16,9 +16,8 @@ use function array_map;
 use function implode;
 
 /**
- * PHP 8.5 allows closures in constant expressions: parameter defaults, attribute arguments, property defaults, class
- * constants and enum cases. PHP-Parser 5 parses them on every profile; each is listed as a declaration of the body
- * holding it, never walked as that body's code.
+ * A closure in a constant expression (PHP 8.5: parameter and property defaults, attribute arguments, class constants,
+ * enum cases) is listed as a declaration of the body holding it, never walked as that body's code.
  */
 final class ConstantExpressionClosureTest extends TestCase
 {

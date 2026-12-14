@@ -12,10 +12,8 @@ use function putenv;
 use function range;
 
 /**
- * Runs the jobs of ContainerJob through the spawned runner when PHPStan's main process asks for the meta of its result
- * cache, before any file is analysed, as a pre-analysis build does, and logs what the main process and its jobs saw.
- * A variable put into the environment after the container was built stays out of the subprocesses'. With a replacement,
- * the configuration file changes before the jobs are spawned.
+ * Runs the jobs of ContainerJob through the spawned runner when PHPStan's main process asks for its result cache meta,
+ * as a pre-analysis build does, and logs what the main process and its jobs saw.
  */
 // @phpstan-ignore class.implementsDeprecatedInterface (the only pre-analysis seam, as ClassHierarchyMetaExtension)
 final class SpawningMetaExtension implements ResultCacheMetaExtension

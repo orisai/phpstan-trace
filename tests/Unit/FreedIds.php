@@ -5,17 +5,16 @@ namespace Tests\OriPhpstan\Trace\Unit;
 use function spl_object_id;
 
 /**
- * PHP gives a freed object's id to an object created later, the most recently freed first: objects are created until one
- * takes the id or every id freed is taken again (a run of new ids). Counts, never time. The creator, a closure, is made
- * before the object is freed, or the closure takes its id.
+ * Creates objects until one takes a freed object's id (PHP reuses the most recently freed first) or a run of new ids
+ * shows every freed id taken again.
  */
 final class FreedIds
 {
 
 	/**
 	 * @template T of object
-	 * @param callable(): T $create allocating the one object it returns
-	 * @return T|null
+	 * @param callable(): T $create allocating the one object it returns; made before the object is freed, or it takes the id
+	 * @return T|null null when no created object takes the id
 	 */
 	public static function takenBy(int $id, callable $create): ?object
 	{

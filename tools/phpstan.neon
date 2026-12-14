@@ -44,7 +44,7 @@ parameters:
 		-
 			identifiers: [phpstanApi.constructor, phpstanApi.interface, phpstanApi.method]
 			path: ../tests/Toolkit/ScanExcluders.php
-		# The scope walk of a body PHPStan is not analysing has no public API (NodeScopeWalk, general-semantics.md).
+		# The scope walk of a body PHPStan is not analysing has no public API (NodeScopeWalk).
 		-
 			identifiers: [phpstanApi.constructor, phpstanApi.method]
 			path: ../src/Facts/NodeScopeWalk.php

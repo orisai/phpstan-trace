@@ -20,9 +20,8 @@ use function implode;
 use function sprintf;
 
 /**
- * Feeds a trait method's facts from PHPStan's walk of it in each class using it (a shallow clone of the method per
- * class) and reports, at the end of each walk, whether the clone got the facts of the first and what they answer, joined
- * and in the context of each class walked so far.
+ * Feeds a trait method's facts from PHPStan's walk of it in each using class and reports, after each walk, whether the
+ * clone got the first one's facts and what they answer, joined and per class walked so far.
  *
  * @implements Rule<Node>
  */
