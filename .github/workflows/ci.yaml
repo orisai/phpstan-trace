@@ -176,7 +176,7 @@ jobs:
             profile: ""
             php-version: "8.5"
             composer-args: "--ignore-platform-req=php"
-            coverage-id: "default-8.5"
+            coverage-id: ""
           - operating-system: "ubuntu-latest"
             profile: ""
             php-version: "8.6"
@@ -189,11 +189,11 @@ jobs:
           - operating-system: "ubuntu-latest"
             profile: "lowest"
             php-version: "8.4"
-            coverage-id: "lowest"
+            coverage-id: ""
           - operating-system: "ubuntu-latest"
             profile: "php74-lowest"
             php-version: "7.4"
-            coverage-id: "php74-lowest"
+            coverage-id: ""
 
     steps:
       - name: "Checkout"

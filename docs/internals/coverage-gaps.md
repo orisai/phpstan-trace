@@ -65,7 +65,10 @@ CI fails on uncovered code that is new and not justified there.
 
 - Version-gated code runs only on its profile, so CI merges the coverage of every profile listed in
   `tools/coverage/config.json` before calling anything uncovered.
-- Each test job uploads its `executed-<id>.json`; the job `Coverage gaps` checks their merge.
+- The listed profiles are the fewest whose merge executes every line all profiles execute; the other test jobs run
+  `make tests`.
+- A profile goes back on the list when it alone executes a line, which a merge of every profile shows.
+- Each coverage job uploads its `executed-<id>.json`; the job `Coverage gaps` checks their merge.
 - Locally only the primary profile runs, and `covered-on` entries stand for the other profiles.
 - With the primary profile alone, the check reports stale entries only of methods with no uncovered line left.
 

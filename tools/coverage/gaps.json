@@ -185,8 +185,7 @@
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::creationTarget#18ac75da55",
 			"class": "covered-on",
 			"profiles": [
-				"php74",
-				"php74-lowest"
+				"php74"
 			],
 			"at": "src/Compose/CallableComposition.php:793-800"
 		},
@@ -352,7 +351,7 @@
 			"reason": "eventHandlers() plus a handler appended by traced code into the receiver's field",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1268-1324"
+			"at": "src/Compose/Composer.php:1272-1328"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::argumentsOf#6ace2f61ed",
@@ -360,14 +359,14 @@
 			"reason": "an internal non-reflection method handed arguments (`$a = new \\ArrayObject(); $a->append($traced)`)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3284-3284"
+			"at": "src/Compose/Composer.php:3288-3288"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::bound#ab00414d47",
 			"class": "dead",
 			"reason": "Param::$var is Variable|Error (Error only from error-recovering parses, which PHPStan does not use) and a parameter's name is always a string",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2697-2697"
+			"at": "src/Compose/Composer.php:2701-2701"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::callSite#3e76198112",
@@ -375,7 +374,7 @@
 			"reason": "a PathObserver set while tracing a call",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:918-918"
+			"at": "src/Compose/Composer.php:922-922"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::callSite#70d27031ed",
@@ -383,7 +382,7 @@
 			"reason": "an event on $this: hooks whose eventHandlers() answers for `$this->onEvent()`",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:969-969"
+			"at": "src/Compose/Composer.php:973-973"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::callSite#b56db52d00",
@@ -391,7 +390,7 @@
 			"reason": "callsBack() returning two callbacks where the first never returns (handedToModel's second callSite gets no paths)",
 			"effort": "M",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:906-906"
+			"at": "src/Compose/Composer.php:910-910"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::callSite#fadebe8ce1",
@@ -399,7 +398,7 @@
 			"reason": "a call on another object handing nothing whose method never returns (`Helper::fail()` declared never, or `$other->deny()` with mayTerminate)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:976-976"
+			"at": "src/Compose/Composer.php:980-980"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::calledBack#7ae77c0099",
@@ -407,7 +406,7 @@
 			"reason": "a `new` inside a body a model calls back (factory() creating an object)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2289-2289"
+			"at": "src/Compose/Composer.php:2293-2293"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::captured#6f1211a015",
@@ -415,7 +414,7 @@
 			"reason": "an arrow function passed to a call (`$this->run(fn () => ...)`) runs with captured locals",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2875-2877"
+			"at": "src/Compose/Composer.php:2879-2881"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::carried#070406c2e1",
@@ -423,7 +422,7 @@
 			"reason": "a must-reference local narrowed across loop runs (`$a = &$b;` before a loop rebinding one of them)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3768-3771"
+			"at": "src/Compose/Composer.php:3837-3840"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::carried#e6277ee5b3",
@@ -431,7 +430,7 @@
 			"reason": "a loop traced with a ConvergingState domain (nette AttachmentTraceState is the only one)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3744-3745"
+			"at": "src/Compose/Composer.php:3813-3814"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::cloneWith#e922808da1",
@@ -439,14 +438,14 @@
 			"reason": "PHP 8.5 `clone($o, [$x])` / non-string key in the with-array (Soundness85 CloneWith)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1998-2000"
+			"at": "src/Compose/Composer.php:2002-2004"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::closureArms#72361a94b2",
 			"class": "dead",
 			"reason": "only caller is callSite(), whose calls are never partial applications (see createdInArguments)",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2375-2375"
+			"at": "src/Compose/Composer.php:2379-2379"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::construction#15b9a591fd",
@@ -454,7 +453,7 @@
 			"reason": "`new $class($traced)` / `new Unknown()`",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2315-2315"
+			"at": "src/Compose/Composer.php:2319-2319"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::construction#6b1567c8c5",
@@ -462,7 +461,7 @@
 			"reason": "`new self()` / `new static()` in a traced body",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2306-2306"
+			"at": "src/Compose/Composer.php:2310-2310"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::construction#75b60ba782",
@@ -470,14 +469,14 @@
 			"reason": "`new parent()` in a traced body",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2308-2308"
+			"at": "src/Compose/Composer.php:2312-2312"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::declaresNever#1bb7357b48",
 			"class": "defensive",
 			"reason": "declaring class of a ReflectionMethod the ReflectionProvider cannot reflect (provider/BetterReflection disagreement, an anonymous class not registered); PHPStan internals",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:3996-3996"
+			"at": "src/Compose/Composer.php:4065-4065"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::dispatch#1c417d77e4",
@@ -485,7 +484,7 @@
 			"reason": "hooks whose skipsCall() is true",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1475-1475"
+			"at": "src/Compose/Composer.php:1479-1479"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::dispatch#f785d4e85d",
@@ -493,7 +492,7 @@
 			"reason": "hooks whose replaces() is true for a first-party method",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1501-1501"
+			"at": "src/Compose/Composer.php:1505-1505"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::enter#5046553de5",
@@ -501,7 +500,7 @@
 			"reason": "MethodSummaries with a BodyModelRegistry modelling the target (FileBodyModels)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2565-2566"
+			"at": "src/Compose/Composer.php:2569-2570"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::enter#718a469919",
@@ -509,7 +508,7 @@
 			"reason": "invokeBound() with parameters, including a position beyond the method's parameters",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2643-2649"
+			"at": "src/Compose/Composer.php:2647-2653"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::enter#c9ae3dc028",
@@ -517,7 +516,7 @@
 			"reason": "recursion cut with a TraceRecorder set (ComposerIdentityTest recorder + recursion fixture)",
 			"effort": "S",
 			"priority": 3,
-			"at": "src/Compose/Composer.php:2584-2584"
+			"at": "src/Compose/Composer.php:2588-2588"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::enterFunction#3d4b01e347",
@@ -525,7 +524,7 @@
 			"reason": "a call of a first-party function (recursion, goto refusal, budget, never return covered as cases)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3328-3381"
+			"at": "src/Compose/Composer.php:3332-3385"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::environment#5e8ed12784",
@@ -533,7 +532,7 @@
 			"reason": "a closure run after its frame returned (event handler / driver invokeClosure with an enclosing frame not live)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2899-2935"
+			"at": "src/Compose/Composer.php:2903-2939"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::escapingArguments#1893c36d4d",
@@ -541,7 +540,7 @@
 			"reason": "callsBack() whose receiver expression is also an argument of the modelled call",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2243-2243"
+			"at": "src/Compose/Composer.php:2247-2247"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::escapingArguments#af225af401",
@@ -549,7 +548,7 @@
 			"reason": "a modelled call handed an allocation with fields (`$this->modelled($o)` where `$o->p` holds something)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2247-2248"
+			"at": "src/Compose/Composer.php:2251-2252"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::event#e0674c3ba2",
@@ -557,7 +556,7 @@
 			"reason": "hooks whose eventHandlers() answers (handlers run as arms, the opaque handing of the arguments)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1250-1257"
+			"at": "src/Compose/Composer.php:1254-1261"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::fireEvent#becae82ad8",
@@ -565,7 +564,7 @@
 			"reason": "public API used by nette Lifecycle: a test of fireEvent() with an event hook",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1389-1407"
+			"at": "src/Compose/Composer.php:1393-1411"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::foreignCall#4956e61b72",
@@ -573,7 +572,7 @@
 			"reason": "an event on a foreign receiver (eventHandlers() answering a call on an allocation)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1059-1059"
+			"at": "src/Compose/Composer.php:1063-1063"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::foreignCall#69a641dd7a",
@@ -581,7 +580,7 @@
 			"reason": "undeclaredCall() modelling some paths of a call and not others (state-dependent hook)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1068-1080"
+			"at": "src/Compose/Composer.php:1072-1084"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::foreignFunction#485e9ca690",
@@ -589,7 +588,7 @@
 			"reason": "a call of a readable non-first-party userland function (an Outside fixture function)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3182-3195"
+			"at": "src/Compose/Composer.php:3186-3199"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::foreignReceiver#379b608f90",
@@ -597,7 +596,7 @@
 			"reason": "`self::undeclared($traced)` / `static::undeclared(...)` the call resolver does not resolve",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:1425-1425"
+			"at": "src/Compose/Composer.php:1429-1429"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::foreignReceiver#69534c1807",
@@ -605,7 +604,7 @@
 			"reason": "a static call on an expression class (`$class::m($traced)`)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1420-1420"
+			"at": "src/Compose/Composer.php:1424-1424"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::freeClass#09f6b7c374",
@@ -613,7 +612,7 @@
 			"reason": "reached by invokeScript()/enterFunction(): any traced function or script body",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:373-373"
+			"at": "src/Compose/Composer.php:377-377"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::functionCall#6932e69241",
@@ -621,7 +620,7 @@
 			"reason": "a call of a first-party function (the core suite never traces one)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3131-3144"
+			"at": "src/Compose/Composer.php:3135-3148"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::functionCall#7999c6e396",
@@ -629,7 +628,7 @@
 			"reason": "a call of `\\OriPhpstan\\Trace\\Model\\unread($x)` / `maybe()` in a traced body",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3096-3103"
+			"at": "src/Compose/Composer.php:3100-3107"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::functionCall#c98daadcd6",
@@ -637,7 +636,7 @@
 			"reason": "a call of an analysis-only function (`\\PHPStan\\dumpType($x)`)",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:3112-3112"
+			"at": "src/Compose/Composer.php:3116-3116"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::functionKey#246ccf9c8d",
@@ -645,7 +644,7 @@
 			"reason": "reached by enterFunction() (a first-party function call) or a test asserting the key",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:366-366"
+			"at": "src/Compose/Composer.php:370-370"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::getCalled#f1565550d8",
@@ -653,7 +652,7 @@
 			"reason": "public API used by RenderContextTracer: assert getCalled() after a trace calling a method",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:343-343"
+			"at": "src/Compose/Composer.php:347-347"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::getEntered#358d8ad536",
@@ -661,7 +660,7 @@
 			"reason": "public API used by RenderContextTracer: assert getEntered() after a trace",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:333-333"
+			"at": "src/Compose/Composer.php:337-337"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::getSpent#3f414da265",
@@ -669,7 +668,7 @@
 			"reason": "assert getSpent() after a trace past the budget (TraceDump/TracedComponentChildren use it)",
 			"effort": "M",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:3042-3042"
+			"at": "src/Compose/Composer.php:3046-3046"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::handArguments#a147a02697",
@@ -677,7 +676,7 @@
 			"reason": "public API used by phpstan-nette TracedFormShapes: a test with a HandlerArguments and an event hook",
 			"effort": "M",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:289-289"
+			"at": "src/Compose/Composer.php:293-293"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::handedBy#1fa85d04e6",
@@ -685,7 +684,7 @@
 			"reason": "an opaque static call on an expression class (`$cls::m($traced)`)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2460-2460"
+			"at": "src/Compose/Composer.php:2464-2464"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::handedBy#a5f81683c1",
@@ -693,14 +692,14 @@
 			"reason": "an opaque `new $class($traced)` handing the class expression",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2466-2468"
+			"at": "src/Compose/Composer.php:2470-2472"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::handedToModel#123abafd55",
 			"class": "dead",
 			"reason": "modelled() is reached only from dispatch() with non-PFA calls (callSite/runTarget/propertyAccess synthesized calls)",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2179-2179"
+			"at": "src/Compose/Composer.php:2183-2183"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::handlers#f86a40b144",
@@ -708,7 +707,7 @@
 			"reason": "eventHandlers() returning a closure handler and a callable-array handler",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1335-1364"
+			"at": "src/Compose/Composer.php:1339-1368"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::holding#244c67d140",
@@ -716,7 +715,7 @@
 			"reason": "eventHandlers() returning a handler with held variables (entry[2])",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1372-1376"
+			"at": "src/Compose/Composer.php:1376-1380"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::holdsReadHandler#1131c69b9d",
@@ -724,7 +723,7 @@
 			"reason": "a call not handed over on an allocation holding a readable callable in a field (`$p = new Box(); $p->cb = function () {}; $p->run();`) with ComposerTest hooks",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1219-1226"
+			"at": "src/Compose/Composer.php:1223-1230"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::implementations#81d7f04761",
@@ -732,7 +731,7 @@
 			"reason": "ImplementationsTest: the same abstract call reached twice (memo)",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:1650-1650"
+			"at": "src/Compose/Composer.php:1654-1654"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::implementations#dbcdf00628",
@@ -740,7 +739,7 @@
 			"reason": "ImplementationsTest: a hierarchy answer naming a subclass PHPStan cannot reflect (scanned file outside the analysed set)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1674-1676"
+			"at": "src/Compose/Composer.php:1678-1680"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::implemented#0e2742123d",
@@ -748,7 +747,7 @@
 			"reason": "ImplementationsTest: closed project with a counted double/unreflectable subclass on a foreign (interface-typed) receiver",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1614-1628"
+			"at": "src/Compose/Composer.php:1618-1632"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::includeReach#7549403e42",
@@ -756,7 +755,7 @@
 			"reason": "an include whose resolver answer has dependency files (readFiles for invalidation)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2069-2069"
+			"at": "src/Compose/Composer.php:2073-2073"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::includeReach#8d14310ca7",
@@ -764,7 +763,7 @@
 			"reason": "the same include statement reached on two paths (memo hit)",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2064-2064"
+			"at": "src/Compose/Composer.php:2068-2068"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::internalHanded#6327fd6561",
@@ -772,7 +771,7 @@
 			"reason": "a method call on a Reflection* object with arguments (`(new \\ReflectionClass($o))->getMethod('m')`)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3264-3273"
+			"at": "src/Compose/Composer.php:3268-3277"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invoke#421d85cce8",
@@ -780,7 +779,7 @@
 			"reason": "invoking an entry method whose body is not read (abstract/bodiless or vendor unreadable) gives the opaque call with $this",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:532-549"
+			"at": "src/Compose/Composer.php:536-553"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invoke#c3117282b4",
@@ -788,7 +787,7 @@
 			"reason": "invoking a non-first-party entry method (Outside base class) the hooks model, and one they do not",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:511-520"
+			"at": "src/Compose/Composer.php:515-524"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeBound#4cd68ff78f",
@@ -796,14 +795,14 @@
 			"reason": "public API used by TracedFormShapes/TraceDump: a test of invokeBound() binding parameters by position",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:479-497"
+			"at": "src/Compose/Composer.php:483-501"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeClosure#8d97465ab2",
 			"class": "dead",
 			"reason": "re-entering a closure literal needs re-running its enclosing body, which enter()/runClosure() cut by the stack; drivers call invokeClosure() at top level with an empty stack",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:573-573"
+			"at": "src/Compose/Composer.php:577-577"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeClosure#a234de3369",
@@ -811,7 +810,7 @@
 			"reason": "invokeClosure() binding a position beyond the closure's parameters (boundClosure test with [5 => ...])",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:593-593"
+			"at": "src/Compose/Composer.php:597-597"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeClosure#a4477be01f",
@@ -819,7 +818,7 @@
 			"reason": "invokeClosure() of a closure using goto (jumps())",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:602-602"
+			"at": "src/Compose/Composer.php:606-606"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeFunction#28fe19a367",
@@ -827,7 +826,7 @@
 			"reason": "public API used by nette's drivers: a test driving a first-party function with invokeFunction()",
 			"effort": "M",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:383-385"
+			"at": "src/Compose/Composer.php:387-389"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeNamed#51d85db284",
@@ -835,7 +834,7 @@
 			"reason": "invokeNamed() of a method the entry class does not declare",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:417-417"
+			"at": "src/Compose/Composer.php:421-421"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeScript#9adb95855b",
@@ -843,7 +842,7 @@
 			"reason": "public API used by nette's drivers: a test driving a script's top level with invokeScript() (and one with goto for the jumps() refusal)",
 			"effort": "M",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:395-405"
+			"at": "src/Compose/Composer.php:399-409"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeWith#48d4e477e3",
@@ -851,7 +850,7 @@
 			"reason": "invokeWith() with a non-empty argument list (ComposerIdentityTest passes none)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:440-440"
+			"at": "src/Compose/Composer.php:444-444"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeWith#abb4753681",
@@ -859,7 +858,7 @@
 			"reason": "invokeWith() of a non-first-party (Outside fixture) method",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:435-435"
+			"at": "src/Compose/Composer.php:439-439"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::leaving#d49f4f343b",
@@ -867,7 +866,7 @@
 			"reason": "a PathObserver set while a body leaves",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2738-2738"
+			"at": "src/Compose/Composer.php:2742-2742"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::leaving#eb94542707",
@@ -875,15 +874,7 @@
 			"reason": "a body returning an array literal (`return ['k' => new Traced()];`)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2753-2753"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::loop#070a9f5cff",
-			"class": "missing-test",
-			"reason": "a foreach over a few literal items (unrolled loop)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:3521-3521"
+			"at": "src/Compose/Composer.php:2757-2757"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::magicAccess#9e659f0f11",
@@ -891,7 +882,7 @@
 			"reason": "hooks whose magicAccessor() names a getter/setter for an undeclared property",
 			"effort": "M",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:1838-1847"
+			"at": "src/Compose/Composer.php:1842-1851"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::modelled#65d64e2386",
@@ -899,7 +890,7 @@
 			"reason": "a modelled method declaring `never` with boundaryCall() null (ComposerTest models list)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1698-1698"
+			"at": "src/Compose/Composer.php:1702-1702"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::modelled#69d80b1888",
@@ -907,7 +898,7 @@
 			"reason": "hooks whose boundaryCall() returns an effect (with and without the third state)",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1704-1706"
+			"at": "src/Compose/Composer.php:1708-1710"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::nativeHanded#cf5e673eb3",
@@ -915,7 +906,7 @@
 			"reason": "a named argument to an internal function without a callable parameter (`preg_match(subject: $s, pattern: 'x', matches: $m)`)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3217-3218"
+			"at": "src/Compose/Composer.php:3221-3222"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::nativeHanded#f86123e5c0",
@@ -923,7 +914,7 @@
 			"reason": "a by-ref parameter of an internal function handed a traced value (`preg_match('x', $s, $traced)`)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3226-3226"
+			"at": "src/Compose/Composer.php:3230-3230"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::neverReturns#25f735c4e1",
@@ -931,7 +922,7 @@
 			"reason": "a non-static call `$other->deny()` on a receiver the hooks type, with mayTerminate('deny')",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1180-1180"
+			"at": "src/Compose/Composer.php:1184-1184"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::observe#a085c2aff9",
@@ -939,7 +930,7 @@
 			"reason": "public API used by phpstan-nette AttachmentTracer: a core test setting a PathObserver",
 			"effort": "M",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:279-279"
+			"at": "src/Compose/Composer.php:283-283"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::operation#b7a12159a1",
@@ -947,7 +938,7 @@
 			"reason": "a split clone/include traced with hooks that are not TerminatingOperations (ComposerTest's anonymous hooks)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:788-788"
+			"at": "src/Compose/Composer.php:792-792"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::outerJump#ed6a2cefea",
@@ -955,7 +946,7 @@
 			"reason": "nested loops with `break 2` / `continue 2`",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3785-3785"
+			"at": "src/Compose/Composer.php:3854-3854"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::overridden#dd7865318a",
@@ -963,14 +954,14 @@
 			"reason": "hooks whose mayOverride() is true for a `$this->` call of a non-final method",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1032-1044"
+			"at": "src/Compose/Composer.php:1036-1048"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::program#0fea88b8bd",
 			"class": "dead",
 			"reason": "every Ir\\Node implementation (Leaf, Operation, Assignment, Jump, CallSite, Branch, Loop, TryNode, PropertyAccess, MagicCall) has a branch above",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:761-761"
+			"at": "src/Compose/Composer.php:765-765"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::program#5724fa60d6",
@@ -978,7 +969,7 @@
 			"reason": "an Operation/Assignment node inside a try right after a node that did not record the throw (`try { $a = clone $x; }` split leaf)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:709-709"
+			"at": "src/Compose/Composer.php:713-713"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::program#a25a674df6",
@@ -986,14 +977,14 @@
 			"reason": "a PathObserver set while tracing a leaf statement",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:674-674"
+			"at": "src/Compose/Composer.php:678-678"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::propertyAccess#193502c52b",
 			"class": "dead",
 			"reason": "every Ir\\PropertyAccess SummaryBuilder creates has an Identifier name ( check it)",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:1723-1723"
+			"at": "src/Compose/Composer.php:1727-1727"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::propertyAccess#dd7db3c402",
@@ -1001,7 +992,7 @@
 			"reason": "a hooked property (8.4) read on a non-$this object the hooks do not hand over",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1762-1764"
+			"at": "src/Compose/Composer.php:1766-1768"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::returnedItems#0e564e6fdf",
@@ -1009,21 +1000,21 @@
 			"reason": "a body returning an array literal, consumed by a destructuring caller and by a non-consuming one",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2811-2822"
+			"at": "src/Compose/Composer.php:2815-2826"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::returning#358e9e20b8",
 			"class": "defensive",
 			"reason": "a break/continue whose level exceeds the loops of the body (`break 2;` in one loop) is a PHP compile error; guards malformed analysed code",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:3397-3397"
+			"at": "src/Compose/Composer.php:3401-3401"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::thrownAt#ce08b14829",
 			"class": "dead",
 			"reason": "both callers guard it: program() computes terminable only for TerminatingOperations hooks, operation() returns early otherwise",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2143-2143"
+			"at": "src/Compose/Composer.php:2147-2147"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::typedByHooks#f3e23a8b3b",
@@ -1031,7 +1022,7 @@
 			"reason": "a foreign call on a receiver holding a domain/UNKNOWN id typed by receiverClass()",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1144-1144"
+			"at": "src/Compose/Composer.php:1148-1148"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::unboundArguments#3a2d599a9d",
@@ -1039,14 +1030,14 @@
 			"reason": "an entered call with an unpacked argument (`$this->m(...$args)`)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2522-2524"
+			"at": "src/Compose/Composer.php:2526-2528"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::unboundArguments#9ef0cb997f",
 			"class": "dead",
 			"reason": "unbound() is reached from enter()/enterFunction()/runClosure() with calls from callSite or synthesized from Args, never a partial application",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2499-2499"
+			"at": "src/Compose/Composer.php:2503-2503"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::unboundArguments#bc68212e9e",
@@ -1054,7 +1045,7 @@
 			"reason": "an entered call with a named argument that is no plain variable (`$this->m(x: new Traced())`) incl. a by-ref/variadic one",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:2528-2532"
+			"at": "src/Compose/Composer.php:2532-2536"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::undeclared#911081099a",
@@ -1062,7 +1053,7 @@
 			"reason": "undeclaredCall() returning a third (next) state",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:1127-1127"
+			"at": "src/Compose/Composer.php:1131-1131"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::unreachableTail#b3f7844ea8",
@@ -1070,15 +1061,31 @@
 			"reason": "a tail after a jump holding no leaf statement (`return; return;` / `throw ...; break;`)",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:884-884"
+			"at": "src/Compose/Composer.php:888-888"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::unrolled#01ac4f1d5b",
+			"key": "OriPhpstan\\Trace\\Compose\\Composer::unrolled#a0063fa525",
 			"class": "missing-test",
-			"reason": "a foreach over literal items, with a key, whose body jumps (`foreach (['a' => new A(), 'b' => new B()] as $k => $v)`)",
+			"reason": "a jump out of a foreach unrolled over the items a hook answers (`break 2` or `return` in its body)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3628-3655"
+			"at": "src/Compose/Composer.php:3714-3714"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Compose\\Composer::unrolledItems#9ce4f72624",
+			"class": "missing-test",
+			"reason": "a hook answering an iterated item whose key is not an int or string literal",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Compose/Composer.php:3647-3647"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Compose\\Composer::unrolledItems#9ce4f72624~2",
+			"class": "missing-test",
+			"reason": "a hook answering items with a negative key, or more than Unrolling::MAX_ITEMS of them once deduplicated",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Compose/Composer.php:3655-3655"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::withinBudget#f0e9c49eb4",
@@ -1086,7 +1093,7 @@
 			"reason": "a first-party chain deeper than 64 frames or past 4096 body entries",
 			"effort": "M",
 			"priority": 1,
-			"at": "src/Compose/Composer.php:3008-3008"
+			"at": "src/Compose/Composer.php:3012-3012"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::withinEntries#1e7c5e24df",
@@ -1094,15 +1101,7 @@
 			"reason": "a trace past MAX_BODY_ENTRIES with a BudgetListener hooks",
 			"effort": "M",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:3029-3036"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Frame::boundLocal#7c91323476",
-			"class": "missing-test",
-			"reason": "public API used by nette ComponentTreeModel: boundLocal() inside an unrolled foreach",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/Frame.php:223-223"
+			"at": "src/Compose/Composer.php:3033-3040"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Frame::boundParameter#6b306c9999",
@@ -1135,14 +1134,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Compose/Frame.php:104-104"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Frame::withBoundLocals#7d3d4849e5",
-			"class": "missing-test",
-			"reason": "an unrolled foreach (only caller Composer::unrolled())",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Frame.php:214-217"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\OpaqueCall::getCall#fbd04360c5",
@@ -1493,14 +1484,14 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (when / when not / loop labels); plus match/else-if chain (\"when none of\") and `??`/`&&` expression branch",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:864-896"
+			"at": "src/Debug/TraceRecording.php:869-901"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::boundaryCall#a588684ee6",
 			"class": "dead",
 			"reason": "TraceHooks stub: only caller Composer::modelled() (1694) is reached only when hooks->models() or replaces() is true (Composer 1490/1501/1523), and TraceRecording returns false from both",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:608-608"
+			"at": "src/Debug/TraceRecording.php:613-613"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::budgetSpent#cf952405d1",
@@ -1515,7 +1506,7 @@
 			"class": "dead",
 			"reason": "TraceHooks stub: only caller Composer::handedToModel() (2187) is called only from Composer::modelled(), which needs hooks->models()/replaces() true; TraceRecording returns false from both",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:628-628"
+			"at": "src/Debug/TraceRecording.php:633-633"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::condition#c1120ea7c6",
@@ -1523,7 +1514,7 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (if ($onlyActive) asks the hook); true/false literal arms need `if (true)` in the fixture",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:568-574"
+			"at": "src/Debug/TraceRecording.php:573-579"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::entered#fbd227ceca",
@@ -1547,7 +1538,7 @@
 			"reason": "every recorded event; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:702-723"
+			"at": "src/Debug/TraceRecording.php:707-728"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::eventHandlers#320d443009",
@@ -1555,7 +1546,7 @@
 			"reason": "core TraceDump fixture calling an undeclared method on $this or on a followed object of known class (Composer 967/1057 ask eventHandlers before undeclared())",
 			"effort": "S",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:665-665"
+			"at": "src/Debug/TraceRecording.php:670-670"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::exposed#899ba56beb",
@@ -1571,7 +1562,7 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (loop body line); plus a loop whose body starts with a nested loop/branch",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:904-931"
+			"at": "src/Debug/TraceRecording.php:909-936"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::firstParty#30788bb395",
@@ -1579,7 +1570,7 @@
 			"reason": "called by leaf/beforeCall/site; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:750-750"
+			"at": "src/Debug/TraceRecording.php:755-755"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::followed#2d3e0b3739",
@@ -1587,7 +1578,7 @@
 			"reason": "called by every event producer; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:759-766"
+			"at": "src/Debug/TraceRecording.php:764-771"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::getCalls#867627e4e8",
@@ -1627,7 +1618,7 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (handed to $this->filter($qb, $flag)); static-call and first-class-callable arms need fixture lines",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:783-798"
+			"at": "src/Debug/TraceRecording.php:788-803"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::handsOver#c22adceab7",
@@ -1643,14 +1634,14 @@
 			"reason": "called by event/block/reached; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:966-969"
+			"at": "src/Debug/TraceRecording.php:971-974"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::holdsFields#41fcd680d9",
 			"class": "dead",
 			"reason": "TraceHooks stub: Values::holdsFields() asks hooks only for non-core ids (not \"@\"-prefixed); the dump composer has TraceRecording as its only hooks and it and the core mint only \"@\" ids (allocation/@this/@unknown/@fn), so it is never called",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:563-563"
+			"at": "src/Debug/TraceRecording.php:568-568"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::isDebugFunction#52bd974071",
@@ -1658,7 +1649,7 @@
 			"reason": "beforeCall/handedIds on every call; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (the dumpTrace() call itself hits the true arm)",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:936-943"
+			"at": "src/Debug/TraceRecording.php:941-948"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::isFollowed#2f75e28445",
@@ -1666,7 +1657,7 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; the ENTRY arm needs dumpTrace($this) or a call on $this of the dumped class",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:771-775"
+			"at": "src/Debug/TraceRecording.php:776-780"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::isTarget#97dd622d0b",
@@ -1683,6 +1674,14 @@
 			"effort": "S",
 			"priority": 3,
 			"at": "src/Debug/TraceRecording.php:558-558"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::iteratedItems#9e32a7c60e",
+			"class": "missing-test",
+			"reason": "a dumped trace of a foreach over a non-literal iterated value",
+			"effort": "S",
+			"priority": 3,
+			"at": "src/Debug/TraceRecording.php:563-563"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::leaf#376e1fb31d",
@@ -1706,7 +1705,7 @@
 			"reason": "core TraceDump fixture reading/writing an undeclared property of a class with __get/__set (Composer::magicAccess)",
 			"effort": "S",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:670-670"
+			"at": "src/Debug/TraceRecording.php:675-675"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::mayOverride#36b0ce4531",
@@ -1714,7 +1713,7 @@
 			"reason": "asked by Composer for overridable targets; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:680-680"
+			"at": "src/Debug/TraceRecording.php:685-685"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::mayTerminate#a822f06219",
@@ -1722,7 +1721,7 @@
 			"reason": "asked by Composer for method calls; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:623-623"
+			"at": "src/Debug/TraceRecording.php:628-628"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::models#3afe80eed6",
@@ -1730,7 +1729,7 @@
 			"reason": "asked by Composer::dispatch for every abstract or vendor target; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:603-603"
+			"at": "src/Debug/TraceRecording.php:608-608"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::opaqueCall#ab3403194b",
@@ -1778,7 +1777,7 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (UNRESOLVED, UNREADABLE cases); LIMIT/UNBOUND/OVERRIDABLE/default each need a fixture line",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:949-960"
+			"at": "src/Debug/TraceRecording.php:954-965"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::receiverClass#5217696e3c",
@@ -1786,7 +1785,7 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases ($this->configurator property receiver, typed $param receiver)",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:633-660"
+			"at": "src/Debug/TraceRecording.php:638-665"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::recursionCut#3593befc4e",
@@ -1802,7 +1801,7 @@
 			"reason": "core TraceDump fixture whose followed object is used in a helper body declared in a second file (where() other-file arm); never hit by nette either",
 			"effort": "S",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:974-983"
+			"at": "src/Debug/TraceRecording.php:979-988"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::replaces#b866c186f8",
@@ -1810,7 +1809,7 @@
 			"reason": "asked by Composer::dispatch for every first-party target; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:675-675"
+			"at": "src/Debug/TraceRecording.php:680-680"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::resolutionsOf#be6abd9881",
@@ -1826,7 +1825,7 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (vendor-returned object); plus self::make()/static call and function-returned object for the StaticCall/FuncCall arms",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:803-859"
+			"at": "src/Debug/TraceRecording.php:808-864"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::site#2a9a518e90",
@@ -1834,7 +1833,7 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; the vendor-frame walk-up needs an opaque call/escape inside a followed vendor model body",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:733-745"
+			"at": "src/Debug/TraceRecording.php:738-750"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::skipsCall#6c3fa12dd5",
@@ -1842,7 +1841,7 @@
 			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (vendor call on a followed object, nette Form cases need a core vendor fixture class)",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:582-598"
+			"at": "src/Debug/TraceRecording.php:587-603"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::targetOf#b370cc2142",
@@ -1858,7 +1857,7 @@
 			"reason": "asked by Composer after every entered method; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
 			"effort": "M",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:618-618"
+			"at": "src/Debug/TraceRecording.php:623-623"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::undeclaredCall#0179c69301",
@@ -1866,7 +1865,7 @@
 			"reason": "core TraceDump fixture calling an undeclared (magic __call) method on a followed object of known class (Composer::foreignCall -> undeclared())",
 			"effort": "S",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:613-613"
+			"at": "src/Debug/TraceRecording.php:618-618"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::unreachable#baa103dcc8",
@@ -1874,7 +1873,7 @@
 			"reason": "core TraceDump fixture with statements after a return/throw in a traced body (Composer::unreachableTail)",
 			"effort": "S",
 			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:685-685"
+			"at": "src/Debug/TraceRecording.php:690-690"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::value#7298403b29",
@@ -2515,8 +2514,7 @@
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::idsIn#c4b3e56056",
 			"class": "covered-on",
 			"profiles": [
-				"php74",
-				"php74-lowest"
+				"php74"
 			],
 			"at": "src/Facts/ObjectFacts.php:392-392"
 		},
@@ -3634,14 +3632,14 @@
 			"reason": "compute() diamond: interface I, interface J extends I, class C implements I, J - asking about I reaches C through I and J",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Hierarchy/ClassHierarchy.php:501-501"
+			"at": "src/Hierarchy/ClassHierarchy.php:652-652"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::index#f07d174a94",
 			"class": "defensive",
 			"reason": "HierarchyFactsStore::factsOf returns null only for a file ScannedFiles listed that vanished or became unreadable before hashing - external filesystem race",
 			"priority": 2,
-			"at": "src/Hierarchy/ClassHierarchy.php:370-370"
+			"at": "src/Hierarchy/ClassHierarchy.php:462-462"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::members#514a26cc8a",
@@ -3649,7 +3647,7 @@
 			"reason": "members(): a used trait that itself uses an unscanned/unknown trait, so its 'foreign' list propagates to the class",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Hierarchy/ClassHierarchy.php:272-272"
+			"at": "src/Hierarchy/ClassHierarchy.php:364-364"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::members#f6e8cd358b",
@@ -3657,7 +3655,22 @@
 			"reason": "members(): a used trait whose body writes a property (`$this->p = 1` in a trait method) in a ClassHierarchyTest fixture",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Hierarchy/ClassHierarchy.php:264-264"
+			"at": "src/Hierarchy/ClassHierarchy.php:356-356"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::nameToWorkers#63520c0934",
+			"class": "missing-test",
+			"reason": "a worker ini directory of another run older than the kept snapshot age (an old mtime set with touch())",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Hierarchy/ClassHierarchy.php:224-225"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::nameToWorkers#c1dd6cf3b2",
+			"class": "unreachable-in-tests",
+			"reason": "runs in a shutdown function registered after the one that records coverage, so no process records it",
+			"priority": 2,
+			"at": "src/Hierarchy/ClassHierarchy.php:231-233"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::prepare#29ebeae5f1",
@@ -3665,14 +3678,14 @@
 			"reason": "stale snapshot cleanup: put a snapshot-*.ser with mtime older than SNAPSHOT_KEPT_SECONDS (touch()) in the dir before prepare() writes a new one",
 			"effort": "S",
 			"priority": 3,
-			"at": "src/Hierarchy/ClassHierarchy.php:138-138"
+			"at": "src/Hierarchy/ClassHierarchy.php:160-160"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::prepare#63c6a6a5e1",
 			"class": "defensive",
 			"reason": "file_put_contents/rename of the snapshot failing (disk full, permissions) - external IO failure",
 			"priority": 3,
-			"at": "src/Hierarchy/ClassHierarchy.php:128-130"
+			"at": "src/Hierarchy/ClassHierarchy.php:150-152"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::prepare#cd8543fb88",
@@ -3680,14 +3693,29 @@
 			"reason": "prepare() early return: call prepare() on a ClassHierarchy built without snapshotDirectory, or one that read its index from a snapshot (ClassHierarchyTest)",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Hierarchy/ClassHierarchy.php:117-117"
+			"at": "src/Hierarchy/ClassHierarchy.php:134-134"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::prepare#cd8543fb88~2",
 			"class": "defensive",
 			"reason": "mkdir of the snapshot directory failing (permissions/IO) - external filesystem failure",
 			"priority": 3,
-			"at": "src/Hierarchy/ClassHierarchy.php:121-121"
+			"at": "src/Hierarchy/ClassHierarchy.php:143-143"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::snapshot#0808f4cc07",
+			"class": "defensive",
+			"reason": "a snapshot setting without the pid separator, which only a hand-written ini holds",
+			"priority": 2,
+			"at": "src/Hierarchy/ClassHierarchy.php:533-533"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchy::workerCommand#0339af8d5f",
+			"class": "missing-test",
+			"reason": "a worker command line holding `--` before its options",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Hierarchy/ClassHierarchy.php:575-575"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ClassHierarchyValueExtension::keyFromResultCache#34e3adf187",
@@ -3820,8 +3848,7 @@
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::deadBlockEnd#679c92ef6f",
 			"class": "covered-on",
 			"profiles": [
-				"php74",
-				"php74-lowest"
+				"php74"
 			],
 			"at": "src/Hierarchy/DeclarationScanner.php:1052-1053"
 		},
@@ -3924,8 +3951,7 @@
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::namespaceAt#205629bd16",
 			"class": "covered-on",
 			"profiles": [
-				"php74",
-				"php74-lowest"
+				"php74"
 			],
 			"at": "src/Hierarchy/DeclarationScanner.php:1109-1113"
 		},
@@ -3979,8 +4005,7 @@
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::readName#4c6de077a6",
 			"class": "covered-on",
 			"profiles": [
-				"php74",
-				"php74-lowest"
+				"php74"
 			],
 			"at": "src/Hierarchy/DeclarationScanner.php:1221-1221"
 		},
@@ -4309,6 +4334,30 @@
 			"at": "src/Ir/Operation.php:39-39"
 		},
 		{
+			"key": "OriPhpstan\\Trace\\Ir\\Unrolling::deduplicated#68966ab942",
+			"class": "missing-test",
+			"reason": "a literal iterated array with a negative int key (`foreach ([-1 => $a] as $x)`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Ir/Unrolling.php:156-156"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Ir\\Unrolling::element#ac8465473a",
+			"class": "missing-test",
+			"reason": "a destructuring key the iterated item does not hold (`foreach ([[1]] as [1 => $x])`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Ir/Unrolling.php:193-193"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Ir\\Unrolling::literalItems#22ba9b4a47",
+			"class": "missing-test",
+			"reason": "a literal iterated array with a computed key (`foreach ([$k => $a] as $x)`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Ir/Unrolling.php:129-129"
+		},
+		{
 			"key": "OriPhpstan\\Trace\\Model\\BodyModelRegistry::byClass#fcddb74953",
 			"class": "missing-test",
 			"reason": "public API used by nette ModelledMembers: byClass() of a registry with sources",
@@ -4548,8 +4597,7 @@
 			"key": "OriPhpstan\\Trace\\Summary\\MethodSummary::collectLeaves#2c0d1e3744",
 			"class": "covered-on",
 			"profiles": [
-				"php74",
-				"php74-lowest"
+				"php74"
 			],
 			"at": "src/Summary/MethodSummary.php:145-145"
 		},
@@ -4592,6 +4640,62 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Summary/SummaryBuilder.php:902-902"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::destructured#6dd80afb7c",
+			"class": "missing-test",
+			"reason": "a foreach value target that is neither a variable nor a list (`foreach ($a as $this->p)`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/SummaryBuilder.php:1353-1353"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::destructured#6dd80afb7c~2",
+			"class": "missing-test",
+			"reason": "a by-reference or spread item in a destructuring value target",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/SummaryBuilder.php:1366-1366"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::destructured#6dd80afb7c~3",
+			"class": "missing-test",
+			"reason": "a destructuring value target with a computed key (`[$k => $x]`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/SummaryBuilder.php:1382-1382"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::destructured#6dd80afb7c~4",
+			"class": "missing-test",
+			"reason": "a nested destructuring target holding an unplain item (`[[&$x]]`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/SummaryBuilder.php:1387-1387"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::destructured#8560dd3b5c",
+			"class": "missing-test",
+			"reason": "a destructuring value target with a skipped item (`[, $b]`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/SummaryBuilder.php:1360-1362"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::destructured#a43f0d455d",
+			"class": "covered-on",
+			"profiles": [
+				"php74"
+			],
+			"at": "src/Summary/SummaryBuilder.php:1379-1382"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::destructured#ba447e2df3",
+			"class": "missing-test",
+			"reason": "a destructuring value target with an int literal key (`[1 => $x]`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/SummaryBuilder.php:1373-1373"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::evaluated#63d35baf63",
@@ -4694,15 +4798,23 @@
 			"reason": "A foreach over a short literal with a spread or by-ref item, `foreach ([...$xs, $y] as $v)` / `foreach ([&$a] as $v)`",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Summary/SummaryBuilder.php:1308-1308"
+			"at": "src/Summary/SummaryBuilder.php:1288-1288"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::unrolled#7b3f928cc9",
+			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::unrolled#177bacf78d~2",
 			"class": "missing-test",
-			"reason": "Unrolled foreach over keyed literals: `[1 => $a, $b]`, `['k' => $a]`, and a computed key `[$key => $a]` (returns null)",
+			"reason": "a foreach whose value target cannot be destructured (`foreach ([1] as $this->p)`)",
 			"effort": "S",
 			"priority": 1,
-			"at": "src/Summary/SummaryBuilder.php:1314-1320"
+			"at": "src/Summary/SummaryBuilder.php:1293-1293"
+		},
+		{
+			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::unrolled#177bacf78d~3",
+			"class": "missing-test",
+			"reason": "a foreach over a literal array of more than Unrolling::MAX_ITEMS items",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/SummaryBuilder.php:1300-1300"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\ClassLikeDeclarations::namespaceAt#9547483c6a",
@@ -5005,14 +5117,6 @@
 			"at": "src/Support/SourceTreeDigest.php:27-27"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Support\\SpawnedContainer::environmentChanges#dcd52d4063",
-			"class": "missing-test",
-			"reason": "A variable the container was built with changed afterwards: putenv(X=other) then environmentChanges() restores the built value",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Support/SpawnedContainer.php:125-125"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Support\\SpawnedContainer::fromArray#b48de8b8cd",
 			"class": "dead",
 			"reason": "Only caller is SpawnedRunner::work() with the share written by SpawnedRunner::run(), which always stores toArray() (arguments array + digest string); a share that fails to parse is stopped earlier at work():340",
@@ -5033,7 +5137,7 @@
 			"reason": "Needs seam: a PHP 8 subprocess with -d disable_functions=proc_open asking getWorkers() (1)",
 			"effort": "M",
 			"priority": 2,
-			"at": "src/Support/SpawnedRunner.php:554-554"
+			"at": "src/Support/SpawnedRunner.php:553-553"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::reportFailures#8720b4dd21",
@@ -5041,7 +5145,7 @@
 			"reason": "A runner whose workers fail on two run() calls: the second failure is recorded but not notified (as ForkedRunnerTest::testTheMainProcessRunsEverythingWhenAllWorkersDie)",
 			"effort": "S",
 			"priority": 3,
-			"at": "src/Support/SpawnedRunner.php:576-576"
+			"at": "src/Support/SpawnedRunner.php:575-575"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::run#736f15da1f",
@@ -5055,7 +5159,7 @@
 			"class": "defensive",
 			"reason": "proc_open() returning false: OS failure to create the process",
 			"priority": 2,
-			"at": "src/Support/SpawnedRunner.php:488-488"
+			"at": "src/Support/SpawnedRunner.php:487-487"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::subprocessCommand#9c4106bdb4",
