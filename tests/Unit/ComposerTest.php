@@ -14,8 +14,12 @@ use OriPhpstan\Trace\Dispatch\CallResolver;
 use OriPhpstan\Trace\Summary\MethodSummaries;
 use OriPhpstan\Trace\VendorBoundary;
 use PhpParser\Node\Arg;
+use PhpParser\Node\ArrayItem;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\Array_;
+use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
@@ -24,6 +28,7 @@ use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
+use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Expression;
@@ -38,9 +43,11 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerChild;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerProduct;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Outside\ComposerOutside;
 use function array_keys;
+use function array_values;
 use function assert;
 use function implode;
 use function in_array;
+use function is_string;
 use function realpath;
 use function sort;
 use function strlen;
@@ -192,6 +199,46 @@ final class ComposerTest extends PHPStanTestCase
 		self::assertSame(['ranMaybe' => 'maybe', 'ranNow' => 'always'], $this->marks('invokedParameter'));
 	}
 
+	// A foreach over an array the hooks know item by item runs its body once per item, for each array it may be, its
+	// variables bound to the item's key and value; one whose body may skip an item or writes a loop variable is not
+	// unrolled.
+	public function testAForeachOverKnownItemsRunsOncePerItem(): void
+	{
+		self::assertSame(
+			['bound:0' => 'always', 'bound:1' => 'always', 'bound:a' => 'always', 'bound:b' => 'always'],
+			$this->marks('unrolledKnown'),
+		);
+		self::assertSame(
+			['bound:a' => 'always', 'bound:b' => 'always', 'bound:c' => 'maybe'],
+			$this->marks('unrolledVariants'),
+		);
+		self::assertSame(
+			[
+				'bound:1' => 'always',
+				'bound:2' => 'always',
+				'bound:fifth' => 'always',
+				'bound:fourth' => 'always',
+				'bound:second' => 'always',
+				'bound:three' => 'always',
+				'bound:two' => 'always',
+				'bound:x' => 'always',
+			],
+			$this->marks('unrolledDuplicated'),
+		);
+		self::assertSame(
+			[
+				'bound:a' => 'always',
+				'bound:b' => 'always',
+				'bound:c' => 'always',
+				'bound:e' => 'always',
+				'bound:p' => 'always',
+				'ran' => 'always',
+			],
+			$this->marks('unrolledDestructured'),
+		);
+		self::assertSame([], $this->marks('unrolledNot'));
+	}
+
 	public function testAClosureTheDriverRunsHasItsParametersBoundByPosition(): void
 	{
 		self::assertSame(['first:' => 'always', 'second:bound' => 'always'], $this->marks('boundClosure'));
@@ -220,6 +267,23 @@ final class ComposerTest extends PHPStanTestCase
 
 				public function leaf(Stmt $stmt, Frame $frame, PathState $state): PathState
 				{
+					$bound = $stmt instanceof Expression
+						&& $stmt->expr instanceof FuncCall
+						&& $stmt->expr->name instanceof Name
+						&& $stmt->expr->name->toString() === 'mark'
+						&& ($stmt->expr->args[0] ?? null) instanceof Arg
+						&& $stmt->expr->args[0]->value instanceof Concat
+						&& $stmt->expr->args[0]->value->left instanceof Variable
+						&& is_string($stmt->expr->args[0]->value->left->name)
+						? $frame->boundLocal($stmt->expr->args[0]->value->left->name)
+						: null;
+					if ($bound instanceof String_ || $bound instanceof Int_) {
+						$domain = $state->getDomain();
+						assert($domain instanceof MarkState);
+
+						return $state->withDomain($domain->with('bound:' . $bound->value));
+					}
+
 					if (
 						$stmt instanceof Expression
 						&& $stmt->expr instanceof FuncCall
@@ -274,6 +338,46 @@ final class ComposerTest extends PHPStanTestCase
 				public function iterated(Expr $expr, Frame $frame, PathState $state): array
 				{
 					return [];
+				}
+
+				public function iteratedItems(Expr $expr, Frame $frame): ?array
+				{
+					$constant = $expr instanceof ClassConstFetch && $expr->name instanceof Identifier
+						? $expr->name->toString()
+						: null;
+					$list = static function (string ...$values): array {
+						$items = [];
+						foreach (array_values($values) as $key => $value) {
+							$items[] = [new Int_($key), new String_($value)];
+						}
+
+						return $items;
+					};
+
+					if ($constant === 'KNOWN') {
+						return [$list('a', 'b')];
+					}
+
+					if ($constant === 'VARIANTS') {
+						return [$list('a', 'b'), $list('b', 'a', 'c')];
+					}
+
+					if ($constant === 'DUPLICATED') {
+						return [[
+							[new String_('x'), new String_('one')],
+							[new String_('2'), new String_('two')],
+							[new String_('x'), new String_('three')],
+						]];
+					}
+
+					if ($constant === 'PAIRS') {
+						return [[
+							[new Int_(0), new Array_([new ArrayItem(new String_('p'), new String_('k'))])],
+							[new Int_(1), new String_('notAnArray')],
+						]];
+					}
+
+					return null;
 				}
 
 				public function handsOver(CallLike $call, Frame $frame, PathState $state): bool

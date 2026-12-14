@@ -340,7 +340,12 @@ variable — lets what the name is assigned out of sight (`escaped()`).
 A `return` gives the body's returned objects, which become the call's value in the caller, unless the domain names the
 object the call returns (`getTemplate()`); a body left another way returns nothing. A loop's body runs once per path;
 when a run leaves a local or a field holding an object it did not hold entering the loop, the run is repeated with
-those objects added, until nothing grows, so a value one iteration leaves for the next is seen. The domain reads a
+those objects added, until nothing grows, so a value one iteration leaves for the next is seen. A foreach whose body
+leaves early nowhere and writes no loop variable runs its body once per item instead, in order, where the items are
+known: those of an array literal in its head, or of each array the hooks know the iterated expression to be
+(`TraceHooks::iteratedItems()`), at most eight arrays of at most eight items; each run binds the loop's variables, a
+destructured one by the literal keys leading to it, to the item's key and value (`Frame::boundLocal()`), so what the
+body does under them happens for certain ([design-rulings.md](design-rulings.md#a-foreach-over-known-items-runs-once-per-item-owner-confirmed-2026-12-14)). The domain reads a
 statement against these locals: its readings are memoized by the statement, the frame and the locals of the body
 (`PathState::localsKey()`).
 

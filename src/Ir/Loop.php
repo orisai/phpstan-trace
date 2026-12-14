@@ -23,8 +23,7 @@ final class Loop implements Node
 
 	private ?Expr $literal;
 
-	/** @var array{string, string|null, list<array{Expr, Expr}>}|null */
-	private ?array $unrolled;
+	private ?Unrolling $unrolled;
 
 	private ?Expr $condition;
 
@@ -35,7 +34,6 @@ final class Loop implements Node
 	 * @param list<Node> $body
 	 * @param list<string> $assigned
 	 * @param array{string, Expr}|null $element
-	 * @param array{string, string|null, list<array{Expr, Expr}>}|null $unrolled
 	 * @param list<Node>|null $step
 	 */
 	public function __construct(
@@ -44,7 +42,7 @@ final class Loop implements Node
 		array $assigned = [],
 		?array $element = null,
 		?Expr $literal = null,
-		?array $unrolled = null,
+		?Unrolling $unrolled = null,
 		?Expr $condition = null,
 		?array $step = null
 	)
@@ -78,14 +76,9 @@ final class Loop implements Node
 		return $this->step;
 	}
 
-	// A foreach over an array literal of a few items whose body leaves early nowhere and writes neither variable the
-	// loop assigns: the value variable, the key variable and each item's key and value, the body running once per item
-	// in their order.
-
-	/**
-	 * @return array{string, string|null, list<array{Expr, Expr}>}|null
-	 */
-	public function getUnrolled(): ?array
+	// A foreach whose body leaves early nowhere and writes no variable the loop assigns, run once per item of the
+	// iterated array where its items are known.
+	public function getUnrolled(): ?Unrolling
 	{
 		return $this->unrolled;
 	}

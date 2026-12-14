@@ -128,6 +128,11 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 		return [];
 	}
 
+	public function iteratedItems(Expr $expr, Frame $frame): ?array
+	{
+		return null;
+	}
+
 	public function handsOver(CallLike $call, Frame $frame, PathState $state): bool
 	{
 		if (

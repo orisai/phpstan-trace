@@ -16,6 +16,14 @@ abstract class ComposerBase
 
 	public bool $flag = false;
 
+	public const KNOWN = [];
+
+	public const VARIANTS = [];
+
+	public const DUPLICATED = [];
+
+	public const PAIRS = [];
+
 	public function branches(): void
 	{
 		if ($this->flag) {
@@ -342,6 +350,71 @@ abstract class ComposerBase
 	private function unread(): array
 	{
 		return ComposerOutside::items();
+	}
+
+	public function unrolledKnown(): void
+	{
+		foreach (self::KNOWN as $key => $name) {
+			mark($name . '');
+			mark($key . '');
+		}
+
+		foreach ($this->items as $item) {
+			mark($item . '');
+		}
+	}
+
+	public function unrolledVariants(): void
+	{
+		foreach (self::VARIANTS as $name) {
+			mark($name . '');
+		}
+	}
+
+	public function unrolledDuplicated(): void
+	{
+		foreach (self::DUPLICATED as $key => $name) {
+			mark($key . '');
+			mark($name . '');
+		}
+
+		foreach (['x' => 'first', 'x' => 'second', '1' => 'third', 1 => 'fourth', 'fifth'] as $key => $name) {
+			mark($key . '');
+			mark($name . '');
+		}
+	}
+
+	public function unrolledDestructured(): void
+	{
+		foreach ([['a', ['b']], ['c', [1 => 'd', 0 => 'e']], 'f'] as [$first, [$second]]) {
+			mark($first . '');
+			mark($second . '');
+			mark('ran');
+		}
+
+		foreach (self::PAIRS as ['k' => $pair]) {
+			mark($pair . '');
+		}
+	}
+
+	public function unrolledNot(): void
+	{
+		foreach (self::KNOWN as $name) {
+			$name = 'rewritten';
+			mark($name . '');
+		}
+
+		foreach (self::KNOWN as $name) {
+			if ($this->flag) {
+				continue;
+			}
+
+			mark($name . '');
+		}
+
+		foreach (self::KNOWN as $name => $name) {
+			mark($name . '');
+		}
 	}
 
 }

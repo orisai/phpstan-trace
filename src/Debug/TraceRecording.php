@@ -558,6 +558,11 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		return [];
 	}
 
+	public function iteratedItems(Expr $expr, Frame $frame): ?array
+	{
+		return null;
+	}
+
 	public function holdsFields(string $id): bool
 	{
 		return false;

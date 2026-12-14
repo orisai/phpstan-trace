@@ -296,3 +296,14 @@ list<array{class-string<Hierarchy\ClassHierarchyValueExtension>, string}>`, `Com
 Behaviour: none for a composer not handed a `Finality`; with one, in a closed project a call of an abstract method on
 the traced object or a receiver of a known class runs the join of the implementations the class hierarchy lists, and
 `TraceHooks::mayOverride()` is not asked for a call whose join is complete.
+
+Added 2026-12-14 (a foreach over known items unrolled, [design-rulings.md](design-rulings.md#a-foreach-over-known-items-runs-once-per-item-owner-confirmed-2026-12-14)):
+`Compose\TraceHooks::iteratedItems(Expr $expr, Frame $frame): ?array` (the items, key and value, of each array a
+foreach over anything but a literal may iterate, `list<list<array{Expr, Expr|null}>>`, null when unknown);
+`Frame::withBoundLocals()` takes null for a local bound to nothing; internal `Ir\Unrolling` (replacing the array
+`Ir\Loop::getUnrolled()` returned). Behaviour: a foreach whose body leaves early nowhere and writes no loop variable
+runs its body once per item, in order, of each array the hooks answer (at most `Unrolling::MAX_ITEMS` arrays of at
+most as many items each) as of an array literal in its head; a value variable destructured under literal keys is
+unrolled too, each variable bound to the item's value at its keys; a literal's key written again keeps its place and
+takes the later value, a numeric string key is the integer PHP makes of it. Hooks answering null see no change but
+those two.

@@ -216,3 +216,28 @@ Coordinator's defaults, reported to the owner 2026-12-05 ([general-semantics.md]
   entry of `paths`, `scanFiles` or the test paths is registered by PHPStan without consulting the excluder, so its
   classes exist for PHPStan and a subclass declared there counts; a file of a walked directory the scan excluder
   matches is left out, as PHPStan ignores it ([class-hierarchy.md](class-hierarchy.md#excludepaths)).
+
+## A foreach over known items runs once per item (OWNER-CONFIRMED 2026-12-14)
+
+Asked by phpstan-nette (its follow-ups, Forms "Loops over a known array"): a form adding a field per item of a local
+array, a class constant or an enum's cases gave each field optional, because only an array literal written in the
+loop's head was unrolled. The owner's answer, 2026-12-14: "Agreed".
+
+- **The domain answers the items, the core unrolls** (`TraceHooks::iteratedItems()`): nothing domain-specific in the
+  core; it asks for the items of any iterated expression but a literal, and the domain knows them scope-free (a class
+  constant, a local or parameter it can prove holds one array) or by PHPStan's type of the expression at the loop. An
+  answer is several arrays where the array may be one of several: the body runs once per item of each, and the paths
+  of all arrays join, so an item in every array is run on every path and one in some on some.
+- **Only under the conditions the unrolling already checks**: the body leaves early nowhere (no `break`, `continue`,
+  `return`, `throw`, `goto` or `yield` of its own) and writes no loop variable; at most `Unrolling::MAX_ITEMS` (8)
+  arrays of at most as many items. A call in the body that may throw ends the path, as anywhere: a path after the loop
+  ran every item, one caught around the loop may have run some only. Otherwise the loop runs as any other.
+- **A destructured value variable is bound per variable** to the item's value at the literal keys leading to it
+  (`[$caption, $key]`, `['k' => $a]`), to nothing where the value is no array literal holding them; a computed or
+  negative key or a by-reference item leaves the loop not unrolled.
+- **Items run as PHP builds the array**: a key written again keeps its place and takes the later value (`['a' => 1,
+  'a' => 2]` runs once, with 2), a numeric string key is the integer PHP makes of it; a negative key leaves the array
+  not unrolled (the next integer key PHP gives after it depends on the PHP version).
+- **A value is an expression evaluating to the same anywhere** (a literal, a class constant of a class named, an enum
+  case, an array of them) or unknown: the hooks' answer is read where the loop runs, so a value written elsewhere and
+  depending on its place is not handed over.

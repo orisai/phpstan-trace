@@ -132,6 +132,11 @@ trait AssignmentMarks
 		return $this->inner->iterated($expr, $frame, $state);
 	}
 
+	public function iteratedItems(Expr $expr, Frame $frame): ?array
+	{
+		return null;
+	}
+
 	public function handsOver(CallLike $call, Frame $frame, PathState $state): bool
 	{
 		return $this->inner->handsOver($call, $frame, $state);

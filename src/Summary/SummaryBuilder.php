@@ -16,6 +16,7 @@ use OriPhpstan\Trace\Ir\Node;
 use OriPhpstan\Trace\Ir\Operation;
 use OriPhpstan\Trace\Ir\PropertyAccess;
 use OriPhpstan\Trace\Ir\TryNode;
+use OriPhpstan\Trace\Ir\Unrolling;
 use PhpParser\Node as AstNode;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
@@ -86,9 +87,11 @@ use function array_reverse;
 use function array_shift;
 use function array_slice;
 use function array_splice;
+use function array_unique;
 use function count;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_string;
 use function strtolower;
 
@@ -99,9 +102,6 @@ final class SummaryBuilder
 {
 
 	private const PIPED_CALL = 'orisaiPipedCall';
-
-	// The most items of an array literal a foreach is unrolled over.
-	private const UNROLLED_ITEMS = 8;
 
 	// isset() tests its place; empty() and `??` read it where the test holds.
 	private const TEST_ONLY = 'test';
@@ -1277,54 +1277,47 @@ final class SummaryBuilder
 	}
 
 
-	// The items a foreach over an array literal runs its body for, one after another (Loop::getUnrolled()): only where
-	// the literal has a few plain items, the body leaves early nowhere (no break, continue, return, throw, goto or yield
-	// of its own) and writes neither loop variable; null otherwise.
+	// A foreach running its body once per item, one after another (Ir\Unrolling): only where the body leaves early
+	// nowhere (no break, continue, return, throw, goto or yield of its own) and writes no variable the loop assigns, the
+	// value variable is plain or destructured under literal keys, and the iterated array is a literal of a few items
+	// with literal keys or any other expression, whose items the hooks may know; null otherwise.
 
 	/**
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $owner
-	 * @return array{string, string|null, list<array{Expr, Expr}>}|null
 	 */
-	private static function unrolled(Foreach_ $stmt, $owner): ?array
+	private static function unrolled(Foreach_ $stmt, $owner): ?Unrolling
 	{
-		$literal = $stmt->expr;
-		$value = $stmt->valueVar;
 		$key = $stmt->keyVar;
-		if (
-			!$literal instanceof Array_
-			|| count($literal->items) > self::UNROLLED_ITEMS
-			|| $stmt->byRef
-			|| !$value instanceof Variable
-			|| !is_string($value->name)
-			|| ($key !== null && (!$key instanceof Variable || !is_string($key->name)))
-		) {
+		if ($stmt->byRef || ($key !== null && (!$key instanceof Variable || !is_string($key->name)))) {
 			return null;
 		}
 
-		$items = [];
-		$next = 0;
-		foreach ($literal->items as $item) {
-			if ($item->unpack || $item->byRef) {
+		$values = self::destructured($stmt->valueVar, []);
+		if ($values === null) {
+			return null;
+		}
+
+		$items = null;
+		if ($stmt->expr instanceof Array_) {
+			$items = Unrolling::literalItems($stmt->expr);
+			if ($items === null || count($items) > Unrolling::MAX_ITEMS) {
 				return null;
 			}
-
-			if ($item->key === null) {
-				$itemKey = new Int_($next);
-				$next++;
-			} elseif ($item->key instanceof Int_) {
-				$itemKey = $item->key;
-				$next = $item->key->value + 1;
-			} elseif ($item->key instanceof String_) {
-				$itemKey = $item->key;
-			} else {
-				return null;
-			}
-
-			$items[] = [$itemKey, $item->value];
 		}
 
 		$keyName = $key === null ? null : $key->name;
-		$names = $keyName === null ? [$value->name] : [$value->name, $keyName];
+		$names = [];
+		foreach ($values as [$name]) {
+			$names[] = $name;
+		}
+
+		if ($keyName !== null) {
+			$names[] = $keyName;
+		}
+
+		if (count(array_unique($names)) !== count($names)) {
+			return null;
+		}
 
 		$leaves = BodyNodes::find(
 			$stmt->stmts,
@@ -1338,13 +1331,72 @@ final class SummaryBuilder
 			true,
 		);
 
-		return $leaves === [] && !Selection::writesAnyAsForeachUnrolling(
+		// Whether the body writes a loop variable is asked of a loop over any other expression only once the hooks know
+		// its items (Composer::unrolled()).
+		return $leaves === [] && ($items === null || !Selection::writesAnyAsForeachUnrolling(
 			VariableEffects::of($owner),
 			$stmt->stmts,
 			$names,
-		)
-			? [$value->name, $keyName, $items]
+		))
+			? new Unrolling($values, $keyName, $items, $stmt->expr, $stmt->stmts)
 			: null;
+	}
+
+	// The variables a foreach value target assigns, each with the keys a destructuring takes it at; null where a key is
+	// computed or negative, an item is by reference or a target is no plain variable.
+
+	/**
+	 * @param list<int|string> $path
+	 * @return list<array{string, list<int|string>}>|null
+	 */
+	private static function destructured(Expr $target, array $path): ?array
+	{
+		if ($target instanceof Variable) {
+			return is_string($target->name) ? [[$target->name, $path]] : null;
+		}
+
+		if (!$target instanceof List_ && !$target instanceof Array_) {
+			return null;
+		}
+
+		$values = [];
+		$position = 0;
+		foreach ($target->items as $item) {
+			if ($item === null) {
+				$position++;
+
+				continue;
+			}
+
+			if ($item->byRef || $item->unpack) {
+				return null;
+			}
+
+			if ($item->key === null) {
+				$step = $position;
+				$position++;
+			} elseif ($item->key instanceof Int_ && $item->key->value >= 0) {
+				$step = $item->key->value;
+			} elseif ($item->key instanceof String_) {
+				$step = (string) (int) $item->key->value === $item->key->value
+					? (int) $item->key->value
+					: $item->key->value;
+				if (is_int($step) && $step < 0) {
+					return null;
+				}
+			} else {
+				return null;
+			}
+
+			$inner = self::destructured($item->value, [...$path, $step]);
+			if ($inner === null) {
+				return null;
+			}
+
+			$values = array_merge($values, $inner);
+		}
+
+		return $values;
 	}
 
 }

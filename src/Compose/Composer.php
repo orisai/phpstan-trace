@@ -4,8 +4,10 @@ namespace OriPhpstan\Trace\Compose;
 
 use OriPhpstan\Trace\Dispatch\CallResolver;
 use OriPhpstan\Trace\Facts\PhpstanCatchResolver;
+use OriPhpstan\Trace\Facts\Selection;
 use OriPhpstan\Trace\Facts\ThrownClass;
 use OriPhpstan\Trace\Facts\Tier;
+use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Hierarchy\ClassHierarchyValueExtension;
 use OriPhpstan\Trace\Hierarchy\Finality;
 use OriPhpstan\Trace\Includes\IncludeAnswer;
@@ -21,6 +23,7 @@ use OriPhpstan\Trace\Ir\Node;
 use OriPhpstan\Trace\Ir\Operation;
 use OriPhpstan\Trace\Ir\PropertyAccess;
 use OriPhpstan\Trace\Ir\TryNode;
+use OriPhpstan\Trace\Ir\Unrolling;
 use OriPhpstan\Trace\Model\ModelVocabulary;
 use OriPhpstan\Trace\Summary\BodyNodes;
 use OriPhpstan\Trace\Summary\MethodSummaries;
@@ -46,6 +49,7 @@ use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
+use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassMethod;
@@ -3517,8 +3521,10 @@ final class Composer
 	 */
 	private function loop(Loop $node, Frame $frame, array $states): Flow
 	{
-		if ($node->getUnrolled() !== null) {
-			return $this->unrolled($node, $frame, $states);
+		$unrolling = $node->getUnrolled();
+		$variants = $unrolling === null ? null : $this->unrolledItems($unrolling, $frame);
+		if ($unrolling !== null && $variants !== null) {
+			return $this->unrolled($node, $unrolling, $variants, $frame, $states);
 		}
 
 		$reason = self::reasonFor($frame);
@@ -3616,41 +3622,109 @@ final class Composer
 		return [$holding, $failing];
 	}
 
-	// A foreach over a few literal items whose body leaves early nowhere runs the body once per item in their order, each
-	// run with the loop's variables bound to the item's key and value, so what the body adds under them is added for
-	// certain.
+	// The arrays a foreach may iterate, each item by item: the literal in its head, or the arrays the hooks know the
+	// iterated expression to be (TraceHooks::iteratedItems()), a few of a few items each with literal keys, where the
+	// body writes no loop variable; null where the loop is not unrolled.
 
 	/**
-	 * @param list<PathState> $states
+	 * @return list<list<array{Int_|String_, Expr|null}>>|null
 	 */
-	private function unrolled(Loop $node, Frame $frame, array $states): Flow
+	private function unrolledItems(Unrolling $unrolling, Frame $frame): ?array
 	{
-		$unrolled = $node->getUnrolled();
-		assert($unrolled !== null);
-		[$valueName, $keyName, $items] = $unrolled;
-		$out = new Flow();
-		foreach ($items as [$key, $value]) {
-			$bound = $frame->withBoundLocals($keyName === null ? [$valueName => $value] : [
-				$valueName => $value,
-				$keyName => $key,
-			]);
-			$entering = [];
-			foreach ($states as $state) {
-				$state = $state->withLocal($frame->activation(), $valueName, $this->held($value, $frame, $state));
-				$entering[] = $keyName === null ? $state : $state->withLocal($frame->activation(), $keyName, []);
-			}
-
-			$body = $this->program($node->getBody(), $bound, $entering);
-			foreach ($body->buckets() as $bucket) {
-				if ($bucket !== Flow::NEXT) {
-					$out->addAll(self::outerJump($bucket), $body->states($bucket), self::reasonFor($frame));
-				}
-			}
-
-			$states = $body->states(Flow::NEXT);
+		$items = $unrolling->getItems();
+		if ($items !== null) {
+			return [$items];
 		}
 
-		$out->addAll(Flow::NEXT, $states, self::reasonFor($frame));
+		$known = $this->hooks->iteratedItems($unrolling->getIterated(), $frame);
+		if ($known === null || $known === [] || count($known) > Unrolling::MAX_ITEMS) {
+			return null;
+		}
+
+		$variants = [];
+		foreach ($known as $variant) {
+			$keyed = [];
+			foreach ($variant as [$key, $value]) {
+				if (!$key instanceof Int_ && !$key instanceof String_) {
+					return null;
+				}
+
+				$keyed[] = [$key, $value];
+			}
+
+			$deduplicated = Unrolling::deduplicated($keyed);
+			if ($deduplicated === null || count($deduplicated) > Unrolling::MAX_ITEMS) {
+				return null;
+			}
+
+			$variants[] = $deduplicated;
+		}
+
+		return Selection::writesAnyAsForeachUnrolling(
+			VariableEffects::of($frame->getNode()),
+			$unrolling->getStatements(),
+			$unrolling->getNames(),
+		) ? null : $variants;
+	}
+
+	// A foreach whose items are known runs the body once per item in their order, for each array it may iterate, each
+	// run with the loop's variables bound to the item's key and value (Frame::boundLocal()), so what the body adds under
+	// them is added for certain. A plain value variable over a literal in the loop's head holds what the item's value
+	// holds; otherwise each run starts as a run of a loop that is not unrolled does (iterating()).
+
+	/**
+	 * @param list<list<array{Int_|String_, Expr|null}>> $variants
+	 * @param list<PathState> $states
+	 */
+	private function unrolled(Loop $node, Unrolling $unrolling, array $variants, Frame $frame, array $states): Flow
+	{
+		$keyName = $unrolling->getKey();
+		$held = $unrolling->getItems() !== null && $unrolling->isPlain();
+		$out = new Flow();
+		foreach ($variants as $items) {
+			$running = $states;
+			foreach ($items as [$key, $value]) {
+				$bindings = [];
+				foreach ($unrolling->getValues() as [$name, $path]) {
+					$bindings[$name] = Unrolling::element($value, $path);
+				}
+
+				if ($keyName !== null) {
+					$bindings[$keyName] = $key;
+				}
+
+				$bound = $frame->withBoundLocals($bindings);
+				if ($held && $value !== null) {
+					$valueName = $unrolling->getValues()[0][0];
+					$entering = [];
+					foreach ($running as $state) {
+						$state = $state->withLocal(
+							$frame->activation(),
+							$valueName,
+							$this->held($value, $frame, $state),
+						);
+						$entering[] = $keyName === null ? $state : $state->withLocal(
+							$frame->activation(),
+							$keyName,
+							[],
+						);
+					}
+				} else {
+					$entering = $this->iterating($node, $frame, $running);
+				}
+
+				$body = $this->program($node->getBody(), $bound, $entering);
+				foreach ($body->buckets() as $bucket) {
+					if ($bucket !== Flow::NEXT) {
+						$out->addAll(self::outerJump($bucket), $body->states($bucket), self::reasonFor($frame));
+					}
+				}
+
+				$running = $body->states(Flow::NEXT);
+			}
+
+			$out->addAll(Flow::NEXT, $running, self::reasonFor($frame));
+		}
 
 		return $out;
 	}
