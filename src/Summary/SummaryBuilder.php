@@ -88,6 +88,7 @@ use function array_shift;
 use function array_slice;
 use function array_splice;
 use function array_unique;
+use function assert;
 use function count;
 use function in_array;
 use function is_array;
@@ -990,9 +991,7 @@ final class SummaryBuilder
 	private static function issetOf(array $vars, array &$closures): array
 	{
 		$var = array_shift($vars);
-		if ($var === null) {
-			return [];
-		}
+		assert($var !== null);
 
 		$program = self::tested($var, self::TEST_ONLY, $closures);
 		if ($vars !== []) {

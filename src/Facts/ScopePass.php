@@ -3,8 +3,6 @@
 namespace OriPhpstan\Trace\Facts;
 
 use PhpParser\Node;
-use PhpParser\Node\Expr\ArrowFunction;
-use PhpParser\Node\Expr\Closure;
 use PHPStan\Analyser\Scope;
 use function array_values;
 use function spl_object_id;
@@ -105,11 +103,6 @@ final class ScopePass
 		while (!$facts->flow()->knows($node)) {
 			$declaration = $facts->structure()->closureAround($node);
 			if ($declaration === null) {
-				break;
-			}
-
-			$declared = $declaration->getNode();
-			if (!$declared instanceof Closure && !$declared instanceof ArrowFunction) {
 				break;
 			}
 

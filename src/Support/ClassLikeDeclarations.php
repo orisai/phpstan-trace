@@ -143,7 +143,7 @@ final class ClassLikeDeclarations
 			return $token;
 		}
 
-		return null;
+		return null; // @codeCoverageIgnore a file's first token is its open tag or inline HTML
 	}
 
 }

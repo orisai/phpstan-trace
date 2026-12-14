@@ -370,13 +370,12 @@ trait CallableComposition
 		} elseif ($call instanceof StaticCall) {
 			$class = $call->class instanceof Name ? $this->namedClass($call->class->toString(), $frame) : null;
 			$name = $call->name instanceof Identifier ? $call->name->toString() : null;
-		} elseif ($call instanceof MethodCall || $call instanceof NullsafeMethodCall) {
+		} else {
+			assert($call instanceof MethodCall || $call instanceof NullsafeMethodCall);
 			$class = $call->var instanceof Variable && $call->var->name === 'this' && !$frame->isFree()
 				? $frame->getEntryClass()
 				: $this->receiverClass($call->var, $frame, $state);
 			$name = $call->name instanceof Identifier ? $call->name->toString() : null;
-		} else {
-			return null;
 		}
 
 		return $class !== null && $name !== null && $class->hasNativeMethod($name)
@@ -1046,10 +1045,6 @@ trait CallableComposition
 	 */
 	private function resultOf(Flow $flow, CallLike $synthesized, Expr $site, Frame $frame): Flow
 	{
-		if ($synthesized === $site) {
-			return $flow;
-		}
-
 		$activation = $frame->activation();
 		$hidden = "\0callee:" . spl_object_id($site);
 		$out = new Flow();

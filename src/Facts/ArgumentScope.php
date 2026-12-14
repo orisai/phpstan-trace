@@ -109,10 +109,6 @@ final class ArgumentScope
 	 */
 	public function withWrittenBack(): self
 	{
-		if ($this->writtenBack) {
-			return $this;
-		}
-
 		$copy = clone $this;
 		$copy->writtenBack = true;
 

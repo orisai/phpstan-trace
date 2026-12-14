@@ -158,7 +158,7 @@ final class Values
 		) {
 			$domain = $hooks->value($expr, $frame, $state, $assignedTo);
 
-			return self::field($expr, $frame, $state, $hooks, $domain !== [])
+			return self::field($expr->var, $expr->name->toString(), $frame, $state, $hooks, $domain !== [])
 				+ $state->local($frame->activation(), ValueId::result($expr))
 				+ $domain;
 		}
@@ -180,7 +180,14 @@ final class Values
 
 			return $value === [] && ($array instanceof PropertyFetch || $array instanceof NullsafePropertyFetch)
 				&& $array->name instanceof Identifier
-				? self::field($array, $frame, $state, $hooks, self::isNamed($array, $frame, $state, $hooks))
+				? self::field(
+					$array->var,
+					$array->name->toString(),
+					$frame,
+					$state,
+					$hooks,
+					self::isNamed($array, $frame, $state, $hooks),
+				)
 				: $value;
 		}
 
@@ -254,19 +261,21 @@ final class Values
 	}
 
 	/**
-	 * @param PropertyFetch|NullsafePropertyFetch $fetch
 	 * @return array<string, true>
 	 */
-	private static function field(Expr $fetch, Frame $frame, PathState $state, TraceHooks $hooks, bool $named): array
+	private static function field(
+		Expr $holder,
+		string $name,
+		Frame $frame,
+		PathState $state,
+		TraceHooks $hooks,
+		bool $named
+	): array
 	{
-		if (!$fetch->name instanceof Identifier) {
-			return [];
-		}
-
 		$held = [];
-		foreach (self::of($fetch->var, $frame, $state, $hooks) as $object => $_) {
+		foreach (self::of($holder, $frame, $state, $hooks) as $object => $_) {
 			if (!$named || $object !== ValueId::ENTRY) {
-				$held += $state->field($object, $fetch->name->toString());
+				$held += $state->field($object, $name);
 			}
 		}
 

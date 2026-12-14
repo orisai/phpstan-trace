@@ -564,7 +564,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	public function holdsFields(string $id): bool
 	{
-		return false;
+		return false; // @codeCoverageIgnore the core asks it only for ids of a domain, the recording mints none
 	}
 
 	public function condition(Expr $condition, Frame $frame, PathState $state): ?bool
@@ -610,7 +610,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	public function boundaryCall(ReflectionMethod $target, $call, Frame $frame, PathState $state): ?array
 	{
-		return null;
+		return null; // @codeCoverageIgnore the core asks it only of hooks that model calls
 	}
 
 	public function undeclaredCall(ClassReflection $receiver, $call, Frame $frame, PathState $state): ?array
@@ -630,7 +630,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	public function callsBack(ReflectionMethod $target, $call, Frame $frame, PathState $state): array
 	{
-		return [];
+		return []; // @codeCoverageIgnore the core asks it only of hooks that model calls
 	}
 
 	public function receiverClass(Expr $receiver, Frame $frame): ?ClassReflection

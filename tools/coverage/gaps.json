@@ -90,10 +90,11 @@
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::callableArms#582e7dc455",
-			"class": "dead",
-			"reason": "only caller is Composer::callSite(), whose calls are never partial applications (see createdInArguments)",
+			"class": "missing-test",
+			"reason": "a `new C(...)`: PHP refuses to compile it, the parser builds it as a partial application",
 			"priority": 2,
-			"at": "src/Compose/CallableComposition.php:1172-1172"
+			"at": "src/Compose/CallableComposition.php:1172-1172",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::callableArms#d7944e395f",
@@ -118,13 +119,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/CallableComposition.php:214-219"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::calleeParameters#85c440f334",
-			"class": "dead",
-			"reason": "CallLike's subclasses are FuncCall, New_, StaticCall, MethodCall, NullsafeMethodCall: every one has a branch above, the else cannot run",
-			"priority": 2,
-			"at": "src/Compose/CallableComposition.php:376-376"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::captures#332a3a2e80",
@@ -176,17 +170,19 @@
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::createdInArguments#198bb485cb",
-			"class": "dead",
-			"reason": "only caller is Composer::callSite(), whose calls are never partial applications: SummaryBuilder emits CallSite only for non-PFA calls (, New_, piped/magic/synthesized calls built from Args)",
+			"class": "missing-test",
+			"reason": "a `new C(...)`: PHP refuses to compile it, the parser builds it as a partial application",
 			"priority": 2,
-			"at": "src/Compose/CallableComposition.php:130-130"
+			"at": "src/Compose/CallableComposition.php:130-130",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::creationTarget#c5bf0001ca",
-			"class": "dead",
-			"reason": "every Array_ reaching creationTarget passed CallableCreation::creates() (created/callableTargets/registered callables) or is an eventHandlers() handler TraceHooks documents as a callable array, so methodArray() is non-null",
+			"class": "missing-test",
+			"reason": "an event handler a hook hands that is an array but no callable array",
 			"priority": 2,
-			"at": "src/Compose/CallableComposition.php:777-777"
+			"at": "src/Compose/CallableComposition.php:777-777",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::creationTarget#c5bf0001ca~3",
@@ -285,13 +281,6 @@
 			"at": "src/Compose/CallableComposition.php:335-335"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::resultOf#fa5ded5cf4",
-			"class": "dead",
-			"reason": "runTarget() always passes a node it synthesized (new FuncCall/MethodCall/StaticCall), propertyAccess() a fetch vs a MethodCall; no caller passes the site itself",
-			"priority": 2,
-			"at": "src/Compose/CallableComposition.php:1043-1043"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::runClosure#758d50429e",
 			"class": "missing-test",
 			"reason": "a closure invoking itself through a by-reference capture (`$f = function () use (&$f) { $f(); }; $f();`)",
@@ -338,13 +327,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:3288-3288"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::bound#ab00414d47",
-			"class": "dead",
-			"reason": "Param::$var is Variable|Error (Error only from error-recovering parses, which PHPStan does not use) and a parameter's name is always a string",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:2701-2701"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::callSite#3e76198112",
@@ -420,10 +402,11 @@
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::closureArms#72361a94b2",
-			"class": "dead",
-			"reason": "only caller is callSite(), whose calls are never partial applications (see createdInArguments)",
+			"class": "missing-test",
+			"reason": "a `new C(...)`: PHP refuses to compile it, the parser builds it as a partial application",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2379-2379"
+			"at": "src/Compose/Composer.php:2379-2379",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::construction#15b9a591fd",
@@ -667,10 +650,11 @@
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::handedToModel#123abafd55",
-			"class": "dead",
-			"reason": "modelled() is reached only from dispatch() with non-PFA calls (callSite/runTarget/propertyAccess synthesized calls)",
+			"class": "missing-test",
+			"reason": "a `new C(...)`: PHP refuses to compile it, the parser builds it as a partial application, of a modelled constructor",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2183-2183"
+			"at": "src/Compose/Composer.php:2183-2183",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::handlers#f86a40b144",
@@ -770,10 +754,11 @@
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeClosure#8d97465ab2",
-			"class": "dead",
-			"reason": "re-entering a closure literal needs re-running its enclosing body, which enter()/runClosure() cut by the stack; drivers call invokeClosure() at top level with an empty stack",
+			"class": "missing-test",
+			"reason": "a dependent's hook invoking a closure while the composer runs that closure (invokeClosure() is public)",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:577-577"
+			"at": "src/Compose/Composer.php:577-577",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeClosure#a234de3369",
@@ -928,13 +913,6 @@
 			"at": "src/Compose/Composer.php:1036-1048"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::program#0fea88b8bd",
-			"class": "dead",
-			"reason": "every Ir\\Node implementation (Leaf, Operation, Assignment, Jump, CallSite, Branch, Loop, TryNode, PropertyAccess, MagicCall) has a branch above",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:765-765"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::program#5724fa60d6",
 			"class": "missing-test",
 			"reason": "an Operation/Assignment node inside a try right after a node that did not record the throw (`try { $a = clone $x; }` split leaf)",
@@ -951,13 +929,6 @@
 			"at": "src/Compose/Composer.php:678-678"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::propertyAccess#193502c52b",
-			"class": "dead",
-			"reason": "every Ir\\PropertyAccess SummaryBuilder creates has an Identifier name ( check it)",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:1727-1727"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::propertyAccess#dd7db3c402",
 			"class": "missing-test",
 			"reason": "a hooked property (8.4) read on a non-$this object the hooks do not hand over",
@@ -972,13 +943,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:2815-2826"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::thrownAt#ce08b14829",
-			"class": "dead",
-			"reason": "both callers guard it: program() computes terminable only for TerminatingOperations hooks, operation() returns early otherwise",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:2147-2147"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::typedByHooks#f3e23a8b3b",
@@ -998,10 +962,11 @@
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::unboundArguments#9ef0cb997f",
-			"class": "dead",
-			"reason": "unbound() is reached from enter()/enterFunction()/runClosure() with calls from callSite or synthesized from Args, never a partial application",
+			"class": "missing-test",
+			"reason": "a `new C(...)`: PHP refuses to compile it, the parser builds it as a partial application, entering the constructor",
 			"priority": 2,
-			"at": "src/Compose/Composer.php:2503-2503"
+			"at": "src/Compose/Composer.php:2503-2503",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::unboundArguments#bc68212e9e",
@@ -1194,13 +1159,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Values.php:859-861"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Values::field#96d0341ff8",
-			"class": "dead",
-			"reason": "both callers check `$fetch->name instanceof Identifier` before (Values::of)",
-			"priority": 2,
-			"at": "src/Compose/Values.php:256-256"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Values::handedObjects#3f1f840a10",
@@ -1451,26 +1409,12 @@
 			"at": "src/Debug/TraceRecording.php:869-901"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::boundaryCall#a588684ee6",
-			"class": "dead",
-			"reason": "TraceHooks stub: only caller Composer::modelled() (1694) is reached only when hooks->models() or replaces() is true (Composer 1490/1501/1523), and TraceRecording returns false from both",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:613-613"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::budgetSpent#cf952405d1",
 			"class": "missing-test",
 			"reason": "core TraceDump test whose traced body exceeds the composer budget (Composer)",
 			"effort": "M",
 			"priority": 3,
 			"at": "src/Debug/TraceRecording.php:325-325"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::callsBack#ca2e109b8d",
-			"class": "dead",
-			"reason": "TraceHooks stub: only caller Composer::handedToModel() (2187) is called only from Composer::modelled(), which needs hooks->models()/replaces() true; TraceRecording returns false from both",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:633-633"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::condition#c1120ea7c6",
@@ -1599,13 +1543,6 @@
 			"effort": "M",
 			"priority": 3,
 			"at": "src/Debug/TraceRecording.php:971-974"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::holdsFields#41fcd680d9",
-			"class": "dead",
-			"reason": "TraceHooks stub: Values::holdsFields() asks hooks only for non-core ids (not \"@\"-prefixed); the dump composer has TraceRecording as its only hooks and it and the core mint only \"@\" ids (allocation/@this/@unknown/@fn), so it is never called",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:568-568"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::isDebugFunction#52bd974071",
@@ -2016,13 +1953,6 @@
 			"at": "src/Dispatch/DeclaredClasses.php:268-268"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ArgumentScope::withWrittenBack#0b0060edea",
-			"class": "dead",
-			"reason": "Sole caller CallScope::withWrittenBack() (all three repos) returns $this itself when $argument->isWrittenBack(), so ArgumentScope::withWrittenBack() (@internal) is never called on a written-back argument.",
-			"priority": 2,
-			"at": "src/Facts/ArgumentScope.php:109-109"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\Assumptions::digest#069f8293b1",
 			"class": "missing-test",
 			"reason": "AssumptionsTest digest test never digests withCallEffects(): assert withCallEffects($facts, new MarkerCallEffects()) changes digest() and two sources with different fingerprint() differ (ScopeFacts::objects() cache key).",
@@ -2215,13 +2145,6 @@
 			"at": "src/Facts/ControlFlow.php:1050-1051"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ControlFlow::apply#aaaac421f3",
-			"class": "dead",
-			"reason": "Blocks hold only effect indices (>=0, VariableEffectsBuilder::step()) or operation steps (OPERATION - n + 1 <= -2, operation()); index -1 is never a block step, and the <= OPERATION branch returns before.",
-			"priority": 2,
-			"at": "src/Facts/ControlFlow.php:987-987"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\ControlFlow::before#0b2ce16974",
 			"class": "missing-test",
 			"reason": "Ask flow()->reachingWrites($body, 'a') / runs($body) with the body node itself (entry position 0).",
@@ -2310,13 +2233,6 @@
 			"at": "src/Facts/ControlFlow.php:643-643"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ControlFlow::positionsOfEffect#311645eba1",
-			"class": "dead",
-			"reason": "@internal (public-api.md) and no caller in src or tests of core, nette or spaghetti; ObjectFlow/ObjectFacts read positions through graph()/aliasesOf()/positionsBefore().",
-			"priority": 3,
-			"at": "src/Facts/ControlFlow.php:740-740"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\ControlFlow::ranBefore#66ffded3a4",
 			"class": "missing-test",
 			"reason": "Assert ranBefore() of two straight-line nodes in a goto body is POSSIBLE.",
@@ -2334,10 +2250,11 @@
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ControlFlow::reachingAt#627123c228",
-			"class": "dead",
-			"reason": "Invariant of apply(): a plain write-through index enters a state only beside a defined (>=0, non-UNSET) known, and only resets remove a defined known (they remove the through too), so a POSSIBLE answer with one base always has that defined base, never -1 or an UNSET.",
-			"priority": 1,
-			"at": "src/Facts/ControlFlow.php:884-884"
+			"class": "missing-test",
+			"reason": "an open body whose variable has only writes through it: the one base is the open entry (-1)",
+			"priority": 2,
+			"at": "src/Facts/ControlFlow.php:884-884",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ControlFlow::reachingWritesBefore#4096cbffe1",
@@ -2442,13 +2359,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Facts/ObjectFacts.php:264-264"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::held#a38fc57e9d",
-			"class": "dead",
-			"reason": "held() is called only by identitiesAt/mustAlias/modifiedBetween after stateAt() returned non-null or the open early return, and stateAt() returns null whenever open: $this->open is always false here",
-			"priority": 2,
-			"at": "src/Facts/ObjectFacts.php:415-415"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::identitiesAt#01efca6def",
@@ -2739,13 +2649,6 @@
 			"at": "src/Facts/ObjectFlow.php:1641-1644"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::closure#8c797faf14",
-			"class": "dead",
-			"reason": "php-parser's closure use is always `optional_ref plain_variable` (T_VARIABLE): ClosureUse->var->name is always a string",
-			"priority": 3,
-			"at": "src/Facts/ObjectFlow.php:1621-1621"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::discard#dd53768849",
 			"class": "missing-test",
 			"reason": "objects() of an arrow function `fn() => $a->withX(1)` with a RETURNS_COPY receiver-NEVER effect: the call is in no statement (Structure::knows() false)",
@@ -2795,10 +2698,11 @@
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::evaluate#4894e28e62",
-			"class": "dead",
-			"reason": "no evaluated id set contains UNKNOWN: v/s/c sets are built from evaluate results, fresh/external ids and NONE, and every source of '?' (fields, elements, bind) goes through field()/materialized()/flatten() which strip it",
-			"priority": 1,
-			"at": "src/Facts/ObjectFlow.php:1338-1338"
+			"class": "missing-test",
+			"reason": "a property fetch on a value the flow does not know (an UNKNOWN id in the evaluated base)",
+			"priority": 2,
+			"at": "src/Facts/ObjectFlow.php:1338-1338",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::evaluate#7b4a187188",
@@ -3017,13 +2921,6 @@
 			"at": "src/Facts/ObjectFlow.php:1120-1132"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::run#87e3b5d16c",
-			"class": "dead",
-			"reason": "a block enters $work only right after $in[$successor] is set (and ENTRY starts with initial()), so $in[$block] is never null",
-			"priority": 2,
-			"at": "src/Facts/ObjectFlow.php:218-218"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::run#b5a941c8eb",
 			"class": "missing-test",
 			"reason": "objects() of a body containing `goto`/a label (graph open)",
@@ -3046,13 +2943,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Facts/ObjectFlow.php:402-424"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::step#db56c296fd",
-			"class": "dead",
-			"reason": "blocks hold only effect indices >= 0 (VariableEffectsBuilder::step) and operations <= ControlFlow::OPERATION (-2, operation()); -1 is only a ReachingWrite pseudo-index, never a block step",
-			"priority": 2,
-			"at": "src/Facts/ObjectFlow.php:387-387"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::step#f5018e465a",
@@ -3128,10 +3018,11 @@
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::writeThrough#69ab563c8a",
-			"class": "dead",
-			"reason": "every WRITE_THROUGH is emitted with a place expression different from its root (written(), reference(), call() arguments, globalWrite()), which Place::of() turns into at least one step; ScopeFacts keeps the places",
+			"class": "missing-test",
+			"reason": "a write through without a place, or with a place of no step",
 			"priority": 2,
-			"at": "src/Facts/ObjectFlow.php:754-754"
+			"at": "src/Facts/ObjectFlow.php:754-754",
+			"effort": "M"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::writeThrough#c79f96169d",
@@ -3206,13 +3097,6 @@
 			"at": "src/Facts/ReachingWrites.php:64-64"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ScopeFacts::adopt#6798831517",
-			"class": "dead",
-			"reason": "@internal; its only caller ScopeStage::keep() adopts a ScopeFacts that ScopePass created as new ScopeFacts($owner) for the same VariableEffects as $body->scope()/ofContext()",
-			"priority": 2,
-			"at": "src/Facts/ScopeFacts.php:152-152"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\ScopeFacts::adopt#6dd9afe341",
 			"class": "missing-test",
 			"reason": "ScopePassTest fixture (pass.php) with a `clone $o` of a class without __clone in a staged walk: kept tier receives the clone",
@@ -3259,13 +3143,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Facts/ScopeFacts.php:190-190"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\ScopeFeed::boundByCall#4102a31be2",
-			"class": "dead",
-			"reason": "callee() resolves a method reflection only for MethodCall/NullsafeMethodCall/StaticCall/New_ (FuncCall gives a FunctionReflection or null), and New_/StaticCall-by-name/FunctionReflection return earlier",
-			"priority": 2,
-			"at": "src/Facts/ScopeFeed.php:555-555"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ScopeFeed::boundByCall#41a8975ba7",
@@ -3356,26 +3233,12 @@
 			"at": "src/Facts/ScopeFeed.php:677-677"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ScopePass::owner#c98964dc93",
-			"class": "dead",
-			"reason": "Structure::closureAround() returns only declarations whose node is a Closure or ArrowFunction, so the declared node is always one",
-			"priority": 2,
-			"at": "src/Facts/ScopePass.php:115-115"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\Selection::namesAnyAsForeachUnrolling#f965d03879",
 			"class": "missing-test",
 			"reason": "SelectionTest: statements with a closure in a written place whose own effects name none of the names (so its nested closures are searched and false returned)",
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Facts/Selection.php:274-280"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\Structure::holds#9a98d638ae",
-			"class": "dead",
-			"reason": "statementOf values are indices the builder assigns into the same statements list (count($this->statements) - 1 and the statement stack), so $this->statements[$index] always exists",
-			"priority": 2,
-			"at": "src/Facts/Structure.php:169-169"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\Structure::isEarlierSibling#d71cb46a57",
@@ -3482,13 +3345,6 @@
 			"at": "src/Facts/VariableEffectsBuilder.php:2947-2947"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\VariableEffectsBuilder::functionArguments#165915e591",
-			"class": "dead",
-			"reason": "php-parser's Param->var is a Variable with a string name (Expr\\Error only under error recovery, which PHPStan never feeds): the guard cannot hold",
-			"priority": 3,
-			"at": "src/Facts/VariableEffectsBuilder.php:2332-2332"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\VariableEffectsBuilder::functionCandidates#053857bb7b",
 			"class": "missing-test",
 			"reason": "parse with NameResolver(['replaceNodes' => false]) and call a qualified `Foo\\compact()`: resolvedName attribute",
@@ -3503,13 +3359,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Facts/VariableEffectsBuilder.php:2485-2485"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\VariableEffectsBuilder::part#3707f5f8f5",
-			"class": "dead",
-			"reason": "part() has two callers (else, finally), both pass two arguments: $first is always null",
-			"priority": 3,
-			"at": "src/Facts/VariableEffectsBuilder.php:616-616"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\VariableEffectsBuilder::read#12487d564f",
@@ -3558,13 +3407,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Facts/VariableEffectsBuilder.php:2417-2417"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\VariableEffectsBuilder::statement#55c134dd45",
-			"class": "dead",
-			"reason": "php-parser's global_var is simple_variable, always an Expr\\Variable: Global_->vars never holds another node",
-			"priority": 3,
-			"at": "src/Facts/VariableEffectsBuilder.php:879-881"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\VariableEffectsBuilder::statement#64c1c2b896",
@@ -3671,13 +3513,6 @@
 			"at": "src/Hierarchy/DeclarationScanner.php:765-765"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::chainStart#3924493f12",
-			"class": "dead",
-			"reason": "chainStart() only exits its loop at k=0 when tokens[0] is a name part or opening() returns 0; token_get_all's first token is T_OPEN_TAG/T_INLINE_HTML (not a name part) and opening() never returns 0 (see opening), so the loop always returns inside",
-			"priority": 2,
-			"at": "src/Hierarchy/DeclarationScanner.php:726-726"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::classAlias#dbf68c4ff0",
 			"class": "missing-test",
 			"reason": "class_alias() with fewer than two arguments: `class_alias('A')` or first-class callable `class_alias(...)`",
@@ -3764,13 +3599,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Hierarchy/DeclarationScanner.php:1070-1070"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::hasModifier#86698b2e51",
-			"class": "dead",
-			"reason": "hasModifier() is only called with the index before a T_CLASS/T_INTERFACE/T_TRAIT/T_ENUM token; token_get_all input (HierarchyFactsStore is the only producer) starts with T_OPEN_TAG/T_INLINE_HTML, which returns false inside the loop, so it never runs past index 0",
-			"priority": 2,
-			"at": "src/Hierarchy/DeclarationScanner.php:1321-1321"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::importAt#058147870a",
@@ -3877,13 +3705,6 @@
 			"at": "src/Hierarchy/DeclarationScanner.php:1327-1358"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::opening#03df77e3f9",
-			"class": "dead",
-			"reason": "opening() is only called from chainStart() on a `)`/`]` inside a class body bounded by closing(); every such closer has its opener after the body's `{` (same bracket set as closing()), so the backward scan always matches",
-			"priority": 2,
-			"at": "src/Hierarchy/DeclarationScanner.php:751-751"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::previous#e6a4196dc9",
 			"class": "missing-test",
 			"reason": "Malformed source: `[1] class A {}` on PHP 8 - newBeforeAttributes() walks a non-attribute `[...]` to the start and previous(-2) returns null",
@@ -3898,13 +3719,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Hierarchy/DeclarationScanner.php:599-599"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::propertyAccesses#f6a4151913",
-			"class": "dead",
-			"reason": "propertyAccesses() is only called with close = closing(open), and closing() counts the same openers ((,[,{,T_CURLY_OPEN,T_DOLLAR_OPEN_CURLY_BRACES,T_ATTRIBUTE); inside (open, close) the depth never returns to the outer level, so count($brackets) === 1 at a closer is impossible",
-			"priority": 2,
-			"at": "src/Hierarchy/DeclarationScanner.php:554-554"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\DeclarationScanner::skip#4144e2d3da",
@@ -4019,20 +3833,6 @@
 			"at": "src/Hierarchy/Finality.php:366-367"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\HierarchyAnswer::getProductionSubclasses#09b59ed8b6",
-			"class": "dead",
-			"reason": "HierarchyAnswer::getProductionSubclasses() has no caller in src or tests of core, nette or spaghetti (documented public API without a consumer; delete or test as API)",
-			"priority": 2,
-			"at": "src/Hierarchy/HierarchyAnswer.php:108-108"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\HierarchyFactsStore::factsOf#3eb8564258",
-			"class": "dead",
-			"reason": "computed-cache hit needs the same file twice before flush(); the only caller ClassHierarchy::index() runs once per instance (memoized) over the deduplicated ScannedFiles::files(), and the store is an inline argument of that single service",
-			"priority": 2,
-			"at": "src/Hierarchy/HierarchyFactsStore.php:76-76"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\HierarchyFactsStore::flush#729b33fddf",
 			"class": "missing-test",
 			"reason": "flush() removing other stores of the same PHP version: put a stale hierarchy-facts-<PHP_VERSION_ID>-x-y.ser in the dir, let ClassHierarchy build, assert it is gone",
@@ -4041,26 +3841,12 @@
 			"at": "src/Hierarchy/HierarchyFactsStore.php:158-158"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\ScannedFiles::files#3d4a658961",
-			"class": "dead",
-			"reason": "files() memo hit needs a second call; the only caller ClassHierarchy::index() is itself memoized and ScannedFiles is a non-autowired service used only by orisai.trace.classHierarchy",
-			"priority": 3,
-			"at": "src/Hierarchy/ScannedFiles.php:111-111"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Hierarchy\\ScannedFiles::walk#64ab3f1399",
-			"class": "dead",
-			"reason": "FilesystemIterator without CURRENT_AS_* flags always yields SplFileInfo; the instanceof check is a type-narrowing guard that cannot fail",
-			"priority": 3,
-			"at": "src/Hierarchy/ScannedFiles.php:163-163"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Hierarchy\\ScannedFiles::walk#64ab3f1399~2",
 			"class": "missing-test",
 			"reason": "walk() skipping a nested directory: a symlinked dir, a nested vendor dir (composer/installed.json) or the tmpDir inside a scanned path",
-			"effort": "S",
 			"priority": 2,
-			"at": "src/Hierarchy/ScannedFiles.php:170-170"
+			"at": "src/Hierarchy/ScannedFiles.php:157-157",
+			"effort": "S"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Includes\\IncludeAnswer::getTargets#5baf495130",
@@ -4167,27 +3953,6 @@
 			"at": "src/Includes/IncludeSite.php:44-44"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Includes\\IncludeSite::getType#872195e4d5",
-			"class": "dead",
-			"reason": "IncludeSite::getType() has no caller in src or tests of core, nette or spaghetti (include-contract getter no resolver reads; delete or test as contract API)",
-			"priority": 3,
-			"at": "src/Includes/IncludeSite.php:50-50"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Includes\\IncludeSite::isOnce#10ca0fd50f",
-			"class": "dead",
-			"reason": "IncludeSite::isOnce() has no caller in any of the three repositories (spaghetti's isOnce() calls are on its own site class)",
-			"priority": 3,
-			"at": "src/Includes/IncludeSite.php:55-55"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Includes\\IncludeSite::isTopLevel#e47e8bba2d",
-			"class": "dead",
-			"reason": "IncludeSite::isTopLevel() has no caller in any of the three repositories",
-			"priority": 3,
-			"at": "src/Includes/IncludeSite.php:60-60"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Ir\\Operation::mayThrow#6ef524ade6",
 			"class": "missing-test",
 			"reason": "an include inside a try within a split statement (`try { $x = f(include 'a.php'); }`)",
@@ -4242,13 +4007,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Model/BodyModelRegistry.php:72-72"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Model\\ModelVocabulary::of#71f922b786",
-			"class": "dead",
-			"reason": "only caller Composer::functionCall() returns earlier when the name is no Name",
-			"priority": 2,
-			"at": "src/Model/ModelVocabulary.php:31-31"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Model\\ModelVocabulary::of#dedbcb293d",
@@ -4475,13 +4233,6 @@
 			"at": "src/Summary/SummaryBuilder.php:580-580"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::issetOf#d1f4284ffa",
-			"class": "dead",
-			"reason": "Only callers: calls() with Isset_->vars (PHP grammar requires at least one var) and the recursion guarded by `$vars !== []`, so array_shift() never returns null",
-			"priority": 2,
-			"at": "src/Summary/SummaryBuilder.php:993-993"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::listed#7bfc757367",
 			"class": "missing-test",
 			"reason": "A list assignment with a skipped item, `[, $b] = $pair;`",
@@ -4626,13 +4377,6 @@
 			"at": "src/Support/ClassLikeDeclarations.php:72-72"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Support\\ClassLikeDeclarations::previousMeaningful#b9e2afaed2",
-			"class": "dead",
-			"reason": "Only input is token_get_all() of a file (TokenFactsStore::factsOf): token 0 is always T_OPEN_TAG or T_INLINE_HTML, never whitespace or T_CLASS, so the backward scan always returns a token",
-			"priority": 2,
-			"at": "src/Support/ClassLikeDeclarations.php:145-145"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Support\\ForkedRunner::canFork#185cc943d3",
 			"class": "missing-test",
 			"reason": "Needs seam: a PHP 8 subprocess with -d disable_functions=pcntl_fork (disabled functions are removed, function_exists() false) asking getWorkers()",
@@ -4655,13 +4399,6 @@
 			"effort": "M",
 			"priority": 1,
 			"at": "src/Support/OpenQuestions.php:499-499"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\OpenQuestions::leave#39fd48377b",
-			"class": "dead",
-			"reason": "Every caller (QuestionMemo::rememberOnce, nette ScopeValueTyper, TracedFormShapes, TracedComponentChildren, ResolvedAppendStore) calls leave() only after its own enter()/enterGuard(), so the stack is never empty",
-			"priority": 1,
-			"at": "src/Support/OpenQuestions.php:177-177"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\OpenQuestions::reuse#6a2bd311ec",
@@ -4694,13 +4431,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Support/PhpstanConfigSalt.php:245-245"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\PhpstanConfigSalt::mentionedRuntimeOnlySymbols#617c347134",
-			"class": "dead",
-			"reason": "PHPStan's parametersSchema declares `paths: listOf(string())`, so a non-string entry of %paths% cannot reach the container",
-			"priority": 1,
-			"at": "src/Support/PhpstanConfigSalt.php:196-196"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\PhpstanConfigSalt::mentionedRuntimeOnlySymbols#bf2d434ace",
@@ -4807,13 +4537,6 @@
 			"at": "src/Support/SourceTreeDigest.php:27-27"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Support\\SpawnedContainer::fromArray#b48de8b8cd",
-			"class": "dead",
-			"reason": "Only caller is SpawnedRunner::work() with the share written by SpawnedRunner::run(), which always stores toArray() (arguments array + digest string); a share that fails to parse is stopped earlier at work():340",
-			"priority": 3,
-			"at": "src/Support/SpawnedContainer.php:89-89"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Support\\SpawnedJobs::print#e92f5de27c",
 			"class": "missing-test",
 			"reason": "A plain `phpstan diagnose` (no share ini setting): print() returns without working",
@@ -4844,20 +4567,6 @@
 			"effort": "M",
 			"priority": 2,
 			"at": "src/Support/SpawnedRunner.php:405-408"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::work#1bc65d95ee",
-			"class": "dead",
-			"reason": "The share's class is written only by run() as get_class() of its SpawnedJob argument, so is_a(SpawnedJob) always holds",
-			"priority": 3,
-			"at": "src/Support/SpawnedRunner.php:351-351"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::work#1bc65d95ee~2",
-			"class": "dead",
-			"reason": "The service comes from findServiceNamesByType($class) with $class verified as a SpawnedJob subtype just above, so the instance is always a SpawnedJob",
-			"priority": 3,
-			"at": "src/Support/SpawnedRunner.php:361-361"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::work#327fb1927f",

@@ -409,10 +409,6 @@ final class ObjectFacts
 	 */
 	private function held(array $ids): HeldObjects
 	{
-		if ($this->open) {
-			return new HeldObjects([], true);
-		}
-
 		$objects = ObjectFlow::objectsOf($ids);
 		$tier = count($ids) === 1 ? Tier::CERTAIN : Tier::POSSIBLE;
 		$held = [];

@@ -94,14 +94,6 @@ final class HierarchyAnswer
 	}
 
 	/**
-	 * @return list<Subclass>
-	 */
-	public function getProductionSubclasses(): array
-	{
-		return $this->production;
-	}
-
-	/**
 	 * Subclasses declared in test code: hand-written test doubles.
 	 *
 	 * @return list<Subclass>

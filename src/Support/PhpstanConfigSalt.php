@@ -17,6 +17,7 @@ use function array_shift;
 use function array_slice;
 use function array_unique;
 use function array_values;
+use function assert;
 use function count;
 use function is_array;
 use function is_dir;
@@ -189,9 +190,7 @@ final class PhpstanConfigSalt
 
 		$files = [];
 		foreach ($this->container->getParameter('paths') as $path) {
-			if (!is_string($path)) {
-				continue;
-			}
+			assert(is_string($path));
 
 			if (is_file($path)) {
 				$files[] = $path;

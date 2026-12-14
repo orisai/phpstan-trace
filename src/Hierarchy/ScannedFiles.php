@@ -7,6 +7,7 @@ use PHPStan\File\FileExcluder;
 use SplFileInfo;
 use UnexpectedValueException;
 use function array_keys;
+use function assert;
 use function dirname;
 use function in_array;
 use function is_dir;
@@ -39,9 +40,6 @@ final class ScannedFiles
 
 	/** @var list<string> */
 	private array $skipped;
-
-	/** @var list<string>|null */
-	private ?array $files = null;
 
 	private int $listedDirectories = 0;
 
@@ -105,10 +103,6 @@ final class ScannedFiles
 	 */
 	public function files(): array
 	{
-		if ($this->files !== null) {
-			return $this->files;
-		}
-
 		$files = [];
 		foreach ($this->paths as $path) {
 			$real = realpath($path);
@@ -135,7 +129,7 @@ final class ScannedFiles
 
 		ksort($files, SORT_STRING);
 
-		return $this->files = array_keys($files);
+		return array_keys($files);
 	}
 
 	public function listedDirectories(): int
@@ -157,9 +151,7 @@ final class ScannedFiles
 		}
 
 		foreach ($entries as $entry) {
-			if (!$entry instanceof SplFileInfo) {
-				continue;
-			}
+			assert($entry instanceof SplFileInfo);
 
 			$path = $entry->getPathname();
 			$walkedPath = $walked . DIRECTORY_SEPARATOR . $entry->getFilename();

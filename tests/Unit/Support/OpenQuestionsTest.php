@@ -21,6 +21,11 @@ final class OpenQuestionsTest extends BaseTestCase
 		self::assertFalse($questions->ask('a'));
 	}
 
+	public function testLeavingWithoutAFrameSettlesNothing(): void
+	{
+		self::assertSame([true, []], (new OpenQuestions())->leave());
+	}
+
 	/**
 	 * @return iterable<string, array{list<string>}>
 	 */

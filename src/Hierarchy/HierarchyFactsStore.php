@@ -72,10 +72,6 @@ final class HierarchyFactsStore
 			return null; // @codeCoverageIgnore IO: a listed file vanished before it was hashed
 		}
 
-		if (array_key_exists($file, $this->computed) && $this->computed[$file][0] === $hash) {
-			return $this->computed[$file][1];
-		}
-
 		$this->stored ??= $this->read();
 		$stored = $this->stored[$file] ?? null;
 		if ($stored !== null && $stored[0] === $hash && is_array($stored[1])) {

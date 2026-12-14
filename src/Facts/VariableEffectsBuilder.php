@@ -93,6 +93,7 @@ use function array_map;
 use function array_pop;
 use function array_slice;
 use function array_splice;
+use function assert;
 use function count;
 use function in_array;
 use function is_array;
@@ -611,17 +612,13 @@ final class VariableEffectsBuilder
 	 *
 	 * @param array<Node> $nodes
 	 */
-	private function part(Node $node, array $nodes, ?Expr $first = null): void
+	private function part(Node $node, array $nodes): void
 	{
 		$id = spl_object_id($node);
 		$from = count($this->effects);
 		$closures = count($this->closures);
 		$this->entries[$id] = $this->at();
 		$this->note($node);
-		if ($first !== null) {
-			$this->walk($first);
-		}
-
 		foreach ($nodes as $inner) {
 			$this->walk($inner);
 		}
@@ -881,12 +878,7 @@ final class VariableEffectsBuilder
 
 		if ($stmt instanceof Global_) {
 			foreach ($stmt->vars as $var) {
-				if (!$var instanceof Variable) {
-					$this->walk($var);
-
-					continue;
-				}
-
+				assert($var instanceof Variable);
 				$this->note($var);
 
 				if (!is_string($var->name)) {
@@ -2342,9 +2334,7 @@ final class VariableEffectsBuilder
 		}
 
 		foreach ($params as $position => $param) {
-			if (!$param->var instanceof Variable || !is_string($param->var->name)) {
-				continue;
-			}
+			assert($param->var instanceof Variable && is_string($param->var->name));
 
 			$certain = $index === null || $index === $position || ($param->variadic && $index >= $position);
 			if (!$certain && $index !== -1) {

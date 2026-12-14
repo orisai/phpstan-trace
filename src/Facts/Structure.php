@@ -171,10 +171,7 @@ final class Structure
 
 	private function holds(int $index, Node $node): bool
 	{
-		$statement = $this->statements[$index][0] ?? null;
-		if ($statement === null) {
-			return false;
-		}
+		$statement = $this->statements[$index][0];
 
 		return $statement === $node
 			|| ($statement->getStartFilePos() <= $node->getStartFilePos()

@@ -768,10 +768,9 @@ final class Composer
 				$flow = $this->tryNode($node, $frame, $states);
 			} elseif ($node instanceof PropertyAccess) {
 				$flow = $this->propertyAccess($node, $frame, $states);
-			} elseif ($node instanceof MagicCall) {
-				$flow = $this->magicCall($node, $frame, $states);
 			} else {
-				continue;
+				assert($node instanceof MagicCall);
+				$flow = $this->magicCall($node, $frame, $states);
 			}
 
 			$out->absorbExits($flow, $reason);
@@ -1731,10 +1730,7 @@ final class Composer
 	private function propertyAccess(PropertyAccess $node, Frame $frame, array $states): Flow
 	{
 		$fetch = $node->getFetch();
-		if (!$fetch->name instanceof Identifier) {
-			return Flow::of($states);
-		}
-
+		assert($fetch->name instanceof Identifier);
 		$kind = $node->isWrite() ? 'set' : 'get';
 		// a hook ran at the isset test before the read of a set property, and unsetting a hooked property fails
 		$hooked = $node->getKind() !== PropertyAccess::READ_SET && $node->getKind() !== PropertyAccess::UNSET;
@@ -2152,10 +2148,7 @@ final class Composer
 	private function thrownAt(array $operations, Frame $frame, PathState $state): ?array
 	{
 		$hooks = $this->hooks;
-		if (!$hooks instanceof TerminatingOperations) {
-			return null;
-		}
-
+		assert($hooks instanceof TerminatingOperations);
 		foreach ($operations as $operation) {
 			$thrown = $hooks->throwsAt($operation, $frame, $state);
 			if ($thrown !== null) {
@@ -2708,10 +2701,7 @@ final class Composer
 			}
 
 			foreach ($node->params as $param) {
-				if (!$param->var instanceof Variable || !is_string($param->var->name)) {
-					continue;
-				}
-
+				assert($param->var instanceof Variable && is_string($param->var->name));
 				$argument = $frame->boundParameter($param->var->name, $param->byRef);
 				if ($argument === null || $argument[1] !== $caller) {
 					continue;
@@ -3109,7 +3099,7 @@ final class Composer
 			return $this->cloneWith($call, $frame, $states);
 		}
 
-		$word = ModelVocabulary::of($call);
+		$word = ModelVocabulary::of($call->name);
 		if ($word !== null) {
 			return $this->opaque(
 				$call,

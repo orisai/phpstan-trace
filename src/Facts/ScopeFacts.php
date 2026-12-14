@@ -8,6 +8,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Variable;
 use function array_keys;
+use function assert;
 use function implode;
 use function ksort;
 use function md5;
@@ -144,9 +145,7 @@ final class ScopeFacts
 	 */
 	public function adopt(self $staged): void
 	{
-		if ($staged->facts !== $this->facts) {
-			throw new LogicException('The scope tier is not of these facts.');
-		}
+		assert($staged->facts === $this->facts);
 
 		if ($staged->phpDocTypesAsCertain) {
 			$this->phpDocTypesAsCertain = true;

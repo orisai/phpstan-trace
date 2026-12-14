@@ -56,6 +56,7 @@ use PHPStan\Type\StaticType;
 use PHPStan\Type\ThisType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function assert;
 use function count;
 use function end;
 
@@ -547,10 +548,7 @@ final class ScopeFeed
 			return true;
 		}
 
-		if (!$node instanceof MethodCall && !$node instanceof NullsafeMethodCall && !$node instanceof StaticCall) {
-			return null;
-		}
-
+		assert($node instanceof MethodCall || $node instanceof NullsafeMethodCall || $node instanceof StaticCall);
 		$receiver = $node instanceof StaticCall ? $node->class : $node->var;
 
 		return $this->closedFinal($scope->getType($receiver)->getObjectClassReflections(), $callee->getName(), $scope);

@@ -14,6 +14,7 @@ use Throwable;
 use function array_key_exists;
 use function array_map;
 use function array_slice;
+use function assert;
 use function count;
 use function defined;
 use function explode;
@@ -30,7 +31,6 @@ use function getmypid;
 use function implode;
 use function in_array;
 use function ini_get;
-use function is_a;
 use function is_array;
 use function is_dir;
 use function is_file;
@@ -340,23 +340,18 @@ final class SpawnedRunner
 		/** @var list<string> $jobs */
 		$jobs = $data['jobs'] ?? [];
 		$result = $data['result'];
+		/** @var class-string<SpawnedJob> $class */
 		$class = $data['class'];
 		try {
 			$container = SpawnedContainer::fromArray(is_array($data['container'] ?? null) ? $data['container'] : [])
 				->boot($container);
-			if (!is_a($class, SpawnedJob::class, true)) {
-				throw new RuntimeException(sprintf('%s is no %s.', $class, SpawnedJob::class));
-			}
-
 			$names = $container->findServiceNamesByType($class);
 			if (count($names) !== 1) {
 				throw new RuntimeException(sprintf('%d services of %s, not one.', count($names), $class));
 			}
 
 			$job = $container->getService($names[0]);
-			if (!$job instanceof SpawnedJob) {
-				throw new RuntimeException(sprintf('%s is no %s.', $class, SpawnedJob::class));
-			}
+			assert($job instanceof SpawnedJob); // @codeCoverageIgnore the subprocess's OPcache optimizer drops it
 
 			$results = [];
 			foreach ($jobs as $name) {

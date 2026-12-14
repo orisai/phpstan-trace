@@ -43,6 +43,7 @@ use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Foreach_;
 use PhpParser\Node\Stmt\Return_;
 use function array_key_first;
+use function assert;
 use function count;
 use function in_array;
 use function is_string;
@@ -211,12 +212,8 @@ final class ObjectFlow
 				return new ObjectFacts($this->flow, [], [], [], [], true);
 			}
 
-			$state = $in[$block] ?? null;
-			if ($state === null) {
-				continue;
-			}
-
-			foreach ($this->transfer($block, $state) as [$successor, $out]) {
+			assert(isset($in[$block]));
+			foreach ($this->transfer($block, $in[$block]) as [$successor, $out]) {
 				$known = $in[$successor] ?? null;
 				$joined = $known === null ? $out : self::join($known, $out);
 				// @phpstan-ignore notEqual.notAllowed (sets compare as sets, whatever their order)
@@ -379,10 +376,6 @@ final class ObjectFlow
 	{
 		if ($index <= ControlFlow::OPERATION) {
 			return $this->operation($this->graph['operations'][ControlFlow::OPERATION - $index], $state);
-		}
-
-		if ($index < 0) {
-			return true;
 		}
 
 		$effect = $this->effects[$index];
@@ -1615,10 +1608,7 @@ final class ObjectFlow
 
 		if ($expr instanceof Closure) {
 			foreach ($expr->uses as $use) {
-				if (!is_string($use->var->name)) {
-					continue;
-				}
-
+				assert(is_string($use->var->name));
 				if ($use->byRef) {
 					$state['k'][$closure][$use->var->name] = true;
 				} else {

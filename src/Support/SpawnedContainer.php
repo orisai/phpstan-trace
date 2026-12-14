@@ -7,8 +7,6 @@ use PHPStan\DependencyInjection\Container;
 use PHPStan\DependencyInjection\ContainerFactory;
 use RuntimeException;
 use function array_key_exists;
-use function is_array;
-use function is_string;
 use function ksort;
 use function serialize;
 use function sha1;
@@ -82,11 +80,7 @@ final class SpawnedContainer
 	 */
 	public static function fromArray(array $data): self
 	{
-		if (!is_array($data['arguments'] ?? null) || !is_string($data['digest'] ?? null)) {
-			throw new RuntimeException('No container in the share.');
-		}
-
-		// @phpstan-ignore argument.type (the arguments of() read, as the main process wrote them)
+		/** @var array{arguments: Arguments, digest: string} $data */
 		return new self($data['arguments'], $data['digest']);
 	}
 

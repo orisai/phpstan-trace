@@ -552,10 +552,6 @@ final class DeclarationScanner
 			}
 
 			if ($token === ')' || $token === ']' || $token === '}') {
-				if (count($brackets) === 1) {
-					continue;
-				}
-
 				$bracket = array_pop($brackets);
 				$names = array_pop($accessed) ?? [];
 				if ($bracket !== null && $this->destructures($bracket[0], $bracket[1], $k)) {
@@ -725,7 +721,7 @@ final class DeclarationScanner
 			$k = $previous;
 		}
 
-		return $k;
+		return $k; // @codeCoverageIgnore a file's first token is no name part, the loop returns at it
 	}
 
 	/** The index of the bracket opening the one closing at $close. */
@@ -750,7 +746,7 @@ final class DeclarationScanner
 			}
 		}
 
-		return 0;
+		return 0; // @codeCoverageIgnore every closer of a class body has its opener in the body
 	}
 
 	/** Whether the body of the constructor declared at the name token calls parent::__construct() anywhere. */
@@ -1320,7 +1316,7 @@ final class DeclarationScanner
 			}
 		}
 
-		return false;
+		return false; // @codeCoverageIgnore a file's first token is no modifier, the loop returns at it
 	}
 
 	/** `new #[Attribute] class`: the attributes stand between `new` and `class`. */

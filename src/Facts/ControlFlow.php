@@ -734,16 +734,6 @@ final class ControlFlow
 	}
 
 	/**
-	 * @return list<int>
-	 *
-	 * @internal
-	 */
-	public function positionsOfEffect(int $index): array
-	{
-		return $this->happens[$index] ?? [];
-	}
-
-	/**
 	 * @return list<StoppingPoint>
 	 */
 	public function stoppingPoints(): array
@@ -983,10 +973,6 @@ final class ControlFlow
 				$state[$index] = true;
 			}
 
-			return;
-		}
-
-		if ($index < 0) {
 			return;
 		}
 

@@ -2,7 +2,6 @@
 
 namespace OriPhpstan\Trace\Model;
 
-use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Name;
 use function in_array;
 use function ltrim;
@@ -21,18 +20,14 @@ final class ModelVocabulary
 	private const WORDS = [self::MAYBE, self::ANY_NAME, self::UNREAD];
 
 	/**
-	 * The word the call says, null for any other call.
+	 * The word a call of the function name says, null for any other name.
 	 *
 	 * @return self::MAYBE|self::ANY_NAME|self::UNREAD|null
 	 */
-	public static function of(FuncCall $call): ?string
+	public static function of(Name $called): ?string
 	{
-		if (!$call->name instanceof Name) {
-			return null;
-		}
-
-		$namespaced = $call->name->getAttribute('namespacedName');
-		foreach ([$namespaced instanceof Name ? $namespaced->toString() : null, $call->name->toString()] as $name) {
+		$namespaced = $called->getAttribute('namespacedName');
+		foreach ([$namespaced instanceof Name ? $namespaced->toString() : null, $called->toString()] as $name) {
 			$word = $name === null ? null : strtolower(ltrim($name, '\\'));
 			if ($word !== null && in_array($word, self::WORDS, true)) {
 				return $word;
