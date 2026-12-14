@@ -15,6 +15,11 @@ against. A new PHPStan feature is used by raising the floor, not by a runtime ve
 These are not `@api`; on a new PHPStan version check each still exists with the same signature:
 
 - `VariableAssignNode` (`Facts\WriteBackAdapter`);
+- in `Facts\NodeScopeWalk`: `NodeScopeResolver::processFileNodes()`, `processStmtNodesInternal()`,
+  `suspendNodeGatherers()` and `restoreNodeGatherers()`; `MutatingScope::toWalkScope()`, `enterTrait()`,
+  `pushExpressionResultStorage()` and `popExpressionResultStorage()`; `ExpressionResultStorage`;
+  `DependencyResolver::resolveFileDependencies()` and its `ResolvedDependencies` (`getClassReflections()`,
+  `getFileDependencies()`, `getUsedTraitFileDependencies()`);
 - `BootstrapFilesRunner::mergeNewAutoloadFunctions()`;
 - `PathRoutingParser`;
 - `CpuCoreCounter`;
