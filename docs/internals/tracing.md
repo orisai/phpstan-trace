@@ -579,7 +579,7 @@ members are the modelled class's), its parameters bound to the call's arguments,
 Everything else is unchanged: every domain's hooks see the model's statements as they would see the body's, nothing
 domain-specific is in the contract, and a model's calls are traced or modelled again. A model matches the method the
 modelled class declares, so a subclass inheriting it runs it and a subclass overriding it runs its own body, unless
-the model's method has `@trace-model-overrides`. A model stands in for the body it replaces and carries that body's
+the model's method has `@orisai-trace-model-overrides`. A model stands in for the body it replaces and carries that body's
 standing: the frame of a model keeps the modelled body's file as its standing
 (`Frame::getStandingFile()`, inherited by a closure written in the model), which decides the budget and every
 first-party judgement a hook makes of the frame (the forms domain types a written value only in first-party code), so

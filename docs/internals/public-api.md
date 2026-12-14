@@ -33,6 +33,9 @@ or a behaviour is removed or renamed outright, without an alias or a deprecated 
 - **The core's keys are `orisai.trace.*`**: services, tags, options, result-cache meta keys, the `traceDump` rule
   identifier and the store directories (`%tmpDir%/orisai-trace/…`). A dependent has keys of its own
   (`orisai.nette.*`, `orisai.spaghetti.*`).
+- **A package's PHPDoc tags are prefixed `orisai-<package>-`** like its keys (the core's
+  `@orisai-trace-model-overrides`), each with one spelling: PHPStan reports a `@phpstan-*` tag outside its own list as
+  unknown, and a prefix of the package's own collides neither with a future standard tag nor with another package's.
 - **The model words and `dumpTrace()`** live in `OriPhpstan\Trace\Model` and `OriPhpstan\Trace\Testing`.
 - **The core validates its own options** (`TraceConfiguration`), never through a dependent's configuration class.
 - **The first-party code and the project type** are no options of the core: the configured `paths` and PHPStan's

@@ -13,8 +13,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   with the hooks through which an extension says what matters for its domain (`Compose\TraceHooks`,
   `Compose\ConditionOutcomes`, `Compose\PositionEffects`)
 - Method summaries (`Summary\MethodSummaries`), one shared rich parse per file (`Parse\SharedRichParser`), body models
-  (`Model\BodyModels`), include resolvers (`Includes\IncludeResolver`) and the debugging function
-  `OriPhpstan\Trace\Testing\dumpTrace()`
+  (`Model\BodyModels`; `@orisai-trace-model-overrides` makes a model run for an overriding method too), include
+  resolvers (`Includes\IncludeResolver`) and the debugging function `OriPhpstan\Trace\Testing\dumpTrace()`
 - Facts of a body: variable effects (`Facts\VariableEffects`), control flow (`Facts\ControlFlow`), statement structure
   (`Facts\Structure`) and object identity (`Facts\ObjectFacts`), with what a consumer knows of a call entering as
   `Facts\Assumptions` and `Facts\CallEffect`

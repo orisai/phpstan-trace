@@ -244,7 +244,7 @@ final class MethodSummaries
 			if (
 				$node->name->toLowerString() === strtolower($methodName)
 				&& $node->stmts !== null
-				&& (!$override || strpos((string) $node->getDocComment(), '@trace-model-overrides') !== false)
+				&& (!$override || strpos((string) $node->getDocComment(), '@orisai-trace-model-overrides') !== false)
 			) {
 				return [$file, $node];
 			}

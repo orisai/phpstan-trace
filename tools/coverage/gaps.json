@@ -4244,46 +4244,6 @@
 			"at": "src/Model/BodyModelRegistry.php:72-72"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Model\\BodyModelRegistry::fileOf#4c37452741",
-			"class": "missing-test",
-			"reason": "MethodSummaries/registry test: fileOf() with a FileBodyModels source (public API, nette uses it)",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Model/BodyModelRegistry.php:40-40"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Model\\BodyModelRegistry::modelled#172077afde",
-			"class": "missing-test",
-			"reason": "modelled() asked twice (memo)",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Model/BodyModelRegistry.php:86-86"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Model\\BodyModelRegistry::modelled#c22bf4e542",
-			"class": "missing-test",
-			"reason": "a registry with a FileBodyModels source, traceInFull false",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Model/BodyModelRegistry.php:92-93"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Model\\FileBodyModels::__construct#b8a4e1332c",
-			"class": "missing-test",
-			"reason": "a test constructing FileBodyModels (configured by nette's vocabulary.neon)",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Model/FileBodyModels.php:17-17"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Model\\FileBodyModels::modelFiles#26b9bbd477",
-			"class": "missing-test",
-			"reason": "a test reading FileBodyModels::modelFiles() through the registry",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Model/FileBodyModels.php:22-22"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Model\\ModelVocabulary::of#71f922b786",
 			"class": "dead",
 			"reason": "only caller Composer::functionCall() returns earlier when the name is no Name",
@@ -4369,30 +4329,6 @@
 			"effort": "M",
 			"priority": 2,
 			"at": "src/Summary/MethodSummaries.php:386-394"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::methodNodesByLine#e4ce1ef5b4",
-			"class": "missing-test",
-			"reason": "Cache hit only via modelIn() reading an already indexed model file: MethodSummaries with a BodyModelRegistry (as extension.neon wires it) tracing two modelled methods of one model file",
-			"effort": "M",
-			"priority": 2,
-			"at": "src/Summary/MethodSummaries.php:130-130"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::modelIn#6db86fae88",
-			"class": "missing-test",
-			"reason": "Same test as modelOf(): a registry with a model file, a model for the declaring class and an @trace-model-overrides model on an ancestor (and one without the tag that must be skipped)",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Summary/MethodSummaries.php:234-249"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::modelOf#b5d8ad126e",
-			"class": "missing-test",
-			"reason": "Core tests build MethodSummaries without models; a Composer test with MethodSummaries(models: BodyModelRegistry) tracing a call into a modelled method, plus a subclass whose ancestor's model carries @trace-model-overrides, reaches it (nette suites do)",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Summary/MethodSummaries.php:215-226"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::parse#c204c3b7a9",
