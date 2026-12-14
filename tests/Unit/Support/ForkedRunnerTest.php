@@ -11,18 +11,38 @@ use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function array_keys;
 use function array_unique;
 use function array_values;
+use function dirname;
+use function explode;
+use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function getmypid;
 use function ini_get;
 use function min;
+use function mkdir;
 use function posix_kill;
 use function preg_quote;
+use function proc_close;
+use function proc_open;
 use function range;
+use function stream_get_contents;
+use function trim;
+use function var_export;
+use const PHP_BINARY;
 use const SIGKILL;
 
 final class ForkedRunnerTest extends PHPStanTestCase
 {
+
+	private const HookedProcess = <<<'PHP'
+<?php
+[, $autoload, $directory] = $argv;
+require $autoload;
+$cores = (new ReflectionClass(\PHPStan\Process\CpuCoreCounter::class))->newInstanceWithoutConstructor();
+$runner = new \OriPhpstan\Trace\Support\ForkedRunner(3, 'auto', $cores, $directory, 'test');
+$runner->run(['job1', 'job2', 'job3', 'job4', 'job5', 'job6'], static fn (string $job): string => $job, 3);
+echo getmypid(), ' ', $runner->getForks(), "\n";
+PHP;
 
 	private string $directory;
 
@@ -218,6 +238,40 @@ final class ForkedRunnerTest extends PHPStanTestCase
 		self::assertSame(12, $runner->getRedone());
 		self::assertCount(4, $runner->getWorkerFailures());
 		self::assertCount(1, $this->notices, 'a failure is reported once per runner');
+	}
+
+	public function testEachWorkerCallsTheExitHookOnceBeforeItKillsItself(): void
+	{
+		mkdir($this->directory);
+		$log = $this->directory . '/hook.log';
+		$prepend = $this->directory . '/hook.php';
+		$script = $this->directory . '/process.php';
+		file_put_contents($script, self::HookedProcess);
+		file_put_contents($prepend, '<?php function orisai_trace_before_forked_exit(): void { file_put_contents('
+			. var_export($log, true) . ', getmypid() . "\\n", FILE_APPEND); }');
+
+		$process = proc_open(
+			[
+				PHP_BINARY,
+				'-d',
+				'auto_prepend_file=' . $prepend,
+				$script,
+				dirname(__DIR__, 2) . '/bootstrap.php',
+				$this->directory . '/runner',
+			],
+			[1 => ['pipe', 'w']],
+			$pipes,
+		);
+		self::assertNotFalse($process);
+		$output = (string) stream_get_contents($pipes[1]);
+		self::assertSame(0, proc_close($process));
+
+		[$main, $forks] = explode(' ', trim($output));
+		$called = explode("\n", trim((string) file_get_contents($log)));
+		self::assertSame('3', $forks);
+		self::assertCount(3, $called);
+		self::assertCount(3, array_unique($called));
+		self::assertNotContains($main, $called);
 	}
 
 	private function runner(int $workers): ForkedRunner

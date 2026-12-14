@@ -86,8 +86,12 @@ When it is red:
 - `prepend.php` records in every process where `COVERAGE_PARTS_DIR` names a directory: PHPUnit's workers, spawned
   PHPStan processes, their workers, the core's `SpawnedRunner` subprocesses and fixture scripts.
 - Each process writes one part, `<pid>-<random>.part`, from a shutdown function registered before any other code runs.
-- A process that ends without running shutdown functions records nothing: `SIGKILL` (the core's `ForkedRunner`
-  workers), a process started with `-n` or with a cleared environment.
+- A worker of the core's `ForkedRunner` ends with `SIGKILL`, without shutdown functions; right before the kill it calls
+  `orisai_trace_before_forked_exit()` when that function exists, and `prepend.php` defines it to write the worker's
+  part. The function is a seam of the test tooling, no API: nothing else defines it, and without it the kill is
+  unchanged. Its name is the core's, as the dependents' copies of the tool define the same function.
+- A process that ends without running shutdown functions otherwise records nothing: a process killed from outside, one
+  started with `-n` or with a cleared environment.
 - `tools/coverage/collect.php` unites the parts of a run and fails on an unreadable part or when no PHPStan process
   recorded a line.
 - PHPUnit's own coverage driver is not used, as it clears pcov's data between tests.

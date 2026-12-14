@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - `make tests` loads the turbo extension, where PHPStan ships it, by ini instead of PHPStan's restart
   (`tools/tests/run.php`)
-- `make coverage` records every PHP process of the tests; the weekly `Coverage` workflow and `make coverage-check` fail
-  on uncovered code of `src/` that is neither marked untestable nor in the backlog `tools/coverage/gaps.json`
-  ([coverage-gaps.md](docs/internals/coverage-gaps.md))
+- `make coverage` records every PHP process of the tests, the workers `ForkedRunner` forks included; the weekly
+  `Coverage` workflow and `make coverage-check` fail on uncovered code of `src/` that is neither marked untestable nor
+  in the backlog `tools/coverage/gaps.json` ([coverage-gaps.md](docs/internals/coverage-gaps.md))
 - `make gates` records the results of every CI check per tree ([gates.md](docs/internals/gates.md))

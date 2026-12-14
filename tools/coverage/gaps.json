@@ -4705,14 +4705,6 @@
 			"at": "src/Support/ForkedRunner.php:261-261"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Support\\ForkedRunner::getWorkers#dbfd40ce27",
-			"class": "missing-test",
-			"reason": "inWorker arm runs only in a forked child (testAWorkerForksNoWorkersOfItsOwn); needs seam: the !canFork() arm in a PHP 8 subprocess started with -d disable_functions=pcntl_fork",
-			"effort": "M",
-			"priority": 2,
-			"at": "src/Support/ForkedRunner.php:111-111"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Support\\ForkedRunner::reportFailures#dff7c60fb2",
 			"class": "missing-test",
 			"reason": "ForkedRunnerTest::runner() always sets notifyWith(); a fault-injection case without a notifier, capturing STDERR",

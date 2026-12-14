@@ -285,14 +285,14 @@ final class ForkedRunner
 			$results[$job] = $work($job);
 		}
 
-		return $results; // @codeCoverageIgnore forked worker only
+		return $results;
 	}
 
 	private static function take(string $counter): int
 	{
 		$handle = fopen($counter, 'c+');
 		if ($handle === false) {
-			throw new RuntimeException(sprintf('Cannot open %s.', $counter)); // @codeCoverageIgnore forked worker only
+			throw new RuntimeException(sprintf('Cannot open %s.', $counter)); // @codeCoverageIgnore IO: no counter file
 		}
 
 		try {
@@ -328,11 +328,10 @@ final class ForkedRunner
 			$work = static function (string $job) use ($work, $fault, $index, $resultFile) {
 				$fault($job, $index, $resultFile);
 
-				return $work($job); // @codeCoverageIgnore forked worker only
+				return $work($job);
 			};
 		}
 
-		// @codeCoverageIgnoreStart forked worker only
 		try {
 			$data = ['results' => self::drain($jobs, $work, $counter)];
 		} catch (Throwable $e) {
@@ -350,7 +349,12 @@ final class ForkedRunner
 			@rename($temporary, $resultFile);
 		}
 
+		if (function_exists('orisai_trace_before_forked_exit')) {
+			orisai_trace_before_forked_exit();
+		}
+
 		// Ends the copy of the main process without its shutdown functions and destructors.
+		// @codeCoverageIgnoreStart runs after the coverage hook recorded the worker
 		posix_kill((int) getmypid(), SIGKILL);
 
 		exit(1);
