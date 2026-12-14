@@ -224,7 +224,7 @@ array, a class constant or an enum's cases gave each field optional, because onl
 loop's head was unrolled. The owner's answer, 2026-12-14: "Agreed".
 
 - **The domain answers the items, the core unrolls** (`TraceHooks::iteratedItems()`): nothing domain-specific in the
-  core; it asks for the items of any iterated expression but a literal, and the domain knows them scope-free (a class
+  core; it asks for the items of any iterated expression but a literal of literal keys (`[...$a, ...$b]` is asked), and the domain knows them scope-free (a class
   constant, a local or parameter it can prove holds one array) or by PHPStan's type of the expression at the loop. An
   answer is several arrays where the array may be one of several: the body runs once per item of each, and the paths
   of all arrays join, so an item in every array is run on every path and one in some on some.

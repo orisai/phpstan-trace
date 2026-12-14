@@ -1300,7 +1300,7 @@ final class SummaryBuilder
 		$items = null;
 		if ($stmt->expr instanceof Array_) {
 			$items = Unrolling::literalItems($stmt->expr);
-			if ($items === null || count($items) > Unrolling::MAX_ITEMS) {
+			if ($items !== null && count($items) > Unrolling::MAX_ITEMS) {
 				return null;
 			}
 		}

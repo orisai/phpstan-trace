@@ -299,7 +299,7 @@ the traced object or a receiver of a known class runs the join of the implementa
 
 Added 2026-12-14 (a foreach over known items unrolled, [design-rulings.md](design-rulings.md#a-foreach-over-known-items-runs-once-per-item-owner-confirmed-2026-12-14)):
 `Compose\TraceHooks::iteratedItems(Expr $expr, Frame $frame): ?array` (the items, key and value, of each array a
-foreach over anything but a literal may iterate, `list<list<array{Expr, Expr|null}>>`, null when unknown);
+foreach over anything but a literal of literal keys may iterate (one with an unpacked item included), `list<list<array{Expr, Expr|null}>>`, null when unknown);
 `Frame::withBoundLocals()` takes null for a local bound to nothing; internal `Ir\Unrolling` (replacing the array
 `Ir\Loop::getUnrolled()` returned). Behaviour: a foreach whose body leaves early nowhere and writes no loop variable
 runs its body once per item, in order, of each array the hooks answer (at most `Unrolling::MAX_ITEMS` arrays of at

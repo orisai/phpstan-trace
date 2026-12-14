@@ -237,6 +237,7 @@ final class ComposerTest extends PHPStanTestCase
 			$this->marks('unrolledDestructured'),
 		);
 		self::assertSame([], $this->marks('unrolledNot'));
+		self::assertSame(['bound:a' => 'always', 'bound:b' => 'always'], $this->marks('unrolledUnpacked'));
 	}
 
 	public function testAClosureTheDriverRunsHasItsParametersBoundByPosition(): void
@@ -342,6 +343,10 @@ final class ComposerTest extends PHPStanTestCase
 
 				public function iteratedItems(Expr $expr, Frame $frame): ?array
 				{
+					if ($expr instanceof Array_ && $expr->items !== [] && $expr->items[0]->unpack) {
+						$expr = $expr->items[0]->value;
+					}
+
 					$constant = $expr instanceof ClassConstFetch && $expr->name instanceof Identifier
 						? $expr->name->toString()
 						: null;

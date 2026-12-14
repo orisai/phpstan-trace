@@ -78,7 +78,7 @@ interface TraceHooks
 	public function iterated(Expr $expr, Frame $frame, PathState $state): array;
 
 	// The items, key and value in their order, of each array a foreach over the expression (anything but an array
-	// literal) may iterate wherever the loop is reached, when the hooks know them; null otherwise. The body is then run
+	// literal of literal keys) may iterate wherever the loop is reached, when the hooks know them; null otherwise. The body is then run
 	// once per item of each array, the loop's variables bound to the item's key and value (Frame::boundLocal()), so
 	// only an array known to hold exactly those items may be answered. A key is a literal integer or string, a value an
 	// expression evaluating to the same anywhere in the body (a literal, a class constant, an enum case, an array of

@@ -417,4 +417,11 @@ abstract class ComposerBase
 		}
 	}
 
+	public function unrolledUnpacked(): void
+	{
+		foreach ([...self::KNOWN] as $name) {
+			mark($name . '');
+		}
+	}
+
 }
