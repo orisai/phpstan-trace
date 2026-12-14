@@ -65,8 +65,9 @@ tests-profiles: ## Run all tests with the newest and the lowest dependencies on 
 	make tests PROFILE=lowest
 	make tests PROFILE=php74-lowest
 
-tests-tooling: ## Run the shell tests of the tooling in tools/ (make gates)
+tests-tooling: ## Run the tests of the tooling in tools/: make gates and the test runner
 	tools/gates/tests.sh
+	php tools/tests/tests.php
 
 shellcheck: ## Check the shell scripts in tools/
 	shellcheck --severity=warning tools/gates/*.sh

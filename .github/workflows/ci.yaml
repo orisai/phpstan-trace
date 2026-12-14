@@ -210,6 +210,14 @@ jobs:
           command: "make tests PROFILE=${{ matrix.profile }} PROFILE_PHP=php"
           cache-path: "var/tools/PHPUnit"
 
+      - name: "Upload the output of a failed run"
+        if: "failure()"
+        uses: "actions/upload-artifact@v7"
+        with:
+          name: "Failed run - ${{ github.job }} ${{ strategy.job-index }}"
+          path: "var/tests/failed"
+          if-no-files-found: "ignore"
+
       - name: "Upload logs"
         uses: "actions/upload-artifact@v7"
         with:
