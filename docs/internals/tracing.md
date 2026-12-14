@@ -687,6 +687,33 @@ parameters like a method (`Frame::boundParameter()`); entered from outside (`inv
 `getEntered()` lists the bodies of the traced object entered (a function as `function <name>`), `getReadFiles()` the files
 of every body entered or followed (added to the facts' read set).
 
+### Questions, cycles and provisional answers
+
+A domain answering a question about another body or class (a trace asking for another's answer) asks it through
+`Support\OpenQuestions`, so a cycle of questions ends and no answer depends on which one was asked first:
+
+- A question asked again while it is open, or while another question of its cycle is open, is cut: its asker gets no
+  answer. The questions of a cycle answer each other as cut whichever is asked first; what was computed before the
+  cycle was known is provisional, kept by its store only until no question is open.
+- A frame that is no question (a scope pass) is never cut and records what it consulted. A guard (`guard()`) is no
+  question but has no answer when it re-enters itself with no question asked in between: its cut is its own, it joins
+  no cycle, and what the frames above it computed with it cut is provisional while it is open. Re-entered through a
+  question it runs again, nested, so the question's answer is the same whoever asked first.
+- `lastStorable()`: a value is kept across runs only when it is not provisional and nothing was cut beneath it but the
+  frame's own question. The cuts of a completed cycle beneath it are absorbed by the member answering with them
+  (`absorb()`), with the dependencies of every member.
+- `detached()` computes as if no question were open, the cycles known: a member asked to complete its cycle is answered
+  as where it is asked first.
+- `settling()`: a value that came out provisional with no question open is computed once more, its cycle known by then,
+  so the second computation cuts the members at their first ask and its value is the answer. A computation runs at
+  most twice; a provisional value is kept only within its generation, which ends as the computation leaves the
+  outermost frame.
+- `Support\QuestionMemo` keeps a value for the process only when it was computed with no question cut beneath it, not
+  provisional, and consulting no question cut where it ran; any other only within its generation and where the
+  questions it consulted are cut as they were. Taking a value records into the open frame what computing it recorded:
+  the questions it consulted are asked again (a cut one joins its cycle as a fresh ask would), and a provisional value
+  makes the frame provisional.
+
 ### Recording a trace
 
 `Composer::record(?TraceRecorder)` attaches a `TraceRecorder` next to the `PathObserver` (`observe()`); the default is
