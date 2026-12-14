@@ -127,9 +127,11 @@ final class TokenFactsStore
 		$path = $this->path();
 		$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
 		if (@file_put_contents($temporary, serialize($entries)) === false || !@rename($temporary, $path)) {
-			@unlink($temporary); // @codeCoverageIgnore IO: the store cannot be written
+			// @codeCoverageIgnoreStart IO: the store cannot be written
+			@unlink($temporary);
 
-			return; // @codeCoverageIgnore IO: the store cannot be written
+			return;
+			// @codeCoverageIgnoreEnd
 		}
 
 		$stores = glob($this->directory . '/token-facts-' . PHP_VERSION_ID . '-*.ser');

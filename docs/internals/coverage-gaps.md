@@ -28,14 +28,12 @@ internals; a target only PHPStan reads) is marked where it is, with the reason i
 
 - `return null; // @codeCoverageIgnore <reason>` ignores the line the comment ends.
 - `// @codeCoverageIgnoreStart <reason>` … `// @codeCoverageIgnoreEnd` ignores the lines from the one to the other.
-- `@codeCoverageIgnore <reason>` in the doc comment of a function, method or class ignores all of it.
+- `@codeCoverageIgnore <reason>` in the doc comment of a function, method, class or trait ignores all of it.
 - A mark without a reason fails the check.
-- A file holds at most one `// @codeCoverageIgnoreStart` … `// @codeCoverageIgnoreEnd` pair: php-code-coverage, whose
-  ignored lines the tool adds for the doc comment form, does not recognise a `Start` with a reason and ignores from the
-  first `// @codeCoverageIgnoreEnd` of the file to the last.
 - The gap tool, the clover report and Coveralls count the same lines: the executable lines without the marked ones.
-  php-code-coverage itself reads only the doc comment form and the line forms without a reason, so the tool reads the
-  line forms itself and writes the reports from its own lines.
+  The tool reads every form itself and writes the reports from its own lines: php-code-coverage reads the line forms
+  only without a reason, and after a `// @codeCoverageIgnoreEnd` whose `Start` it did not recognise it ignores
+  everything up to the file's next `End`.
 
 ## The backlog
 

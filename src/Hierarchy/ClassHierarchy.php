@@ -145,9 +145,11 @@ final class ClassHierarchy
 		if (!is_file($path)) {
 			$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
 			if (@file_put_contents($temporary, serialize($index)) === false || !@rename($temporary, $path)) {
-				@unlink($temporary); // @codeCoverageIgnore IO: the snapshot cannot be written
+				// @codeCoverageIgnoreStart IO: the snapshot cannot be written
+				@unlink($temporary);
 
-				return; // @codeCoverageIgnore IO: the snapshot cannot be written
+				return;
+				// @codeCoverageIgnoreEnd
 			}
 
 			$this->snapshotWritten = true;

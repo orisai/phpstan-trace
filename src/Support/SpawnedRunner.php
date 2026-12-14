@@ -276,9 +276,11 @@ final class SpawnedRunner
 					]));
 					$process = $this->spawn($base, $index + 1, $hierarchy);
 					if ($process === null) {
-						@unlink($base . '.jobs'); // @codeCoverageIgnore the OS refuses the process
+						// @codeCoverageIgnoreStart the OS refuses the process
+						@unlink($base . '.jobs');
 
-						continue; // @codeCoverageIgnore the OS refuses the process
+						continue;
+						// @codeCoverageIgnoreEnd
 					}
 
 					$started[$index] = [$process, $base];
