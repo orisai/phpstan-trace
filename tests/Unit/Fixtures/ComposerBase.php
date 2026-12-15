@@ -319,6 +319,13 @@ abstract class ComposerBase
 		mark('recursive', $this->products(3));
 	}
 
+	public function chainAllocations(): void
+	{
+		$traced = $this;
+		$last = $this->product()->next($traced)->next($traced)->next($traced);
+		mark('chain', $this->flag ? $last : ($this->flag ? $last->previous : $last->previous->previous));
+	}
+
 	private function product(): ComposerProduct
 	{
 		return new ComposerProduct();

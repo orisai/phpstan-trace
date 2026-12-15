@@ -133,6 +133,18 @@ final class ComposerTest extends PHPStanTestCase
 		);
 	}
 
+	/** Each call of a fluent chain is a call site of its own, though every call of the chain starts where the chain does. */
+	public function testEachCallOfAChainCreatesItsOwnObject(): void
+	{
+		self::assertSame(
+			[
+				'chain:new:ComposerProduct,new:ComposerProduct,new:ComposerProduct' => 'always',
+				'productConstructed' => 'always',
+			],
+			$this->marks('chainAllocations'),
+		);
+	}
+
 	/** A local or a return that may be an object the trace does not know keeps it through a join with a known one. */
 	public function testAnObjectTheTraceDoesNotKnowSurvivesAJoin(): void
 	{

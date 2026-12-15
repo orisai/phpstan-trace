@@ -304,7 +304,9 @@ set of them stays finite:
   per `new` in the source and the calls entering its body, up to `ValueId::CONTEXT_DEPTH` (3) calls out: a helper
   called twice creates two objects, so a modifier through one call does not reach the other's, while a recursion
   (a body already on the stack is not entered again) and a deeper chain still name finitely many; whatever path or
-  loop iteration reaches it through the same calls, it is one object. The same `new` reached in a body a model calls
+  loop iteration reaches it through the same calls, it is one object. A call is named by its start and end: every
+  call of a fluent chain starts where the chain does, so by its start alone the chain's calls would create one object
+  holding itself, a shape growing with each call. The same `new` reached in a body a model calls
   back is one more (`callsBack()`: a factory the lazy read runs is another object than the one a direct call of the
   factory returns). A domain naming an object positioned at a call (the tree's container a call creates, a control
   nette/forms' factory adds) passes the frame, so its objects are told apart the same way;

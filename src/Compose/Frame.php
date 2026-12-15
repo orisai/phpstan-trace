@@ -254,7 +254,7 @@ final class Frame
 		return $this->boundLocals[$name] ?? null;
 	}
 
-	/** The calls entering the body, up to the depth out, by where each is written (ValueId::allocation()). */
+	/** The calls entering the body, up to the depth out, each by its start and end (ValueId::allocation()). */
 	public function allocationContext(int $depth): string
 	{
 		if ($this->context !== null) {
@@ -264,7 +264,8 @@ final class Frame
 		$parts = [];
 		$current = $this;
 		while (count($parts) < $depth && $current->caller !== null && $current->call !== null) {
-			$parts[] = $current->caller->file . ':' . $current->call->getStartFilePos();
+			$parts[] = $current->caller->file . ':' . $current->call->getStartFilePos() . '-'
+				. $current->call->getEndFilePos();
 			$current = $current->caller;
 		}
 
