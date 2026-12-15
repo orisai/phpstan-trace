@@ -2042,11 +2042,23 @@ final class Composer
 	private function exposedScope(Stmt $stmt, int $access, Frame $frame, PathState $state): PathState
 	{
 		$every = ($access & ScopeAccess::LOCALS) !== 0;
+		$writes = ($access & ScopeAccess::WRITES) !== 0;
 		$reach = ($access & ScopeAccess::INCLUDE) !== 0 ? $this->includeReach($stmt, $frame) : null;
+		$activation = $frame->activation();
 		$ids = [];
-		foreach ($state->locals($frame->activation()) as $name => $held) {
-			if (strncmp($name, "\0", 1) !== 0 && ($every || ($reach !== null && $reach->reaches($name)))) {
+		$rewritten = [];
+		foreach ($state->locals($activation) as $name => $held) {
+			if (strncmp($name, "\0", 1) === 0) {
+				continue;
+			}
+
+			$included = $reach !== null && $reach->reaches($name);
+			if ($every || $included) {
 				$ids += $held;
+			}
+
+			if ($writes || $included) {
+				$rewritten[$name] = $held + [ValueId::UNKNOWN => true];
 			}
 		}
 
@@ -2071,7 +2083,15 @@ final class Composer
 			}
 		}
 
-		return $ids === [] ? $state : Values::handedOut($ids, $this->hooks->exposed($ids, $stmt, $frame, $state));
+		if ($ids !== []) {
+			$state = Values::handedOut($ids, $this->hooks->exposed($ids, $stmt, $frame, $state));
+		}
+
+		foreach ($rewritten as $name => $held) {
+			$state = $state->withLocal($activation, $name, $held);
+		}
+
+		return $state;
 	}
 
 	/** What the includes of the statement reach, whose dependencies the trace reads. */

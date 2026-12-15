@@ -312,7 +312,9 @@ set of them stays finite:
   nette/forms' factory adds) passes the frame, so its objects are told apart the same way;
 - an object the trace has no identity for, `ValueId::UNKNOWN` — what a local or a return holds where the value may be
   an object and the trace knows none (`Values::stored()`: an untraced call's result, a foreach value of an iterable
-  the trace does not read, a property it does not keep), so a join with a path holding a known object keeps that it
+  the trace does not read, a property it does not keep, a local a catch binds, a local a statement may write without
+  naming it: an include of its resolver's reach, `eval()`, `extract()`, `parse_str()` or a variable variable,
+  `ScopeAccess::WRITES`), so a join with a path holding a known object keeps that it
   may be another one: the component tree holds it as the child of unknown object (`cmp:<parent>/<name>`), a call on
   it besides a known receiver changes the known one only maybe (an add is `maybe`, a removal is not exact), a
   factory's body returning only it creates the open container of the declared class, as an unread one does, and a

@@ -28,7 +28,12 @@ final class ScopeAccess
 
 	public const INCLUDE = 4;
 
+	/** The statement may write locals it does not name: a variable variable, `extract()`, `parse_str()`, `eval()`. */
+	public const WRITES = 8;
+
 	public const FUNCTIONS = ['extract', 'compact', 'get_defined_vars', 'parse_str'];
+
+	private const WRITING_FUNCTIONS = ['extract', 'parse_str'];
 
 	private function __construct()
 	{
@@ -39,17 +44,23 @@ final class ScopeAccess
 		$access = 0;
 		foreach (BodyNodes::find([$stmt], static fn (Node $node): bool => true, true) as $node) {
 			if ($node instanceof Variable && !is_string($node->name)) {
-				$access |= self::LOCALS;
+				$access |= self::LOCALS | self::WRITES;
 			} elseif ($node instanceof Include_) {
 				$access |= self::INCLUDE;
 			} elseif ($node instanceof Eval_) {
-				$access |= self::LOCALS | self::THIS;
+				$access |= self::LOCALS | self::THIS | self::WRITES;
 			} elseif (
 				$node instanceof FuncCall
 				&& $node->name instanceof Name
 				&& in_array(strtolower($node->name->toString()), self::FUNCTIONS, true)
 			) {
 				$access |= self::LOCALS;
+				if (
+					in_array(strtolower($node->name->toString()), self::WRITING_FUNCTIONS, true)
+					&& !$node->isFirstClassCallable()
+				) {
+					$access |= self::WRITES;
+				}
 			}
 		}
 

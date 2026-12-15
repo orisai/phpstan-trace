@@ -223,6 +223,65 @@ abstract class ComposerBase
 		return $value;
 	}
 
+	/**
+	 * @param array<string, mixed> $vars
+	 * @param list<object> $others
+	 */
+	public function rewrittenLocals(array $vars, array $others, string $name): void
+	{
+		$caught = new ComposerProduct();
+		try {
+			$this->elsewhere();
+		} catch (Exception $caught) {
+		}
+
+		mark('caught', $caught);
+		$outer = new ComposerProduct();
+		$closure = function (): void {
+			$outer = new stdClass();
+		};
+		$closure();
+		mark('closureLocal', $outer);
+		$arrow = fn () => $outer = new stdClass();
+		$arrow();
+		mark('arrowLocal', $outer);
+		$extracted = new ComposerProduct();
+		extract($vars);
+		mark('extracted', $extracted);
+		$included = new ComposerProduct();
+		include __DIR__ . '/nowhere.php';
+		mark('included', $included);
+		$evaluated = new ComposerProduct();
+		eval('');
+		mark('evaluated', $evaluated);
+		$variableVariable = new ComposerProduct();
+		$$name = 1;
+		mark('variableVariable', $variableVariable);
+		$named = new ComposerProduct();
+		compact('named');
+		mark('named', $named);
+		$looped = new ComposerProduct();
+		foreach ($others as $looped) {
+		}
+
+		mark('looped', $looped);
+		$modified = new ComposerProduct();
+		$modified->foo = 1;
+		mark('modified', $modified);
+		$referenced = new ComposerProduct();
+		$alias = &$referenced;
+		$alias = new stdClass();
+		mark('referenced', $referenced);
+		$passed = new ComposerProduct();
+		$this->replace($passed);
+		mark('passed', $passed);
+	}
+
+	private function replace(object &$replaced): void
+	{
+		$replaced = new stdClass();
+	}
+
 	public function fields(): void
 	{
 		$made = new stdClass();

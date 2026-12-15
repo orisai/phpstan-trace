@@ -95,7 +95,7 @@ final class TraceDumpRuleTest extends RuleTestCase
 			[
 				self::text(
 					'dumpTrace($box) in the box trace:',
-					'Origin: created at line 43 (' . self::NS . 'Vendor\\Box)',
+					'Origin: created at line 43 (' . self::NS . 'Vendor\\Box); or an object of unknown origin',
 					'Events:',
 					'  line 44: $box->undeclared() -> answered by the domain, undeclared by ' . self::NS . 'Vendor\\Box; on every path',
 					'  line 45: $box->onFill() -> not followed (the callee is not resolved: no such method or function, a dynamic name or a receiver of unknown class); on every path',
@@ -126,7 +126,7 @@ final class TraceDumpRuleTest extends RuleTestCase
 			[
 				self::text(
 					'dumpTrace($filled) in the box trace:',
-					'Origin: returned by `$box->fill($this)` at line 61, as the domain answers it',
+					'Origin: returned by `$box->fill($this)` at line 61, as the domain answers it; or an object of unknown origin',
 					'Events: none',
 					'Knowledge lost:',
 					'  line 73: exposed to code the trace does not read: `include __DIR__ . \'/missing.php\';`; on every path',
@@ -266,7 +266,7 @@ final class TraceDumpRuleTest extends RuleTestCase
 			[
 				self::text(
 					'dumpTrace($qb):',
-					'Origin: created at line 73 (' . self::NS . 'Own\\QueryBuilder)',
+					'Origin: created at line 73 (' . self::NS . 'Own\\QueryBuilder); or an object of unknown origin',
 					'Events:',
 					'  line 74: stored into `$this->stored`; on every path',
 					'  line 75: writes `$qb->tags[]`; on every path',

@@ -146,6 +146,32 @@ final class ComposerTest extends PHPStanTestCase
 	}
 
 	/** A local or a return that may be an object the trace does not know keeps it through a join with a known one. */
+	/**
+	 * A catch, an include, `eval()`, `extract()` and a variable variable may rewrite a local, a closure's or an arrow
+	 * function's own local, a store into a property or another reference does not.
+	 */
+	public function testALocalMayHoldAnythingWhereCodeItDoesNotNameRewritesIt(): void
+	{
+		self::assertSame(
+			[
+				'arrowLocal:new:ComposerProduct' => 'always',
+				'caught:@unknown,new:ComposerProduct' => 'always',
+				'closureLocal:new:ComposerProduct' => 'always',
+				'evaluated:@unknown,new:ComposerProduct' => 'always',
+				'extracted:@unknown,new:ComposerProduct' => 'always',
+				'included:@unknown,new:ComposerProduct' => 'always',
+				'looped:@unknown,new:ComposerProduct' => 'always',
+				'modified:new:ComposerProduct' => 'always',
+				'named:new:ComposerProduct' => 'always',
+				'passed:made' => 'always',
+				'productConstructed' => 'always',
+				'referenced:made' => 'always',
+				'variableVariable:@unknown,new:ComposerProduct' => 'always',
+			],
+			$this->marks('rewrittenLocals'),
+		);
+	}
+
 	public function testAnObjectTheTraceDoesNotKnowSurvivesAJoin(): void
 	{
 		self::assertSame(
