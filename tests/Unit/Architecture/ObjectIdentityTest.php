@@ -155,9 +155,10 @@ final class ObjectIdentityTest extends TestCase
 			],
 			'Compose/Frame.php' => ['__construct' => 'b'],
 			'Compose/ValueId.php' => ['result' => 'b'],
+			'Debug/TraceDump.php' => ['losses' => 'c', 'render' => 'c'],
 			'Debug/TraceRecording.php' => [
 				'entered' => 'bbb',
-				'opaqueCall' => 'b',
+				'opaqueCall' => 'bb',
 				'recursionCut' => 'b',
 				'resolutionsOf' => 'b',
 				'resolved' => 'bb',

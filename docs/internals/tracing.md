@@ -754,6 +754,11 @@ shape or answer store).
   the body holding the call again, follows first-party bodies and the library's models of vendor bodies and reads no
   other vendor body ("vendor, not read by the dump"), and only methods bind their parameters (`invokeFunction()` binds
   none).
+- **Each point of loss once, with its own certainty.** "Knowledge lost" has one line per call or statement: a call
+  refused for several reasons names them together, as its event does, and a call its event already shows adds only
+  that what it does is not known and what it opened. A loss's certainty is its own key on the path (`at` a call or
+  statement), so the reasons of one call joined from several paths count as one; where it is lost on fewer of the paths
+  reaching the dump than reach the call, the line says so instead of a weaker "on some paths".
 - **Labels are the domains'.** `Debug\TraceLabeller` services (tag `orisai.trace.traceLabeller`:
   `Forms\Tracing\FormsTraceLabeller`, `NetteTracing\ComponentTree\ComponentTreeTraceLabeller`) see only the call and
   the method the trace resolved it to, never a domain's state.

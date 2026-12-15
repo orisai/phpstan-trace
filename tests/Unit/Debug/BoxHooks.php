@@ -16,6 +16,7 @@ use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\PropertyFetch;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt;
 use PHPStan\Reflection\ClassReflection;
@@ -23,8 +24,10 @@ use PHPStan\Reflection\ReflectionProvider;
 use ReflectionMethod;
 use RuntimeException;
 use Tests\OriPhpstan\Trace\Unit\Debug\Fixtures\Own\BoxBuilding;
+use Tests\OriPhpstan\Trace\Unit\Debug\Fixtures\Own\BoxContract;
 use Tests\OriPhpstan\Trace\Unit\Debug\Fixtures\Vendor\Box;
 use function assert;
+use function in_array;
 
 /** A domain of boxes: a model fills a box from a source it does not read, a tag answers a method, a clone throws. */
 final class BoxHooks implements TraceHooks, TerminatingOperations
@@ -146,6 +149,10 @@ final class BoxHooks implements TraceHooks, TerminatingOperations
 
 	public function receiverClass(Expr $receiver, Frame $frame): ?ClassReflection
 	{
+		if ($receiver instanceof Variable && $receiver->name === 'contract') {
+			return $this->reflectionProvider->getClass(BoxContract::class);
+		}
+
 		return $receiver instanceof PropertyFetch ? $this->reflectionProvider->getClass(Box::class) : null;
 	}
 
@@ -182,7 +189,7 @@ final class BoxHooks implements TraceHooks, TerminatingOperations
 
 	public function mayOverride(ReflectionMethod $target, ClassReflection $receiver, Frame $frame): bool
 	{
-		return $target->getName() === 'wrap';
+		return in_array($target->getName(), ['wrap', 'handle'], true);
 	}
 
 	public function unreachable(array $stmts, Frame $frame, PathState $state): PathState

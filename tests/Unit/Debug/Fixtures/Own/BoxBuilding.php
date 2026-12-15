@@ -104,4 +104,11 @@ final class BoxBuilding
 		$box->label('wrapped');
 	}
 
+	public function contracted(BoxContract $contract): void
+	{
+		$box = new Box();
+		$contract->handle($box);
+		dumpTrace($box);
+	}
+
 }

@@ -41,6 +41,7 @@ use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use ReflectionMethod;
 use ReflectionNamedType;
+use function array_keys;
 use function array_slice;
 use function assert;
 use function basename;
@@ -64,7 +65,7 @@ use function trim;
  * The trace a dumpTrace() call asks for: what happens on each path to the objects of the dumped expression's classes,
  * how each call resolved and where each object came from; a neutral domain of its own, or a TraceDomain's trace.
  *
- * @phpstan-type Event array{seq: int, where: string, text: string, ids: array<string, true>, frame: string, context: list<string>, call: CallLike|null}
+ * @phpstan-type Event array{seq: int, where: string, text: string, ids: array<string, true>, frame: string, context: list<string>, call: CallLike|null, node: AstNode|null, at: string|null, refused: array{string, string}|null, opened: string|null}
  *
  * @internal
  */
@@ -75,6 +76,8 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	/** The debug functions of the orisai PHPStan packages live in their Testing namespaces. */
 	private const DEBUG_FUNCTION_VENDOR = 'oriphpstan\\';
+
+	private const REFUSED = "\0not followed";
 
 	private ReflectionProvider $reflectionProvider;
 
@@ -107,6 +110,9 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	/** @var array<int, array<string, true>> */
 	private array $resolutions = [];
+
+	/** @var array<int, array<string, true>> */
+	private array $refusals = [];
 
 	/** @var array<int, ReflectionMethod> */
 	private array $targetMethods = [];
@@ -242,8 +248,11 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 	public function resolutionsOf(CallLike $call): array
 	{
 		$resolutions = [];
-		foreach ($this->resolutions[spl_object_id($call)] ?? [] as $resolution => $_) {
-			$resolutions[] = $resolution;
+		$id = spl_object_id($call);
+		foreach ($this->resolutions[$id] ?? [] as $resolution => $_) {
+			$resolutions[] = $resolution === self::REFUSED
+				? 'not followed (' . implode('; ', array_keys($this->refusals[$id])) . ')'
+				: $resolution;
 		}
 
 		return $resolutions;
@@ -438,7 +447,8 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 	public function opaqueCall(OpaqueCall $call, Frame $frame, PathState $state): PathState
 	{
 		$reason = self::reason($call->getReason());
-		$this->resolutions[spl_object_id($call->getCall())]['not followed (' . $reason . ')'] = true;
+		$this->resolutions[spl_object_id($call->getCall())][self::REFUSED] = true;
+		$this->refusals[spl_object_id($call->getCall())][$reason] = true;
 		$ids = [];
 		foreach ($call->getHanded() as $expr) {
 			$ids += Values::of($expr, $frame, $state, $this->values);
@@ -462,6 +472,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			null,
 			$call->getCall(),
 			true,
+			['handed to `' . ($call->getCallee() ?? $this->printed($call->getCall())) . '`', $reason],
 		);
 	}
 
@@ -771,11 +782,15 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			null,
 			$site === $frame ? $node : null,
 			true,
+			null,
+			$reason,
 		);
 	}
 
 	/**
 	 * @param array<string, true> $ids
+	 * @param array{string, string}|null $refused what a call refused was handed, and why it was refused
+	 * @param string|null $opened why the domain's answer opened
 	 */
 	private function event(
 		string $text,
@@ -785,10 +800,15 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		PathState $state,
 		?CallLike $call,
 		?AstNode $node,
-		bool $loss = false
+		bool $loss = false,
+		?array $refused = null,
+		?string $opened = null
 	): PathState
 	{
 		$history = self::history($state);
+		$at = $loss && $node !== null && ($refused !== null || $opened !== null)
+			? "at\0" . $frame->getFile() . ':' . $node->getStartFilePos()
+			: null;
 		$key = ($loss ? 'loss' : 'event') . "\0" . $frame->getFile() . ':'
 			. ($node === null ? $frame->getKey() : (string) $node->getStartFilePos()) . "\0" . $text . "\0"
 			. $history->contextKey();
@@ -806,10 +826,14 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 					: $frame->label(),
 				'context' => $history->getContext(),
 				'call' => $call,
+				'node' => $node,
+				'at' => $at,
+				'refused' => $refused,
+				'opened' => $opened,
 			];
 		}
 
-		return $state->withRecording($history->with($key));
+		return $state->withRecording($at === null ? $history->with($key) : $history->with($key)->with($at));
 	}
 
 	/**

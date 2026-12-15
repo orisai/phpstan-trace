@@ -109,7 +109,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			'Compose/PathState.php' => ['localsKeys' => self::PER_TRACE],
 			'Debug/RecordedHooks.php' => ['replaced' => self::PER_TRACE],
 			'Debug/TraceRecording.php' => array_fill_keys(
-				['events', 'origins', 'resolutions', 'targetMethods', 'entered', 'isTarget', 'dumps'],
+				['events', 'origins', 'resolutions', 'refusals', 'targetMethods', 'entered', 'isTarget', 'dumps'],
 				self::PER_TRACE,
 			),
 			'Dispatch/DeclarationMemo.php' => ['entries' => self::INPUT_ONLY],

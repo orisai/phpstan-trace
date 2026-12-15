@@ -18,6 +18,7 @@ use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\VerbosityLevel;
 use ReflectionNamedType;
+use function array_filter;
 use function array_intersect_key;
 use function array_keys;
 use function array_slice;
@@ -27,6 +28,7 @@ use function implode;
 use function in_array;
 use function ksort;
 use function sort;
+use function spl_object_id;
 use function sprintf;
 use function strpos;
 use const PHP_INT_MAX;
@@ -34,6 +36,8 @@ use const PHP_INT_MAX;
 /**
  * What dumpTrace() reports of the objects the argument holds: where each came from, what happened to them on the paths
  * reaching the call and where the trace lost sight of them, read from a trace of the body run for the dump only.
+ *
+ * @phpstan-import-type Event from TraceRecording
  *
  * @internal
  */
@@ -270,7 +274,8 @@ final class TraceDump
 
 		$lines = ['Origin: ' . implode('; ', $origins)];
 		$events = [];
-		$losses = [];
+		$explained = [];
+		$lost = [];
 		foreach ($recording->getEvents() as $key => $event) {
 			if (array_intersect_key($event['ids'], $followed) === []) {
 				continue;
@@ -281,19 +286,24 @@ final class TraceDump
 				continue;
 			}
 
+			if (strpos($key, 'loss') === 0) {
+				$lost[$key] = $event;
+
+				continue;
+			}
+
+			$reached = self::certainty($certain, $event['context']);
 			$line = $event['where'] . ': ' . $event['text'];
 			if ($event['call'] !== null) {
 				$line .= $this->labelled($recording, $event['call']);
+				$explained[spl_object_id($event['call'])] ??= [$event['text'], $reached, $certain];
 			}
 
-			$line .= '; ' . self::certainty($certain, $event['context'])
+			$events[$event['seq']] = $line . '; ' . $reached
 				. ($event['frame'] === '' ? '' : ' (in ' . $event['frame'] . ')');
-			if (strpos($key, 'loss') === 0) {
-				$losses[$event['seq']] = $line;
-			} else {
-				$events[$event['seq']] = $line;
-			}
 		}
+
+		$losses = self::losses($lost, $explained, $history->getEvents());
 
 		$spent = $recording->getSpent();
 		if ($spent !== null) {
@@ -322,6 +332,76 @@ final class TraceDump
 		}
 
 		return implode("\n", $lines);
+	}
+
+	/**
+	 * The points the trace lost sight at, one line per call or statement: a call refused for more reasons names them
+	 * together, and one the events explain adds only what it opened and since where it was lost.
+	 *
+	 * @param array<string, Event> $lost
+	 * @param array<int, array{string, string, bool}> $explained the text of each call an event explains, the paths
+	 *     reaching it, and whether that is every path
+	 * @param array<string, bool> $reached the events on the paths reaching the dump, and whether on all of them
+	 * @return array<int, string>
+	 */
+	private static function losses(array $lost, array $explained, array $reached): array
+	{
+		$grouped = [];
+		foreach ($lost as $key => $event) {
+			$at = $event['at'] ?? $key;
+			$group = $grouped[$at] ?? [
+				'seq' => $event['seq'],
+				'event' => $event,
+				'at' => $at,
+				'subject' => null,
+				'refused' => [],
+				'opened' => [],
+			];
+			if ($event['refused'] !== null) {
+				$group['subject'] ??= $event['refused'][0];
+				$group['refused'][$event['refused'][1]] = true;
+			}
+
+			if ($event['opened'] !== null) {
+				$group['opened'][$event['opened']] = true;
+			}
+
+			$grouped[$at] = $group;
+		}
+
+		$losses = [];
+		foreach ($grouped as $group) {
+			$certain = $reached[$group['at']] ?? false;
+			$event = $group['event'];
+			$node = $event['node'];
+			$call = $node === null ? null : ($explained[spl_object_id($node)] ?? null);
+			$opened = $group['opened'] === []
+				? ''
+				: 'opens the answer: ' . implode(' and ', array_keys($group['opened']));
+			if ($call !== null) {
+				$text = $call[0] . ($group['refused'] === [] ? '' : ': what it does is not known')
+					. ($opened === '' ? '' : ($group['refused'] === [] ? ' ' : ', and it ') . $opened);
+				$where = $call[2] && !$certain
+					? 'reached ' . $call[1] . ', lost on only some of the paths from it to the dump'
+					: $call[1];
+			} elseif ($group['refused'] !== [] || $opened !== '') {
+				$text = implode('; ', array_filter([
+					$group['subject'] !== null
+						? $group['subject'] . ', not followed (' . implode('; ', array_keys($group['refused'])) . ')'
+						: '',
+					$opened,
+				], static fn (string $part): bool => $part !== ''));
+				$where = self::certainty($certain, $event['context']);
+			} else {
+				$text = $event['text'];
+				$where = self::certainty($certain, $event['context']);
+			}
+
+			$losses[$group['seq']] = $event['where'] . ': ' . $text . '; ' . $where
+				. ($event['frame'] === '' ? '' : ' (in ' . $event['frame'] . ')');
+		}
+
+		return $losses;
 	}
 
 	private function labelled(TraceRecording $recording, CallLike $call): string
