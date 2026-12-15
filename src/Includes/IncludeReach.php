@@ -127,7 +127,6 @@ final class IncludeReach
 				if (
 					$byReference !== null
 					&& $argument !== null
-					&& $effect->getKind() === VariableEffect::MAY_WRITE
 					&& $effect->getReason()->is(Reason::BY_REFERENCE)
 					&& !$byReference($argument[0], $argument[1], $effects)
 				) {
