@@ -14,4 +14,11 @@ final class ChainedReturns
 		dumpTrace($again);
 	}
 
+	public function assignedInside(QueryFactory $factory): void
+	{
+		$outer = ($inner = $factory->again())->again();
+		dumpTrace($inner);
+		dumpTrace($outer);
+	}
+
 }

@@ -449,6 +449,26 @@ final class TraceDumpRuleTest extends RuleTestCase
 				),
 				14,
 			],
+			[
+				self::text(
+					'dumpTrace($inner):',
+					'Origin: returned by `$factory->again()` at line 19, whose body the trace did not read',
+					'Events:',
+					'  line 19: ($inner = $factory->again())->again() -> vendor, not read by the dump: '
+						. self::NS . 'Vendor\\QueryFactory::again(); on every path',
+					'Knowledge lost: nowhere',
+				),
+				20,
+			],
+			[
+				self::text(
+					'dumpTrace($outer):',
+					'Origin: returned by `($inner = $factory->again())->again()` at line 19, whose body the trace did not read',
+					'Events: none',
+					'Knowledge lost: nowhere',
+				),
+				21,
+			],
 		]);
 	}
 
