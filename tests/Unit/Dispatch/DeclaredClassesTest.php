@@ -6,8 +6,8 @@ use OriPhpstan\Trace\Compose\Frame;
 use OriPhpstan\Trace\Dispatch\DeclarationMemo;
 use OriPhpstan\Trace\Dispatch\DeclaredClasses;
 use OriPhpstan\Trace\Summary\MethodSummaries;
-use PhpParser\Node\Expr\FuncCall;
-use PhpParser\Node\Name;
+use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Identifier;
 use PhpParser\NodeFinder;
 use PHPStan\Parser\Parser;
 use PHPStan\Testing\PHPStanTestCase;
@@ -37,11 +37,11 @@ final class DeclaredClassesTest extends PHPStanTestCase
 		self::assertNotNull($node);
 		$probe = (new NodeFinder())->findFirst(
 			$node->stmts ?? [],
-			static fn ($inner): bool => $inner instanceof FuncCall
-				&& $inner->name instanceof Name
+			static fn ($inner): bool => $inner instanceof StaticCall
+				&& $inner->name instanceof Identifier
 				&& $inner->name->toString() === 'probe',
 		);
-		self::assertInstanceOf(FuncCall::class, $probe);
+		self::assertInstanceOf(StaticCall::class, $probe);
 
 		$memo = new DeclarationMemo();
 		$frame = new Frame($class, $class, 'cases', $file, 'cases', $node);
@@ -80,6 +80,10 @@ final class DeclaredClassesTest extends PHPStanTestCase
 				DeclaredTarget::class,
 				DeclaredTarget::class,
 				DeclaredTarget::class,
+				null,
+				DeclaredTarget::class,
+				null,
+				null,
 				null,
 			],
 			$classes,

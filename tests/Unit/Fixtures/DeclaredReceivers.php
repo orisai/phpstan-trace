@@ -28,7 +28,22 @@ final class DeclaredReceivers
 		};
 		$fromLocal = $once->next();
 		[$listed] = [new DeclaredTarget()];
-		probe(
+		$kept = new DeclaredTarget();
+		self::keep($kept);
+		$this->keepToo($kept);
+		new self($kept);
+		spl_object_id($kept);
+		$replaced = new DeclaredTarget();
+		self::replace($replaced);
+		$unread = new DeclaredTarget();
+		undeclaredFunction($unread);
+		$caught = new DeclaredTarget();
+		try {
+			$caught->next();
+		} catch (\Throwable $caught) {
+		}
+
+		self::probe(
 			$param,
 			$untyped,
 			$documented,
@@ -44,7 +59,28 @@ final class DeclaredReceivers
 			$this->property->next(),
 			new DeclaredTarget(),
 			$unknown,
+			$kept,
+			$replaced,
+			$unread,
+			$caught,
 		);
+	}
+
+	private static function probe(?object ...$values): void
+	{
+	}
+
+	private static function keep(DeclaredTarget $kept): void
+	{
+	}
+
+	private function keepToo(DeclaredTarget $kept): void
+	{
+	}
+
+	private static function replace(DeclaredTarget &$replaced): void
+	{
+		$replaced = new DeclaredTarget();
 	}
 
 }

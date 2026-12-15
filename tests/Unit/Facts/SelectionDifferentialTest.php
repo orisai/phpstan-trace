@@ -3,7 +3,10 @@
 namespace Tests\OriPhpstan\Trace\Unit\Facts;
 
 use FilesystemIterator;
+use OriPhpstan\Trace\Facts\Reason;
 use OriPhpstan\Trace\Facts\Selection;
+use OriPhpstan\Trace\Facts\Tier;
+use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Summary\BodyNodes;
 use PhpParser\Error;
@@ -30,13 +33,13 @@ use function sort;
 use function sprintf;
 
 /**
- * The write checks rewritten as selections over the variable effects answer as the walks they replaced, on every body
- * of the fixtures, the sources and the installed dependencies.
+ * The write checks rewritten as selections over the variable effects answer as the walks they replaced, or open where
+ * the walk was certain, on every body of the fixtures, the sources and the installed dependencies.
  */
 final class SelectionDifferentialTest extends TestCase
 {
 
-	public function testTheSelectionsAnswerAsTheWalksTheyReplaced(): void
+	public function testTheSelectionsAnswerAsTheWalksTheyReplacedOrOpen(): void
 	{
 		$vendor = getenv('COMPOSER_VENDOR_DIR');
 		$result = self::compare([
@@ -108,7 +111,15 @@ final class SelectionDifferentialTest extends TestCase
 					}
 
 					$old = LegacyWriteChecks::declaredClassesAssignedOnce($body, $name);
-					if ($old !== Selection::assignedOnceAsDeclaredClasses($effects, $name)) {
+					$new = Selection::assignedOnceAsDeclaredClasses($effects, $name);
+					if (
+						$new !== $old
+						&& $new !== false
+						&& !(
+							$old === false
+							&& self::namesScopeWithoutWriting($effects)
+						)
+					) {
 						$result['differences'][] = sprintf(
 							'%s:%d declared classes $%s',
 							$file,
@@ -132,7 +143,7 @@ final class SelectionDifferentialTest extends TestCase
 						$result['decisions']++;
 						$result['foreachDecisions']++;
 						$old = LegacyWriteChecks::summaryBuilderWritesAny($foreach->stmts, $asked);
-						if ($old !== Selection::writesAnyAsForeachUnrolling($effects, $foreach->stmts, $asked)) {
+						if ($old && !Selection::writesAnyAsForeachUnrolling($effects, $foreach->stmts, $asked)) {
 							$result['differences'][] = sprintf('%s:%d foreach writes', $file, $foreach->getStartLine());
 						}
 					}
@@ -141,6 +152,21 @@ final class SelectionDifferentialTest extends TestCase
 		}
 
 		return $result;
+	}
+
+	/** The body names a scope function that writes no local: `compact()`, `get_defined_vars()`, `extract(...)`. */
+	private static function namesScopeWithoutWriting(VariableEffects $effects): bool
+	{
+		foreach ($effects->effects() as $effect) {
+			if (
+				$effect->getReason()->is(Reason::SCOPE_BY_NAME)
+				&& ($effect->getKind() === VariableEffect::READ || $effect->getTier() === Tier::NEVER)
+			) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

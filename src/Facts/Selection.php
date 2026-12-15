@@ -4,6 +4,7 @@ namespace OriPhpstan\Trace\Facts;
 
 use OriPhpstan\Trace\Ir\CallableCreation;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Stmt;
 use function in_array;
 use function substr;
@@ -25,6 +26,8 @@ final class Selection
 		Reason::INCREMENT,
 		Reason::LIST,
 		Reason::FOREACH,
+		Reason::CATCH,
+		Reason::REFERENCED,
 	];
 
 	private function __construct()
@@ -127,14 +130,21 @@ final class Selection
 	}
 
 	/**
+	 * @param (callable(CallLike, int): bool)|null $byReference whether the call may take its argument at the position by
+	 *     reference; null: every call may
 	 * @return Expr|false|null
 	 */
-	public static function assignedOnceAsDeclaredClasses(VariableEffects $effects, string $name)
+	public static function assignedOnceAsDeclaredClasses(
+		VariableEffects $effects,
+		string $name,
+		?callable $byReference = null
+	)
 	{
 		$assignments = [];
 		$other = false;
 		$parameter = false;
-		foreach ($effects->effects() as $effect) {
+		$arguments = $effects->argumentEffects();
+		foreach ($effects->effects() as $index => $effect) {
 			$reason = $effect->getReason();
 			if ($effect->getPoint()->isEntry()) {
 				if ($effect->getName() === $name && $reason->is(Reason::CLOSURE_USE)) {
@@ -147,6 +157,7 @@ final class Selection
 			}
 
 			$value = $effect->getValue();
+			$argument = $arguments[$index] ?? null;
 			if (
 				$effect->getKind() === VariableEffect::WRITE
 				&& $reason->is(Reason::ASSIGN)
@@ -154,6 +165,14 @@ final class Selection
 				&& $value !== null
 			) {
 				$assignments[] = $value;
+			} elseif (
+				$effect->getKind() === VariableEffect::MAY_WRITE
+				&& $reason->is(Reason::BY_REFERENCE)
+				&& $byReference !== null
+				&& $argument !== null
+				&& !$byReference($argument[0], $argument[1])
+			) {
+				continue;
 			} elseif (self::declaredClassesWrites($effect, $name)) {
 				$other = true;
 			}
@@ -179,7 +198,7 @@ final class Selection
 			$effect->isVariableVariable()
 			|| $reason->is(Reason::GLOBAL)
 			|| $reason->is(Reason::STATIC)
-			|| ($reason->is(Reason::SCOPE_BY_NAME) && in_array($reason->getDetail(), self::SCOPE_FUNCTIONS, true))
+			|| self::writesEveryVariable($effect)
 		) {
 			return true;
 		}
@@ -188,11 +207,22 @@ final class Selection
 			return false;
 		}
 
-		return ($kind === VariableEffect::BIND && $reason->is(Reason::REFERENCE))
+		return $kind === VariableEffect::BIND
 			|| $reason->is(Reason::ASSIGN_OPERATOR)
 			|| $reason->is(Reason::LIST)
 			|| $reason->is(Reason::FOREACH)
+			|| $reason->is(Reason::CATCH)
+			|| ($kind === VariableEffect::MAY_WRITE && $reason->is(Reason::BY_REFERENCE))
 			|| ($kind === VariableEffect::UNSET && $reason->is(Reason::UNSET));
+	}
+
+	/** An include, `eval()` or a scope function that may write any local. */
+	private static function writesEveryVariable(VariableEffect $effect): bool
+	{
+		return $effect->getName() === null
+			&& $effect->getVariable() === null
+			&& $effect->getKind() === VariableEffect::MAY_WRITE
+			&& $effect->getTier() !== Tier::NEVER;
 	}
 
 	private static function capturedByReference(VariableEffects $effects, string $name): bool
@@ -222,10 +252,15 @@ final class Selection
 	 */
 	public static function writesAnyAsForeachUnrolling(VariableEffects $effects, array $stmts, array $names): bool
 	{
+		if (self::boundByReference($effects, $names)) {
+			return true;
+		}
+
 		foreach ($effects->effectsIn($stmts) as $effect) {
 			$reason = $effect->getReason();
 			if (
-				$reason->is(Reason::UNSET)
+				self::writesEveryVariable($effect)
+				|| $reason->is(Reason::UNSET)
 				|| $reason->is(Reason::GLOBAL)
 				|| $reason->is(Reason::STATIC)
 				|| ($reason->is(Reason::BY_REFERENCE) && substr($reason->getDetail(), -1) === '&')
@@ -240,7 +275,7 @@ final class Selection
 
 			if (
 				$effect->isInWrittenPlace()
-				|| ($effect->getKind() === VariableEffect::MAY_WRITE && $reason->is(Reason::BY_REFERENCE, 'function'))
+				|| ($effect->getKind() === VariableEffect::MAY_WRITE && $reason->is(Reason::BY_REFERENCE))
 				|| (
 					$effect->getKind() !== VariableEffect::READ
 					&& $effect->getKind() !== VariableEffect::EXPOSED
@@ -253,6 +288,38 @@ final class Selection
 
 		foreach ($effects->closuresInWrittenPlaces($stmts) as $closure) {
 			if (self::namesAnyAsForeachUnrolling($closure, $names)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether a local of the names is a reference anywhere in the body, so a write of another name or a call may write it.
+	 *
+	 * @param list<string> $names
+	 */
+	private static function boundByReference(VariableEffects $effects, array $names): bool
+	{
+		foreach ($effects->effects() as $effect) {
+			$name = $effect->getName();
+			if ($name === null || !in_array($name, $names, true)) {
+				continue;
+			}
+
+			$reason = $effect->getReason();
+			if (
+				$effect->getKind() === VariableEffect::BIND
+				|| (
+					$effect->getKind() === VariableEffect::EXPOSED
+					&& (
+						$reason->is(Reason::GLOBAL)
+						|| $reason->is(Reason::STATIC)
+						|| $reason->is(Reason::CLOSURE_USE, 'byReference')
+					)
+				)
+			) {
 				return true;
 			}
 		}
