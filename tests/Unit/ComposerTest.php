@@ -12,6 +12,10 @@ use OriPhpstan\Trace\Compose\TraceRecorder;
 use OriPhpstan\Trace\Compose\ValueId;
 use OriPhpstan\Trace\Compose\Values;
 use OriPhpstan\Trace\Dispatch\CallResolver;
+use OriPhpstan\Trace\Includes\IncludeAnswer;
+use OriPhpstan\Trace\Includes\IncludeResolver;
+use OriPhpstan\Trace\Includes\IncludeResolvers;
+use OriPhpstan\Trace\Includes\IncludeSite;
 use OriPhpstan\Trace\Ir\Node;
 use OriPhpstan\Trace\Model\BodyModelRegistry;
 use OriPhpstan\Trace\Model\FileBodyModels;
@@ -50,6 +54,9 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Outside\ComposerOutside;
 use function array_keys;
 use function array_values;
 use function assert;
+use function basename;
+use function explode;
+use function file_get_contents;
 use function implode;
 use function in_array;
 use function is_string;
@@ -369,6 +376,40 @@ final class ComposerTest extends PHPStanTestCase
 		self::assertSame(['bound:a' => 'always', 'bound:b' => 'always'], $this->marks('unrolledUnpacked'));
 	}
 
+	public function testAnIncludeLeavesOpenTheLocalsItsFilesMayWrite(): void
+	{
+		$includes = new IncludeResolvers([
+			new class implements IncludeResolver {
+
+				public function resolve(IncludeSite $site): IncludeAnswer
+				{
+					$source = (string) file_get_contents($site->getFile());
+					$target = __DIR__ . '/Fixtures/Included/'
+						. basename(explode("'", substr($source, $site->getPosition()), 3)[1]);
+
+					return IncludeAnswer::of([$target], ['kept', 'replaced', 'copy', 'nested']);
+				}
+
+				public function fingerprint(): string
+				{
+					return 'files';
+				}
+
+			},
+		]);
+
+		self::assertSame(
+			[
+				'afterNested:@unknown,new:ComposerProduct' => 'always',
+				'afterReads:new:ComposerProduct' => 'always',
+				'afterWrites:@unknown,new:ComposerProduct' => 'always',
+				'productConstructed' => 'always',
+				'untouched:new:ComposerProduct' => 'always',
+			],
+			$this->marks('resolvedIncludes', Flow::NEXT, null, null, $includes),
+		);
+	}
+
 	public function testAClosureTheDriverRunsHasItsParametersBoundByPosition(): void
 	{
 		self::assertSame(['first:' => 'always', 'second:bound' => 'always'], $this->marks('boundClosure'));
@@ -381,7 +422,8 @@ final class ComposerTest extends PHPStanTestCase
 		string $method,
 		string $bucket = Flow::NEXT,
 		?BodyModelRegistry $models = null,
-		?TraceRecorder $recorder = null
+		?TraceRecorder $recorder = null,
+		?IncludeResolvers $includes = null
 	): array
 	{
 		$reflectionProvider = self::createReflectionProvider();
@@ -392,7 +434,7 @@ final class ComposerTest extends PHPStanTestCase
 		assert($parser instanceof Parser);
 		$composer = new Composer(
 			$reflectionProvider,
-			new MethodSummaries($parser, null, [], $models),
+			new MethodSummaries($parser, null, [], $models, $includes),
 			new CallResolver(),
 			new VendorBoundary(
 				static fn (string $file): bool => strncmp($file, $root, strlen($root)) === 0

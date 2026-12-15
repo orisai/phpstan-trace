@@ -3,15 +3,21 @@
 namespace OriPhpstan\Trace\Includes;
 
 use OriPhpstan\Trace\Compose\Frame;
+use OriPhpstan\Trace\Facts\PlaceStep;
+use OriPhpstan\Trace\Facts\Reason;
+use OriPhpstan\Trace\Facts\Tier;
+use OriPhpstan\Trace\Facts\VariableEffect;
+use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Summary\MethodSummaries;
 use OriPhpstan\Trace\Summary\ScopeAccess;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Function_;
 use function array_keys;
+use function in_array;
 
 /**
  * What the includes of one statement reach of the scope of the body it runs in: the union of their answers' variables
- * (null: every local and `$this`) and the files the answers depend on.
+ * (null: every local and `$this`), those of them the included files may write and the files the answers depend on.
  */
 final class IncludeReach
 {
@@ -19,16 +25,21 @@ final class IncludeReach
 	/** @var array<string, true>|null */
 	private ?array $variables;
 
+	/** @var array<string, true>|null */
+	private ?array $written;
+
 	/** @var list<string> */
 	private array $dependencies;
 
 	/**
 	 * @param array<string, true>|null $variables
+	 * @param array<string, true>|null $written
 	 * @param list<string> $dependencies
 	 */
-	private function __construct(?array $variables, array $dependencies)
+	private function __construct(?array $variables, ?array $written, array $dependencies)
 	{
 		$this->variables = $variables;
+		$this->written = $written;
 		$this->dependencies = $dependencies;
 	}
 
@@ -37,6 +48,7 @@ final class IncludeReach
 		$node = $frame->getNode();
 		$topLevel = $node instanceof Function_ && $node->name->toString() === MethodSummaries::SCRIPT_NAME;
 		$variables = [];
+		$written = [];
 		$dependencies = [];
 		foreach (ScopeAccess::includes($stmt) as $include) {
 			$answer = $summaries->includeAnswer(new IncludeSite(
@@ -58,15 +70,99 @@ final class IncludeReach
 					$variables[$name] = true;
 				}
 			}
+
+			$writes = self::writtenBy($answer, $summaries);
+			if ($writes === null && $names === null) {
+				$written = null;
+			} elseif ($written !== null) {
+				foreach ($writes ?? $names as $name) {
+					if ($names === null || in_array($name, $names, true)) {
+						$written[$name] = true;
+					}
+				}
+			}
 		}
 
-		return new self($variables, $dependencies);
+		return new self($variables, $written, $dependencies);
+	}
+
+	/**
+	 * The locals the files an answer names may write; null: any it reaches, as for an answer naming no files.
+	 *
+	 * @return list<string>|null
+	 */
+	private static function writtenBy(IncludeAnswer $answer, MethodSummaries $summaries): ?array
+	{
+		$targets = $answer->getTargets();
+		if ($targets === null) {
+			return null;
+		}
+
+		$written = [];
+		foreach ($targets as $target) {
+			$script = $summaries->scriptNode($target);
+			foreach ($script === null ? [] : VariableEffects::of($script)->effects() as $effect) {
+				if ($effect->getTier() === Tier::NEVER || !self::rebinds($effect)) {
+					continue;
+				}
+
+				$name = $effect->isGlobal() ? null : $effect->getName();
+				if ($name === null) {
+					return null;
+				}
+
+				$written[$name] = true;
+			}
+		}
+
+		return array_keys($written);
+	}
+
+	/**
+	 * Whether the effect may leave its variable holding another value: a write, a reference made, or a write through
+	 * an offset of an array; a write through a property keeps the object.
+	 */
+	private static function rebinds(VariableEffect $effect): bool
+	{
+		$kind = $effect->getKind();
+		if ($kind === VariableEffect::WRITE_THROUGH) {
+			$first = $effect->getPlace() === null ? null : ($effect->getPlace()->getSteps()[0] ?? null);
+
+			return $first === null
+				|| ($first->getKind() !== PlaceStep::PROPERTY && $first->getKind() !== PlaceStep::NULLSAFE_PROPERTY);
+		}
+
+		if ($kind === VariableEffect::EXPOSED) {
+			$reason = $effect->getReason();
+
+			return $reason->is(Reason::GLOBAL)
+				|| $reason->is(Reason::STATIC)
+				|| $reason->getDetail() === 'byReference';
+		}
+
+		return in_array(
+			$kind,
+			[
+				VariableEffect::WRITE,
+				VariableEffect::UPDATE,
+				VariableEffect::UNSET,
+				VariableEffect::BIND,
+				VariableEffect::MAY_WRITE,
+			],
+			true,
+		);
 	}
 
 	/** Whether the statement may read or write the local, `this` naming `$this`. */
 	public function reaches(string $variable): bool
 	{
 		return $this->variables === null || isset($this->variables[$variable]);
+	}
+
+	/** Whether the statement may leave the local holding another value. */
+	public function writes(string $variable): bool
+	{
+		return $this->written === null || isset($this->written[$variable]);
 	}
 
 	public function reachesEverything(): bool

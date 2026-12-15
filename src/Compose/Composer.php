@@ -2061,7 +2061,7 @@ final class Composer
 				$ids += $held;
 			}
 
-			if ($writes || $included) {
+			if ($writes || ($included && $reach->writes($name))) {
 				$rewritten[$name] = $held + [ValueId::UNKNOWN => true];
 			}
 		}

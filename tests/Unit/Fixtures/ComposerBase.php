@@ -514,6 +514,20 @@ abstract class ComposerBase
 		}
 	}
 
+	public function resolvedIncludes(): void
+	{
+		$kept = new ComposerProduct();
+		$replaced = new ComposerProduct();
+		$nested = new ComposerProduct();
+		include __DIR__ . '/Included/reads.php';
+		mark('afterReads', $kept);
+		include __DIR__ . '/Included/writes.php';
+		mark('afterWrites', $replaced);
+		mark('untouched', $kept);
+		include __DIR__ . '/Included/includes.php';
+		mark('afterNested', $nested);
+	}
+
 	private function keep(string $name): void
 	{
 	}

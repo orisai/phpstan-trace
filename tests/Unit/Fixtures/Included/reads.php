@@ -1,0 +1,5 @@
+<?php declare(strict_types = 1);
+
+$kept->foo = 1;
+$kept->items[] = 2;
+$copy = $kept;
