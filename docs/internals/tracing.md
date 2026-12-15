@@ -91,8 +91,11 @@ its own. `getAllCalls()` lists every call of the body, closures included, in sou
 program into its statements with whether a branch, a loop or a `catch` holds them (a `try` body and `finally` keep the
 surrounding certainty).
 
-`MethodSummaries` reads each file once and summarises each body once (keyed by the node, whose file and start line
-the per-file method index names). It is one service per analysed process (`orisai.trace.methodSummaries`), and
+`MethodSummaries` reads each file once and summarises each body once (keyed by the node, which `methodNode()` finds
+by file, start line, name and declaring class: of two classes of one line, each has its own method, a trait's method is
+the method of every class using it, and a line holding that name in two traits or anonymous classes answers none; a
+frame's key, `Frame::bodyKey()`, adds the node's position, so two bodies of one line are two frames, never a
+recursion). It is one service per analysed process (`orisai.trace.methodSummaries`), and
 every consumer tracing bodies reads it — the render facts, their recognizers and the composer — so a body several consumers
 or entry classes reach is parsed and summarised once. Its API names nodes and files only, nothing of a domain. A file
 inside the first-party paths is the shared rich parse ([below](#parses)), every other file is parsed by PHPStan's PHP 8

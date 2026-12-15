@@ -7,6 +7,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PHPStan\Reflection\ClassReflection;
@@ -118,7 +119,17 @@ final class Frame
 		return $this->standing;
 	}
 
-	/** The body's identity (file and start line, or a closure's), for locals and recursion. */
+	/**
+	 * The key of a method's or a function's frame: two bodies of one line are two.
+	 *
+	 * @param ClassMethod|Function_ $node
+	 */
+	public static function bodyKey(string $file, FunctionLike $node): string
+	{
+		return $file . ':' . $node->getStartLine() . ':' . $node->getStartFilePos();
+	}
+
+	/** The body's identity (`bodyKey()`, or a closure's), for locals and recursion. */
 	public function getKey(): string
 	{
 		return $this->key;

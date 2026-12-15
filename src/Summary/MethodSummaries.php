@@ -29,6 +29,7 @@ use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Nop;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Return_;
+use PhpParser\Node\Stmt\Trait_;
 use PhpParser\Node\Stmt\Use_;
 use PhpParser\NodeFinder;
 use PHPStan\File\CouldNotReadFileException;
@@ -36,7 +37,6 @@ use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
 use ReflectionMethod;
 use function array_key_exists;
-use function assert;
 use function count;
 use function is_array;
 use function is_string;
@@ -71,7 +71,12 @@ final class MethodSummaries
 	/** @var array<string, array<int, ClassMethod>> */
 	private array $methodNodesByFile = [];
 
-	/** @var array<string, array<string, ClassMethod>> */
+	/**
+	 * Per file, the methods by start line and lower-cased name, each with the lower-cased name of its class-like (null
+	 * for an anonymous class) and whether that is a trait.
+	 *
+	 * @var array<string, array<string, list<array{string|null, bool, ClassMethod}>>>
+	 */
 	private array $methodNodesByLineAndName = [];
 
 	/** @var array<string, array<string, array{string, Function_}>> */
@@ -124,6 +129,8 @@ final class MethodSummaries
 	}
 
 	/**
+	 * The methods of the file by start line, the last of a line winning; `methodNode()` tells one line's methods apart.
+	 *
 	 * @return array<int, ClassMethod>
 	 */
 	public function methodNodesByLine(string $file): array
@@ -134,32 +141,37 @@ final class MethodSummaries
 
 		$index = [];
 		$byName = [];
-		$finder = new NodeFinder();
-		$stmts = $this->parse($file);
-		foreach ($finder->findInstanceOf($stmts, ClassMethod::class) as $method) {
-			$index[$method->getStartLine()] = $method;
-			$byName[$method->getStartLine() . ':' . strtolower($method->name->toString())] ??= $method;
-		}
-
-		foreach ($finder->find(
-			$stmts,
-			static fn (Node $node): bool => ($node instanceof Property || $node instanceof Param)
-				&& $node->hooks !== [],
-		) as $hooked) {
-			assert($hooked instanceof Property || $hooked instanceof Param);
-			$names = [];
-			if ($hooked instanceof Property) {
-				foreach ($hooked->props as $item) {
-					$names[] = $item->name->toString();
+		foreach ((new NodeFinder())->findInstanceOf($this->parse($file), ClassLike::class) as $classLike) {
+			$owner = isset($classLike->namespacedName) ? strtolower($classLike->namespacedName->toString()) : null;
+			$trait = $classLike instanceof Trait_;
+			$hooked = $classLike->getProperties();
+			foreach ($classLike->getMethods() as $method) {
+				$index[$method->getStartLine()] = $method;
+				$byName[$method->getStartLine() . ':' . $method->name->toLowerString()][] = [$owner, $trait, $method];
+				foreach ($method->params as $param) {
+					$hooked[] = $param;
 				}
-			} elseif ($hooked->var instanceof Variable && is_string($hooked->var->name)) {
-				$names[] = $hooked->var->name;
 			}
 
-			foreach ($names as $name) {
-				foreach ($hooked->hooks as $hook) {
-					$method = self::hookMethod($name, $hook);
-					$byName[$hook->getStartLine() . ':' . strtolower($method->name->toString())] ??= $method;
+			foreach ($hooked as $property) {
+				if ($property->hooks === []) {
+					continue;
+				}
+
+				$names = [];
+				if ($property instanceof Property) {
+					foreach ($property->props as $item) {
+						$names[] = $item->name->toString();
+					}
+				} elseif ($property->var instanceof Variable && is_string($property->var->name)) {
+					$names[] = $property->var->name;
+				}
+
+				foreach ($names as $name) {
+					foreach ($property->hooks as $hook) {
+						$method = self::hookMethod($name, $hook);
+						$byName[$hook->getStartLine() . ':' . $method->name->toLowerString()][] = [$owner, $trait, $method];
+					}
 				}
 			}
 		}
@@ -240,27 +252,53 @@ final class MethodSummaries
 			return null;
 		}
 
-		foreach ($this->methodNodesByLine($file) as $node) {
-			if (
-				$node->name->toLowerString() === strtolower($methodName)
-				&& $node->stmts !== null
-				&& (!$override || strpos((string) $node->getDocComment(), '@orisai-trace-model-overrides') !== false)
-			) {
-				return [$file, $node];
+		$this->methodNodesByLine($file);
+		foreach ($this->methodNodesByLineAndName[$file] as $methods) {
+			foreach ($methods as [, , $node]) {
+				if (
+					$node->name->toLowerString() === strtolower($methodName)
+					&& $node->stmts !== null
+					&& (!$override || strpos(
+						(string) $node->getDocComment(),
+						'@orisai-trace-model-overrides',
+					) !== false)
+				) {
+					return [$file, $node];
+				}
 			}
 		}
 
 		return null;
 	}
 
-	/** The method of that name starting on that line: two methods of one line (a one-line anonymous class) stay apart. */
-	public function methodNode(string $file, int $startLine, string $name): ?ClassMethod
+	/**
+	 * The method of that name starting on that line that the class declares or takes from a trait: of one line's
+	 * methods of that name, one of another named class is never it, and several a trait or an anonymous class
+	 * declares are none.
+	 */
+	public function methodNode(string $file, int $startLine, string $name, string $class): ?ClassMethod
 	{
 		if (!array_key_exists($file, $this->methodNodesByLineAndName)) {
 			$this->methodNodesByLine($file);
 		}
 
-		return $this->methodNodesByLineAndName[$file][$startLine . ':' . strtolower($name)] ?? null;
+		$class = strtolower(ltrim($class, '\\'));
+		$found = null;
+		$candidates = 0;
+		foreach ($this->methodNodesByLineAndName[$file][$startLine . ':' . strtolower(
+			$name,
+		)] ?? [] as [$owner, $trait, $method]) {
+			if ($owner === $class) {
+				return $method;
+			}
+
+			if ($owner === null || $trait) {
+				$found = $method;
+				$candidates++;
+			}
+		}
+
+		return $candidates === 1 ? $found : null;
 	}
 
 	/**

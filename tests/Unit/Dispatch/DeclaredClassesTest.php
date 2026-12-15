@@ -32,6 +32,7 @@ final class DeclaredClassesTest extends PHPStanTestCase
 			$file,
 			(int) $class->getNativeReflection()->getMethod('cases')->getStartLine(),
 			'cases',
+			DeclaredReceivers::class,
 		);
 		self::assertNotNull($node);
 		$probe = (new NodeFinder())->findFirst(

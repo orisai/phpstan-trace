@@ -35,6 +35,22 @@ final class MethodSummariesModelsTest extends PHPStanTestCase
 		self::assertNull($summaries->modelOf(new ReflectionMethod(Overriding::class, 'stop')));
 	}
 
+	public function testEachModelOfOneLineIsAModel(): void
+	{
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		assert($parser instanceof Parser);
+		$summaries = new MethodSummaries($parser, null, [], new BodyModelRegistry([
+			new FileBodyModels([Modelled::class => __DIR__ . '/Fixtures/Models/OneLineModels.php']),
+		]));
+
+		$run = $summaries->modelOf(new ReflectionMethod(Modelled::class, 'run'));
+		$stop = $summaries->modelOf(new ReflectionMethod(Modelled::class, 'stop'));
+		self::assertNotNull($run);
+		self::assertNotNull($stop);
+		self::assertSame('run', $run[1]->name->toString());
+		self::assertSame('stop', $stop[1]->name->toString());
+	}
+
 	public function testNoRegistryNoModel(): void
 	{
 		$parser = self::getContainer()->getService('currentPhpVersionRichParser');

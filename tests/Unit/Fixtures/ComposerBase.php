@@ -110,6 +110,12 @@ abstract class ComposerBase
 		}
 	}
 
+	public function oneLine(int $value): void
+	{
+		ComposerOneLineToo::run($value);
+		composerOneLineToo($value);
+	}
+
 	public function recursion(): void
 	{
 		$this->recursion();

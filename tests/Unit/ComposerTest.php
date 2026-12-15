@@ -152,6 +152,16 @@ final class ComposerTest extends PHPStanTestCase
 		);
 	}
 
+	public function testEachOfTwoBodiesOfOneLineRunsAsItsOwn(): void
+	{
+		require_once __DIR__ . '/Fixtures/ComposerOneLine.php';
+
+		self::assertSame(
+			['first' => 'always', 'firstFunction' => 'always', 'second' => 'always', 'secondFunction' => 'always'],
+			$this->marks('oneLine'),
+		);
+	}
+
 	public function testCallsWhoseBodyIsNotReadReachTheOpaqueHookAndModelsTakePrecedence(): void
 	{
 		self::assertSame(
@@ -530,7 +540,12 @@ final class ComposerTest extends PHPStanTestCase
 			$native = $class->getNativeReflection()->getMethod($method);
 			$file = $native->getFileName();
 			self::assertIsString($file);
-			$node = (new MethodSummaries($parser))->methodNode($file, (int) $native->getStartLine(), $method);
+			$node = (new MethodSummaries($parser))->methodNode(
+				$file,
+				(int) $native->getStartLine(),
+				$method,
+				$native->getDeclaringClass()->getName(),
+			);
 			self::assertNotNull($node);
 			$closure = (new NodeFinder())->findFirstInstanceOf($node->stmts ?? [], Closure::class);
 			self::assertInstanceOf(Closure::class, $closure);

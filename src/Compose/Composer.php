@@ -2572,21 +2572,22 @@ final class Composer
 		$model = $this->summaries->modelOf($target);
 		if ($model !== null) {
 			[$file, $node] = $model;
-			$startLine = $node->getStartLine();
 		} else {
 			$startLine = $target->getStartLine();
+			$class = $target->getDeclaringClass()->getName();
 			$node = $startLine === false
 				? null
-				: $this->summaries->methodNode($file, $startLine, $target->getName())
-					?? $this->summaries->methodNode($file, $startLine, CallResolver::bodyName($target));
+				: $this->summaries->methodNode($file, $startLine, $target->getName(), $class)
+					?? $this->summaries->methodNode($file, $startLine, CallResolver::bodyName($target), $class);
 		}
 
-		$key = $file . ':' . (string) $startLine;
 		if ($node === null || $node->stmts === null) {
 			$refusal = OpaqueCall::UNREADABLE;
 
 			return null;
 		}
+
+		$key = Frame::bodyKey($file, $node);
 
 		if (in_array($key, $this->stack, true)) {
 			if ($this->recorder !== null) {
@@ -3332,7 +3333,7 @@ final class Composer
 		?string &$refusal
 	): ?Flow
 	{
-		$key = $file . ':' . $node->getStartLine();
+		$key = Frame::bodyKey($file, $node);
 		if (in_array($key, $this->stack, true)) {
 			if ($this->recorder !== null) {
 				$this->recorder->recursionCut($name . '()', $call);
