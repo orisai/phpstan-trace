@@ -110,6 +110,23 @@ abstract class ComposerBase
 		}
 	}
 
+	public function functions(int $value): void
+	{
+		composerRecursive($value);
+		composerGenerator($value);
+		composerJumps($value);
+		if ($this->flag) {
+			composerNever($value);
+		}
+
+		composerDeep($value);
+	}
+
+	public function modelledByFile(int $value): void
+	{
+		ComposerModelled::run($value);
+	}
+
 	public function oneLine(int $value): void
 	{
 		ComposerOneLineToo::run($value);

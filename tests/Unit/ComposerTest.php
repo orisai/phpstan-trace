@@ -8,9 +8,13 @@ use OriPhpstan\Trace\Compose\Frame;
 use OriPhpstan\Trace\Compose\OpaqueCall;
 use OriPhpstan\Trace\Compose\PathState;
 use OriPhpstan\Trace\Compose\TraceHooks;
+use OriPhpstan\Trace\Compose\TraceRecorder;
 use OriPhpstan\Trace\Compose\ValueId;
 use OriPhpstan\Trace\Compose\Values;
 use OriPhpstan\Trace\Dispatch\CallResolver;
+use OriPhpstan\Trace\Ir\Node;
+use OriPhpstan\Trace\Model\BodyModelRegistry;
+use OriPhpstan\Trace\Model\FileBodyModels;
 use OriPhpstan\Trace\Summary\MethodSummaries;
 use OriPhpstan\Trace\VendorBoundary;
 use PhpParser\Node\Arg;
@@ -40,6 +44,7 @@ use ReflectionMethod;
 use stdClass;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerBase;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerChild;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerModelled;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\ComposerProduct;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Outside\ComposerOutside;
 use function array_keys;
@@ -162,6 +167,70 @@ final class ComposerTest extends PHPStanTestCase
 		);
 	}
 
+	public function testAFunctionIsEnteredOnceOnItsStackAndRefusedWhereItsBodyCannotRun(): void
+	{
+		require_once __DIR__ . '/Fixtures/ComposerFunctions.php';
+		require_once __DIR__ . '/Fixtures/Outside/ComposerOutsideFunctions.php';
+		$recorder = new class implements TraceRecorder {
+
+			/** @var list<string> */
+			public array $events = [];
+
+			public function entered(Frame $frame, ?string $model): void
+			{
+				$this->events[] = 'entered ' . $frame->label();
+			}
+
+			public function recursionCut(string $callee, ?CallLike $call): void
+			{
+				$this->events[] = 'cut ' . $callee;
+			}
+
+			public function block(Node $node, ?int $arm, bool $entering, Frame $frame, PathState $state): PathState
+			{
+				return $state;
+			}
+
+		};
+
+		self::assertSame(
+			[
+				'opaque:deferred:Tests\\OriPhpstan\\Trace\\Unit\\Fixtures\\composerGenerator()' => 'always',
+				'opaque:limit:Tests\\OriPhpstan\\Trace\\Unit\\Fixtures\\Outside\\composerOutside9()' => 'always',
+				'opaque:unreadable:Tests\\OriPhpstan\\Trace\\Unit\\Fixtures\\composerJumps()' => 'always',
+				'recursiveFunction' => 'always',
+			],
+			$this->marks('functions', Flow::NEXT, null, $recorder),
+		);
+		$fixtures = 'Tests\\OriPhpstan\\Trace\\Unit\\Fixtures\\';
+		$outside = [];
+		for ($depth = 1; $depth <= 8; $depth++) {
+			$outside[] = 'entered ' . $fixtures . 'Outside\\composerOutside' . $depth . '()';
+		}
+
+		self::assertSame(
+			[
+				'entered ' . ComposerBase::class . '::functions()',
+				'entered ' . $fixtures . 'composerRecursive()',
+				'cut ' . $fixtures . 'composerRecursive()',
+				'entered ' . $fixtures . 'composerNever()',
+				'entered ' . $fixtures . 'composerDeep()',
+				...$outside,
+			],
+			$recorder->events,
+		);
+	}
+
+	public function testAModelFileReplacesTheBodyOfTheMethodItModels(): void
+	{
+		self::assertSame(
+			['model' => 'always'],
+			$this->marks('modelledByFile', Flow::NEXT, new BodyModelRegistry([
+				new FileBodyModels([ComposerModelled::class => __DIR__ . '/Fixtures/ComposerModelledModels.php']),
+			])),
+		);
+	}
+
 	public function testCallsWhoseBodyIsNotReadReachTheOpaqueHookAndModelsTakePrecedence(): void
 	{
 		self::assertSame(
@@ -257,7 +326,12 @@ final class ComposerTest extends PHPStanTestCase
 	/**
 	 * @return array<string, 'always'|'maybe'>
 	 */
-	private function marks(string $method, string $bucket = Flow::NEXT): array
+	private function marks(
+		string $method,
+		string $bucket = Flow::NEXT,
+		?BodyModelRegistry $models = null,
+		?TraceRecorder $recorder = null
+	): array
 	{
 		$reflectionProvider = self::createReflectionProvider();
 		$root = realpath(__DIR__ . '/Fixtures');
@@ -267,7 +341,7 @@ final class ComposerTest extends PHPStanTestCase
 		assert($parser instanceof Parser);
 		$composer = new Composer(
 			$reflectionProvider,
-			new MethodSummaries($parser),
+			new MethodSummaries($parser, null, [], $models),
 			new CallResolver(),
 			new VendorBoundary(
 				static fn (string $file): bool => strncmp($file, $root, strlen($root)) === 0
@@ -534,6 +608,7 @@ final class ComposerTest extends PHPStanTestCase
 			$reflectionProvider->getClass(ComposerChild::class),
 		);
 
+		$composer->record($recorder);
 		$states = [new PathState([], new MarkState([]))];
 		if ($method === 'boundClosure') {
 			$class = $reflectionProvider->getClass(ComposerChild::class);

@@ -449,14 +449,6 @@
 			"at": "src/Compose/Composer.php:1505-1505"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::enter#5046553de5",
-			"class": "missing-test",
-			"reason": "MethodSummaries with a BodyModelRegistry modelling the target (FileBodyModels)",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:2569-2570"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::enter#718a469919",
 			"class": "missing-test",
 			"reason": "invokeBound() with parameters, including a position beyond the method's parameters",
@@ -471,14 +463,6 @@
 			"effort": "S",
 			"priority": 3,
 			"at": "src/Compose/Composer.php:2588-2588"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::enterFunction#3d4b01e347",
-			"class": "missing-test",
-			"reason": "a call of a first-party function (recursion, goto refusal, budget, never return covered as cases)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:3332-3385"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::environment#5e8ed12784",
@@ -537,14 +521,6 @@
 			"at": "src/Compose/Composer.php:1072-1084"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::foreignFunction#485e9ca690",
-			"class": "missing-test",
-			"reason": "a call of a readable non-first-party userland function (an Outside fixture function)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:3186-3199"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::foreignReceiver#379b608f90",
 			"class": "missing-test",
 			"reason": "`self::undeclared($traced)` / `static::undeclared(...)` the call resolver does not resolve",
@@ -561,22 +537,6 @@
 			"at": "src/Compose/Composer.php:1424-1424"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::freeClass#09f6b7c374",
-			"class": "missing-test",
-			"reason": "reached by invokeScript()/enterFunction(): any traced function or script body",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:377-377"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::functionCall#6932e69241",
-			"class": "missing-test",
-			"reason": "a call of a first-party function (the core suite never traces one)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:3135-3148"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::functionCall#7999c6e396",
 			"class": "missing-test",
 			"reason": "a call of `\\OriPhpstan\\Trace\\Model\\unread($x)` / `maybe()` in a traced body",
@@ -591,14 +551,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Compose/Composer.php:3116-3116"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::functionKey#246ccf9c8d",
-			"class": "missing-test",
-			"reason": "reached by enterFunction() (a first-party function call) or a test asserting the key",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:370-370"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::getCalled#f1565550d8",
@@ -4041,14 +3993,6 @@
 			"at": "src/Parse/SharedRichParser.php:122-122"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::collectFunctions#9c59dd5caa",
-			"class": "missing-test",
-			"reason": "Via functionNodes(): a fixture file with a namespaced function, a conditional (if-wrapped) declaration, a duplicate name, and a class/closure whose nested function must be skipped",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Summary/MethodSummaries.php:403-426"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::collected#3a7f154dac",
 			"class": "missing-test",
 			"reason": "Public API used by nette SignalWiring; a core test with a BodyCollector asked twice for one body (collected once)",
@@ -4065,22 +4009,6 @@
 			"at": "src/Summary/MethodSummaries.php:360-360"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::functionNode#b332e7b0bd",
-			"class": "missing-test",
-			"reason": "Same fixture as functionNodes(): a traced call to a first-party (or readable vendor) function",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Summary/MethodSummaries.php:285-285"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::functionNodes#d6d8854d3d",
-			"class": "missing-test",
-			"reason": "No core fixture calls a first-party function: a fixture calling a namespaced function declared in tests/Unit/Fixtures (Composer::call -> functionNode, Composer)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Summary/MethodSummaries.php:270-280"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::isAnalysed#2f61873d01",
 			"class": "missing-test",
 			"reason": "Core tests always pass one parser (foreignParser === parser); a test with a distinct foreign parser and analysedPaths, parsing one file inside and one outside the paths",
@@ -4095,14 +4023,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Summary/MethodSummaries.php:375-376"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::parse#cf60b21d7b",
-			"class": "missing-test",
-			"reason": "Second parse of one file through another index: methodNode() and functionNode() (or scriptNode()) of the same file",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Summary/MethodSummaries.php:369-369"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::release#7945a6a48c",
