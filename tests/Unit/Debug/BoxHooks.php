@@ -149,7 +149,11 @@ final class BoxHooks implements TraceHooks, TerminatingOperations
 
 	public function receiverClass(Expr $receiver, Frame $frame): ?ClassReflection
 	{
-		if ($receiver instanceof Variable && $receiver->name === 'contract') {
+		if (
+			($receiver instanceof Variable && $receiver->name === 'contract')
+			|| ($receiver instanceof MethodCall && $receiver->name instanceof Identifier
+				&& $receiver->name->toString() === 'pass')
+		) {
 			return $this->reflectionProvider->getClass(BoxContract::class);
 		}
 

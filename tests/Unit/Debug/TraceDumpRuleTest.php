@@ -156,6 +156,34 @@ final class TraceDumpRuleTest extends RuleTestCase
 				),
 				111,
 			],
+			[
+				self::text(
+					'dumpTrace($box) in the box trace:',
+					'Origin: created at line 116 (' . self::NS . 'Vendor\\Box)',
+					'Events:',
+					'  line 117: handed to `$contract->pass($box)` -> not followed (its body cannot be read); on every path',
+					'  line 117: handed to `$contract->pass($box)->handle($box)` -> not followed (its body cannot be read; an override the trace does not read may run); on every path',
+					'Knowledge lost:',
+					'  line 117: handed to `$contract->pass($box)`: what it does is not known; on every path',
+					'  line 117: handed to `$contract->pass($box)->handle($box)`: what it does is not known; on every path',
+					'Open at the call: no',
+				),
+				118,
+			],
+			[
+				self::text(
+					'dumpTrace($box) in the box trace:',
+					'Origin: created at line 123 (' . self::NS . 'Vendor\\Box)',
+					'Events:',
+					'  line 124: handed to `$contract->pass($box)` -> not followed (its body cannot be read); on every path',
+					'  line 124: handed to `$contract->pass($box)->pass($box)` -> not followed (its body cannot be read); on every path',
+					'Knowledge lost:',
+					'  line 124: handed to `$contract->pass($box)`: what it does is not known; on every path',
+					'  line 124: handed to `$contract->pass($box)->pass($box)`: what it does is not known; on every path',
+					'Open at the call: no',
+				),
+				125,
+			],
 		]);
 	}
 

@@ -807,10 +807,11 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 	{
 		$history = self::history($state);
 		$at = $loss && $node !== null && ($refused !== null || $opened !== null)
-			? "at\0" . $frame->getFile() . ':' . $node->getStartFilePos()
+			? "at\0" . $frame->getFile() . ':' . $node->getStartFilePos() . '-' . $node->getEndFilePos()
 			: null;
 		$key = ($loss ? 'loss' : 'event') . "\0" . $frame->getFile() . ':'
-			. ($node === null ? $frame->getKey() : (string) $node->getStartFilePos()) . "\0" . $text . "\0"
+			. ($node === null ? $frame->getKey() : $node->getStartFilePos() . '-' . $node->getEndFilePos())
+			. "\0" . $text . "\0"
 			. $history->contextKey();
 		if (isset($this->events[$key])) {
 			$this->events[$key]['ids'] += $ids;

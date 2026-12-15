@@ -9,4 +9,6 @@ interface BoxContract
 
 	public function handle(Box $box): void;
 
+	public function pass(Box $box): self;
+
 }

@@ -111,4 +111,18 @@ final class BoxBuilding
 		dumpTrace($box);
 	}
 
+	public function chained(BoxContract $contract): void
+	{
+		$box = new Box();
+		$contract->pass($box)->handle($box);
+		dumpTrace($box);
+	}
+
+	public function passedTwice(BoxContract $contract): void
+	{
+		$box = new Box();
+		$contract->pass($box)->pass($box);
+		dumpTrace($box);
+	}
+
 }
