@@ -68,6 +68,7 @@ use function array_intersect_key;
 use function array_key_exists;
 use function array_pop;
 use function array_slice;
+use function array_values;
 use function assert;
 use function count;
 use function in_array;
@@ -1214,7 +1215,7 @@ final class Composer
 
 	/**
 	 * The paths on which the call hands over a traced value, or calls an object holding a handler whose body the trace
-	 * reads (an event it fires runs the handler), and those on which it does not.
+	 * reads (an event it fires runs the handler), and those on which it does not, which the trace does not enter.
 	 *
 	 * @param list<PathState> $states
 	 * @return array{list<PathState>, list<PathState>}
@@ -1231,7 +1232,7 @@ final class Composer
 			}
 		}
 
-		return [$handing, $passing];
+		return [$handing, $this->passedByReference($call, $frame, $passing)];
 	}
 
 	private function holdsReadHandler(CallLike $call, Frame $frame, PathState $state): bool
@@ -2106,7 +2107,21 @@ final class Composer
 			return $this->includeReaches[$id];
 		}
 
-		$reach = IncludeReach::of($stmt, $frame, $this->summaries);
+		$reach = IncludeReach::of(
+			$stmt,
+			$frame,
+			$this->summaries,
+			fn (CallLike $call, int $position, VariableEffects $effects): bool => $this->arguments->byReference(
+				$call,
+				$position,
+				$effects,
+				$frame,
+				static fn (): ?ClassReflection => null,
+				function (string $file): void {
+					$this->readFiles[$file] = true;
+				},
+			),
+		);
 		foreach ($reach->getDependencies() as $file) {
 			$this->readFiles[$file] = true;
 		}
@@ -2456,6 +2471,7 @@ final class Composer
 		array $states
 	): Flow
 	{
+		$states = $this->passedByReference($call, $frame, $states);
 		if ($handed === []) {
 			return Flow::of($states);
 		}
@@ -2484,6 +2500,62 @@ final class Composer
 		}
 
 		return $flow;
+	}
+
+	/**
+	 * A local a call whose body is not read takes by reference, by the callee's declaration, may hold any object after
+	 * the call.
+	 *
+	 * @param list<PathState> $states
+	 * @return list<PathState>
+	 */
+	private function passedByReference(CallLike $call, Frame $frame, array $states): array
+	{
+		if ($call->isPartialFunctionApplication()) {
+			return $states;
+		}
+
+		$effects = null;
+		$activation = $frame->activation();
+		foreach (array_values($call->getArgs()) as $position => $arg) {
+			$value = $arg->value;
+			if (!$value instanceof Variable || !is_string($value->name) || $value->name === 'this') {
+				continue;
+			}
+
+			$effects ??= VariableEffects::of($frame->getNode());
+			$declared = $this->arguments->declared(
+				$call,
+				$position,
+				$effects,
+				$frame,
+				fn (Expr $receiver): ?ClassReflection => $this->receiverClassOf($receiver, $frame),
+				function (string $file): void {
+					$this->readFiles[$file] = true;
+				},
+			);
+			if ($declared !== true) {
+				continue;
+			}
+
+			foreach ($states as $index => $state) {
+				$states[$index] = $state->withLocal(
+					$activation,
+					$value->name,
+					$state->local($activation, $value->name) + [ValueId::UNKNOWN => true],
+				);
+			}
+		}
+
+		return $states;
+	}
+
+	/** The class of a receiver, `$this` by the entry class. */
+	private function receiverClassOf(Expr $receiver, Frame $frame): ?ClassReflection
+	{
+		return $receiver instanceof Variable && $receiver->name === 'this' && !$frame->isFree()
+			? $frame->getEntryClass()
+			: $this->hooks->receiverClass($receiver, $frame);
 	}
 
 	/**
@@ -3717,11 +3789,7 @@ final class Composer
 				$position,
 				$effects,
 				$frame,
-				fn (Expr $receiver): ?ClassReflection => $receiver instanceof Variable
-					&& $receiver->name === 'this'
-					&& !$frame->isFree()
-						? $frame->getEntryClass()
-						: $this->hooks->receiverClass($receiver, $frame),
+				fn (Expr $receiver): ?ClassReflection => $this->receiverClassOf($receiver, $frame),
 				function (string $file): void {
 					$this->readFiles[$file] = true;
 				},

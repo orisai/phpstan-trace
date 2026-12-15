@@ -10,6 +10,21 @@ final class ComposerOutside
 	/**
 	 * @param mixed $value
 	 */
+	public static function replace(&$value): void
+	{
+		$value = new stdClass();
+	}
+
+	/**
+	 * @param mixed $value
+	 */
+	public static function kept($value): void
+	{
+	}
+
+	/**
+	 * @param mixed $value
+	 */
 	public static function followed($value): void
 	{
 		mark('followed');

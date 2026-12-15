@@ -10,6 +10,7 @@ use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Summary\MethodSummaries;
 use OriPhpstan\Trace\Summary\ScopeAccess;
+use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Function_;
 use function array_keys;
@@ -43,7 +44,16 @@ final class IncludeReach
 		$this->dependencies = $dependencies;
 	}
 
-	public static function of(Stmt $stmt, Frame $frame, MethodSummaries $summaries): self
+	/**
+	 * @param (callable(CallLike, int, VariableEffects): bool)|null $byReference whether a call of an included file may
+	 *     take its argument at the position by reference; null: every call may
+	 */
+	public static function of(
+		Stmt $stmt,
+		Frame $frame,
+		MethodSummaries $summaries,
+		?callable $byReference = null
+	): self
 	{
 		$node = $frame->getNode();
 		$topLevel = $node instanceof Function_ && $node->name->toString() === MethodSummaries::SCRIPT_NAME;
@@ -71,7 +81,7 @@ final class IncludeReach
 				}
 			}
 
-			$writes = self::writtenBy($answer, $summaries);
+			$writes = self::writtenBy($answer, $summaries, $byReference);
 			if ($writes === null && $names === null) {
 				$written = null;
 			} elseif ($written !== null) {
@@ -89,9 +99,10 @@ final class IncludeReach
 	/**
 	 * The locals the files an answer names may write; null: any it reaches, as for an answer naming no files.
 	 *
+	 * @param (callable(CallLike, int, VariableEffects): bool)|null $byReference
 	 * @return list<string>|null
 	 */
-	private static function writtenBy(IncludeAnswer $answer, MethodSummaries $summaries): ?array
+	private static function writtenBy(IncludeAnswer $answer, MethodSummaries $summaries, ?callable $byReference): ?array
 	{
 		$targets = $answer->getTargets();
 		if ($targets === null) {
@@ -101,8 +112,25 @@ final class IncludeReach
 		$written = [];
 		foreach ($targets as $target) {
 			$script = $summaries->scriptNode($target);
-			foreach ($script === null ? [] : VariableEffects::of($script)->effects() as $effect) {
+			if ($script === null) {
+				continue;
+			}
+
+			$effects = VariableEffects::of($script);
+			$arguments = $effects->argumentEffects();
+			foreach ($effects->effects() as $index => $effect) {
 				if ($effect->getTier() === Tier::NEVER || !self::rebinds($effect)) {
+					continue;
+				}
+
+				$argument = $arguments[$index] ?? null;
+				if (
+					$byReference !== null
+					&& $argument !== null
+					&& $effect->getKind() === VariableEffect::MAY_WRITE
+					&& $effect->getReason()->is(Reason::BY_REFERENCE)
+					&& !$byReference($argument[0], $argument[1], $effects)
+				) {
 					continue;
 				}
 

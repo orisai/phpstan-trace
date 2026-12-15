@@ -83,6 +83,13 @@ orisai/phpstan-spaghetti).
   holds, call-time `&` on no place, clone-with's may-write, `compact()`'s read of every variable with literal names)
   and `SelectionDifferentialTest`. Why: they exist only so the old checks reproduce. Where to start: once no consumer
   needs a selection's old answer.
+- **A by-reference argument of a callee the trace does not know.** What: a local handed to a call whose callee is not
+  resolved (a dynamic name, a method of a receiver of unknown class) may hold any object after it. Why: the composer
+  widens a local only for a callee declaring the parameter by reference (`Composer::passedByReference()`), so
+  `$unknown->m($x)` keeps what `$x` held. Where to start: measure the findings it opens before deciding.
+- **The locals of a script are globals.** What: `$GLOBALS['x'] = …` and a function declaring `global $x` called from
+  a script's top level write the script's `$x`. Why: neither the facts, the selections nor the composer see those
+  writes. Where to start: `VariableEffectsBuilder` for a top-level body.
 - **`$GLOBALS` arguments at the scope tier.** What: resolve the arguments of `f($GLOBALS['x'])`. Why: only the body's
   own effects are resolved. Where to start: `ScopeFeed`/`ScopeFacts`, when a consumer asks.
 - **The first iteration of a `for` with an initialisation.** What: decide it. Why: PHPStan hands the `For_` callback
@@ -198,14 +205,30 @@ Work in the dependents for which the core's API is ready.
 - **phpstan-spaghetti: an always-throwing include as `CallEffect::throwing()`.** Why: it is stated as `terminating()`.
   Where to start: once PHPStan can type an include's throws, `FileFlow::assumeTerminating()` states the classes of
   `IncludeEnds` as `ThrownClass::orSubclass()`.
-- **Known wrong answers of the old definitions**, to fix as each consumer moves (what PHP does):
-  `$x = new A(); try { f(); } catch (B $x) {}` leaves an A or a B; a closure's local is not the outer one;
-  `$form->foo = 1` modifies, does not rebind; `foreach ($others as $form)` rebinds; `$s = new A(); $s->run(); $s = new
-  B(); $s->run();` calls `A::run()` then `B::run()`; a `@var` on a later statement does not type an earlier call; arrays
-  are values; an include or `extract()` may rewrite any local; `$count = $count + 1` reads first; `[$rows[$i]] = [1]`
-  reads `$i`; an arrow function captures only the outer locals it reads; an early `return` makes what follows
-  conditional; a later iteration sees what an earlier one wrote. Where to start: each package's variable-effects
-  inventory.
+- **Known wrong answers of the old definitions**, to fix as each consumer moves (what PHP does). The core's facts,
+  selections and composer answer each of them; the dependents' own walks do not:
+  - `$x = new A(); try { f(); } catch (B $x) {}` leaves an A or a B: phpstan-spaghetti's include read index
+    (`IncludeDefinedVariableRule`) takes the catch as a certain rebind; phpstan-nette's `ValuesOrigin` (the tip of
+    `FormValueReadRule`) and the Latte `AssignedValueTyper` do not see the catch;
+  - a closure's local is not the outer one: phpstan-nette's `TemplatePathResolver::assignedValues()` and `ValuesOrigin`
+    read the closure's assignments as the outer local's;
+  - `$form->foo = 1` modifies, does not rebind: phpstan-nette's `ValuesOrigin` takes it as a rebind;
+  - `foreach ($others as $form)` rebinds, and may run no time: phpstan-nette's `ValuesOrigin` and
+    `TemplatePathResolver` do not see the rebind, phpstan-spaghetti's index takes it as certain;
+  - `$s = new A(); $s->run(); $s = new B(); $s->run();` calls `A::run()` then `B::run()`: phpstan-nette's
+    `ComponentAddExtractor::computeVariableOrigins()` joins every write of a local;
+  - a `@var` on a later statement does not type an earlier call: phpstan-nette's `AssignedValueTyper`;
+  - an include or `extract()` may rewrite any local: phpstan-spaghetti's index knows no `extract()`, phpstan-nette's
+    `ValuesOrigin`, `TemplatePathResolver` and `AssignedValueTyper` keep the local;
+  - an arrow function or a closure's `use` reads the outer local: phpstan-spaghetti's index does not see the read;
+  - an early `return` or a branch makes what follows conditional: phpstan-spaghetti's index takes a write in a branch
+    as certain;
+  - a later iteration sees what an earlier one wrote: phpstan-spaghetti's index does not see a read before the include
+    in a loop; phpstan-nette's `ValuesOrigin`, and its component existence when the local is rebound to an object the
+    trace does not name (a parameter), take the first iteration only.
+
+  Arrays are values, `$count = $count + 1` reads first, `[$rows[$i]] = [1]` reads `$i`: answered by every package.
+  Where to start: each package's variable-effects inventory.
 - **One first-party definition.** What: the core's `ProjectPaths` + `VendorBoundary` (realpaths, excluded paths inside)
   for every package, phpstan-spaghetti's "not analysed" finding staying its own rule. Why: phpstan-spaghetti's
   `FileUniverse` (lexical, excluded paths outside) disagrees, and phpstan-nette duplicates `VendorBoundary::ofPaths()`

@@ -3,3 +3,4 @@
 $kept->foo = 1;
 $kept->items[] = 2;
 $copy = $kept;
+is_object($kept);

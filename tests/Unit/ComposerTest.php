@@ -155,8 +155,9 @@ final class ComposerTest extends PHPStanTestCase
 	/** A local or a return that may be an object the trace does not know keeps it through a join with a known one. */
 
 	/**
-	 * A catch, an include, `eval()`, `extract()` and a variable variable may rewrite a local, a closure's or an arrow
-	 * function's own local, a store into a property or another reference does not.
+	 * A catch, an include, `eval()`, `extract()`, a variable variable and a by-reference parameter of an unread callee
+	 * may rewrite a local, a closure's or an arrow function's own local, a store into a property or another reference
+	 * does not.
 	 */
 	public function testALocalMayHoldAnythingWhereCodeItDoesNotNameRewritesIt(): void
 	{
@@ -165,15 +166,19 @@ final class ComposerTest extends PHPStanTestCase
 				'arrowLocal:new:ComposerProduct' => 'always',
 				'caught:@unknown,new:ComposerProduct' => 'always',
 				'closureLocal:new:ComposerProduct' => 'always',
+				'counted:new:ComposerProduct' => 'always',
 				'evaluated:@unknown,new:ComposerProduct' => 'always',
 				'extracted:@unknown,new:ComposerProduct' => 'always',
 				'included:@unknown,new:ComposerProduct' => 'always',
+				'keptOut:new:ComposerProduct' => 'always',
 				'looped:@unknown,new:ComposerProduct' => 'always',
 				'modified:new:ComposerProduct' => 'always',
 				'named:new:ComposerProduct' => 'always',
 				'passed:made' => 'always',
+				'passedOut:@unknown,new:ComposerProduct' => 'always',
 				'productConstructed' => 'always',
 				'referenced:made' => 'always',
+				'typed:@unknown,new:ComposerProduct' => 'always',
 				'variableVariable:@unknown,new:ComposerProduct' => 'always',
 			],
 			$this->marks('rewrittenLocals'),

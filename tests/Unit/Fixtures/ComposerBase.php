@@ -275,6 +275,18 @@ abstract class ComposerBase
 		$passed = new ComposerProduct();
 		$this->replace($passed);
 		mark('passed', $passed);
+		$passedOut = new ComposerProduct();
+		ComposerOutside::replace($passedOut);
+		mark('passedOut', $passedOut);
+		$keptOut = new ComposerProduct();
+		ComposerOutside::kept($keptOut);
+		mark('keptOut', $keptOut);
+		$typed = new ComposerProduct();
+		settype($typed, 'array');
+		mark('typed', $typed);
+		$counted = new ComposerProduct();
+		is_object($counted);
+		mark('counted', $counted);
 	}
 
 	private function replace(object &$replaced): void

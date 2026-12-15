@@ -51,6 +51,24 @@ final class ArgumentPassing
 		callable $read
 	): bool
 	{
+		return $this->declared($call, $position, $effects, $frame, $receiverOf, $read) ?? true;
+	}
+
+	/**
+	 * @param VariableEffects $effects the facts of the body making the call
+	 * @param callable(Expr): (ClassReflection|null) $receiverOf
+	 * @param callable(string): void $read
+	 * @return bool|null null where the callee is not known
+	 */
+	public function declared(
+		CallLike $call,
+		int $position,
+		VariableEffects $effects,
+		Frame $frame,
+		callable $receiverOf,
+		callable $read
+	): ?bool
+	{
 		$args = [];
 		foreach ($call->getRawArgs() as $arg) {
 			if ($arg instanceof Arg) {
@@ -61,7 +79,7 @@ final class ArgumentPassing
 		$arg = $args[$position] ?? null;
 		$variants = $arg === null ? null : $this->calleeVariants($call, $effects, $frame, $receiverOf, $read);
 		if ($arg === null || $variants === null) {
-			return true;
+			return null;
 		}
 
 		foreach ($variants as $variant) {
