@@ -99,7 +99,7 @@ final class ObjectFacts
 	{
 		$state = $this->stateAt($at);
 		if ($state === null) {
-			return new HeldObjects([], false);
+			return new HeldObjects([], $this->open);
 		}
 
 		return $this->held($this->idsIn($state, $place));

@@ -2313,14 +2313,6 @@
 			"at": "src/Facts/ObjectFacts.php:264-264"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::identitiesAt#01efca6def",
-			"class": "missing-test",
-			"reason": "identitiesAt() at a marker in unreachable code (after `return;`): no state recorded before its position",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Facts/ObjectFacts.php:104-104"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::idsIn#793beeace4",
 			"class": "missing-test",
 			"reason": "identitiesAt(Place `$o[\"k\"]`) where $o holds an object (offset on a non-array), or `$p[\"k\"][\"j\"]` on a parameter",
@@ -2391,14 +2383,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Facts/ObjectFacts.php:451-459"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::stateAt#5d36193110",
-			"class": "missing-test",
-			"reason": "mustAlias()/modifiedBetween() on a `goto` body call stateAt() while open (identitiesAt too)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Facts/ObjectFacts.php:298-298"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::union#7b98572de5",

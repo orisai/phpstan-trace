@@ -408,6 +408,37 @@ final class ObjectFactsTest extends TestCase
 		self::assertSame(Tier::CERTAIN, $objects->escapes($form, self::marker($body, 'at4')));
 	}
 
+	public function testABodyWithGotoKnowsNothingOfWhatAPlaceHolds(): void
+	{
+		[$body, $objects] = self::objects('<?php function f() {
+			$a = new A();
+			goto next;
+			next:
+			at1();
+		}');
+		$at1 = self::marker($body, 'at1');
+
+		self::assertTrue($objects->isOpen());
+		$held = $objects->identitiesAt('a', $at1);
+		self::assertTrue($held->mayHoldOther(), 'an open body may hold anything');
+		self::assertNull($held->single());
+		self::assertTrue($objects->mayAlias('a', 'b', $at1));
+		self::assertFalse($objects->mustAlias('a', 'a', $at1));
+		self::assertTrue($objects->modifiedBetween('a', $at1, $at1)->getFrom()->mayHoldOther());
+	}
+
+	public function testAPointNoPathReachesHoldsNothing(): void
+	{
+		[$body, $objects] = self::objects('<?php function f() {
+			$a = new A();
+			return;
+			at1();
+		}');
+
+		self::assertFalse($objects->isOpen());
+		self::assertSame('', self::held($objects->identitiesAt('a', self::marker($body, 'at1'))));
+	}
+
 	public function testOneBuildAnswersEveryQueryWithoutVisitingSyntax(): void
 	{
 		$body = self::bodyOf('<?php function f($p, $xs) {

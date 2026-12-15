@@ -332,7 +332,8 @@ Queries: `identitiesAt($place, $at)` (`HeldObjects`: objects with tiers, `mayHol
 escaped and one is from outside), `eventsOf()`, `modificationsOf()`, `modifiedBetween($place, $from, $to)`
 (`ObjectChange`: `getSame()` CERTAIN only when the place holds the one object at both points and its site does not run
 again between; `getModified()`), `escapes()`, `discardedCopies()` (a copy-returning call used as a statement,
-`$url->withHost('x');`: a fact, reporting it is a package's choice), `isOpen()`.
+`$url->withHost('x');`: a fact, reporting it is a package's choice), `isOpen()`. An open body's place may hold
+anything (`mayHoldOther()`, no object), a point no path reaches holds nothing.
 
 Rules and their reasons:
 
