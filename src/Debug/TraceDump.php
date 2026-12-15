@@ -68,7 +68,7 @@ final class TraceDump
 		MethodSummaries $summaries,
 		array $firstPartyPaths,
 		array $labellers,
-		array $domains = []
+		array $domains
 	)
 	{
 		$this->domains = $domains;
