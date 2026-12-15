@@ -81,15 +81,8 @@ orisai/phpstan-spaghetti).
 - **Remove the legacy look-alikes.** What: delete `tests/Unit/Facts/LegacyWriteChecks.php`, the NEVER-tier look-alikes
   in `VariableEffectsBuilder` (a first-class `extract(...)`, two-argument `parse_str()`, `unset()` of a place no local
   holds, call-time `&` on no place, clone-with's may-write, `compact()`'s read of every variable with literal names)
-  and fix or drop the selections in `Facts\Selection`. Why: they exist only so the old checks reproduce. Where to
-  start: once no consumer needs a selection's old answer.
-- **Fix the unsound answers of the selections.** What: a certain answer can be wrong in
-  `Selection::writesAnyAsForeachUnrolling()` (`catch`, method arguments, `include`/`extract()`, closure-captured
-  references) and `Selection::assignedOnceAsDeclaredClasses()` (`catch`, direct arguments, `include`). Why: a certain
-  answer must never be wrong. Where to start: `SelectionDifferentialTest`; an answer change of its own, at least as
-  precise. Per construct the selections differ on `catch`, `++` vs `--`, direct arguments, the source of `=&`,
-  `include`/`eval`, scope functions of any arity, `$$n`, `global`/`static`/`unset()`, a closure body writing the name,
-  nested `use (&$f)`, reads in a written place, writes through, and PHP 8.5 `clone($f, [...])`.
+  and `SelectionDifferentialTest`. Why: they exist only so the old checks reproduce. Where to start: once no consumer
+  needs a selection's old answer.
 - **`$GLOBALS` arguments at the scope tier.** What: resolve the arguments of `f($GLOBALS['x'])`. Why: only the body's
   own effects are resolved. Where to start: `ScopeFeed`/`ScopeFacts`, when a consumer asks.
 - **The first iteration of a `for` with an initialisation.** What: decide it. Why: PHPStan hands the `For_` callback

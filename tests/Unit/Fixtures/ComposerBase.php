@@ -486,6 +486,43 @@ abstract class ComposerBase
 		}
 	}
 
+	public function unrolledCalls(): void
+	{
+		foreach (['a', 'b'] as $name) {
+			$this->keep($name);
+			mark($name . '');
+		}
+
+		foreach (['c', 'd'] as $name) {
+			strlen($name);
+			mark($name . '');
+		}
+
+		foreach (self::KNOWN as $key => $name) {
+			$this->keep($key);
+			mark($key . '');
+		}
+
+		foreach (['e'] as $name) {
+			$this->rewrite($name);
+			mark($name . '');
+		}
+
+		foreach (['f'] as $name) {
+			$this->elsewhere()->m($name);
+			mark($name . '');
+		}
+	}
+
+	private function keep(string $name): void
+	{
+	}
+
+	private function rewrite(string &$name): void
+	{
+		$name = 'rewritten';
+	}
+
 	public function unrolledNot(): void
 	{
 		foreach (self::KNOWN as $name) {

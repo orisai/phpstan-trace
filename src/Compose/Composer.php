@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Compose;
 
+use OriPhpstan\Trace\Dispatch\ArgumentPassing;
 use OriPhpstan\Trace\Dispatch\CallResolver;
 use OriPhpstan\Trace\Facts\PhpstanCatchResolver;
 use OriPhpstan\Trace\Facts\Selection;
@@ -154,6 +155,8 @@ final class Composer
 
 	private ReflectionProvider $reflectionProvider;
 
+	private ArgumentPassing $arguments;
+
 	private PhpstanCatchResolver $catchResolver;
 
 	private MethodSummaries $summaries;
@@ -284,6 +287,7 @@ final class Composer
 		$this->outcomes = $hooks instanceof ConditionOutcomes ? new AssumedOutcomes($hooks) : null;
 		$this->positions = $hooks instanceof PositionEffects ? $hooks : null;
 		$this->entryClass = $entryClass;
+		$this->arguments = new ArgumentPassing($reflectionProvider);
 	}
 
 	public function observe(?PathObserver $observer): void
@@ -3666,7 +3670,7 @@ final class Composer
 	{
 		$items = $unrolling->getItems();
 		if ($items !== null) {
-			return [$items];
+			return $this->writesLoopVariables($unrolling, $frame) ? null : [$items];
 		}
 
 		$known = $this->hooks->iteratedItems($unrolling->getIterated(), $frame);
@@ -3693,11 +3697,36 @@ final class Composer
 			$variants[] = $deduplicated;
 		}
 
+		return $this->writesLoopVariables($unrolling, $frame) ? null : $variants;
+	}
+
+	/**
+	 * Whether the body of the loop may write a loop variable, an argument by the callee's declaration (the receiver of
+	 * a method call `$this` or as the hooks type it).
+	 */
+	private function writesLoopVariables(Unrolling $unrolling, Frame $frame): bool
+	{
+		$effects = VariableEffects::of($frame->getNode());
+
 		return Selection::writesAnyAsForeachUnrolling(
-			VariableEffects::of($frame->getNode()),
+			$effects,
 			$unrolling->getStatements(),
 			$unrolling->getNames(),
-		) ? null : $variants;
+			fn (CallLike $call, int $position): bool => $this->arguments->byReference(
+				$call,
+				$position,
+				$effects,
+				$frame,
+				fn (Expr $receiver): ?ClassReflection => $receiver instanceof Variable
+					&& $receiver->name === 'this'
+					&& !$frame->isFree()
+						? $frame->getEntryClass()
+						: $this->hooks->receiverClass($receiver, $frame),
+				function (string $file): void {
+					$this->readFiles[$file] = true;
+				},
+			),
+		);
 	}
 
 	/**

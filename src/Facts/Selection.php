@@ -249,11 +249,24 @@ final class Selection
 	/**
 	 * @param array<Stmt> $stmts
 	 * @param list<string> $names
+	 * @param (callable(CallLike, int): bool)|null $byReference whether the call may take its argument at the position by
+	 *     reference; null: every call may
 	 */
-	public static function writesAnyAsForeachUnrolling(VariableEffects $effects, array $stmts, array $names): bool
+	public static function writesAnyAsForeachUnrolling(
+		VariableEffects $effects,
+		array $stmts,
+		array $names,
+		?callable $byReference = null
+	): bool
 	{
 		if (self::boundByReference($effects, $names)) {
 			return true;
+		}
+
+		$all = $effects->effects();
+		$arguments = [];
+		foreach ($effects->argumentEffects() as $index => $argument) {
+			$arguments[] = [$all[$index], $argument[0], $argument[1]];
 		}
 
 		foreach ($effects->effectsIn($stmts) as $effect) {
@@ -273,9 +286,18 @@ final class Selection
 				continue;
 			}
 
+			$argument = null;
+			foreach ($arguments as [$argued, $call, $position]) {
+				$argument = $argued === $effect ? [$call, $position] : $argument;
+			}
+
 			if (
 				$effect->isInWrittenPlace()
-				|| ($effect->getKind() === VariableEffect::MAY_WRITE && $reason->is(Reason::BY_REFERENCE))
+				|| (
+					($effect->getKind() === VariableEffect::MAY_WRITE || $effect->getKind() === VariableEffect::WRITE_THROUGH)
+					&& $reason->is(Reason::BY_REFERENCE)
+					&& ($byReference === null || $argument === null || $byReference($argument[0], $argument[1]))
+				)
 				|| (
 					$effect->getKind() !== VariableEffect::READ
 					&& $effect->getKind() !== VariableEffect::EXPOSED

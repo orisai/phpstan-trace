@@ -354,6 +354,18 @@ final class ComposerTest extends PHPStanTestCase
 			$this->marks('unrolledDestructured'),
 		);
 		self::assertSame([], $this->marks('unrolledNot'));
+		self::assertSame(
+			[
+				'bound:0' => 'always',
+				'bound:1' => 'always',
+				'bound:a' => 'always',
+				'bound:b' => 'always',
+				'bound:c' => 'always',
+				'bound:d' => 'always',
+			],
+			$this->marks('unrolledCalls'),
+			'an argument a callee may take by reference, by its declaration, may rewrite the loop variable',
+		);
 		self::assertSame(['bound:a' => 'always', 'bound:b' => 'always'], $this->marks('unrolledUnpacked'));
 	}
 

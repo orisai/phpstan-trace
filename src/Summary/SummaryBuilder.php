@@ -2,8 +2,6 @@
 
 namespace OriPhpstan\Trace\Summary;
 
-use OriPhpstan\Trace\Facts\Selection;
-use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Ir\Arm;
 use OriPhpstan\Trace\Ir\Assignment;
 use OriPhpstan\Trace\Ir\Branch;
@@ -272,7 +270,7 @@ final class SummaryBuilder
 					? [$stmt->valueVar->name, $stmt->expr]
 					: null,
 				$stmt->expr instanceof Array_ ? $stmt->expr : null,
-				self::unrolled($stmt, $owner),
+				self::unrolled($stmt),
 			);
 
 			return $program;
@@ -1278,12 +1276,8 @@ final class SummaryBuilder
 		]);
 	}
 
-	/**
-	 * A foreach whose body leaves early nowhere and writes no loop variable, run once per item.
-	 *
-	 * @param ClassMethod|Function_|Closure|ArrowFunction $owner
-	 */
-	private static function unrolled(Foreach_ $stmt, $owner): ?Unrolling
+	/** A foreach whose body leaves early nowhere, run once per item when the composer finds no loop variable written. */
+	private static function unrolled(Foreach_ $stmt): ?Unrolling
 	{
 		$key = $stmt->keyVar;
 		if ($stmt->byRef || ($key !== null && (!$key instanceof Variable || !is_string($key->name)))) {
@@ -1329,14 +1323,7 @@ final class SummaryBuilder
 			true,
 		);
 
-		// A loop over any other expression is checked for writes once the hooks know its items (Composer::unrolled()).
-		return $leaves === [] && ($items === null || !Selection::writesAnyAsForeachUnrolling(
-			VariableEffects::of($owner),
-			$stmt->stmts,
-			$names,
-		))
-			? new Unrolling($values, $keyName, $items, $stmt->expr, $stmt->stmts)
-			: null;
+		return $leaves === [] ? new Unrolling($values, $keyName, $items, $stmt->expr, $stmt->stmts) : null;
 	}
 
 	/**

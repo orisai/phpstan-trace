@@ -8,12 +8,10 @@ use OriPhpstan\Trace\Facts\Selection;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\VendorBoundary;
 use PhpParser\Node;
-use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Closure;
-use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
@@ -27,14 +25,12 @@ use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PHPStan\Analyser\OutOfClassScope;
 use PHPStan\Reflection\ClassReflection;
-use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\Php\PhpPropertyReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_keys;
-use function array_slice;
 use function count;
 use function is_string;
 use function spl_object_id;
@@ -66,6 +62,8 @@ final class DeclaredClasses
 
 	private ?VendorBoundary $boundary;
 
+	private ArgumentPassing $arguments;
+
 	public function __construct(
 		ReflectionProvider $reflectionProvider,
 		?DeclarationMemo $memo = null,
@@ -77,6 +75,7 @@ final class DeclaredClasses
 		$this->memo = $memo ?? new DeclarationMemo();
 		$this->types = $boundary === null ? null : $types;
 		$this->boundary = $boundary;
+		$this->arguments = new ArgumentPassing($reflectionProvider);
 	}
 
 	/**
@@ -324,12 +323,15 @@ final class DeclaredClasses
 			$assigned = Selection::assignedOnceAsDeclaredClasses(
 				$effects,
 				$name,
-				fn (CallLike $call, int $position): bool => $this->takesByReference(
+				fn (CallLike $call, int $position): bool => $this->arguments->byReference(
 					$call,
 					$position,
 					$effects,
 					$frame,
-					$depth,
+					fn (Expr $receiver): ?ClassReflection => $this->classOf($receiver, $frame, $depth + 1),
+					function (string $file): void {
+						$this->readFile($file);
+					},
 				),
 			);
 			$files = array_keys($this->recordings[$recording]);
@@ -340,144 +342,6 @@ final class DeclaredClasses
 		$this->assigned[$key] = [$node, $assigned, $files];
 
 		return $assigned;
-	}
-
-	/**
-	 * Whether the call may take its argument at the position by reference, by the callee's declaration (an override
-	 * cannot change how a parameter is passed).
-	 */
-	private function takesByReference(
-		CallLike $call,
-		int $position,
-		VariableEffects $effects,
-		Frame $frame,
-		int $depth
-	): bool
-	{
-		$args = [];
-		foreach ($call->getRawArgs() as $arg) {
-			if ($arg instanceof Arg) {
-				$args[] = $arg;
-			}
-		}
-
-		$arg = $args[$position] ?? null;
-		$variants = $arg === null ? null : $this->calleeVariants($call, $effects, $frame, $depth);
-		if ($arg === null || $variants === null) {
-			return true;
-		}
-
-		foreach ($variants as $variant) {
-			$parameters = $variant->getParameters();
-			$last = $parameters === [] ? null : $parameters[count($parameters) - 1];
-			$variadic = $last !== null && $last->isVariadic() ? $last : null;
-			if ($arg->unpack) {
-				$taken = array_slice($parameters, $position);
-			} elseif ($arg->name !== null) {
-				$taken = [$variadic];
-				foreach ($parameters as $parameter) {
-					if ($parameter->getName() === $arg->name->toString()) {
-						$taken = [$parameter];
-					}
-				}
-			} else {
-				$taken = [$parameters[$position] ?? $variadic];
-			}
-
-			foreach ($taken as $parameter) {
-				if ($parameter !== null && !$parameter->passedByReference()->no()) {
-					return true;
-				}
-			}
-		}
-
-		return false;
-	}
-
-	/**
-	 * @return list<ParametersAcceptor>|null null where the callee is not known
-	 */
-	private function calleeVariants(CallLike $call, VariableEffects $effects, Frame $frame, int $depth): ?array
-	{
-		if ($call instanceof FuncCall) {
-			foreach ($effects->calls() as $fact) {
-				if ($fact->getNode() !== $call) {
-					continue;
-				}
-
-				foreach ($fact->getFunctionCandidates() as $candidate) {
-					$name = new Name($candidate);
-					if (!$this->reflectionProvider->hasFunction($name, null)) {
-						continue;
-					}
-
-					$function = $this->reflectionProvider->getFunction($name, null);
-					$file = $function->getFileName();
-					if ($file !== null) {
-						$this->readFile($file);
-					}
-
-					return $function->getVariants();
-				}
-			}
-
-			return null;
-		}
-
-		if ($call instanceof New_) {
-			if (!$call->class instanceof Name) {
-				return null;
-			}
-
-			$class = $this->nameOf($call->class, $frame);
-			if (
-				$class === null
-				|| (strtolower($call->class->toString()) === 'static' && !$frame->getLexicalClass()->isFinal())
-			) {
-				return null;
-			}
-
-			$this->read($class);
-			$constructor = $class->getNativeReflection()->getConstructor();
-
-			return $constructor === null ? [] : $this->methodVariants($class, $constructor->getName());
-		}
-
-		if ($call instanceof StaticCall) {
-			if (!$call->class instanceof Name || !$call->name instanceof Identifier) {
-				return null;
-			}
-
-			$class = $this->nameOf($call->class, $frame);
-			$constructor = strtolower($call->name->toString()) === '__construct';
-
-			return $class === null || ($constructor && strtolower($call->class->toString()) === 'static')
-				? null
-				: $this->methodVariants($class, $call->name->toString());
-		}
-
-		if (($call instanceof MethodCall || $call instanceof NullsafeMethodCall) && $call->name instanceof Identifier) {
-			$class = $this->classOf($call->var, $frame, $depth + 1);
-
-			return $class === null ? null : $this->methodVariants($class, $call->name->toString());
-		}
-
-		return null;
-	}
-
-	/**
-	 * @return list<ParametersAcceptor>|null
-	 */
-	private function methodVariants(ClassReflection $class, string $name): ?array
-	{
-		if (!$class->hasNativeMethod($name)) {
-			return null;
-		}
-
-		$method = $class->getNativeMethod($name);
-		$this->read($method->getDeclaringClass());
-
-		return $method->getVariants();
 	}
 
 	/** `$this->x` in a body of a class declaring a private `x` is that property, whichever subclass runs the body. */

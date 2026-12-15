@@ -126,13 +126,25 @@ An unqualified scope function in a namespace is taken as the global one; a names
 considered at the syntax tier.
 
 **The old write checks as selections.** The core's three "assigned once" checks are named selections over the effects
-(`Selection::assignedOnceAsCallableComposition()`, `assignedOnceAsDeclaredClasses()`, `writesAnyAsForeachUnrolling()`),
-each reproducing the walk it replaced, mistakes included; `SelectionDifferentialTest` runs them against the old walks
-(`tests/Unit/Facts/LegacyWriteChecks.php`) over every body of the fixtures, `src` and `vendor`, 0 differences. The
-effects keep NEVER-tier look-alikes the old checks count (a first-class `extract(...)`, a two-argument `parse_str()`,
-`unset()` of a place no local holds, call-time `&` on no place, clone-with's may-write, `compact()`'s read of every
-variable with literal names). Unsound today (a certain answer can be wrong): the unrolling's `catch`, method arguments,
-`include`/`extract()` and closure-captured references; `DeclaredClasses`' `catch`, arguments and `include`.
+(`Selection::assignedOnceAsCallableComposition()`, `assignedOnceAsDeclaredClasses()`, `writesAnyAsForeachUnrolling()`);
+`SelectionDifferentialTest` runs them against the old walks (`tests/Unit/Facts/LegacyWriteChecks.php`) over every
+body of the fixtures, `src` and `vendor`: the callable composition answers as its walk, the other two as theirs or
+open, more certain only where the walk counted a scope function that writes no local (`compact()`,
+`get_defined_vars()`, `extract(...)`, a two-argument `parse_str()`). The effects keep NEVER-tier look-alikes the old
+checks count (a first-class `extract(...)`, a two-argument `parse_str()`, `unset()` of a place no local holds,
+call-time `&` on no place, clone-with's may-write, `compact()`'s read of every variable with literal names).
+
+A selection answers open wherever PHP may write the local (checked on PHP 7.4, 8.4 and 8.5): a catch binding it, a
+by-reference argument of a function, method, static call or `new`, the source of `=&` or `[&$x]`, an include, `eval()`,
+`extract()` or a one-argument `parse_str()`. `DeclaredClasses` takes a by-reference argument from the callee's
+declaration (a function by its candidates in PHP's order, a method of the receiver's declared class, the constructor of
+a named class; `new static` of a class that is not final is open): an override cannot change how a parameter is
+passed (a fatal error since PHP 8.0; a warning on 7.x, which PHPStan reports as the non-ignorable `parameter.byRef`).
+The unrolling is also open for a loop variable that is a reference anywhere in the body (`=&` either side, `global`,
+`static`, a by-reference parameter, `use (&$x)`): any call or write may write it. What does not write the local: `++`
+and `--` of an object (a no-op on 7.x, a `TypeError` on 8.x; `null++` is 1, which no receiver of a class is), a
+closure's own local, a nested closure's `use (&$x)` of an arrow function's copy, a write through a property,
+`clone($x, [...])`.
 
 ### Control flow
 
@@ -580,7 +592,7 @@ A field added per item of a known array is added for certain only when the loop 
   but a literal of literal keys; a domain knows them scope-free or by PHPStan's type at the loop. Several arrays: the
   body runs once per item of each, and the paths join.
 - **Only when** the body leaves early nowhere (no `break`, `continue`, `return`, `throw`, `goto`, `yield`) and writes no
-  loop variable; at most `Ir\Unrolling::MAX_ITEMS` (8) arrays of at most as many items. A call that may throw ends the
+  loop variable ([the selections](#variable-effects)); at most `Ir\Unrolling::MAX_ITEMS` (8) arrays of at most as many items. A call that may throw ends the
   path as anywhere.
 - A destructured value variable is bound per variable at the literal keys leading to it; a computed or negative key or
   a by-reference item leaves the loop not unrolled.
