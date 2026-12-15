@@ -224,7 +224,6 @@ final class AnswerMemoPropertiesTest extends TestCase
 				[
 					'analysedPaths',
 					'parsed',
-					'methodNodesByFile',
 					'methodNodesByLineAndName',
 					'methodNodesOfFile',
 					'functionNodesByFile',

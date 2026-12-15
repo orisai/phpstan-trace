@@ -161,11 +161,6 @@ orisai/phpstan-spaghetti).
     keeps the narrowing, joins meet it;
   - a judge at read sites: `missing` certain, `maybe` possible, with the producer's cause.
 
-- **Dependents' bodies by line.** What: find a method's node with `MethodSummaries::methodNode()` and key the frames
-  the dependents create themselves with `Frame::bodyKey()`. Why: `methodNodesByLine()` keeps the last method of a
-  line, and a key of file and start line names two bodies of one line as one and differs from the key of the
-  composer's frame of the same body.
-
 ## Includes
 
 - **Run the include targets in the including frame.** What: run the targets' code instead of handing their variables to
