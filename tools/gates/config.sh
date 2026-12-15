@@ -8,7 +8,7 @@ siblings=()
 
 gate tooling 'make tests-tooling'
 sets local
-inputs tools/gates Makefile
+inputs tools/gates tools/tests Makefile
 
 gate shellcheck 'make shellcheck'
 sets local
