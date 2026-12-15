@@ -41,6 +41,7 @@ use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use ReflectionMethod;
 use ReflectionNamedType;
+use function array_diff_key;
 use function array_keys;
 use function array_slice;
 use function assert;
@@ -108,6 +109,9 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 	/** @var array<string, string> */
 	private array $origins = [];
 
+	/** @var array<string, true> */
+	private array $ownIds = [];
+
 	/** @var array<int, array<string, true>> */
 	private array $resolutions = [];
 
@@ -116,6 +120,9 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	/** @var array<int, ReflectionMethod> */
 	private array $targetMethods = [];
+
+	/** @var array<int, ReflectionMethod> */
+	private array $ownTargets = [];
 
 	/** @var array<int, true> */
 	private array $entered = [];
@@ -260,7 +267,9 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	public function targetOf(CallLike $call): ?ReflectionMethod
 	{
-		return $this->targetMethods[spl_object_id($call)] ?? null;
+		$id = spl_object_id($call);
+
+		return $this->targetMethods[$id] ?? $this->ownTargets[$id] ?? null;
 	}
 
 	public function where(string $file, int $line): string
@@ -421,6 +430,14 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 				? $this->followed(Values::thisOf($frame, $state), $state, false)
 				: []);
 		if ($on !== []) {
+			if (
+				($call instanceof MethodCall || $call instanceof NullsafeMethodCall)
+				&& $call->name instanceof Identifier
+				&& array_diff_key($on, $this->ownIds) === []
+			) {
+				$this->onOwnIds($call, $call->name->toString());
+			}
+
 			return $this->event($this->printed($call), $call->getStartLine(), $on, $frame, $state, $call, $call);
 		}
 
@@ -437,6 +454,30 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 				$call,
 				$call,
 			);
+	}
+
+	/**
+	 * A call on objects the domain knows by its own ids is a call of the one dumped class declaring the method, the
+	 * method the domain's answer leaves unresolved.
+	 */
+	private function onOwnIds(CallLike $call, string $name): void
+	{
+		$declaring = [];
+		foreach ($this->targets as $target) {
+			if ($this->reflectionProvider->hasClass($target)) {
+				$native = $this->reflectionProvider->getClass($target)->getNativeReflection();
+				if ($native->hasMethod($name)) {
+					$method = $native->getMethod($name);
+					$declaring[$method->getDeclaringClass()->getName() . '::' . $method->getName()] = $method;
+				}
+			}
+		}
+
+		if (count($declaring) === 1) {
+			foreach ($declaring as $method) {
+				$this->ownTargets[spl_object_id($call)] = $method;
+			}
+		}
 	}
 
 	public function handsOver(CallLike $call, Frame $frame, PathState $state): bool
@@ -738,12 +779,21 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 	}
 
 	/**
-	 * Objects the domain's value() named for an expression.
+	 * Objects the domain's value() named for an expression: ids of the domain's own are followed where the core knows no
+	 * object of the dumped classes beside them.
 	 *
 	 * @param array<string, true> $ids
 	 */
 	public function named(Expr $expr, Frame $frame, array $ids): void
 	{
+		if ($this->followed($ids, new PathState([], new NeutralState()), false) === []) {
+			foreach ($ids as $id => $_) {
+				if (!ValueId::isCore($id)) {
+					$this->ownIds[$id] = true;
+				}
+			}
+		}
+
 		foreach ($ids as $id => $_) {
 			if (!isset($this->origins[$id]) && $this->isFollowed($id)) {
 				$this->origins[$id] = 'named by the domain for `' . $this->printed($expr) . '` at '
@@ -886,7 +936,8 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			return $this->isTarget($this->entryClass);
 		}
 
-		return ValueId::isAllocation($id) && $this->isTarget(ValueId::allocatedClass($id));
+		return isset($this->ownIds[$id])
+			|| (ValueId::isAllocation($id) && $this->isTarget(ValueId::allocatedClass($id)));
 	}
 
 	/**

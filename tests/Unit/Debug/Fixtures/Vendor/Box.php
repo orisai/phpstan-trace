@@ -57,4 +57,8 @@ final class Box
 		return $this->text;
 	}
 
+	public function shelve(): void
+	{
+	}
+
 }

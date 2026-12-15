@@ -14,6 +14,10 @@ final class BoxLabeller implements TraceLabeller
 
 	public function label(CallLike $call, ?ReflectionMethod $target): ?string
 	{
+		if ($target !== null && $target->getName() === 'shelve') {
+			return 'puts the box on a shelf';
+		}
+
 		return $call instanceof MethodCall && $call->name instanceof Identifier && $call->name->toString() === 'fill'
 			? 'fills the box'
 			: null;

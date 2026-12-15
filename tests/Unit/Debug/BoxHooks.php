@@ -107,7 +107,15 @@ final class BoxHooks implements TraceHooks, TerminatingOperations
 
 	public function value(Expr $expr, Frame $frame, PathState $state, ?string $assignedTo): array
 	{
-		return $expr instanceof PropertyFetch && $expr->name instanceof Identifier && $expr->name->toString() === 'kept'
+		if (!$expr instanceof PropertyFetch || !$expr->name instanceof Identifier) {
+			return [];
+		}
+
+		if ($expr->name->toString() === 'shelf') {
+			return ['box:shelf' => true];
+		}
+
+		return $expr->name->toString() === 'kept'
 			? [ValueId::allocation(Box::class, 'kept', 0) => true, 'box:kept' => true]
 			: [];
 	}

@@ -188,6 +188,28 @@ final class TraceDumpRuleTest extends RuleTestCase
 	}
 
 	/**
+	 * An object the domain names by an id of its own, with no object of the dumped class the core knows: the dump follows
+	 * it, and a call on it the domain resolves no receiver for is not followed but labelled as a call of the dumped class.
+	 */
+	public function testAnObjectTheDomainNamesByItsOwnIdIsFollowed(): void
+	{
+		$this->analyse([self::OWN . '/Shelving.php'], [
+			[
+				self::text(
+					'dumpTrace($shelf) in the box trace:',
+					'Origin: named by the domain for `$this->shelf` at line 20',
+					'Events:',
+					'  line 21: $shelf->shelve() [puts the box on a shelf] -> not followed (the callee is not resolved: no such method or function, a dynamic name or a receiver of unknown class); on every path',
+					'Knowledge lost:',
+					'  line 21: $shelf->shelve(): what it does is not known; on every path',
+					'Open at the call: no',
+				),
+				22,
+			],
+		]);
+	}
+
+	/**
 	 * A fluent builder no domain traces: each call with the paths it is on, a call made in a helper, a value of a
 	 * parameter, of a property, a call the trace does not follow, stores, writes and an include.
 	 */

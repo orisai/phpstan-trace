@@ -748,7 +748,11 @@ shape or answer store).
   (`boundaryCall()`, "modelled by the domain") or answers by a tag (`replaces()`), the objects its answered calls return,
   and each point where the domain's answer for a followed object opened (`TraceDomain::openReasons()` before and after a
   hook, "opens the answer: …") with the reasons still open at the call. A domain counts such a trace toward none of its
-  statistics. A domain whose trace holds no followed object at the call (a parameter the domain does not bind) gives way.
+  statistics. The dump follows the objects of the dumped classes the core allocates, and an id of the domain's own that its
+  `value()` names where it names none of those (a template object the domain knows by its role, not by an allocation).
+  A call on such objects only, which the domain's answer leaves without a method, is labelled as a call of the one
+  dumped class declaring the method; with none or several the labellers get no method.
+  A domain whose trace holds no followed object at the call (a parameter the domain does not bind) gives way.
 - **The neutral trace otherwise.** `Debug\TraceRecording` is then a `TraceHooks` domain of its own (`Debug\NeutralState`
   as the domain's state), a `BudgetListener` and the `PathObserver` reading the paths reaching the dump call. It traces
   the body holding the call again, follows first-party bodies and the library's models of vendor bodies and reads no

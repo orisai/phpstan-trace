@@ -158,6 +158,7 @@ final class ObjectIdentityTest extends TestCase
 			'Debug/TraceDump.php' => ['losses' => 'c', 'render' => 'c'],
 			'Debug/TraceRecording.php' => [
 				'entered' => 'bbb',
+				'onOwnIds' => 'b',
 				'opaqueCall' => 'bb',
 				'recursionCut' => 'b',
 				'resolutionsOf' => 'b',
