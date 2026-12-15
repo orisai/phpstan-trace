@@ -176,7 +176,7 @@ interface TraceHooks
 
 	/**
 	 * Whether the hooks answer a first-party method in place of its body: a declarative tag written on it wins over
-	 * what the body does (`@form-adds`, `@form-replicator`), and boundaryCall() answers the call.
+	 * what the body does, and boundaryCall() answers the call.
 	 */
 	public function replaces(ReflectionMethod $target, ClassReflection $receiver, Frame $frame): bool;
 

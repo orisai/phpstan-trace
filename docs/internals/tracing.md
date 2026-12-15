@@ -598,8 +598,9 @@ answers each as an opaque call: no body is entered, `unread()` hands its argumen
 `ModelVocabularyTest` on a first-party model.
 
 Models derived from declarative tags: `TraceHooks::replaces()` answers a first-party method in place of its body
-(`Composer` asks it before entering one); the forms domain says yes for an add method with one `@form-adds` or a
-`@form-replicator` (on the method, or on the replicator class it declares it returns:
+(`Composer` asks it before entering one); the forms domain says yes for an add method with one
+`@orisai-nette-form-adds` or a `@orisai-nette-form-replicator` (on the method, or on the replicator class it declares
+it returns:
 `ControlAnnotationValueTypeReader::replicatorMetaForMethod()`) for which the catalog's container factory exists
 (`CatalogContainerFactories`), so the call creates the declared class under the name argument and, for a replicator,
 keeps the row factory of the tag's argument (`FormsTraceHooks::keepRowFactory()`). Pinned by
