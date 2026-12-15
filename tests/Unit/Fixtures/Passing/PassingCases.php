@@ -41,6 +41,7 @@ class PassingCases
 		count($v);
 		undeclaredPassing($v);
 		parent::byValue($v);
+		$known->{$class}($v);
 	}
 
 	/**

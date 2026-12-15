@@ -10,6 +10,7 @@ use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
@@ -76,6 +77,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 				false,
 				null,
 				null,
+				null,
 			],
 			$answers,
 		);
@@ -120,7 +122,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 		self::assertSame([true, false, true, false], $answers);
 	}
 
-	public function testSelfInAFunctionIsNotKnown(): void
+	public function testACalleeTheFrameDoesNotNameIsNotKnown(): void
 	{
 		$reflectionProvider = self::createReflectionProvider();
 		$passing = new ArgumentPassing($reflectionProvider);
@@ -139,6 +141,18 @@ final class ArgumentPassingTest extends PHPStanTestCase
 				static function (): void {
 				},
 			),
+		);
+		self::assertNull(
+			$passing->declared(
+				new FuncCall(new Node\Name('sort'), [new Arg(new Variable('v'))]),
+				0,
+				VariableEffects::of($node),
+				$frame,
+				static fn () => null,
+				static function (): void {
+				},
+			),
+			'a call the body does not make',
 		);
 	}
 

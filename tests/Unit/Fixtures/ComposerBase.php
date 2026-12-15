@@ -246,7 +246,7 @@ abstract class ComposerBase
 		$arrow();
 		mark('arrowLocal', $outer);
 		$extracted = new ComposerProduct();
-		extract($vars);
+		extract($vars + [$this->product()]);
 		mark('extracted', $extracted);
 		$included = new ComposerProduct();
 		include __DIR__ . '/nowhere.php';
@@ -280,6 +280,10 @@ abstract class ComposerBase
 		mark('passedOut', $passedOut);
 		$keptOut = new ComposerProduct();
 		ComposerOutside::kept($keptOut);
+		$viaClosure = new ComposerProduct();
+		$partial = ComposerOutside::replace(...);
+		$partial($viaClosure);
+		mark('viaClosure', $viaClosure);
 		mark('keptOut', $keptOut);
 		$typed = new ComposerProduct();
 		settype($typed, 'array');
@@ -531,6 +535,8 @@ abstract class ComposerBase
 		$kept = new ComposerProduct();
 		$replaced = new ComposerProduct();
 		$nested = new ComposerProduct();
+		include __DIR__ . '/Included/declares.php';
+		mark('afterDeclares', $kept);
 		include __DIR__ . '/Included/reads.php';
 		mark('afterReads', $kept);
 		include __DIR__ . '/Included/writes.php';

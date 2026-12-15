@@ -179,6 +179,7 @@ final class ComposerTest extends PHPStanTestCase
 				'referenced:made' => 'always',
 				'typed:@unknown,new:ComposerProduct' => 'always',
 				'variableVariable:@unknown,new:ComposerProduct' => 'always',
+				'viaClosure:@unknown,new:ComposerProduct' => 'always',
 			],
 			$this->marks('rewrittenLocals'),
 		);
@@ -404,6 +405,7 @@ final class ComposerTest extends PHPStanTestCase
 
 		self::assertSame(
 			[
+				'afterDeclares:new:ComposerProduct' => 'always',
 				'afterNested:@unknown,new:ComposerProduct' => 'always',
 				'afterReads:new:ComposerProduct' => 'always',
 				'afterWrites:@unknown,new:ComposerProduct' => 'always',

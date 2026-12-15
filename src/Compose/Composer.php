@@ -2512,7 +2512,7 @@ final class Composer
 	private function passedByReference(CallLike $call, Frame $frame, array $states): array
 	{
 		if ($call->isPartialFunctionApplication()) {
-			return $states;
+			return $states; // @codeCoverageIgnore a first-class callable creates a closure and is no call site
 		}
 
 		$effects = null;

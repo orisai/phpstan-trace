@@ -2,3 +2,5 @@
 
 $replaced = new stdClass();
 settype($nested, 'array');
+$closure = static function () use (&$nested): void {
+};
