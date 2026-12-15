@@ -30,6 +30,8 @@ final class PathState
 	/** @var array<string, array<string, array<string, true>>> */
 	private array $heap;
 
+	private ?DomainState $recording;
+
 	private ?string $key = null;
 
 	private ?string $heapKey = null;
@@ -42,12 +44,19 @@ final class PathState
 	 * @param array<string, array<string, array<string, true>>> $locals
 	 * @param array<string, array<string, array<string, true>>> $heap
 	 */
-	public function __construct(array $vars, DomainState $domain, array $locals = [], array $heap = [])
+	public function __construct(
+		array $vars,
+		DomainState $domain,
+		array $locals = [],
+		array $heap = [],
+		?DomainState $recording = null
+	)
 	{
 		$this->vars = $vars;
 		$this->domain = $domain;
 		$this->locals = $locals;
 		$this->heap = $heap;
+		$this->recording = $recording;
 	}
 
 	public function key(): string
@@ -78,7 +87,7 @@ final class PathState
 		$vars = $this->vars;
 		$vars[$name] = $value;
 
-		return new self($vars, $this->domain, $this->locals, $this->heap);
+		return new self($vars, $this->domain, $this->locals, $this->heap, $this->recording);
 	}
 
 	public function withoutVar(string $name): self
@@ -90,7 +99,7 @@ final class PathState
 		$vars = $this->vars;
 		unset($vars[$name]);
 
-		return new self($vars, $this->domain, $this->locals, $this->heap);
+		return new self($vars, $this->domain, $this->locals, $this->heap, $this->recording);
 	}
 
 	public function getDomain(): DomainState
@@ -98,9 +107,23 @@ final class PathState
 		return $this->domain;
 	}
 
+	/**
+	 * What a recording of the trace (dumpTrace()) keeps of the path apart from the domain's state; a recorded trace
+	 * starts every path with one, a join of a path without one keeps none.
+	 */
+	public function getRecording(): ?DomainState
+	{
+		return $this->recording;
+	}
+
+	public function withRecording(DomainState $recording): self
+	{
+		return new self($this->vars, $this->domain, $this->locals, $this->heap, $recording);
+	}
+
 	public function withDomain(DomainState $domain): self
 	{
-		return new self($this->vars, $domain, $this->locals, $this->heap);
+		return new self($this->vars, $domain, $this->locals, $this->heap, $this->recording);
 	}
 
 	/**
@@ -138,7 +161,7 @@ final class PathState
 			$locals[$activation][$name] = $ids;
 		}
 
-		return new self($this->vars, $this->domain, $locals, $this->heap);
+		return new self($this->vars, $this->domain, $locals, $this->heap, $this->recording);
 	}
 
 	public function withoutActivation(string $activation): self
@@ -150,7 +173,7 @@ final class PathState
 		$locals = $this->locals;
 		unset($locals[$activation]);
 
-		return new self($this->vars, $this->domain, $locals, $this->heap);
+		return new self($this->vars, $this->domain, $locals, $this->heap, $this->recording);
 	}
 
 	public function localsKey(string $activation): string
@@ -200,7 +223,7 @@ final class PathState
 		$heap = $this->heap;
 		$heap[$object][$name] = $joined;
 
-		return new self($this->vars, $this->domain, $this->locals, $heap);
+		return new self($this->vars, $this->domain, $this->locals, $heap, $this->recording);
 	}
 
 	/**
@@ -225,7 +248,7 @@ final class PathState
 			$heap[$object][$name] = $ids;
 		}
 
-		return new self($this->vars, $this->domain, $this->locals, $heap);
+		return new self($this->vars, $this->domain, $this->locals, $heap, $this->recording);
 	}
 
 	/**
@@ -233,7 +256,13 @@ final class PathState
 	 */
 	public function withHeap(array $heap): self
 	{
-		return new self($this->vars, $this->domain, $this->locals, self::unionLocals($this->heap, $heap));
+		return new self(
+			$this->vars,
+			$this->domain,
+			$this->locals,
+			self::unionLocals($this->heap, $heap),
+			$this->recording,
+		);
 	}
 
 	public function joinedWith(self $other, string $reason): self
@@ -243,6 +272,9 @@ final class PathState
 			$this->domain->joinedWith($other->domain, $reason),
 			self::unionLocals($this->locals, $other->locals),
 			self::unionLocals($this->heap, $other->heap),
+			$this->recording === null || $other->recording === null
+				? null
+				: $this->recording->joinedWith($other->recording, $reason),
 		);
 	}
 
@@ -257,6 +289,9 @@ final class PathState
 			$domain->joinedApart($other->domain, $reason),
 			self::unionLocals($this->locals, $other->locals),
 			self::unionLocals($this->heap, $other->heap),
+			$this->recording === null || $other->recording === null
+				? null
+				: $this->recording->joinedWith($other->recording, $reason),
 		);
 	}
 

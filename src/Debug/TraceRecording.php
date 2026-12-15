@@ -61,8 +61,8 @@ use function substr;
 use function trim;
 
 /**
- * The trace a dumpTrace() call asks for: a domain following the objects of the dumped expression's classes, recording
- * on each path what happens to them (TraceHistory), what each event was, how each call resolved and where each came from.
+ * The trace a dumpTrace() call asks for: what happens on each path to the objects of the dumped expression's classes,
+ * how each call resolved and where each object came from; a neutral domain of its own, or a TraceDomain's trace.
  *
  * @phpstan-type Event array{seq: int, where: string, text: string, ids: array<string, true>, frame: string, context: list<string>, call: CallLike|null}
  *
@@ -119,8 +119,13 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	private ?string $spent = null;
 
-	/** @var list<array{array<string, true>, TraceHistory}> */
+	/** @var list<array{array<string, true>, TraceHistory, array<string, list<string>>}> */
 	private array $dumps = [];
+
+	/** The hooks whose values a recorded expression evaluates to. */
+	private TraceHooks $values;
+
+	private ?TraceDomain $domain = null;
 
 	/**
 	 * @param list<string> $targets
@@ -143,6 +148,19 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		$this->dumpFile = $dumpFile;
 		$this->dumpPosition = $dumpPosition;
 		$this->printer = new ShortNamePrinter();
+		$this->values = $this;
+	}
+
+	/** A domain's trace runs in place of the recording's own, the recording reading values with its hooks. */
+	public function runBy(TraceDomain $domain, TraceHooks $hooks): void
+	{
+		$this->domain = $domain;
+		$this->values = $hooks;
+	}
+
+	public function getDomain(): ?TraceDomain
+	{
+		return $this->domain;
 	}
 
 	/**
@@ -193,7 +211,8 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 	}
 
 	/**
-	 * @return list<array{array<string, true>, TraceHistory}>
+	 * @return list<array{array<string, true>, TraceHistory, array<string, list<string>>}> the objects reaching the dump
+	 *     on each path, what happened on it and why the domain's answer for each object is open there
 	 */
 	public function getDumps(): array
 	{
@@ -291,7 +310,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		$history = self::history($state);
 		$label = $this->blockLabel($node, $arm, $frame);
 
-		return $state->withDomain($entering ? $history->within($label) : $history->without($label));
+		return $state->withRecording($entering ? $history->within($label) : $history->without($label));
 	}
 
 	public function reached($node, Frame $frame, PathState $state): void
@@ -311,7 +330,11 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			return;
 		}
 
-		$this->dumps[] = [Values::of($arg->value, $frame, $state, $this), self::history($state)];
+		$this->dumps[] = [
+			Values::of($arg->value, $frame, $state, $this->values),
+			self::history($state),
+			$this->domain === null ? [] : $this->domain->openReasons($state->getDomain()),
+		];
 	}
 
 	public function left(Frame $frame, PathState $state, bool $returning): void
@@ -341,7 +364,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			return $state;
 		}
 
-		$stored = $this->followed(Values::of($assign->expr, $frame, $state, $this), $state);
+		$stored = $this->followed(Values::of($assign->expr, $frame, $state, $this->values), $state);
 		if ($stored !== []) {
 			return $this->event(
 				'stored into `' . $this->printed($target) . '`',
@@ -364,7 +387,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		}
 
 		$written = $root instanceof Variable && $root->name !== 'this'
-			? $this->followed(Values::of($root, $frame, $state, $this), $state)
+			? $this->followed(Values::of($root, $frame, $state, $this->values), $state)
 			: [];
 
 		return $written === []
@@ -388,7 +411,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		}
 
 		$on = $call instanceof MethodCall || $call instanceof NullsafeMethodCall
-			? $this->followed(Values::of($call->var, $frame, $state, $this), $state, false)
+			? $this->followed(Values::of($call->var, $frame, $state, $this->values), $state, false)
 			: ($call instanceof StaticCall && $call->class instanceof Name && !$frame->isFree()
 				&& in_array($call->class->toLowerString(), ['self', 'static', 'parent'], true)
 				? $this->followed(Values::thisOf($frame, $state), $state, false)
@@ -423,7 +446,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		$this->resolutions[spl_object_id($call->getCall())]['not followed (' . $reason . ')'] = true;
 		$ids = [];
 		foreach ($call->getHanded() as $expr) {
-			$ids += Values::of($expr, $frame, $state, $this);
+			$ids += Values::of($expr, $frame, $state, $this->values);
 		}
 
 		$ids = $this->followed($ids, $state);
@@ -690,6 +713,66 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		return $state;
 	}
 
+	/** How the domain answered the call the composer dispatches (the one beforeCall() was last told of). */
+	public function resolved(string $how, ReflectionMethod $target): void
+	{
+		if ($this->current === null) {
+			return;
+		}
+
+		$this->resolutions[spl_object_id($this->current)][$how . ' '
+			. $target->getDeclaringClass()->getName() . '::' . $target->getName() . '()'] = true;
+		$this->targetMethods[spl_object_id($this->current)] ??= $target;
+	}
+
+	/**
+	 * Objects the domain's value() named for an expression.
+	 *
+	 * @param array<string, true> $ids
+	 */
+	public function named(Expr $expr, Frame $frame, array $ids): void
+	{
+		foreach ($ids as $id => $_) {
+			if (!isset($this->origins[$id]) && $this->isFollowed($id)) {
+				$this->origins[$id] = 'named by the domain for `' . $this->printed($expr) . '` at '
+					. $this->where($frame->getFile(), $expr->getStartLine());
+			}
+		}
+	}
+
+	/** Objects a call the domain answered returns on the path. */
+	public function answered(CallLike $call, Frame $frame, PathState $state): void
+	{
+		$this->calls++;
+		foreach ($state->local($frame->activation(), ValueId::result($call)) as $id => $_) {
+			if (!isset($this->origins[$id]) && $this->isFollowed($id)) {
+				$this->origins[$id] = 'returned by `' . $this->printed($call) . '` at '
+					. $this->where($frame->getFile(), $call->getStartLine()) . ', as the domain answers it';
+			}
+		}
+	}
+
+	/** The domain's answer for an object opened at a statement or call, for the reason. */
+	public function opened(string $id, string $reason, Frame $frame, ?AstNode $node, PathState $state): PathState
+	{
+		if (!$this->isFollowed($id)) {
+			return $state;
+		}
+
+		[$site, $line] = $this->site($frame, $node instanceof CallLike ? $node : null);
+
+		return $this->event(
+			'opens the answer: ' . $reason,
+			$node !== null && $site === $frame ? $node->getStartLine() : $line,
+			[$id => true],
+			$site,
+			$state,
+			null,
+			$site === $frame ? $node : null,
+			true,
+		);
+	}
+
 	/**
 	 * @param array<string, true> $ids
 	 */
@@ -725,7 +808,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			];
 		}
 
-		return $state->withDomain($history->with($key));
+		return $state->withRecording($history->with($key));
 	}
 
 	/**
@@ -787,7 +870,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 	{
 		$ids = [];
 		if ($call instanceof MethodCall || $call instanceof NullsafeMethodCall) {
-			$ids += Values::of($call->var, $frame, $state, $this);
+			$ids += Values::of($call->var, $frame, $state, $this->values);
 		} elseif ($call instanceof StaticCall && $call->class instanceof Name && !$frame->isFree()) {
 			$ids += Values::thisOf($frame, $state);
 		}
@@ -797,7 +880,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		}
 
 		foreach ($call->getArgs() as $arg) {
-			$ids += Values::of($arg->value, $frame, $state, $this);
+			$ids += Values::of($arg->value, $frame, $state, $this->values);
 		}
 
 		return $ids;
@@ -807,7 +890,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 	{
 		$receiver = null;
 		if ($call instanceof MethodCall || $call instanceof NullsafeMethodCall) {
-			foreach (Values::of($call->var, $frame, $state, $this) as $id => $_) {
+			foreach (Values::of($call->var, $frame, $state, $this->values) as $id => $_) {
 				$receiver = $id === ValueId::ENTRY
 					? $this->entryClass
 					: (ValueId::isAllocation($id) ? ValueId::allocatedClass($id) : null);
@@ -968,7 +1051,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 
 	private static function history(PathState $state): TraceHistory
 	{
-		$history = $state->getDomain();
+		$history = $state->getRecording();
 		assert($history instanceof TraceHistory);
 
 		return $history;

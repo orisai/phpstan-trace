@@ -164,6 +164,9 @@ final class Composer
 
 	private TraceHooks $hooks;
 
+	/** The hooks the composer was built with: what they implement beyond TraceHooks is asked of them. */
+	private TraceHooks $domain;
+
 	private ?AssumedOutcomes $outcomes;
 
 	private ?PositionEffects $positions;
@@ -277,6 +280,7 @@ final class Composer
 		$this->calls = $calls;
 		$this->boundary = $boundary;
 		$this->hooks = $hooks;
+		$this->domain = $hooks;
 		$this->outcomes = $hooks instanceof ConditionOutcomes ? new AssumedOutcomes($hooks) : null;
 		$this->positions = $hooks instanceof PositionEffects ? $hooks : null;
 		$this->entryClass = $entryClass;
@@ -287,9 +291,14 @@ final class Composer
 		$this->observer = $observer;
 	}
 
-	public function record(?TraceRecorder $recorder): void
+	/**
+	 * @param TraceHooks|null $hooks hooks asked in place of the domain's, wrapping them (a recording of the domain's
+	 *     trace); null asks the domain's again
+	 */
+	public function record(?TraceRecorder $recorder, ?TraceHooks $hooks = null): void
 	{
 		$this->recorder = $recorder;
+		$this->hooks = $hooks ?? $this->domain;
 	}
 
 	public function handArguments(?HandlerArguments $arguments): void
@@ -654,7 +663,7 @@ final class Composer
 				$stmt = $node->getStmt();
 				$created = $node->getCreated();
 				$access = $this->scopeAccess[spl_object_id($stmt)] ??= ScopeAccess::of($stmt);
-				$terminable = $this->hooks instanceof TerminatingOperations && !$node->isSplit()
+				$terminable = $this->domain instanceof TerminatingOperations && !$node->isSplit()
 					? $this->terminable[spl_object_id($stmt)] ??= self::terminable($stmt)
 					: [];
 				foreach ($states as $state) {
@@ -796,7 +805,7 @@ final class Composer
 	 */
 	private function operation(Operation $node, Frame $frame, array $states, Flow $out, string $reason): array
 	{
-		if (!$this->hooks instanceof TerminatingOperations) {
+		if (!$this->domain instanceof TerminatingOperations) {
 			return $states;
 		}
 
@@ -2147,7 +2156,7 @@ final class Composer
 	 */
 	private function thrownAt(array $operations, Frame $frame, PathState $state): ?array
 	{
-		$hooks = $this->hooks;
+		$hooks = $this->domain;
 		assert($hooks instanceof TerminatingOperations);
 		foreach ($operations as $operation) {
 			$thrown = $hooks->throwsAt($operation, $frame, $state);
@@ -3033,8 +3042,12 @@ final class Composer
 
 		if ($this->spent === null) {
 			$this->spent = sprintf('the trace entered %d bodies', self::MAX_BODY_ENTRIES);
-			if ($this->hooks instanceof BudgetListener) {
-				$this->hooks->budgetSpent($this->spent);
+			if ($this->domain instanceof BudgetListener) {
+				$this->domain->budgetSpent($this->spent);
+			}
+
+			if ($this->recorder instanceof BudgetListener && $this->recorder !== $this->domain) {
+				$this->recorder->budgetSpent($this->spent);
 			}
 		}
 

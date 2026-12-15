@@ -61,6 +61,8 @@ Why each is public where it is not obvious; the signatures are the code's, the s
   use them.
 - `Debug\TraceLabeller`: the dump's label contract, implemented by phpstan-nette's `ComponentTreeTraceLabeller` and
   `FormsTraceLabeller`.
+- `Debug\TraceDomain`, `Debug\DumpedTrace`: the contract of a domain running its own trace for a dump, implemented by
+  phpstan-nette's `FormsTraceDomain`.
 - `Model\BodyModelRegistry`: phpstan-nette's `Component\Tracing\ModelledMembers` asks it which members are modelled,
   which is the registry's purpose.
 - `Model\FileBodyModels`, `Model\ModelVocabulary`, `Parse\*`, `VendorBoundary`: services and user-facing names.

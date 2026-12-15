@@ -13,11 +13,13 @@ use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Function_;
 use PHPStan\Analyser\Scope;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\VerbosityLevel;
 use ReflectionNamedType;
 use function array_intersect_key;
+use function array_keys;
 use function array_slice;
 use function assert;
 use function count;
@@ -49,6 +51,9 @@ final class TraceDump
 	/** @var list<TraceLabeller> */
 	private array $labellers;
 
+	/** @var list<TraceDomain> */
+	private array $domains;
+
 	private int $recordings = 0;
 
 	private int $recorderCalls = 0;
@@ -56,14 +61,17 @@ final class TraceDump
 	/**
 	 * @param list<string> $firstPartyPaths
 	 * @param list<TraceLabeller> $labellers
+	 * @param list<TraceDomain> $domains
 	 */
 	public function __construct(
 		ReflectionProvider $reflectionProvider,
 		MethodSummaries $summaries,
 		array $firstPartyPaths,
-		array $labellers
+		array $labellers,
+		array $domains = []
 	)
 	{
+		$this->domains = $domains;
 		$this->reflectionProvider = $reflectionProvider;
 		$this->summaries = $summaries;
 		$this->boundary = VendorBoundary::ofPaths($firstPartyPaths);
@@ -91,19 +99,23 @@ final class TraceDump
 				. $scope->getType($arg)->describe(VerbosityLevel::typeOnly()) . ')';
 		}
 
-		$file = $scope->getFile();
 		$entryClass = $scope->isInClass()
 			? $scope->getClassReflection()
 			: Composer::freeClass($this->reflectionProvider);
-		$recording = new TraceRecording(
-			$this->reflectionProvider,
-			$this->boundary,
-			$this->summaries,
-			$targets,
-			$entryClass->getName(),
-			$file,
-			$call->getStartFilePos(),
-		);
+		foreach ($this->domains as $domain) {
+			$recording = $this->recording($targets, $entryClass, $scope, $call);
+			if (!$domain->traceForDump($targets, $scope, new DumpedTrace($recording, $domain))) {
+				continue;
+			}
+
+			$this->recordings++;
+			$this->recorderCalls += $recording->getCalls();
+			if (self::follows($recording)) {
+				return $described . ' in ' . $domain->getName() . ":\n" . $this->render($recording);
+			}
+		}
+
+		$recording = $this->recording($targets, $entryClass, $scope, $call);
 		$composer = new Composer(
 			$this->reflectionProvider,
 			$this->summaries,
@@ -115,7 +127,7 @@ final class TraceDump
 		$composer->observe($recording);
 		$composer->record($recording);
 		$this->recordings++;
-		$states = [new PathState([], new TraceHistory())];
+		$states = [new PathState([], new NeutralState(), [], [], new TraceHistory())];
 		$traced = $this->run($composer, $recording, $scope, $states);
 		$this->recorderCalls += $recording->getCalls();
 		if (!$traced) {
@@ -123,6 +135,27 @@ final class TraceDump
 		}
 
 		return $described . ":\n" . $this->render($recording);
+	}
+
+	/**
+	 * @param list<string> $targets
+	 */
+	private function recording(
+		array $targets,
+		ClassReflection $entryClass,
+		Scope $scope,
+		FuncCall $call
+	): TraceRecording
+	{
+		return new TraceRecording(
+			$this->reflectionProvider,
+			$this->boundary,
+			$this->summaries,
+			$targets,
+			$entryClass->getName(),
+			$scope->getFile(),
+			$call->getStartFilePos(),
+		);
 	}
 
 	/**
@@ -176,6 +209,20 @@ final class TraceDump
 		return true;
 	}
 
+	/** Whether an object the trace follows reaches the dump call on a path: else the neutral trace shows more. */
+	private static function follows(TraceRecording $recording): bool
+	{
+		foreach ($recording->getDumps() as [$held]) {
+			foreach ($held as $id => $_) {
+				if ($recording->originOf($id) !== null) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
 	private function render(TraceRecording $recording): string
 	{
 		$dumps = $recording->getDumps();
@@ -186,7 +233,14 @@ final class TraceDump
 		$ids = [];
 		$history = null;
 		$everywhere = null;
-		foreach ($dumps as [$held, $reached]) {
+		$open = [];
+		foreach ($dumps as [$held, $reached, $reasons]) {
+			foreach (array_intersect_key($reasons, $held) as $idReasons) {
+				foreach ($idReasons as $reason) {
+					$open[$reason] = true;
+				}
+			}
+
 			$ids += $held;
 			$joined = $history === null ? $reached : $history->joinedWith($reached, '');
 			assert($joined instanceof TraceHistory);
@@ -256,6 +310,15 @@ final class TraceDump
 		$lines[] = 'Knowledge lost:' . ($losses === [] ? ' nowhere' : '');
 		foreach (self::bounded($losses) as $line) {
 			$lines[] = '  ' . $line;
+		}
+
+		if ($recording->getDomain() !== null) {
+			$open = array_keys($open);
+			sort($open);
+			$lines[] = 'Open at the call:' . ($open === [] ? ' no' : '');
+			foreach (self::bounded($open) as $line) {
+				$lines[] = '  ' . $line;
+			}
 		}
 
 		return implode("\n", $lines);

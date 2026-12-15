@@ -42,7 +42,7 @@ run), so the core's contracts do not assume one domain per walk:
 (`testPaths`, `traceModelledBodies`, `buildWorkers`, `countTestDoubles`), validated by `TraceConfiguration`. Every
 service is named, so an analysis including the file twice (each dependent includes it) merges the definitions instead
 of registering a service twice. An extension contributes through tags: `orisai.trace.bodyModels`,
-`orisai.trace.includeResolver`, `orisai.trace.traceLabeller`. The names and their rules: [public-api.md](public-api.md#names-and-options).
+`orisai.trace.includeResolver`, `orisai.trace.traceLabeller`, `orisai.trace.traceDomain`. The names and their rules: [public-api.md](public-api.md#names-and-options).
 
 ### The first-party code is the configured `paths`
 

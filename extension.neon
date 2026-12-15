@@ -240,13 +240,15 @@ services:
 			projectType: %projectType%
 		autowired: false
 
-	# dumpTrace(): the trace of the body holding the call, recorded again for the dump only (docs/internals/tracing.md).
+	# dumpTrace(): a trace of the body holding the call, a domain's own or a neutral one, recorded for the dump only
+	# (docs/internals/tracing.md#recording-a-trace).
 	orisai.trace.traceDump:
 		class: OriPhpstan\Trace\Debug\TraceDump
 		arguments:
 			summaries: @orisai.trace.methodSummaries
 			firstPartyPaths: @orisai.trace.projectPaths::firstParty()
 			labellers: tagged(orisai.trace.traceLabeller)
+			domains: tagged(orisai.trace.traceDomain)
 		autowired: false
 
 	orisai.trace.traceDumpRule:

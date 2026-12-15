@@ -720,27 +720,46 @@ A domain answering a question about another body or class (a trace asking for an
 
 ### Recording a trace
 
-`Composer::record(?TraceRecorder)` attaches a `TraceRecorder` next to the `PathObserver` (`observe()`); the default is
-none and every call to it sits behind a single `if ($this->recorder !== null)`, so a trace nobody records does no work
-for it. A recorder is told three things: `entered(Frame, ?string $model)` for each body entered (method, function,
-model; the frame carries the call and its caller), `recursionCut(string $callee, ?CallLike)` for a call of a body
-already on the stack, and `block(Node, ?int $arm, bool $entering, Frame, PathState): PathState` for each path entering
-and leaving an arm of a `Branch` or the body of a `Loop` (arm null) — the only call that may change a path, which a
-recorder uses to keep the arms a path is inside on the path itself. Everything else a recorder learns through the
-ordinary hooks: `Debug\TraceRecording` is a `TraceHooks` domain of its own (history in `Debug\TraceHistory`, a
-`DomainState` whose join keeps an event certain only when both paths have it, so "on every path" falls out of the
-composer's ordinary joins), a `BudgetListener` and the `PathObserver` reading the paths reaching the dump call.
+`Composer::record(?TraceRecorder, ?TraceHooks)` attaches a `TraceRecorder` next to the `PathObserver` (`observe()`); the
+default is none and every call to it sits behind a single `if ($this->recorder !== null)`, so a trace nobody records
+does no work for it. A recorder is told three things: `entered(Frame, ?string $model)` for each body entered (method,
+function, model; the frame carries the call and its caller), `recursionCut(string $callee, ?CallLike)` for a call of a
+body already on the stack, and `block(Node, ?int $arm, bool $entering, Frame, PathState): PathState` for each path
+entering and leaving an arm of a `Branch` or the body of a `Loop` (arm null) — the only call that may change a path,
+which a recorder uses to keep the arms a path is inside on the path itself. Everything else a recorder learns through
+the hooks: the hooks `record()` is handed are asked in place of the domain's, wrapping them, while what the domain
+implements beyond `TraceHooks` (`ConditionOutcomes`, `PositionEffects`, `TerminatingOperations`, `BudgetListener`) is
+still asked of the domain the composer was built with, so wrapping changes no answer. A recorder that is a
+`BudgetListener` is told the budget is spent too.
+
+A recording keeps its history on the path, apart from the domain's state: `PathState::getRecording()`, a
+`DomainState` the composer joins with the path (`Debug\TraceHistory`, whose join keeps an event certain only when both
+paths have it, so "on every path" falls out of the composer's ordinary joins). A recorded trace starts every path with
+one (`DumpedTrace::paths()`); a path without one carries none, and a join with it keeps none.
 
 Rules: a recording is made on demand, by `Debug\TraceDump` for one `dumpTrace()` call (`Debug\TraceDumpRule`,
-`orisai.trace.traceDump`), with its own composer; its results are returned as the dump's text and stored
-nowhere (no shape or answer store); domains label calls through `Debug\TraceLabeller` services (tag
-`orisai.trace.traceLabeller`: `Forms\Tracing\FormsTraceLabeller`, `NetteTracing\ComponentTree\
-ComponentTreeTraceLabeller`), which see only the call and the method the trace resolved it to, never a domain's state.
-`dumpTrace()` is declared in `extension.neon`'s `scanFiles` and listed in `Composer::ANALYSIS_ONLY_FUNCTIONS`,
-so the domains' own traces run nothing for it and a file with dumps gives every other rule the same findings
-(`TraceDumpNeutralityTest`). The dump traces the body holding the call again; it follows first-party bodies and the
-library's models of vendor bodies and reads no other vendor body, and only methods bind their parameters
-(`invokeFunction()` binds none).
+`orisai.trace.traceDump`), with its own composer; its results are returned as the dump's text and stored nowhere (no
+shape or answer store).
+
+- **A domain's own trace first.** Each `Debug\TraceDomain` (tag `orisai.trace.traceDomain`) is asked in turn to run its
+  trace of the body holding the call for the dumped value's classes, as it runs it for its answers, with the dump
+  attached (`DumpedTrace::attach()`: `Debug\RecordedHooks` wrap the domain's hooks and the recording observes the
+  paths). The dump then shows what that trace did: the bodies it entered, the calls the domain skips, models
+  (`boundaryCall()`, "modelled by the domain") or answers by a tag (`replaces()`), the objects its answered calls return,
+  and each point where the domain's answer for a followed object opened (`TraceDomain::openReasons()` before and after a
+  hook, "opens the answer: …") with the reasons still open at the call. A domain counts such a trace toward none of its
+  statistics. A domain whose trace holds no followed object at the call (a parameter the domain does not bind) gives way.
+- **The neutral trace otherwise.** `Debug\TraceRecording` is then a `TraceHooks` domain of its own (`Debug\NeutralState`
+  as the domain's state), a `BudgetListener` and the `PathObserver` reading the paths reaching the dump call. It traces
+  the body holding the call again, follows first-party bodies and the library's models of vendor bodies and reads no
+  other vendor body ("vendor, not read by the dump"), and only methods bind their parameters (`invokeFunction()` binds
+  none).
+- **Labels are the domains'.** `Debug\TraceLabeller` services (tag `orisai.trace.traceLabeller`:
+  `Forms\Tracing\FormsTraceLabeller`, `NetteTracing\ComponentTree\ComponentTreeTraceLabeller`) see only the call and
+  the method the trace resolved it to, never a domain's state.
+- **A dump changes no finding.** `dumpTrace()` is declared in `extension.neon`'s `scanFiles` and listed in
+  `Composer::ANALYSIS_ONLY_FUNCTIONS`, so the domains' own traces run nothing for it and a file with dumps gives every
+  other rule the same findings (`TraceDumpNeutralityTest`).
 
 ## The Nette lifecycle
 
