@@ -160,6 +160,7 @@ final class ObjectIdentityTest extends TestCase
 				'opaqueCall' => 'b',
 				'recursionCut' => 'b',
 				'resolutionsOf' => 'b',
+				'resolved' => 'bb',
 				'skipsCall' => 'bb',
 				'targetOf' => 'b',
 				'value' => 'b',

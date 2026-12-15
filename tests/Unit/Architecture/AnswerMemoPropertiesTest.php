@@ -107,6 +107,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			'Compose/Flow.php' => array_fill_keys(['buckets', 'partitions'], self::PER_TRACE),
 			'Compose/Frame.php' => ['boundLocals' => self::PER_TRACE],
 			'Compose/PathState.php' => ['localsKeys' => self::PER_TRACE],
+			'Debug/RecordedHooks.php' => ['replaced' => self::PER_TRACE],
 			'Debug/TraceRecording.php' => array_fill_keys(
 				['events', 'origins', 'resolutions', 'targetMethods', 'entered', 'isTarget', 'dumps'],
 				self::PER_TRACE,

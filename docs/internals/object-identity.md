@@ -240,7 +240,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Compose/Frame::__construct` | the call entering the frame | `callSite`, hence `activation()` | trace | b: summaries / composer memos / `$driven` |
 | `Compose/ValueId::result` | call | local name `"\0call:<id>"` | trace | b: as `Frame` |
 | `Compose/AssumedOutcomes::split` | `PathState` | local `$distinct` | one call | c: dedup, first occurrence kept (order not by id) |
-| `Debug/TraceRecording::*` ×10 | call | `$resolutions`, `$targetMethods`, `$entered` | trace (a dump) | b: as `Frame` |
+| `Debug/TraceRecording::*` ×12 | call | `$resolutions`, `$targetMethods`, `$entered` | trace (a dump) | b: as `Frame` |
 | `Facts/Assumptions::with`, `withCall`, `withCallEffects`, `callEffectAt`, `tierAt` | operation, call | `$operations`, `$calls` | the value | a |
 | `Facts/ControlFlow::knows`, `before`, `after` | node of the body | `$entries`, `$exits` | body | b: the body (`$node`) |
 | `Facts/ControlFlow::in` | assumptions | `$reaching` key | body | b: `$assumed` (always passed through `assumed()`) |
