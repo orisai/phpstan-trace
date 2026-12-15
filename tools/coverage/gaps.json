@@ -33,14 +33,6 @@
 			"at": "src/Compose/ArrayLocals.php:86-86"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\ArrayLocals::key#ab88d85dd0",
-			"class": "missing-test",
-			"reason": "an integer key in a kept literal or read (`$a = [0 => new Traced()]; $a[0]`)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/ArrayLocals.php:113-113"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\ArrayLocals::literal#97a16634d7",
 			"class": "missing-test",
 			"reason": "a kept local assigned a literal with a spread/by-ref/nested-array item (`$a = [...$x]`, `['k' => [..]]`)",
@@ -79,14 +71,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/ArrayLocals.php:293-293"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\ArrayLocals::walk#e9319763fd",
-			"class": "missing-test",
-			"reason": "a body with a nested `function` declaration or `new class {}` (or a null list item) walked by sealed()",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/ArrayLocals.php:263-263"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::callableArms#582e7dc455",
@@ -249,14 +233,6 @@
 			"at": "src/Compose/CallableComposition.php:271-273"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::objectClass#bc5d49337e",
-			"class": "missing-test",
-			"reason": "a method callable on an allocation (`$o = new Other(); $f = [$o, 'm']; $f();` or `$o->m(...)`)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/CallableComposition.php:877-882"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\CallableComposition::readsTarget#477abdd6b1",
 			"class": "missing-test",
 			"reason": "a created callable naming nothing resolvable (`[$this, 'missing']`, `undefinedFn(...)`) recorded by created()",
@@ -327,14 +303,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:3288-3288"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::callSite#3e76198112",
-			"class": "missing-test",
-			"reason": "a PathObserver set while tracing a call",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:922-922"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::callSite#70d27031ed",
@@ -409,52 +377,12 @@
 			"effort": "M"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::construction#15b9a591fd",
-			"class": "missing-test",
-			"reason": "`new $class($traced)` / `new Unknown()`",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:2319-2319"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::construction#6b1567c8c5",
-			"class": "missing-test",
-			"reason": "`new self()` / `new static()` in a traced body",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:2310-2310"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::construction#75b60ba782",
 			"class": "missing-test",
 			"reason": "`new parent()` in a traced body",
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:2312-2312"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::dispatch#1c417d77e4",
-			"class": "missing-test",
-			"reason": "hooks whose skipsCall() is true",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:1479-1479"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::dispatch#f785d4e85d",
-			"class": "missing-test",
-			"reason": "hooks whose replaces() is true for a first-party method",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:1505-1505"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::enter#718a469919",
-			"class": "missing-test",
-			"reason": "invokeBound() with parameters, including a position beyond the method's parameters",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:2647-2653"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::enter#c9ae3dc028",
@@ -479,14 +407,6 @@
 			"effort": "M",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:2247-2247"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::escapingArguments#af225af401",
-			"class": "missing-test",
-			"reason": "a modelled call handed an allocation with fields (`$this->modelled($o)` where `$o->p` holds something)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:2251-2252"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::event#e0674c3ba2",
@@ -543,14 +463,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:3100-3107"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::functionCall#c98daadcd6",
-			"class": "missing-test",
-			"reason": "a call of an analysis-only function (`\\PHPStan\\dumpType($x)`)",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:3116-3116"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::getCalled#f1565550d8",
@@ -625,14 +537,6 @@
 			"at": "src/Compose/Composer.php:1376-1380"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::holdsReadHandler#1131c69b9d",
-			"class": "missing-test",
-			"reason": "a call not handed over on an allocation holding a readable callable in a field (`$p = new Box(); $p->cb = function () {}; $p->run();`) with ComposerTest hooks",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:1223-1230"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::implementations#81d7f04761",
 			"class": "missing-test",
 			"reason": "ImplementationsTest: the same abstract call reached twice (memo)",
@@ -697,14 +601,6 @@
 			"at": "src/Compose/Composer.php:515-524"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeBound#4cd68ff78f",
-			"class": "missing-test",
-			"reason": "public API used by TracedFormShapes/TraceDump: a test of invokeBound() binding parameters by position",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:483-501"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeClosure#8d97465ab2",
 			"class": "missing-test",
 			"reason": "a dependent's hook invoking a closure while the composer runs that closure (invokeClosure() is public)",
@@ -729,28 +625,12 @@
 			"at": "src/Compose/Composer.php:606-606"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeFunction#28fe19a367",
-			"class": "missing-test",
-			"reason": "public API used by nette's drivers: a test driving a first-party function with invokeFunction()",
-			"effort": "M",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:387-389"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeNamed#51d85db284",
 			"class": "missing-test",
 			"reason": "invokeNamed() of a method the entry class does not declare",
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Compose/Composer.php:421-421"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeScript#9adb95855b",
-			"class": "missing-test",
-			"reason": "public API used by nette's drivers: a test driving a script's top level with invokeScript() (and one with goto for the jumps() refusal)",
-			"effort": "M",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:399-409"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::invokeWith#48d4e477e3",
@@ -767,14 +647,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Compose/Composer.php:439-439"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::leaving#d49f4f343b",
-			"class": "missing-test",
-			"reason": "a PathObserver set while a body leaves",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:2742-2742"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::leaving#eb94542707",
@@ -801,14 +673,6 @@
 			"at": "src/Compose/Composer.php:1702-1702"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::modelled#69d80b1888",
-			"class": "missing-test",
-			"reason": "hooks whose boundaryCall() returns an effect (with and without the third state)",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:1708-1710"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::nativeHanded#cf5e673eb3",
 			"class": "missing-test",
 			"reason": "a named argument to an internal function without a callable parameter (`preg_match(subject: $s, pattern: 'x', matches: $m)`)",
@@ -833,14 +697,6 @@
 			"at": "src/Compose/Composer.php:1184-1184"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::observe#a085c2aff9",
-			"class": "missing-test",
-			"reason": "public API used by phpstan-nette AttachmentTracer: a core test setting a PathObserver",
-			"effort": "M",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:283-283"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::operation#b7a12159a1",
 			"class": "missing-test",
 			"reason": "a split clone/include traced with hooks that are not TerminatingOperations (ComposerTest's anonymous hooks)",
@@ -857,28 +713,12 @@
 			"at": "src/Compose/Composer.php:3854-3854"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::overridden#dd7865318a",
-			"class": "missing-test",
-			"reason": "hooks whose mayOverride() is true for a `$this->` call of a non-final method",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:1036-1048"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::program#5724fa60d6",
 			"class": "missing-test",
 			"reason": "an Operation/Assignment node inside a try right after a node that did not record the throw (`try { $a = clone $x; }` split leaf)",
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:713-713"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::program#a25a674df6",
-			"class": "missing-test",
-			"reason": "a PathObserver set while tracing a leaf statement",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:678-678"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::propertyAccess#dd7db3c402",
@@ -895,14 +735,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Composer.php:2815-2826"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::typedByHooks#f3e23a8b3b",
-			"class": "missing-test",
-			"reason": "a foreign call on a receiver holding a domain/UNKNOWN id typed by receiverClass()",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:1148-1148"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Composer::unboundArguments#3a2d599a9d",
@@ -969,22 +801,6 @@
 			"at": "src/Compose/Composer.php:3655-3655"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::withinBudget#f0e9c49eb4",
-			"class": "missing-test",
-			"reason": "a first-party chain deeper than 64 frames or past 4096 body entries",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Compose/Composer.php:3012-3012"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Composer::withinEntries#1e7c5e24df",
-			"class": "missing-test",
-			"reason": "a trace past MAX_BODY_ENTRIES with a BudgetListener hooks",
-			"effort": "M",
-			"priority": 2,
-			"at": "src/Compose/Composer.php:3033-3040"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\Frame::boundParameter#6b306c9999",
 			"class": "missing-test",
 			"reason": "an entered call with an unpacked argument binding parameters (`$this->m(...$args)`)",
@@ -1007,22 +823,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/Frame.php:186-191"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\Frame::getMethodName#8b9ed21553",
-			"class": "missing-test",
-			"reason": "public API used by nette (LatteTraceHooks, FormsTraceHooks): assert getMethodName() in a hook",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/Frame.php:104-104"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\OpaqueCall::getCall#fbd04360c5",
-			"class": "missing-test",
-			"reason": "public API used by nette TemplateEffects/LatteTraceHooks: assert getCall() in opaqueCall()",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Compose/OpaqueCall.php:56-56"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\PathState::localsKey#c74298bc82",
@@ -1055,14 +855,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/PathState.php:220-222"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\PathState::withFieldReplaced#fa92de775f",
-			"class": "missing-test",
-			"reason": "a replacing store of the same ids twice (`$this->value = $a; $this->value = $a;`)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/PathState.php:215-215"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\Values::assigned#134d41a3e1",
@@ -1177,38 +969,6 @@
 			"at": "src/Compose/Values.php:765-765"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Debug\\ShortNamePrinter::pName_FullyQualified#e47bcfd88f",
-			"class": "missing-test",
-			"reason": "core TraceDumpRule test whose dumped/printed expression holds a fully-qualified name, e.g. dumpTrace(\\Foo\\make()) or `new \\Foo()` in an event text",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Debug/ShortNamePrinter.php:18-18"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceDump::bounded#0744c76d44",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; plus a fixture with more than MAX_LINES events for the \"… N more\" line",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceDump.php:312-321"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceDump::certainty#9bbe3d05a3",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (on every path / only when / loop cases of QueryBuilding)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceDump.php:290-303"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceDump::dump#ecbe295001",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; plus dumpTrace($scalar) for the \"not an object the trace follows\" arm and a dump outside a class (Composer::freeClass)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceDump.php:86-125"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceDump::getRecorderCalls#a4069796b3",
 			"class": "missing-test",
 			"reason": "test-only accessor (nette TraceDumpRuleTest/TraceDumpNeutralityTest assert it); port the result-cache replay assertion to a core TraceDump test",
@@ -1225,422 +985,6 @@
 			"at": "src/Debug/TraceDump.php:76-76"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceDump::labelled#c86dad8070",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; labeller arm needs a test TraceLabeller registered in the core test",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceDump.php:266-282"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceDump::render#4f017d4114",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; plus a dump with no path reaching it (after return) and a budget-spending fixture (getSpent)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceDump.php:181-261"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceDump::run#527377f6c9",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; plus dumps in a free function and in a script body (invokeFunction/invokeScript arms)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceDump.php:133-176"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceDumpRule::processNode#11cf71b205",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (TraceDumpRule is tagged phpstan.rules.rule in extension.neon, always on); plus dumpTrace() without args / dynamic name for the early return",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceDumpRule.php:40-54"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceHistory::__construct#44979fc0bc",
-			"class": "missing-test",
-			"reason": "built by TraceDump::dump for every recording; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceHistory.php:29-32"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceHistory::contextKey#c7a7cbba01",
-			"class": "missing-test",
-			"reason": "read by TraceRecording::event; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceHistory.php:84-84"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceHistory::getContext#d9b6fe3192",
-			"class": "missing-test",
-			"reason": "read by TraceRecording::event; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceHistory.php:79-79"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceHistory::getEvents#f946ba42ca",
-			"class": "missing-test",
-			"reason": "read by TraceDump::render; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceHistory.php:71-71"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceHistory::joinedWith#e77329d532",
-			"class": "missing-test",
-			"reason": "composer joins after an if/else; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (where()/orderBy() branch joins)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceHistory.php:89-108"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceHistory::with#338540fc86",
-			"class": "missing-test",
-			"reason": "TraceRecording::event() on any followed call; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; the already-present arm needs the same event twice on one path (a loop body)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceHistory.php:37-44"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceHistory::within#45d44f7b99",
-			"class": "missing-test",
-			"reason": "TraceRecording::block() entering an if/loop arm; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases ($onlyActive branch, orderBy loop)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceHistory.php:49-52"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceHistory::without#6c97530dbc",
-			"class": "missing-test",
-			"reason": "TraceRecording::block() leaving an arm; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; the \"label not on the context\" return $this needs a leave without matching enter",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceHistory.php:57-63"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::__construct#5a47b9cf70",
-			"class": "missing-test",
-			"reason": "built by TraceDump::dump; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:139-146"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::allocation#94c0f365e7",
-			"class": "missing-test",
-			"reason": "`new QueryBuilder()` in the ported QueryBuilding fixture; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:499-506"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::beforeCall#dd4b3b71e4",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; plus self::/static:: call in a method and a call handing the object as argument",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:386-413"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::block#e64d3c8137",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (if/loop arms); the vendor-standing-file return needs a block inside a followed vendor model",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:287-295"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::blockLabel#c0dfc99342",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (when / when not / loop labels); plus match/else-if chain (\"when none of\") and `??`/`&&` expression branch",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:869-901"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::budgetSpent#cf952405d1",
-			"class": "missing-test",
-			"reason": "core TraceDump test whose traced body exceeds the composer budget (Composer)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:325-325"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::condition#c1120ea7c6",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (if ($onlyActive) asks the hook); true/false literal arms need `if (true)` in the fixture",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:573-579"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::entered#fbd227ceca",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (entered QueryBuilder::select()); model arm needs a body-model fixture",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:254-271"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::escaped#53c754d227",
-			"class": "missing-test",
-			"reason": "core TraceDump test where the object is returned out of the traced body or handed to a modelled call (Composer 1918/2012)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:472-488"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::event#895dd27e1f",
-			"class": "missing-test",
-			"reason": "every recorded event; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:707-728"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::eventHandlers#320d443009",
-			"class": "missing-test",
-			"reason": "core TraceDump fixture calling an undeclared method on $this or on a followed object of known class (Composer 967/1057 ask eventHandlers before undeclared())",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:670-670"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::exposed#899ba56beb",
-			"class": "missing-test",
-			"reason": "core TraceDump test handing the followed object to code the trace does not read (Composer, e.g. include/eval or an unread statement)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:453-467"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::firstLine#0ed6596d1b",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (loop body line); plus a loop whose body starts with a nested loop/branch",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:909-936"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::firstParty#30788bb395",
-			"class": "missing-test",
-			"reason": "called by leaf/beforeCall/site; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:755-755"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::followed#2d3e0b3739",
-			"class": "missing-test",
-			"reason": "called by every event producer; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:764-771"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::getCalls#867627e4e8",
-			"class": "missing-test",
-			"reason": "read by TraceDump::dump for getRecorderCalls(); core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:188-188"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::getDumps#674ad5ed61",
-			"class": "missing-test",
-			"reason": "read by TraceDump::render; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:201-201"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::getEvents#e2d835363a",
-			"class": "missing-test",
-			"reason": "read by TraceDump::render; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:209-209"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::getSpent#aaf1f3a935",
-			"class": "missing-test",
-			"reason": "read by TraceDump::render; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:193-193"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::handedIds#05071cfaef",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (handed to $this->filter($qb, $flag)); static-call and first-class-callable arms need fixture lines",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:788-803"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::handsOver#c22adceab7",
-			"class": "missing-test",
-			"reason": "Composer::handsOver checks for an unresolved call taking the object; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (unknownFunction($qb))",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:418-418"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::history#70ccebb820",
-			"class": "missing-test",
-			"reason": "called by event/block/reached; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:971-974"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::isDebugFunction#52bd974071",
-			"class": "missing-test",
-			"reason": "beforeCall/handedIds on every call; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (the dumpTrace() call itself hits the true arm)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:941-948"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::isFollowed#2f75e28445",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; the ENTRY arm needs dumpTrace($this) or a call on $this of the dumped class",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:776-780"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::isTarget#97dd622d0b",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; plus a subclass of the dumped class and an unknown class name for the hasClass false arm",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:164-183"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::iterated#bdea7648a3",
-			"class": "missing-test",
-			"reason": "Composer::foreach element hook; core TraceDump fixture with foreach over the followed value",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:558-558"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::iteratedItems#9e32a7c60e",
-			"class": "missing-test",
-			"reason": "a dumped trace of a foreach over a non-literal iterated value",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:563-563"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::leaf#376e1fb31d",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; plus `$this->prop = $qb` (stored into) and `$qb->field = 1` / `$arr[] = ...` writes",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:330-381"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::left#5afa768630",
-			"class": "missing-test",
-			"reason": "PathObserver::left, called by Composer for every frame left when observed; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:321-321"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::magicAccessor#c5710081d3",
-			"class": "missing-test",
-			"reason": "core TraceDump fixture reading/writing an undeclared property of a class with __get/__set (Composer::magicAccess)",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:675-675"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::mayOverride#36b0ce4531",
-			"class": "missing-test",
-			"reason": "asked by Composer for overridable targets; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:685-685"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::mayTerminate#a822f06219",
-			"class": "missing-test",
-			"reason": "asked by Composer for method calls; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:628-628"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::models#3afe80eed6",
-			"class": "missing-test",
-			"reason": "asked by Composer::dispatch for every abstract or vendor target; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:608-608"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::opaqueCall#ab3403194b",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (unknownFunction($qb) case)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:423-448"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::originOf#6c9efcb90d",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; the ENTRY arm needs dumpTrace($this)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:214-218"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::parameter#18beaebd46",
-			"class": "missing-test",
-			"reason": "dumpTrace($qb) of a typed method parameter (QueryBuilding::arrived()); core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:156-159"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::printed#3dd5e40fd5",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; the MAX_TEXT truncation needs a call text over 60 chars",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:246-249"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::reached#908beef8db",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; early returns from other FuncCalls on the path",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:300-315"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::reason#d13a08b6ec",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (UNRESOLVED, UNREADABLE cases); LIMIT/UNBOUND/OVERRIDABLE/default each need a fixture line",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:954-965"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::receiverClass#5217696e3c",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases ($this->configurator property receiver, typed $param receiver)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:638-665"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::recursionCut#3593befc4e",
 			"class": "missing-test",
 			"reason": "core TraceDump test with a recursive first-party method/function on the dumped object (Composer::enter stack hit)",
@@ -1649,100 +993,12 @@
 			"at": "src/Debug/TraceRecording.php:277-281"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::relative#615e61e02d",
-			"class": "missing-test",
-			"reason": "core TraceDump fixture whose followed object is used in a helper body declared in a second file (where() other-file arm); never hit by nette either",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:979-988"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::replaces#b866c186f8",
-			"class": "missing-test",
-			"reason": "asked by Composer::dispatch for every first-party target; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:680-680"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::resolutionsOf#be6abd9881",
-			"class": "missing-test",
-			"reason": "read by TraceDump::labelled; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:226-231"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::returnedClass#b63b5093e9",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (vendor-returned object); plus self::make()/static call and function-returned object for the StaticCall/FuncCall arms",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:808-864"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::site#2a9a518e90",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; the vendor-frame walk-up needs an opaque call/escape inside a followed vendor model body",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:738-750"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::skipsCall#6c3fa12dd5",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases (vendor call on a followed object, nette Form cases need a core vendor fixture class)",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:587-603"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::targetOf#b370cc2142",
-			"class": "missing-test",
-			"reason": "read by TraceDump::labelled; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:236-236"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::terminates#062839b617",
-			"class": "missing-test",
-			"reason": "asked by Composer after every entered method; core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:623-623"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::undeclaredCall#0179c69301",
 			"class": "missing-test",
 			"reason": "core TraceDump fixture calling an undeclared (magic __call) method on a followed object of known class (Composer::foreignCall -> undeclared())",
 			"effort": "S",
 			"priority": 3,
 			"at": "src/Debug/TraceRecording.php:618-618"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::unreachable#baa103dcc8",
-			"class": "missing-test",
-			"reason": "core TraceDump fixture with statements after a return/throw in a traced body (Composer::unreachableTail)",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:690-690"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::value#7298403b29",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases ($this->stored property read; vendor-returned object); plus an undeclared property for the hasNativeProperty false arm",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:512-553"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Debug\\TraceRecording::where#8c8347779b",
-			"class": "missing-test",
-			"reason": "core has no TraceDumpRule test (only phpstan-nette tests/Unit/Tracing/Debug/TraceDumpRuleTest runs it); a core RuleTestCase porting its domain-free QueryBuilding cases; the other-file arm needs a helper body in a second fixture file",
-			"effort": "M",
-			"priority": 3,
-			"at": "src/Debug/TraceRecording.php:241-241"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Dispatch\\CallResolver::bodyName#f67b1521b2",
@@ -2281,14 +1537,6 @@
 			"at": "src/Facts/NodeScopeWalk.php:108-108"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectChange::getFrom#d693e40104",
-			"class": "missing-test",
-			"reason": "public API getter with no caller in any of the 3 repos: assert modifiedBetween(...)->getFrom() in ObjectFactsTest::testModifiedBetweenAndEscapes",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Facts/ObjectChange.php:36-36"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectChange::getTo#4d92a3992d",
 			"class": "missing-test",
 			"reason": "public API getter with no caller in any of the 3 repos: assert modifiedBetween(...)->getTo() in ObjectFactsTest::testModifiedBetweenAndEscapes",
@@ -2329,44 +1577,12 @@
 			"at": "src/Facts/ObjectFacts.php:375-375"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::isOpen#4d29013d06",
-			"class": "missing-test",
-			"reason": "objects() of a body with `goto` (ObjectFactsTest): assert isOpen() true",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Facts/ObjectFacts.php:72-72"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::mayAlias#693fab2227",
 			"class": "missing-test",
 			"reason": "mayAlias() at a marker in unreachable code (after `return;`)",
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Facts/ObjectFacts.php:141-141"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::mayAlias#7acc1f0d49",
-			"class": "missing-test",
-			"reason": "mayAlias() on a body with `goto` (open) must answer true",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Facts/ObjectFacts.php:136-136"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::modifiedBetween#1797aa3a52",
-			"class": "missing-test",
-			"reason": "modifiedBetween() on a `goto` body (POSSIBLE/POSSIBLE) and with a point in unreachable code (NEVER/NEVER)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Facts/ObjectFacts.php:205-213"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::mustAlias#932673c5ec",
-			"class": "missing-test",
-			"reason": "mustAlias() at a marker in unreachable code (after `return;`), or on a `goto` body",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Facts/ObjectFacts.php:119-119"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFacts::object#0d16a47168",
@@ -2455,14 +1671,6 @@
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Facts/ObjectFlow.php:938-940"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::at#5a368273dd",
-			"class": "missing-test",
-			"reason": "objects() of a body with `return $o;` (and an arrow function's implicit return): no object fixture returns a value",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Facts/ObjectFlow.php:357-357"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::at#9fa44d74f7",
@@ -2863,14 +2071,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Facts/ObjectFlow.php:202-202"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::run#b5a941c8eb~2",
-			"class": "missing-test",
-			"reason": "a loop body with a reverse-ordered copy chain longer than 256 (`$a300 = $a299; ... $a1 = $a0; $a0 = new A();` in a while) needs >256 rounds of its blocks: generated fixture asserting isOpen()",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Facts/ObjectFlow.php:213-213"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Facts\\ObjectFlow::step#cb23ff9196",
@@ -3833,14 +3033,6 @@
 			"at": "src/Includes/IncludeReach.php:72-72"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Includes\\IncludeResolvers::answer#4296d7b1d1",
-			"class": "missing-test",
-			"reason": "IncludeResolvers::answer memo: the same include site asked twice (two traces of one body) with a core test resolver",
-			"effort": "M",
-			"priority": 2,
-			"at": "src/Includes/IncludeResolvers.php:37-37"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Includes\\IncludeResolvers::answer#bc7ae3d86c",
 			"class": "missing-test",
 			"reason": "IncludeResolvers::answer resolver loop: core has no tagged orisai.trace.includeResolver in any test config - a test resolver answering one site and null for another",
@@ -4017,22 +3209,6 @@
 			"at": "src/Summary/MethodSummaries.php:338-354"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::scriptNode#fcda678afb",
-			"class": "missing-test",
-			"reason": "Called by TraceDump and nette (RenderFactsAssembler, AssignedValueTyper); a core test asking scriptNode() of a script file (namespace + declare + use + top-level statements) and of a declarations-only file (null)",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Summary/MethodSummaries.php:292-305"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Summary\\MethodSummaries::topLevel#770306754c",
-			"class": "missing-test",
-			"reason": "Via scriptNode(): a script file with namespace{}, declare(){}, use, class, nop and __halt_compiler around top-level statements",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Summary/MethodSummaries.php:438-461"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::calls#548849f92d",
 			"class": "missing-test",
 			"reason": "A property coalesce-assignment, `$this->cache ??= $this->compute();`",
@@ -4199,14 +3375,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Summary/SummaryBuilder.php:257-257"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::statement#c06404fbb8",
-			"class": "missing-test",
-			"reason": "A body holding a nested function or class declaration, a lone `;` (Nop) or inline HTML (`?>x<?php`)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Summary/SummaryBuilder.php:350-350"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Summary\\SummaryBuilder::unrolled#177bacf78d",
@@ -4527,14 +3695,6 @@
 			"effort": "S",
 			"priority": 3,
 			"at": "src/TraceConfiguration.php:77-77"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\VendorBoundary::ofPaths#cc15658188",
-			"class": "missing-test",
-			"reason": "Used by TraceDump and nette tracers; core tests build VendorBoundary from closures: a test of ofPaths() with a file inside, the base itself, a sibling-prefix dir and a symlinked path",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/VendorBoundary.php:50-58"
 		}
 	]
 }

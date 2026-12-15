@@ -61,7 +61,7 @@ final class TraceHistory implements DomainState
 			}
 		}
 
-		return $this;
+		return $this; // @codeCoverageIgnore a path leaves only an arm or loop it is inside
 	}
 
 	/**
@@ -100,7 +100,7 @@ final class TraceHistory implements DomainState
 		$context = [];
 		foreach ($this->context as $index => $label) {
 			if (($other->context[$index] ?? null) !== $label) {
-				break;
+				break; // @codeCoverageIgnore the composer joins paths inside the same arms and loops
 			}
 
 			$context[] = $label;

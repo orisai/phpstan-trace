@@ -8,14 +8,18 @@ use OriPhpstan\Trace\Compose\OpaqueCall;
 use OriPhpstan\Trace\Compose\PathState;
 use OriPhpstan\Trace\Compose\TerminatingOperations;
 use OriPhpstan\Trace\Compose\TraceHooks;
+use OriPhpstan\Trace\Compose\ValueId;
 use OriPhpstan\Trace\Compose\Values;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\PropertyFetch;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt;
 use PHPStan\Reflection\ClassReflection;
+use PHPStan\Reflection\ReflectionProvider;
 use ReflectionMethod;
 use RuntimeException;
 use Tests\OriPhpstan\Trace\Unit\Debug\Fixtures\Own\BoxBuilding;
@@ -25,6 +29,13 @@ use function assert;
 /** A domain of boxes: a model fills a box from a source it does not read, a tag answers a method, a clone throws. */
 final class BoxHooks implements TraceHooks, TerminatingOperations
 {
+
+	private ReflectionProvider $reflectionProvider;
+
+	public function __construct(ReflectionProvider $reflectionProvider)
+	{
+		$this->reflectionProvider = $reflectionProvider;
+	}
 
 	public function leaf(Stmt $stmt, Frame $frame, PathState $state): PathState
 	{
@@ -55,13 +66,20 @@ final class BoxHooks implements TraceHooks, TerminatingOperations
 			$state->withDomain($domain->withOpen(
 				Values::of($call->var, $frame, $state, $this),
 				'filled from a source the domain does not read',
-			)),
+			))->withLocal(
+				$frame->activation(),
+				ValueId::result($call),
+				[ValueId::allocation(Box::class, 'filled', $call->getStartFilePos()) => true],
+			),
+			$state,
 		];
 	}
 
 	public function undeclaredCall(ClassReflection $receiver, $call, Frame $frame, PathState $state): ?array
 	{
-		return null;
+		return $call->name instanceof Identifier && $call->name->toString() === 'undeclared'
+			? [Flow::NEXT, $state]
+			: null;
 	}
 
 	public function terminates(ReflectionMethod $target, ClassReflection $receiver, Frame $frame): bool
@@ -81,12 +99,14 @@ final class BoxHooks implements TraceHooks, TerminatingOperations
 
 	public function handsOver(CallLike $call, Frame $frame, PathState $state): bool
 	{
-		return true;
+		return !$call instanceof MethodCall || !$call->name instanceof Identifier || $call->name->toString() !== 'count';
 	}
 
 	public function value(Expr $expr, Frame $frame, PathState $state, ?string $assignedTo): array
 	{
-		return [];
+		return $expr instanceof PropertyFetch && $expr->name instanceof Identifier && $expr->name->toString() === 'kept'
+			? [ValueId::allocation(Box::class, 'kept', 0) => true, 'box:kept' => true]
+			: [];
 	}
 
 	public function iterated(Expr $expr, Frame $frame, PathState $state): array
@@ -126,7 +146,7 @@ final class BoxHooks implements TraceHooks, TerminatingOperations
 
 	public function receiverClass(Expr $receiver, Frame $frame): ?ClassReflection
 	{
-		return null;
+		return $receiver instanceof PropertyFetch ? $this->reflectionProvider->getClass(Box::class) : null;
 	}
 
 	public function eventHandlers($call, ClassReflection $receiver, Frame $frame): ?array
@@ -162,7 +182,7 @@ final class BoxHooks implements TraceHooks, TerminatingOperations
 
 	public function mayOverride(ReflectionMethod $target, ClassReflection $receiver, Frame $frame): bool
 	{
-		return false;
+		return $target->getName() === 'wrap';
 	}
 
 	public function unreachable(array $stmts, Frame $frame, PathState $state): PathState

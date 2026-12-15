@@ -52,7 +52,11 @@ final class RecordedHooks implements TraceHooks
 	{
 		$skips = $this->hooks->skipsCall($target, $frame);
 		if ($skips) {
-			$this->recording->resolved('not entered, the domain accounts for it apart:', $target);
+			$this->recording->resolved(
+				$this->recording->getCurrent(),
+				'not entered, the domain accounts for it apart: ' . self::method($target) . '()',
+				$target,
+			);
 		}
 
 		return $skips;
@@ -66,10 +70,12 @@ final class RecordedHooks implements TraceHooks
 	public function boundaryCall(ReflectionMethod $target, $call, Frame $frame, PathState $state): ?array
 	{
 		$answer = $this->hooks->boundaryCall($target, $call, $frame, $state);
+		$method = self::method($target);
 		$this->recording->resolved(
-			isset($this->replaced[self::method($target)])
-				? 'answered by a tag of'
-				: ($answer === null ? 'modelled, no effect:' : 'modelled by the domain:'),
+			$call,
+			(isset($this->replaced[$method])
+				? 'answered by a tag of '
+				: ($answer === null ? 'modelled, no effect: ' : 'modelled by the domain: ')) . $method . '()',
 			$target,
 		);
 
@@ -79,6 +85,13 @@ final class RecordedHooks implements TraceHooks
 	public function undeclaredCall(ClassReflection $receiver, $call, Frame $frame, PathState $state): ?array
 	{
 		$answer = $this->hooks->undeclaredCall($receiver, $call, $frame, $state);
+		if ($answer !== null) {
+			$this->recording->resolved(
+				$call,
+				'answered by the domain, undeclared by ' . $receiver->getName(),
+				null,
+			);
+		}
 
 		return $answer === null ? null : $this->answered($answer, $state, $frame, $call);
 	}

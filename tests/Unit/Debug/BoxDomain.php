@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Trace\Unit\Debug;
 use OriPhpstan\Trace\Compose\Composer;
 use OriPhpstan\Trace\Compose\DomainState;
 use OriPhpstan\Trace\Compose\PathState;
+use OriPhpstan\Trace\Compose\ValueId;
 use OriPhpstan\Trace\Debug\DumpedTrace;
 use OriPhpstan\Trace\Debug\TraceDomain;
 use OriPhpstan\Trace\Dispatch\CallResolver;
@@ -49,7 +50,7 @@ final class BoxDomain implements TraceDomain
 		}
 
 		$class = $scope->getClassReflection();
-		$hooks = new BoxHooks();
+		$hooks = new BoxHooks($this->reflectionProvider);
 		$composer = new Composer(
 			$this->reflectionProvider,
 			$this->summaries,
@@ -59,10 +60,17 @@ final class BoxDomain implements TraceDomain
 			$class,
 		);
 		$trace->attach($composer, $hooks);
-		$composer->invoke(
-			$class->getNativeReflection()->getMethod($function->getName()),
-			$trace->paths([new PathState([], new BoxState())]),
-		);
+		$method = $class->getNativeReflection()->getMethod($function->getName());
+		$paths = $trace->paths([new PathState([], new BoxState())]);
+		if ($method->getName() !== 'bound') {
+			$composer->invoke($method, $paths);
+
+			return true;
+		}
+
+		$bound = [ValueId::allocation(Box::class, 'bound', 0) => true];
+		$beyond = [ValueId::allocation(Box::class, 'beyond', 0) => true];
+		$composer->invokeBound($method, [0 => $bound, 1 => $beyond], $paths);
 
 		return true;
 	}

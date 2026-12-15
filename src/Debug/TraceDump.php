@@ -168,7 +168,7 @@ final class TraceDump
 		if ($function instanceof MethodReflection && $scope->isInClass()) {
 			$native = $scope->getClassReflection()->getNativeReflection();
 			if (!$native->hasMethod($function->getName())) {
-				return false;
+				return false; // @codeCoverageIgnore the class of a method PHPStan analyses declares it
 			}
 
 			$method = $native->getMethod($function->getName());
@@ -191,7 +191,7 @@ final class TraceDump
 		if ($function !== null) {
 			$node = $this->summaries->functionNode($file, $function->getName());
 			if ($node === null) {
-				return false;
+				return false; // @codeCoverageIgnore a body holding an analysed call is first-party and parsed
 			}
 
 			$composer->invokeFunction($function->getName(), $file, $node, $states);
@@ -201,7 +201,7 @@ final class TraceDump
 
 		$node = $this->summaries->scriptNode($file);
 		if (!$node instanceof Function_) {
-			return false;
+			return false; // @codeCoverageIgnore a body holding an analysed call is first-party and parsed
 		}
 
 		$composer->invokeScript($node, $file, 'script', $states);

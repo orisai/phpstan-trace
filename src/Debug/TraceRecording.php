@@ -183,7 +183,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		}
 
 		if (!$this->reflectionProvider->hasClass($class)) {
-			return $this->isTarget[$class] = false;
+			return $this->isTarget[$class] = false; // @codeCoverageIgnore the core allocates only classes reflection has
 		}
 
 		$reflection = $this->reflectionProvider->getClass($class);
@@ -325,13 +325,8 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			return;
 		}
 
-		$arg = $node->getArgs()[0] ?? null;
-		if ($arg === null) {
-			return;
-		}
-
 		$this->dumps[] = [
-			Values::of($arg->value, $frame, $state, $this->values),
+			Values::of($node->getArgs()[0]->value, $frame, $state, $this->values),
 			self::history($state),
 			$this->domain === null ? [] : $this->domain->openReasons($state->getDomain()),
 		];
@@ -713,16 +708,22 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		return $state;
 	}
 
-	/** How the domain answered the call the composer dispatches (the one beforeCall() was last told of). */
-	public function resolved(string $how, ReflectionMethod $target): void
+	/** The call the composer dispatches: the one beforeCall() was last told of. */
+	public function getCurrent(): ?CallLike
 	{
-		if ($this->current === null) {
-			return;
+		return $this->current;
+	}
+
+	/** How the domain answered a call, and the method the call resolved to. */
+	public function resolved(?CallLike $call, string $resolution, ?ReflectionMethod $target): void
+	{
+		if ($call !== null) {
+			$this->resolutions[spl_object_id($call)][$resolution] = true;
 		}
 
-		$this->resolutions[spl_object_id($this->current)][$how . ' '
-			. $target->getDeclaringClass()->getName() . '::' . $target->getName() . '()'] = true;
-		$this->targetMethods[spl_object_id($this->current)] ??= $target;
+		if ($call !== null && $target !== null) {
+			$this->targetMethods[spl_object_id($call)] ??= $target;
+		}
 	}
 
 	/**
@@ -823,7 +824,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			$caller = $frame->getCaller();
 			$entering = $frame->getCall();
 			if ($caller === null || $entering === null) {
-				break;
+				break; // @codeCoverageIgnore a trace enters at a first-party body
 			}
 
 			$line = $entering->getStartLine();
@@ -876,7 +877,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 		}
 
 		if ($call->isFirstClassCallable() || self::isDebugFunction($call)) {
-			return $ids;
+			return $ids; // @codeCoverageIgnore the composer asks no hook of a first-class callable or an analysis-only call
 		}
 
 		foreach ($call->getArgs() as $arg) {
@@ -999,13 +1000,17 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			}
 
 			if ($node instanceof Loop) {
+				// @codeCoverageIgnoreStart a loop's body and an operand start with a statement or a call
 				$line = self::firstLine($node->getBody());
 				if ($line !== 0) {
 					return $line;
 				}
+
+				// @codeCoverageIgnoreEnd
 			}
 
 			if ($node instanceof Branch) {
+				// @codeCoverageIgnoreStart a loop's body and an operand start with a statement or a call
 				foreach ($node->getArms() as $arm) {
 					$condition = $arm->getCondition();
 					$line = $condition === null ? self::firstLine($arm->getBody()) : $condition->getStartLine();
@@ -1013,6 +1018,8 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 						return $line;
 					}
 				}
+
+				// @codeCoverageIgnoreEnd
 			}
 		}
 
