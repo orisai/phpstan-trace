@@ -65,9 +65,10 @@ tests-profiles: ## Run all tests with the newest and the lowest dependencies on 
 	make tests PROFILE=lowest
 	make tests PROFILE=php74-lowest
 
-tests-tooling: ## Run the tests of the tooling in tools/: make gates and the test runner
+tests-tooling: ## Run the tests of the tooling in tools/: make gates, the test runner and the text check
 	tools/gates/tests.sh
 	php tools/tests/tests.php
+	php tools/text/tests/run.php
 
 shellcheck: ## Check the shell scripts in tools/
 	shellcheck --severity=warning tools/gates/*.sh
@@ -106,6 +107,16 @@ coverage-baseline: ## Rewrite tools/coverage/gaps.json to the gaps of COVERAGE_R
 
 tests-coverage-tool: ## Run the tests of tools/coverage
 	$(PRE_PHP) php tools/coverage/tests/run.php vendor
+
+## Text
+
+text: ## Check comments and docs against the text rules, the baseline tools/text/baseline.json held to its version on BASE (default the merge base with origin/v1.x): make text [BASE=<rev>] [TEXT_PRIVATE_WORDS=<file>]
+	mkdir -p var/text
+	git show "$(COVERAGE_BASE):tools/text/baseline.json" > var/text/baseline.base.json 2> /dev/null || rm -f var/text/baseline.base.json
+	$(PRE_PHP) php tools/text/check.php --base=var/text/baseline.base.json
+
+text-baseline: ## Rewrite tools/text/baseline.json to the current violations
+	$(PRE_PHP) php tools/text/check.php --baseline
 
 ## Gates
 

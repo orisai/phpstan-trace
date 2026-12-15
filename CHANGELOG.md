@@ -37,4 +37,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   backlog that grows (`make coverage-shrink`)
 - `make gates` records the results of every CI check per tree, the tests of every dependency profile in the local
   set too ([gates.md](docs/internals/gates.md))
+- `make text` checks comments and docs against mechanical text rules, with a baseline that only shrinks; CI runs it on
+  every push ([text-rules.md](docs/internals/text-rules.md))
 - The development tools require their newest version that installs on every profile's PHP

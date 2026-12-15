@@ -13,5 +13,6 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 - [testing.md](testing.md): temporary files, test containers, the test domain and the generated bodies
 - [coverage-gaps.md](coverage-gaps.md): the coverage check and how to answer its failures
 - [gates.md](gates.md): recording and checking every CI gate per tree
+- [text-rules.md](text-rules.md): the text check of comments and docs and how to answer its failures
 - [follow-ups.md](follow-ups.md): open work by area
 - [upstream-reports/](upstream-reports/): drafts of PHPStan issues
