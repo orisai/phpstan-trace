@@ -26,6 +26,8 @@ if ($mode === '--flags') {
 }
 
 $composer = json_decode((string) file_get_contents($root . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+// PHPStan reads the vendor directory from the composer file COMPOSER names, not from COMPOSER_VENDOR_DIR.
+$composer['config']['vendor-dir'] = 'vendor-' . $name;
 if (isset($profile['platform-php'])) {
 	$composer['config']['platform']['php'] = $profile['platform-php'];
 }
