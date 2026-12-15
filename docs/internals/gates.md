@@ -22,7 +22,7 @@ every gate is `ok` and, for HEAD, the working tree is clean.
 
 The gates, in order (`tools/gates/config.sh`): `tooling` (`make tests-tooling`, the tests of this tooling), `shellcheck`, `cs`,
 `lint` (PHP 7.4), `lint-8.5`, `phpstan`, `tests` and `tests-<profile>` for each dependency profile (`php74`, `lowest`,
-`php74-lowest`). The set `local` (`make gates SET=local`) holds all but `tests-php74` and `tests-lowest`. A full run
+`php74-lowest`). The set `local` (`make gates SET=local`) holds them all. A full run
 takes about 12 seconds.
 
 The development tools of `composer.json` require their newest version that installs on every profile's PHP; the

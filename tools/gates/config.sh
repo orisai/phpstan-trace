@@ -48,9 +48,7 @@ for profile in default php74 lowest php74-lowest; do
 	else
 		php=$(php tools/profile.php "$profile" --php)
 		gate "tests-$profile" "make tests PROFILE=$profile"
-		if [ "$profile" = php74-lowest ]; then
-			sets local
-		fi
+		sets local
 		inputs "tools/profiles/$profile.json"
 		untracked "composer.$profile.json" "composer.$profile.lock"
 		tool "$php -v"
