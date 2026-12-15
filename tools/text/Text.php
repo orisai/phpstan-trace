@@ -731,7 +731,7 @@ final class Text
 	{
 		$text = (string) preg_replace('~\s+~', ' ', trim($text));
 
-		return strlen($text) > 160 ? substr($text, 0, 157) . '...' : $text;
+		return mb_strlen($text) > 160 ? mb_substr($text, 0, 157) . '...' : $text;
 	}
 
 	/**
