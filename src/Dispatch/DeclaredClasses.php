@@ -92,7 +92,7 @@ final class DeclaredClasses
 	/**
 	 * An answer of the kind about the node in the frame's body, computed once.
 	 *
-	 * @param callable(): ?string $compute
+	 * @param callable(): (string|null) $compute
 	 */
 	public function rememberedName(string $kind, Node $node, Frame $frame, callable $compute): ?string
 	{

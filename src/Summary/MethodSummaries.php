@@ -272,9 +272,10 @@ final class MethodSummaries
 	}
 
 	/**
-	 * The method of that name starting on that line that the class declares or takes from a trait: of one line's
-	 * methods of that name, one of another named class is never it, and several a trait or an anonymous class
-	 * declares are none.
+	 * The method of that name starting on that line that the class declares or takes from a trait.
+	 *
+	 * @return ClassMethod|null never a method of another named class; null also when the line holds several methods of
+	 *     that name a trait or an anonymous class declares
 	 */
 	public function methodNode(string $file, int $startLine, string $name, string $class): ?ClassMethod
 	{
