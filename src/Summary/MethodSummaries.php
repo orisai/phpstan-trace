@@ -79,6 +79,9 @@ final class MethodSummaries
 	 */
 	private array $methodNodesByLineAndName = [];
 
+	/** @var array<string, list<array{ClassMethod, string|null}>> */
+	private array $methodNodesOfFile = [];
+
 	/** @var array<string, array<string, array{string, Function_}>> */
 	private array $functionNodesByFile = [];
 
@@ -129,7 +132,8 @@ final class MethodSummaries
 	}
 
 	/**
-	 * The methods of the file by start line, the last of a line winning; `methodNode()` tells one line's methods apart.
+	 * The methods of the file by start line, the last of a line winning; `methodNode()` tells one line's methods apart,
+	 * `methodNodes()` lists them all.
 	 *
 	 * @return array<int, ClassMethod>
 	 */
@@ -141,13 +145,16 @@ final class MethodSummaries
 
 		$index = [];
 		$byName = [];
+		$all = [];
 		foreach ((new NodeFinder())->findInstanceOf($this->parse($file), ClassLike::class) as $classLike) {
-			$owner = isset($classLike->namespacedName) ? strtolower($classLike->namespacedName->toString()) : null;
+			$declared = isset($classLike->namespacedName) ? $classLike->namespacedName->toString() : null;
+			$owner = $declared === null ? null : strtolower($declared);
 			$trait = $classLike instanceof Trait_;
 			$hooked = $classLike->getProperties();
 			foreach ($classLike->getMethods() as $method) {
 				$index[$method->getStartLine()] = $method;
 				$byName[$method->getStartLine() . ':' . $method->name->toLowerString()][] = [$owner, $trait, $method];
+				$all[] = [$method, $declared];
 				foreach ($method->params as $param) {
 					$hooked[] = $param;
 				}
@@ -171,14 +178,32 @@ final class MethodSummaries
 					foreach ($property->hooks as $hook) {
 						$method = self::hookMethod($name, $hook);
 						$byName[$hook->getStartLine() . ':' . $method->name->toLowerString()][] = [$owner, $trait, $method];
+						$all[] = [$method, $declared];
 					}
 				}
 			}
 		}
 
 		$this->methodNodesByLineAndName[$file] = $byName;
+		$this->methodNodesOfFile[$file] = $all;
 
 		return $this->methodNodesByFile[$file] = $index;
+	}
+
+	/**
+	 * Every method of the file, class-like by class-like, its property hooks after its methods as `methodNode()` names
+	 * them.
+	 *
+	 * @return list<array{ClassMethod, string|null}> each method with the name of its class-like as declared, null for an
+	 *     anonymous class
+	 */
+	public function methodNodes(string $file): array
+	{
+		if (!array_key_exists($file, $this->methodNodesOfFile)) {
+			$this->methodNodesByLine($file);
+		}
+
+		return $this->methodNodesOfFile[$file];
 	}
 
 	/**
@@ -389,6 +414,7 @@ final class MethodSummaries
 
 		$this->methodNodesByFile = [];
 		$this->methodNodesByLineAndName = [];
+		$this->methodNodesOfFile = [];
 		$this->modelOf = [];
 		$this->functionNodesByFile = [];
 		$this->scriptNodes = [];

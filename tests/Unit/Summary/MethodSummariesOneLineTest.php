@@ -78,6 +78,48 @@ final class MethodSummariesOneLineTest extends PHPStanTestCase
 		self::assertNull($summaries->methodNode(self::File, 6, 'run', self::Classes . 'First'));
 	}
 
+	public function testEveryMethodOfTheFileWithItsClassLikeEachOfOneLineIncluded(): void
+	{
+		$methods = [];
+		foreach ($this->summaries()->methodNodes(self::File) as [$method, $class]) {
+			$methods[] = [$class, $method->name->toString(), $this->returned($method)];
+		}
+
+		self::assertSame(
+			[
+				[self::Classes . 'First', 'run', 1],
+				[self::Classes . 'Second', 'RUN', 2],
+				[self::Classes . 'Shared', 'run', 3],
+				[self::Classes . 'Other', 'run', 4],
+				[self::Classes . 'Suit', 'run', 5],
+				[self::Classes . 'BesideEnum', 'run', 6],
+				[self::Classes . 'Named', 'run', 7],
+				[null, 'run', 8],
+				[null, 'run', 9],
+				[null, 'run', 10],
+				[self::Classes . 'Hooked', '$value::get', 11],
+				[self::Classes . 'HookedToo', '$value::get', 12],
+			],
+			$methods,
+		);
+	}
+
+	public function testTheMethodsOfAFileAreTheNodesItsLookupsReturn(): void
+	{
+		$summaries = $this->summaries();
+		$nodes = [];
+		foreach ($summaries->methodNodes(self::File) as [$method]) {
+			$nodes[] = $method;
+		}
+
+		self::assertContains($summaries->methodNode(self::File, 5, 'run', self::Classes . 'Second'), $nodes);
+		self::assertContains($summaries->methodNode(self::File, 11, 'run', 'class@anonymous'), $nodes);
+		self::assertContains(
+			$summaries->methodNode(self::File, 15, '$value::get', self::Classes . 'HookedToo'),
+			$nodes,
+		);
+	}
+
 	private function summaries(): MethodSummaries
 	{
 		$parser = self::getContainer()->getService('php8Parser');
