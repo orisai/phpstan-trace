@@ -43,6 +43,8 @@ final class DeclaredReceivers
 		} catch (\Throwable $caught) {
 		}
 
+		$copy = clone $once;
+
 		self::probe(
 			$param,
 			$untyped,
@@ -63,6 +65,8 @@ final class DeclaredReceivers
 			$replaced,
 			$unread,
 			$caught,
+			$copy,
+			clone $param,
 		);
 	}
 

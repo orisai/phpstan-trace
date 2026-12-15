@@ -11,6 +11,7 @@ use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
@@ -173,6 +174,10 @@ final class DeclaredClasses
 
 		if ($expr instanceof New_) {
 			return $expr->class instanceof Name ? $this->named($this->nameOf($expr->class, $frame)) : null;
+		}
+
+		if ($expr instanceof Clone_) {
+			return $this->classOf($expr->expr, $frame, $depth + 1);
 		}
 
 		if ($expr instanceof Variable && is_string($expr->name)) {

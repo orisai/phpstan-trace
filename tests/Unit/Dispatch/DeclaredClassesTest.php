@@ -85,6 +85,8 @@ final class DeclaredClassesTest extends PHPStanTestCase
 				null,
 				null,
 				null,
+				DeclaredTarget::class,
+				DeclaredTarget::class,
 			],
 			$classes,
 		);

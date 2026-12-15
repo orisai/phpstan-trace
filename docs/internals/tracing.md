@@ -1001,7 +1001,7 @@ method chain; `TraceHooks::receiverClass()`), and when its body is not entered i
 class, an allocation positioned at the method name for the core, open (`UNREAD_CREATOR`).
 
 The hooks (`NetteTracing\ComponentTree\ComponentTreeTraceHooks`) type a receiver without a scope through the core's
-`Dispatch\DeclaredClasses` (`$this`, a `new`, a parameter by its declaration, a local assigned once, a
+`Dispatch\DeclaredClasses` (`$this`, a `new`, a `clone` of a typed one, a parameter by its declaration, a local assigned once, a
 property, a method or static call by its declared result; in the forms domain, a local of a script or function in
 first-party code it declares no class for is the class PHPStan's scope gives it at the read, `ExpressionTypes`, so a
 service an included bootstrap's container gives — `$f = $container->getByType(F::class); $f->create()->createForm()`
