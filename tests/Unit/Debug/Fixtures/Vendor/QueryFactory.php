@@ -12,6 +12,11 @@ final class QueryFactory
 		return new QueryBuilder();
 	}
 
+	public function again(): self
+	{
+		return $this;
+	}
+
 	public static function make(): QueryBuilder
 	{
 		return new QueryBuilder();

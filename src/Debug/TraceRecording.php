@@ -615,7 +615,11 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			return [];
 		}
 
-		$id = ValueId::allocation($returned, '(returned) ' . $frame->getFile(), $expr->getStartFilePos());
+		$id = ValueId::allocation(
+			$returned,
+			'(returned) ' . $frame->getFile() . ':' . $expr->getStartFilePos(),
+			$expr->getEndFilePos(),
+		);
 		$this->origins[$id] ??= 'returned by `' . $this->printed($expr) . '` at '
 			. $this->where($frame->getFile(), $expr->getStartLine()) . ', whose body the trace did not read';
 

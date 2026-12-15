@@ -436,6 +436,22 @@ final class TraceDumpRuleTest extends RuleTestCase
 		]);
 	}
 
+	/** Each unread call of a chain returns an object of its own, though every call of the chain starts where the chain does. */
+	public function testEachUnreadCallOfAChainReturnsItsOwnObject(): void
+	{
+		$this->analyse([self::OWN . '/ChainedReturns.php'], [
+			[
+				self::text(
+					'dumpTrace($again):',
+					'Origin: returned by `$factory->again()->again()` at line 13, whose body the trace did not read',
+					'Events: none',
+					'Knowledge lost: nowhere',
+				),
+				14,
+			],
+		]);
+	}
+
 	/** A script that jumps is not traced, so no path reaches its dump. */
 	public function testAScriptThatJumpsIsNotTraced(): void
 	{
