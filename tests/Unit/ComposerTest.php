@@ -155,9 +155,8 @@ final class ComposerTest extends PHPStanTestCase
 	/** A local or a return that may be an object the trace does not know keeps it through a join with a known one. */
 
 	/**
-	 * A catch, an include, `eval()`, `extract()`, a variable variable and a by-reference parameter of an unread callee
-	 * may rewrite a local, a closure's or an arrow function's own local, a store into a property or another reference
-	 * does not.
+	 * A catch, an include, `eval()`, `extract()`, a variable variable or an unread by-reference parameter may rewrite
+	 * a local; a closure's own local, a store into a property or another reference does not.
 	 */
 	public function testALocalMayHoldAnythingWhereCodeItDoesNotNameRewritesIt(): void
 	{
