@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Compose;
 
+use OriPhpstan\Trace\Summary\MethodSummaries;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;
@@ -279,6 +280,20 @@ final class Frame
 	}
 
 	/** The body as it runs on the path: its identity under the chain of calls entering it, which keys its locals. */
+
+	/** The frame of the script whose top level the trace runs this frame from, its locals the globals; null outside one. */
+	public function globalScope(): ?self
+	{
+		$root = $this;
+		while ($root->caller !== null) {
+			$root = $root->caller;
+		}
+
+		return $root->node instanceof Function_ && $root->node->name->toString() === MethodSummaries::SCRIPT_NAME
+			? $root
+			: null;
+	}
+
 	public function activation(): string
 	{
 		return $this->activation ??= $this->callSite . '>' . $this->key;

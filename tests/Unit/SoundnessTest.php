@@ -26,6 +26,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\References;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\ScopeReach;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StatementOrder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StoredCallables;
+use function realpath;
 
 /** Every construct the core reads, each method's whole result: the marks every way out of it carries, by how it leaves. */
 final class SoundnessTest extends PHPStanTestCase
@@ -105,6 +106,15 @@ final class SoundnessTest extends PHPStanTestCase
 			$this->trace($class, 'keptUnreadable'),
 		);
 		self::assertSame(['next' => 'escaped:fn, returned:T (maybe)'], $this->trace($class, 'returned'));
+	}
+
+	public function testAFunctionReachesTheLocalsOfTheScriptTopLevelAsGlobals(): void
+	{
+		require_once __DIR__ . '/Fixtures/Soundness/GlobalFunctions.php';
+		self::assertSame(
+			['next' => 'global:T, globals:T, kept:T, replaced:, replacedThroughGlobals:'],
+			$this->traceScript((string) realpath(__DIR__ . '/Fixtures/Soundness/globals.php')),
+		);
 	}
 
 	public function testAStoreReplacesWhatTheFieldOfOneKnownObjectHeld(): void

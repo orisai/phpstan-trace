@@ -2860,6 +2860,8 @@ final class Composer
 					$state = $state->withLocal($callerActivation, $argument, $state->local($activation, $parameter));
 				}
 
+				$state = Values::globalsLeft($frame, $state);
+
 				$state = $state->withoutActivation($activation);
 				if ($returned !== [] && $caller !== null && $call !== null) {
 					$state = $state->withLocal($caller->activation(), ValueId::result($call), $returned);

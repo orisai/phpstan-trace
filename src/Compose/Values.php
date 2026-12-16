@@ -21,6 +21,7 @@ use PhpParser\Node\Expr\Ternary;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar;
+use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\Return_;
@@ -30,7 +31,9 @@ use PHPStan\Reflection\ReflectionProvider;
 use function array_key_first;
 use function count;
 use function is_string;
+use function strlen;
 use function strncmp;
+use function substr;
 
 /**
  * The objects an expression may evaluate to on a path, read off the locals of the body and the fields the trace keeps;
@@ -69,6 +72,9 @@ final class Values
 
 	private const UNTRACKED = "\0untracked";
 
+	/** The hidden local of a body saying `global` bound the variable of the name it continues with. */
+	private const GLOBAL = "\0global:";
+
 	/**
 	 * @return array<string, true>
 	 */
@@ -88,6 +94,11 @@ final class Values
 			return $expr->name === 'this'
 				? self::thisOf($frame, $state)
 				: $state->local($frame->activation(), $expr->name);
+		}
+
+		$global = self::globalOf($expr, $frame);
+		if ($global !== null) {
+			return $state->local($global[0], $global[1]);
 		}
 
 		if ($expr instanceof Assign || $expr instanceof AssignRef) {
@@ -425,8 +436,15 @@ final class Values
 				$state = self::untracked($var->var, $activation, self::cleared($var->var, $activation, $state));
 			}
 		} elseif ($stmt instanceof Global_) {
+			$global = $frame->globalScope();
 			foreach ($stmt->vars as $var) {
-				$state = self::untracked($var, $activation, self::cleared($var, $activation, $state));
+				if ($global === null || !$var instanceof Variable || !is_string($var->name)) {
+					$state = self::untracked($var, $activation, self::cleared($var, $activation, $state));
+				} elseif ($global->activation() !== $activation) {
+					$state = self::cleared($var, $activation, $state)
+						->withLocal($activation, $var->name, $state->local($global->activation(), $var->name))
+						->withLocal($activation, self::GLOBAL . $var->name, [self::GLOBAL => true]);
+				}
 			}
 		}
 
@@ -516,6 +534,15 @@ final class Values
 			}
 
 			return $kept ? $state : self::handedOut($stored, $state);
+		}
+
+		$global = self::globalOf($target, $frame);
+		if ($global !== null && $node instanceof Assign) {
+			return $state->withLocal(
+				$global[0],
+				$global[1],
+				self::stored($node->expr, self::of($node, $frame, $state, $hooks)),
+			);
 		}
 
 		if (!$target instanceof Variable || !is_string($target->name)) {
@@ -864,11 +891,57 @@ final class Values
 		return $state;
 	}
 
+	/**
+	 * The script's activation and the name of the global a `$GLOBALS['name']` fetch names, null for another expression
+	 * or outside a script.
+	 *
+	 * @return array{string, string}|null
+	 */
+	private static function globalOf(Expr $expr, Frame $frame): ?array
+	{
+		if (
+			!$expr instanceof ArrayDimFetch
+			|| !$expr->var instanceof Variable
+			|| $expr->var->name !== 'GLOBALS'
+			|| !$expr->dim instanceof String_
+		) {
+			return null;
+		}
+
+		$global = $frame->globalScope();
+
+		return $global === null ? null : [$global->activation(), $expr->dim->value];
+	}
+
+	/**
+	 * The globals a body bound by `global` given back to the script's top level when the body is left: the local and
+	 * the global are one variable.
+	 */
+	public static function globalsLeft(Frame $frame, PathState $state): PathState
+	{
+		$global = $frame->globalScope();
+		if ($global === null) {
+			return $state;
+		}
+
+		$activation = $frame->activation();
+		foreach ($state->locals($activation) as $name => $_) {
+			if (strncmp($name, self::GLOBAL, strlen(self::GLOBAL)) === 0) {
+				$variable = substr($name, strlen(self::GLOBAL));
+				$state = $state->withLocal($global->activation(), $variable, $state->local($activation, $variable));
+			}
+		}
+
+		return $state;
+	}
+
 	private static function cleared(Node $target, string $activation, PathState $state): PathState
 	{
 		if ($target instanceof Variable) {
 			return is_string($target->name)
-				? self::unreferenced($target->name, $activation, $state)->withLocal($activation, $target->name, [])
+				? self::unreferenced($target->name, $activation, $state)
+					->withLocal($activation, $target->name, [])
+					->withLocal($activation, self::GLOBAL . $target->name, [])
 				: $state;
 		}
 
