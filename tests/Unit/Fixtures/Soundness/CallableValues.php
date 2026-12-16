@@ -70,6 +70,16 @@ final class CallableValues
 		$closure();
 	}
 
+	public function capturedBeforeALaterArgument(): void
+	{
+		$traced = new Traced();
+		$this->run(function () use ($traced): void {
+			mark('byValue', $traced);
+		}, $traced = null);
+		$traced = new Traced();
+		$this->run(fn () => mark('arrow', $traced), $traced = null);
+	}
+
 	public function immediatelyInvoked(): void
 	{
 		$traced = new Traced();
@@ -152,6 +162,11 @@ final class CallableValues
 		mark('compared');
 
 		return $a <=> $b;
+	}
+
+	private function run(callable $callback, ?Traced $unused): void
+	{
+		$callback();
 	}
 
 }

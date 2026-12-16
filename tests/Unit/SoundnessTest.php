@@ -82,6 +82,10 @@ final class SoundnessTest extends PHPStanTestCase
 			$this->trace($class, 'closureInALocalWrittenTwice'),
 		);
 		self::assertSame(['next' => 'captured:T'], $this->trace($class, 'capturedWhereCreated'));
+		self::assertSame(
+			['next' => 'arrow:T, byValue:T'],
+			$this->trace($class, 'capturedBeforeALaterArgument'),
+		);
 		self::assertSame(['next' => 'immediately:T'], $this->trace($class, 'immediatelyInvoked'));
 		self::assertSame(['next' => 'invoked:T, opaque:unresolved:?:@unknown,T'], $this->trace($class, 'invokable'));
 		self::assertSame(['next' => 'named:T, opaque:unresolved:?:T'], $this->trace($class, 'stringCallable'));

@@ -4,9 +4,11 @@ namespace OriPhpstan\Trace\Compose;
 
 use OriPhpstan\Trace\Facts\Selection;
 use OriPhpstan\Trace\Facts\VariableEffects;
+use OriPhpstan\Trace\Ir\Assignment;
 use OriPhpstan\Trace\Ir\CallableCreation;
 use OriPhpstan\Trace\Ir\CallSite;
 use OriPhpstan\Trace\Ir\Leaf;
+use OriPhpstan\Trace\Ir\Node as IrNode;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
@@ -77,6 +79,9 @@ trait CallableComposition
 	/** @var array<string, FuncCall> */
 	private array $storeSites = [];
 
+	/** @var array<int, list<Closure|ArrowFunction>> */
+	private array $createdBefore = [];
+
 	/**
 	 * @param list<Expr> $created
 	 */
@@ -85,6 +90,10 @@ trait CallableComposition
 		$activation = $frame->activation();
 		foreach ($created as $expr) {
 			$id = ValueId::callable($frame->getFile(), $expr->getStartFilePos());
+			if ($state->local($activation, self::CREATED . $id) !== []) {
+				continue;
+			}
+
 			$this->callables[$id] = [$expr, $frame];
 			if ($this->readsTarget($this->creationTarget($expr, $frame, $state, null), $frame)) {
 				$state = $state->withField($id, Values::READABLE, [Values::READABLE => true]);
@@ -117,6 +126,80 @@ trait CallableComposition
 		}
 
 		return $state;
+	}
+
+	/**
+	 * The closures of the call or statement an assignment of its operands completes in that PHP creates before it and
+	 * that capture by value a variable it writes, created where PHP creates them, before the write.
+	 *
+	 * @param list<IrNode> $program
+	 * @param list<PathState> $states
+	 * @return list<PathState>
+	 */
+	private function createdBefore(array $program, int $index, Assignment $node, Frame $frame, array $states): array
+	{
+		$created = $this->createdBefore[spl_object_id($node)] ??= self::capturingBefore($program, $index, $node);
+		if ($created === []) {
+			return $states;
+		}
+
+		$out = [];
+		foreach ($states as $state) {
+			$state = $this->created($created, $frame, $state);
+			foreach ($created as $expr) {
+				$state = $state->withLocal(
+					$frame->activation(),
+					self::CREATED . ValueId::callable($frame->getFile(), $expr->getStartFilePos()),
+					[self::CREATED => true],
+				);
+			}
+
+			$out[] = $state;
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @param list<IrNode> $program
+	 * @return list<Closure|ArrowFunction>
+	 */
+	private static function capturingBefore(array $program, int $index, Assignment $node): array
+	{
+		$assignment = $node->getAssignment();
+		if (!$assignment->var instanceof Variable || !is_string($assignment->var->name)) {
+			return [];
+		}
+
+		$name = $assignment->var->name;
+		$start = $assignment->getStartFilePos();
+		foreach (array_slice($program, $index + 1) as $later) {
+			$completing = $later instanceof CallSite
+				? $later->getCall()
+				: ($later instanceof Leaf ? $later->getStmt() : null);
+			if (
+				$completing === null
+				|| $completing->getStartFilePos() > $start
+				|| $completing->getEndFilePos() < $assignment->getEndFilePos()
+			) {
+				continue;
+			}
+
+			$created = [];
+			foreach (CallableCreation::in([$completing]) as $expr) {
+				if (
+					($expr instanceof Closure || $expr instanceof ArrowFunction)
+					&& $expr->getEndFilePos() < $start
+					&& (self::captures($expr)[$name] ?? true) === false
+				) {
+					$created[] = $expr;
+				}
+			}
+
+			return $created;
+		}
+
+		return [];
 	}
 
 	/**

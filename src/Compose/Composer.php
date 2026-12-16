@@ -139,6 +139,9 @@ final class Composer
 
 	private const BOUND = Values::HELD . 'bound';
 
+	/** The hidden local saying a closure was created before its statement or call completes. */
+	private const CREATED = "\0created:";
+
 	/** The class a path leaving by a throw throws, when it is known (ThrownClass::key()). */
 	private const THROWN = "\0thrown";
 
@@ -738,7 +741,7 @@ final class Composer
 
 				$states = $node instanceof Operation
 					? $this->operation($node, $frame, $states, $out, $reason)
-					: $this->assignment($node, $frame, $states);
+					: $this->assignment($node, $frame, $this->createdBefore($program, $index, $node, $frame, $states));
 				if ($mayThrow) {
 					self::throwingAt($out, $states, $reason);
 				}
@@ -2985,6 +2988,15 @@ final class Composer
 				)
 				: $state;
 			$locals = $live ? $state->locals($outer) : $held + $this->environment($enclosing, $state);
+			$id = ValueId::callable($enclosing->getFile(), $closure->getStartFilePos());
+			if ($state->local($outer, self::CREATED . $id) !== []) {
+				foreach (self::captures($closure) as $name => $byReference) {
+					if (!$byReference) {
+						$locals[$name] = $state->field($id, Values::HELD . $name);
+					}
+				}
+			}
+
 			if ($closure instanceof ArrowFunction) {
 				foreach ($locals as $name => $ids) {
 					if (!isset($parameters[$name]) && strncmp($name, "\0", 1) !== 0) {
