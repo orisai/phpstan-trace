@@ -12,3 +12,6 @@ mark('replaced', $traced);
 $traced = new Traced();
 globalsReplaced();
 mark('replacedThroughGlobals', $traced);
+$traced = null;
+globalAssigned();
+mark('assigned', $traced);

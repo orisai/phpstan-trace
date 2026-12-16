@@ -430,6 +430,9 @@ final class Values
 		} elseif ($stmt instanceof Unset_) {
 			foreach ($stmt->vars as $var) {
 				$state = self::cleared($var, $activation, $state);
+				if ($var instanceof Variable && is_string($var->name)) {
+					$state = $state->withLocal($activation, self::GLOBAL . $var->name, []);
+				}
 			}
 		} elseif ($stmt instanceof Static_) {
 			foreach ($stmt->vars as $var) {
@@ -939,9 +942,7 @@ final class Values
 	{
 		if ($target instanceof Variable) {
 			return is_string($target->name)
-				? self::unreferenced($target->name, $activation, $state)
-					->withLocal($activation, $target->name, [])
-					->withLocal($activation, self::GLOBAL . $target->name, [])
+				? self::unreferenced($target->name, $activation, $state)->withLocal($activation, $target->name, [])
 				: $state;
 		}
 

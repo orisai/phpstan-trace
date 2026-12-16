@@ -112,7 +112,7 @@ final class SoundnessTest extends PHPStanTestCase
 	{
 		require_once __DIR__ . '/Fixtures/Soundness/GlobalFunctions.php';
 		self::assertSame(
-			['next' => 'global:T, globals:T, kept:T, replaced:, replacedThroughGlobals:'],
+			['next' => 'assigned:T, global:T, globals:T, kept:T, replaced:, replacedThroughGlobals:'],
 			$this->traceScript((string) realpath(__DIR__ . '/Fixtures/Soundness/globals.php')),
 		);
 	}

@@ -29,3 +29,9 @@ function globalsReplaced(): void
 {
 	$GLOBALS['traced'] = null;
 }
+
+function globalAssigned(): void
+{
+	global $traced;
+	$traced = new Traced();
+}
