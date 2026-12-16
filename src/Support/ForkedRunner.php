@@ -6,7 +6,6 @@ use PHPStan\Process\CpuCoreCounter;
 use RuntimeException;
 use Throwable;
 use function array_key_exists;
-use function array_keys;
 use function array_map;
 use function count;
 use function explode;
@@ -23,9 +22,9 @@ use function get_class;
 use function getmypid;
 use function implode;
 use function in_array;
-use function intdiv;
 use function ini_get;
 use function ini_set;
+use function intdiv;
 use function is_array;
 use function is_dir;
 use function is_file;
@@ -207,12 +206,12 @@ final class ForkedRunner
 			@mkdir($this->directory, 0777, true);
 		}
 
-		[$found, $died, $errored, $failures] = $this->round($jobs, $work, $workers, $meanwhile, 0);
+		[$found, $died, $failures] = $this->round($jobs, $work, $workers, $meanwhile, 0);
 		$retried = count($died);
 		$retryWorkers = 0;
 		if ($died !== []) {
 			$retryWorkers = min(max(1, intdiv($workers, 4)), $retried);
-			[$foundAgain, , , $failuresAgain] = $this->round($died, $work, $retryWorkers, null, $workers);
+			[$foundAgain, , $failuresAgain] = $this->round($died, $work, $retryWorkers, null, $workers);
 			$found += $foundAgain;
 			foreach ($failuresAgain as $failure) {
 				$failures[] = $failure;
@@ -247,11 +246,11 @@ final class ForkedRunner
 	/**
 	 * Runs the jobs in that many forked workers, numbered after $numbered.
 	 *
-	 * @param non-empty-list<string> $jobs
+	 * @param list<string> $jobs
 	 * @param callable(string): mixed $work
 	 * @param (callable(): void)|null $meanwhile
-	 * @return array{array<string, mixed>, list<string>, list<string>, list<string>} the results, the jobs left by
-	 *     a worker that died, those of a worker that reported an error, and the failures
+	 * @return array{array<string, mixed>, list<string>, list<string>} the results, the jobs left by a worker that died
+	 *     (not those of a worker that reported an error) and the failures
 	 */
 	private function round(array $jobs, callable $work, int $workers, ?callable $meanwhile, int $numbered): array
 	{
@@ -308,7 +307,7 @@ final class ForkedRunner
 			}
 		}
 
-		return [$found, $died, array_keys($errored), $failures];
+		return [$found, $died, $failures];
 	}
 
 	private static function canFork(): bool

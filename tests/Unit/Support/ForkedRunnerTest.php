@@ -9,25 +9,32 @@ use RuntimeException;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function array_keys;
+use function array_map;
 use function array_unique;
 use function array_values;
+use function count;
 use function dirname;
 use function explode;
 use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function getmypid;
+use function in_array;
 use function ini_get;
+use function is_dir;
 use function min;
 use function mkdir;
 use function posix_kill;
 use function preg_quote;
+use function preg_replace;
 use function proc_close;
 use function proc_open;
 use function range;
 use function stream_get_contents;
 use function trim;
 use function var_export;
+use const FILE_APPEND;
+use const LOCK_EX;
 use const PHP_BINARY;
 use const SIGKILL;
 
@@ -256,10 +263,10 @@ PHP;
 		self::assertSame(0, $runner->getRedone());
 		self::assertCount(2, $runner->getWorkerFailures());
 		self::assertSame(
-			["test: 2 forked workers failed (worker N was killed by signal 9 without a result;"
-				. " worker N was killed by signal 9 without a result);"
-				. " 2 job(s) ran again in 2 worker(s), the main process redid 0."
-				. " A worker killed by signal 9 usually means the machine ran out of memory;"
+			['test: 2 forked workers failed (worker N was killed by signal 9 without a result;'
+				. ' worker N was killed by signal 9 without a result);'
+				. ' 2 job(s) ran again in 2 worker(s), the main process redid 0.'
+				. ' A worker killed by signal 9 usually means the machine ran out of memory;'
 				. " orisai.trace.buildWorkers lowers the number of workers.\n"],
 			self::numbered($this->notices),
 		);
