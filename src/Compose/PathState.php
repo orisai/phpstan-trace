@@ -155,7 +155,7 @@ final class PathState
 		$locals = $this->locals[$activation] ?? [];
 		foreach ($this->links[$activation] ?? [] as $variable => [$global, $name]) {
 			foreach (self::localsOf($this->locals[$global] ?? [], $name) as $local => $ids) {
-				$locals[self::renamed($local, $name, (string) $variable)] = $ids;
+				$locals[self::renamed($local, $name, $variable)] = $ids;
 			}
 		}
 
@@ -465,7 +465,7 @@ final class PathState
 				}
 
 				foreach (self::localsOf($locals[$global] ?? [], $name) as $local => $ids) {
-					$locals[$activation][self::renamed($local, $name, (string) $variable)] = $ids;
+					$locals[$activation][self::renamed($local, $name, $variable)] = $ids;
 				}
 
 				$locals[$global][$name] = ($locals[$global][$name] ?? []) + [ValueId::UNKNOWN => true];
