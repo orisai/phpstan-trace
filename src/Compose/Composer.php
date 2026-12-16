@@ -1794,7 +1794,7 @@ final class Composer
 
 	/**
 	 * A method PHP calls by itself runs on the objects of the trace whose class declares it (the traced object, an
-	 * allocation): a call on any other object is handed nothing the trace follows.
+	 * allocation): a call on any other object is handed nothing the trace follows, an observer still sees it reached.
 	 *
 	 * @param list<PathState> $states
 	 */
@@ -1815,6 +1815,10 @@ final class Composer
 			}
 
 			if ($class === null || !$class->getNativeReflection()->hasMethod($method)) {
+				if ($this->observer !== null) {
+					$this->observer->reached($call, $frame, $state);
+				}
+
 				$out->add(Flow::NEXT, $state, '');
 
 				continue;
