@@ -200,6 +200,33 @@ final class ComposerTest extends PHPStanTestCase
 		);
 	}
 
+	/**
+	 * A parameter of the entered body that may hold an object, an argument and an arm of a ternary, a coalesce or a match
+	 * the trace knows no object of may be any object.
+	 */
+	public function testAValueWithoutIdentityMayBeAnyObject(): void
+	{
+		self::assertSame(
+			[
+				'assigned:@unknown,new:ComposerProduct' => 'always',
+				'coalesced:@unknown,new:ComposerProduct' => 'always',
+				'count:' => 'always',
+				'either:' => 'always',
+				'given:@unknown' => 'always',
+				'matched:@unknown,new:ComposerProduct' => 'always',
+				'maybe:@unknown' => 'always',
+				'productConstructed' => 'always',
+				'rest:' => 'always',
+				'scalars:new:ComposerProduct' => 'always',
+				'short:@unknown,new:ComposerProduct' => 'always',
+				'taken:@unknown' => 'always',
+				'ternary:@unknown,new:ComposerProduct' => 'always',
+				'untyped:@unknown' => 'always',
+			],
+			$this->marks('unidentifiedValues'),
+		);
+	}
+
 	public function testRecursionStopsAndCallsBindForTheTracedClass(): void
 	{
 		self::assertSame(

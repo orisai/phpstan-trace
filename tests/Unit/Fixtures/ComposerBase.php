@@ -16,6 +16,8 @@ abstract class ComposerBase
 
 	public bool $flag = false;
 
+	public ?object $kept = null;
+
 	public const KNOWN = [];
 
 	public const VARIANTS = [];
@@ -414,6 +416,38 @@ abstract class ComposerBase
 	private function products(int $left): ComposerProduct
 	{
 		return $left === 0 ? new ComposerProduct() : $this->products($left - 1);
+	}
+
+	public function unidentifiedValues(object $given, int $count, ?ComposerProduct $maybe, $untyped, int|string $either, ComposerProduct ...$rest): void
+	{
+		mark('given', $given);
+		mark('count', $count);
+		mark('maybe', $maybe);
+		mark('untyped', $untyped);
+		mark('either', $either);
+		mark('rest', $rest);
+		$ternary = $this->flag ? $this->kept : new ComposerProduct();
+		mark('ternary', $ternary);
+		$short = $this->kept ?: new ComposerProduct();
+		mark('short', $short);
+		$coalesced = $this->kept ?? new ComposerProduct();
+		mark('coalesced', $coalesced);
+		$assigned = new ComposerProduct();
+		$assigned ??= $this->kept;
+		mark('assigned', $assigned);
+		$matched = match ($count) {
+			1 => $this->kept,
+			default => new ComposerProduct(),
+		};
+		mark('matched', $matched);
+		$scalars = $this->flag ? 1 : new ComposerProduct();
+		mark('scalars', $scalars);
+		$this->takes($this->kept);
+	}
+
+	private function takes(object $taken): void
+	{
+		mark('taken', $taken);
 	}
 
 	public function unknownObjects(): void
