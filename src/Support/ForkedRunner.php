@@ -6,6 +6,7 @@ use PHPStan\Process\CpuCoreCounter;
 use RuntimeException;
 use Throwable;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function count;
 use function explode;
@@ -22,6 +23,7 @@ use function get_class;
 use function getmypid;
 use function implode;
 use function in_array;
+use function intdiv;
 use function ini_get;
 use function ini_set;
 use function is_array;
@@ -29,6 +31,7 @@ use function is_dir;
 use function is_file;
 use function is_int;
 use function is_string;
+use function max;
 use function min;
 use function mkdir;
 use function pcntl_fork;
@@ -55,8 +58,8 @@ use const SIGKILL;
 use const STDERR;
 
 /**
- * Runs jobs in processes forked from this one, each taking the next job of a shared queue; a job of a worker that
- * failed is run again in this process. A job's result travels as a serialized scalar or array.
+ * Runs jobs in processes forked from this one, each taking the next job of a shared queue; the jobs of a worker that
+ * died run once more in a quarter of the workers, then here; a result travels as a serialized scalar or array.
  */
 final class ForkedRunner
 {
@@ -82,6 +85,11 @@ final class ForkedRunner
 	private array $workerFailures = [];
 
 	private int $redone = 0;
+
+	/** @var list<array{workers: int, jobs: int}> */
+	private array $rounds = [];
+
+	private bool $killed = false;
 
 	/** @var (callable(string): void)|null */
 	private $notify = null;
@@ -139,6 +147,15 @@ final class ForkedRunner
 		return $this->workerFailures;
 	}
 
+	/**
+	 * @return list<array{workers: int, jobs: int}> the forked rounds of every run, a second one for the jobs of workers
+	 *     that died in the first
+	 */
+	public function getRounds(): array
+	{
+		return $this->rounds;
+	}
+
 	public function getRedone(): int
 	{
 		return $this->redone;
@@ -190,14 +207,63 @@ final class ForkedRunner
 			@mkdir($this->directory, 0777, true);
 		}
 
+		[$found, $died, $errored, $failures] = $this->round($jobs, $work, $workers, $meanwhile, 0);
+		$retried = count($died);
+		$retryWorkers = 0;
+		if ($died !== []) {
+			$retryWorkers = min(max(1, intdiv($workers, 4)), $retried);
+			[$foundAgain, , , $failuresAgain] = $this->round($died, $work, $retryWorkers, null, $workers);
+			$found += $foundAgain;
+			foreach ($failuresAgain as $failure) {
+				$failures[] = $failure;
+			}
+		}
+
+		$missing = [];
+		foreach ($jobs as $job) {
+			if (!array_key_exists($job, $found)) {
+				$missing[] = $job;
+			}
+		}
+
+		if ($failures !== []) {
+			$this->reportFailures($failures, $retried, $retryWorkers, count($missing));
+		}
+
+		foreach ($missing as $job) {
+			$found[$job] = $work($job);
+			$this->redone++;
+		}
+
+		$results = [];
+		foreach ($jobs as $job) {
+			$results[$job] = $found[$job];
+		}
+
+		/** @var array<string, T> $results */
+		return $results;
+	}
+
+	/**
+	 * Runs the jobs in that many forked workers, numbered after $numbered.
+	 *
+	 * @param non-empty-list<string> $jobs
+	 * @param callable(string): mixed $work
+	 * @param (callable(): void)|null $meanwhile
+	 * @return array{array<string, mixed>, list<string>, list<string>, list<string>} the results, the jobs left by
+	 *     a worker that died, those of a worker that reported an error, and the failures
+	 */
+	private function round(array $jobs, callable $work, int $workers, ?callable $meanwhile, int $numbered): array
+	{
 		$prefix = $this->directory . '/' . getmypid() . '-' . uniqid('', true);
 		$counter = $prefix . '.next';
 		file_put_contents($counter, '0');
 		$children = [];
 		$byWorker = [];
+		$errored = [];
 		$failures = [];
 		try {
-			for ($index = 1; $index <= $workers; $index++) {
+			for ($index = $numbered + 1; $index <= $numbered + $workers; $index++) {
 				$pid = pcntl_fork();
 				if ($pid === -1) {
 					break; // @codeCoverageIgnore the OS refuses the fork
@@ -215,8 +281,9 @@ final class ForkedRunner
 				$meanwhile();
 			}
 		} finally {
+			$this->rounds[] = ['workers' => count($children), 'jobs' => count($jobs)];
 			foreach ($children as $index => $pid) {
-				$failure = $this->collect($pid, $prefix . '-' . $index . '.ser', $byWorker, $index);
+				$failure = $this->collect($pid, $prefix . '-' . $index . '.ser', $byWorker, $errored, $index);
 				if ($failure !== null) {
 					$failures[] = $failure;
 				}
@@ -226,7 +293,7 @@ final class ForkedRunner
 		}
 
 		$found = [];
-		$missing = [];
+		$died = [];
 		foreach ($jobs as $job) {
 			foreach ($byWorker as $workerResults) {
 				if (array_key_exists($job, $workerResults)) {
@@ -236,25 +303,12 @@ final class ForkedRunner
 				}
 			}
 
-			$missing[] = $job;
+			if (!array_key_exists($job, $errored)) {
+				$died[] = $job;
+			}
 		}
 
-		if ($failures !== []) {
-			$this->reportFailures($failures, count($missing));
-		}
-
-		foreach ($missing as $job) {
-			$found[$job] = $work($job);
-			$this->redone++;
-		}
-
-		$results = [];
-		foreach ($jobs as $job) {
-			$results[$job] = $found[$job];
-		}
-
-		/** @var array<string, T> $results */
-		return $results;
+		return [$found, $died, array_keys($errored), $failures];
 	}
 
 	private static function canFork(): bool
@@ -276,12 +330,14 @@ final class ForkedRunner
 	/**
 	 * @param list<string> $jobs
 	 * @param callable(string): mixed $work
+	 * @param list<string> $taken
 	 * @return array<string, mixed>
 	 */
-	private static function drain(array $jobs, callable $work, string $counter): array
+	private static function drain(array $jobs, callable $work, string $counter, array &$taken): array
 	{
 		$results = [];
 		while (($job = $jobs[self::take($counter)] ?? null) !== null) {
+			$taken[] = $job;
 			$results[$job] = $work($job);
 		}
 
@@ -332,16 +388,20 @@ final class ForkedRunner
 			};
 		}
 
+		$taken = [];
 		try {
-			$data = ['results' => self::drain($jobs, $work, $counter)];
+			$data = ['results' => self::drain($jobs, $work, $counter, $taken)];
 		} catch (Throwable $e) {
-			$data = ['error' => sprintf(
-				'%s: %s in %s:%d',
-				get_class($e),
-				$e->getMessage(),
-				$e->getFile(),
-				$e->getLine(),
-			)];
+			$data = [
+				'error' => sprintf(
+					'%s: %s in %s:%d',
+					get_class($e),
+					$e->getMessage(),
+					$e->getFile(),
+					$e->getLine(),
+				),
+				'jobs' => $taken,
+			];
 		}
 
 		$temporary = $resultFile . '.tmp';
@@ -363,8 +423,9 @@ final class ForkedRunner
 
 	/**
 	 * @param array<int, array<string, mixed>> $byWorker
+	 * @param array<string, true> $errored
 	 */
-	private function collect(int $pid, string $resultFile, array &$byWorker, int $index): ?string
+	private function collect(int $pid, string $resultFile, array &$byWorker, array &$errored, int $index): ?string
 	{
 		do {
 			$reaped = pcntl_waitpid($pid, $status);
@@ -383,10 +444,20 @@ final class ForkedRunner
 		}
 
 		if (is_array($data) && isset($data['error']) && is_string($data['error'])) {
+			foreach (is_array($data['jobs'] ?? null) ? $data['jobs'] : [] as $job) {
+				if (is_string($job)) {
+					$errored[$job] = true;
+				}
+			}
+
 			return sprintf('worker %d: %s', $index, $data['error']);
 		}
 
 		$status = is_int($status) ? $status : 0;
+		if (pcntl_wifsignaled($status) && pcntl_wtermsig($status) === SIGKILL) {
+			$this->killed = true;
+		}
+
 		$how = pcntl_wifexited($status)
 			? 'exited with status ' . pcntl_wexitstatus($status)
 			: (pcntl_wifsignaled($status) ? 'was killed by signal ' . pcntl_wtermsig($status) : 'stopped');
@@ -397,7 +468,7 @@ final class ForkedRunner
 	/**
 	 * @param non-empty-list<string> $failures
 	 */
-	private function reportFailures(array $failures, int $redone): void
+	private function reportFailures(array $failures, int $retried, int $retryWorkers, int $redone): void
 	{
 		$first = $this->workerFailures === [];
 		foreach ($failures as $failure) {
@@ -409,11 +480,22 @@ final class ForkedRunner
 		}
 
 		$message = sprintf(
-			"%s: %s (%s); the main process redid the %d job(s) left without a result.\n",
+			"%s: %s (%s); %s.%s\n",
 			$this->label,
 			count($failures) === 1 ? 'a forked worker failed' : count($failures) . ' forked workers failed',
 			implode('; ', $failures),
-			$redone,
+			$retried > 0
+				? sprintf(
+					'%d job(s) ran again in %d worker(s), the main process redid %d',
+					$retried,
+					$retryWorkers,
+					$redone,
+				)
+				: sprintf('the main process redid the %d job(s) left without a result', $redone),
+			$this->killed
+				? ' A worker killed by signal 9 usually means the machine ran out of memory;'
+					. ' orisai.trace.buildWorkers lowers the number of workers.'
+				: '',
 		);
 		if ($this->notify !== null) {
 			($this->notify)($message);

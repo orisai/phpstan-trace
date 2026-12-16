@@ -81,6 +81,7 @@ PHP;
 
 		self::assertNotContains(getmypid(), array_keys($pids));
 		self::assertSame(3, $runner->getForks());
+		self::assertSame([['workers' => 3, 'jobs' => 20]], $runner->getRounds(), 'no second round without a failure');
 		self::assertSame(0, $runner->getRedone());
 		self::assertSame([], $runner->getWorkerFailures());
 	}
@@ -158,7 +159,7 @@ PHP;
 	}
 
 	/**
-	 * @return iterable<string, array{callable(string, int, string): void, string}>
+	 * @return iterable<string, array{callable(string, int, string): void, string, int, int}>
 	 */
 	public function provideWorkerFaults(): iterable
 	{
@@ -169,6 +170,8 @@ PHP;
 				}
 			},
 			'~^worker \\d+ was killed by signal 9 without a result$~',
+			2,
+			2,
 		];
 
 		yield 'exited' => [
@@ -178,6 +181,8 @@ PHP;
 				}
 			},
 			'~^worker \\d+ exited with status 3 without a result$~',
+			2,
+			2,
 		];
 
 		yield 'thrown' => [
@@ -187,6 +192,8 @@ PHP;
 				}
 			},
 			'~^worker \\d+: RuntimeException: broken in ' . preg_quote(__FILE__, '~') . '~',
+			1,
+			1,
 		];
 
 		yield 'truncated result' => [
@@ -197,6 +204,8 @@ PHP;
 				}
 			},
 			'~^worker \\d+ was killed by signal 9 without a result$~',
+			2,
+			2,
 		];
 	}
 
@@ -205,7 +214,12 @@ PHP;
 	 *
 	 * @dataProvider provideWorkerFaults
 	 */
-	public function testTheJobsOfAFailedWorkerAreRunAgainInTheMainProcess(callable $fault, string $failure): void
+	public function testTheJobsOfAFailedWorkerEndInTheMainProcess(
+		callable $fault,
+		string $failure,
+		int $failures,
+		int $rounds
+	): void
 	{
 		$runner = $this->runner(3);
 		$runner->injectWorkerFault($fault);
@@ -218,10 +232,90 @@ PHP;
 			self::assertSame($job . '!', $result);
 		}
 
-		self::assertGreaterThan(0, $runner->getRedone());
-		self::assertCount(1, $runner->getWorkerFailures());
-		self::assertMatchesRegularExpression($failure, $runner->getWorkerFailures()[0]);
+		self::assertSame(1, $runner->getRedone());
+		self::assertCount($rounds, $runner->getRounds());
+		self::assertCount($failures, $runner->getWorkerFailures());
+		foreach ($runner->getWorkerFailures() as $reported) {
+			self::assertMatchesRegularExpression($failure, $reported);
+		}
+
 		self::assertCount(1, $this->notices);
+	}
+
+	public function testTheJobsOfAWorkerThatDiedRunOnceMoreInAQuarterOfTheWorkers(): void
+	{
+		$runner = $this->runner(8);
+		$runner->injectWorkerFault($this->killOnFirstAttempt(['job1', 'job2']));
+		$jobs = self::jobs(16);
+
+		$results = $runner->run($jobs, static fn (string $job): string => $job . '!', 8);
+
+		self::assertSame($jobs, array_keys($results));
+		self::assertSame([['workers' => 8, 'jobs' => 16], ['workers' => 2, 'jobs' => 2]], $runner->getRounds());
+		self::assertSame(10, $runner->getForks());
+		self::assertSame(0, $runner->getRedone());
+		self::assertCount(2, $runner->getWorkerFailures());
+		self::assertSame(
+			["test: 2 forked workers failed (worker N was killed by signal 9 without a result;"
+				. " worker N was killed by signal 9 without a result);"
+				. " 2 job(s) ran again in 2 worker(s), the main process redid 0."
+				. " A worker killed by signal 9 usually means the machine ran out of memory;"
+				. " orisai.trace.buildWorkers lowers the number of workers.\n"],
+			self::numbered($this->notices),
+		);
+	}
+
+	public function testTheSecondRoundForksOneWorkerAtLeast(): void
+	{
+		$runner = $this->runner(3);
+		$runner->injectWorkerFault($this->killOnFirstAttempt(['job1']));
+
+		$runner->run(self::jobs(12), static fn (string $job): string => $job, 3);
+
+		self::assertSame([['workers' => 3, 'jobs' => 12], ['workers' => 1, 'jobs' => 1]], $runner->getRounds());
+		self::assertSame(4, $runner->getForks());
+		self::assertSame(0, $runner->getRedone());
+	}
+
+	public function testAJobKillingEveryWorkerEndsInTheMainProcessAfterTwoAttempts(): void
+	{
+		$runner = $this->runner(4);
+		$log = $this->attempts();
+		$runner->injectWorkerFault(static function (string $job) use ($log): void {
+			file_put_contents($log, $job . "\n", FILE_APPEND | LOCK_EX);
+			if ($job === 'job1') {
+				posix_kill((int) getmypid(), SIGKILL);
+			}
+		});
+		$jobs = self::jobs(12);
+
+		$results = $runner->run($jobs, static fn (string $job): int => (int) getmypid(), 4);
+
+		self::assertSame(getmypid(), $results['job1']);
+		self::assertSame(2, self::attemptsOf($log, 'job1'));
+		self::assertSame([['workers' => 4, 'jobs' => 12], ['workers' => 1, 'jobs' => 1]], $runner->getRounds());
+		self::assertSame(1, $runner->getRedone());
+		self::assertCount(2, $runner->getWorkerFailures());
+	}
+
+	public function testTheJobsOfAWorkerReportingAnErrorGoStraightToTheMainProcess(): void
+	{
+		$runner = $this->runner(3);
+		$log = $this->attempts();
+		$runner->injectWorkerFault(static function (string $job) use ($log): void {
+			file_put_contents($log, $job . "\n", FILE_APPEND | LOCK_EX);
+			if ($job === 'job1') {
+				throw new RuntimeException('broken');
+			}
+		});
+
+		$runner->run(self::jobs(12), static fn (string $job): string => $job, 3);
+
+		self::assertSame(1, self::attemptsOf($log, 'job1'));
+		self::assertSame([['workers' => 3, 'jobs' => 12]], $runner->getRounds());
+		self::assertSame(1, $runner->getRedone());
+		self::assertCount(1, $runner->getWorkerFailures());
+		self::assertStringEndsWith("the main process redid the 1 job(s) left without a result.\n", $this->notices[0]);
 	}
 
 	public function testTheMainProcessRunsEverythingWhenAllWorkersDie(): void
@@ -235,8 +329,17 @@ PHP;
 		$runner->run(self::jobs(6), static fn (string $job): int => (int) getmypid(), 2);
 
 		self::assertSame([getmypid()], array_values(array_unique($results)));
+		self::assertSame(
+			[
+				['workers' => 2, 'jobs' => 6],
+				['workers' => 1, 'jobs' => 6],
+				['workers' => 2, 'jobs' => 6],
+				['workers' => 1, 'jobs' => 6],
+			],
+			$runner->getRounds(),
+		);
 		self::assertSame(12, $runner->getRedone());
-		self::assertCount(4, $runner->getWorkerFailures());
+		self::assertCount(6, $runner->getWorkerFailures());
 		self::assertCount(1, $this->notices, 'a failure is reported once per runner');
 	}
 
@@ -282,6 +385,52 @@ PHP;
 		});
 
 		return $runner;
+	}
+
+	/**
+	 * @param list<string> $jobs
+	 * @return callable(string): void
+	 */
+	private function killOnFirstAttempt(array $jobs): callable
+	{
+		$log = $this->attempts();
+
+		return static function (string $job) use ($jobs, $log): void {
+			$first = self::attemptsOf($log, $job) === 0;
+			file_put_contents($log, $job . "\n", FILE_APPEND | LOCK_EX);
+			if ($first && in_array($job, $jobs, true)) {
+				posix_kill((int) getmypid(), SIGKILL);
+			}
+		};
+	}
+
+	private function attempts(): string
+	{
+		if (!is_dir($this->directory)) {
+			mkdir($this->directory, 0777, true);
+		}
+
+		$log = $this->directory . '/attempts.log';
+		file_put_contents($log, '');
+
+		return $log;
+	}
+
+	private static function attemptsOf(string $log, string $job): int
+	{
+		return count(array_keys(explode("\n", (string) file_get_contents($log)), $job, true));
+	}
+
+	/**
+	 * @param list<string> $notices
+	 * @return list<string>
+	 */
+	private static function numbered(array $notices): array
+	{
+		return array_map(
+			static fn (string $notice): string => (string) preg_replace('~worker \\d+~', 'worker N', $notice),
+			$notices,
+		);
 	}
 
 	private static function cores(): CpuCoreCounter
