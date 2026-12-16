@@ -584,12 +584,12 @@ final class SoundnessTest extends PHPStanTestCase
 	{
 		$class = LoopConditions::class;
 		self::assertSame(
-			[['next' => 'more:, more:T (maybe)'], 4],
+			[['next' => 'more:@unknown, more:T (maybe)'], 4],
 			$this->traceCounting($class, 'conditionAfterEachRun'),
 			'the condition sees what a run left (was more: alone, 2 bodies entered)',
 		);
 		self::assertSame(
-			[['next' => 'more:, more:T (maybe)'], 4],
+			[['next' => 'more:@unknown, more:T (maybe)'], 4],
 			$this->traceCounting($class, 'conditionAfterAContinue'),
 		);
 		self::assertSame(

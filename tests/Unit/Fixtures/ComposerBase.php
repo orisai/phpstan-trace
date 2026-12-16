@@ -418,13 +418,14 @@ abstract class ComposerBase
 		return $left === 0 ? new ComposerProduct() : $this->products($left - 1);
 	}
 
-	public function unidentifiedValues(object $given, int $count, ?ComposerProduct $maybe, $untyped, int|string $either, ComposerProduct ...$rest): void
+	public function unidentifiedValues(object $given, int $count, ?ComposerProduct $maybe, $untyped, int|string $either, ComposerProduct|int $objectOr, ComposerProduct ...$rest): void
 	{
 		mark('given', $given);
 		mark('count', $count);
 		mark('maybe', $maybe);
 		mark('untyped', $untyped);
 		mark('either', $either);
+		mark('objectOr', $objectOr);
 		mark('rest', $rest);
 		$ternary = $this->flag ? $this->kept : new ComposerProduct();
 		mark('ternary', $ternary);

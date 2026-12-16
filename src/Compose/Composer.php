@@ -616,7 +616,11 @@ final class Composer
 			$enclosing !== null && $enclosing->isForeign(),
 			$enclosing,
 		);
-		$states = $enclosing === null ? $states : $this->captured($closure, $frame, $enclosing, $states);
+		$states = self::entered(
+			$closure->params,
+			$frame->activation(),
+			$enclosing === null ? $states : $this->captured($closure, $frame, $enclosing, $states),
+		);
 		foreach ($parameters as $position => $ids) {
 			$param = $closure->params[$position] ?? null;
 			if ($param === null || !$param->var instanceof Variable || !is_string($param->var->name)) {
@@ -2796,12 +2800,12 @@ final class Composer
 	 */
 	private function bound(Frame $frame, ?Frame $caller, ?Expr $receiver, array $states): array
 	{
-		if ($caller === null) {
-			return $states;
-		}
-
 		$node = $frame->getNode();
 		$activation = $frame->activation();
+		if ($caller === null) {
+			return self::entered($node->params, $activation, $states);
+		}
+
 		$bound = [];
 		foreach ($states as $state) {
 			$entering = $state;
@@ -2820,7 +2824,9 @@ final class Composer
 					continue;
 				}
 
-				$ids = Values::of($argument[0], $caller, $state, $this->hooks);
+				$ids = self::mayHoldObject($param)
+					? Values::stored($argument[0], Values::of($argument[0], $caller, $state, $this->hooks))
+					: Values::of($argument[0], $caller, $state, $this->hooks);
 				$entering = $entering->withLocal($activation, $param->var->name, $ids);
 				if ($param->flags === 0 || $ids === []) {
 					continue;
@@ -2837,6 +2843,61 @@ final class Composer
 		}
 
 		return $bound;
+	}
+
+	/**
+	 * The locals a body entered without a call starts with: each parameter that may hold an object holds one the trace
+	 * does not know.
+	 *
+	 * @param array<AstNode\Param> $params
+	 * @param list<PathState> $states
+	 * @return list<PathState>
+	 */
+	private static function entered(array $params, string $activation, array $states): array
+	{
+		foreach ($params as $param) {
+			if (!$param->var instanceof Variable || !is_string($param->var->name) || !self::mayHoldObject($param)) {
+				continue;
+			}
+
+			foreach ($states as $index => $state) {
+				$states[$index] = $state->withLocal($activation, $param->var->name, [ValueId::UNKNOWN => true]);
+			}
+		}
+
+		return $states;
+	}
+
+	private static function mayHoldObject(AstNode\Param $param): bool
+	{
+		return !$param->variadic && self::typeMayHoldObject($param->type);
+	}
+
+	/**
+	 * @param Identifier|Name|AstNode\ComplexType|null $type
+	 */
+	private static function typeMayHoldObject(?AstNode $type): bool
+	{
+		if ($type instanceof AstNode\NullableType) {
+			return self::typeMayHoldObject($type->type);
+		}
+
+		if ($type instanceof AstNode\UnionType || $type instanceof AstNode\IntersectionType) {
+			foreach ($type->types as $member) {
+				if (self::typeMayHoldObject($member)) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		return !$type instanceof Identifier
+			|| !in_array(
+				$type->toLowerString(),
+				['array', 'bool', 'false', 'float', 'int', 'never', 'null', 'string', 'true', 'void'],
+				true,
+			);
 	}
 
 	/** The paths leaving a body drop its locals; what a returning path's body returned is the result of the call. */

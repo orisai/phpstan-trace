@@ -319,7 +319,10 @@ set of them stays finite:
   write without naming it: an include whose files may write it (`IncludeReach::writes()`: a write, a reference, a
   by-reference argument or a write through an offset in a file the resolver names; any local the answer reaches when
   it names no files or a file writes a variable variable, includes or evaluates), `eval()`, `extract()`, `parse_str()`
-  or a variable variable, `ScopeAccess::WRITES`), so a join with a path holding a known object keeps that it
+  or a variable variable, `ScopeAccess::WRITES`; an arm of a ternary, a coalesce, `??=` or a match the trace knows no
+  object of; a parameter that may hold an object, of a body entered without a call binding it, or bound to an
+  argument the trace knows no object of: `Composer::entered()`, a parameter typed only by scalars, arrays or `null`
+  and a variadic one excepted), so a join with a path holding a known object keeps that it
   may be another one: the component tree holds it as the child of unknown object (`cmp:<parent>/<name>`), a call on
   it besides a known receiver changes the known one only maybe (an add is `maybe`, a removal is not exact), a
   factory's body returning only it creates the open container of the declared class, as an unread one does, and a

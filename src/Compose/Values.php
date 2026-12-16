@@ -110,19 +110,19 @@ final class Values
 			$left = $expr instanceof Coalesce ? $expr->left : $expr->var;
 			$right = $expr instanceof Coalesce ? $expr->right : $expr->expr;
 
-			return self::of($left, $frame, $state, $hooks, $assignedTo)
-				+ self::of($right, $frame, $state, $hooks, $assignedTo);
+			return self::arm($left, $frame, $state, $hooks, $assignedTo)
+				+ self::arm($right, $frame, $state, $hooks, $assignedTo);
 		}
 
 		if ($expr instanceof Ternary) {
-			return self::of($expr->if ?? $expr->cond, $frame, $state, $hooks, $assignedTo)
-				+ self::of($expr->else, $frame, $state, $hooks, $assignedTo);
+			return self::arm($expr->if ?? $expr->cond, $frame, $state, $hooks, $assignedTo)
+				+ self::arm($expr->else, $frame, $state, $hooks, $assignedTo);
 		}
 
 		if ($expr instanceof Match_) {
 			$ids = [];
 			foreach ($expr->arms as $arm) {
-				$ids += self::of($arm->body, $frame, $state, $hooks, $assignedTo);
+				$ids += self::arm($arm->body, $frame, $state, $hooks, $assignedTo);
 			}
 
 			return $ids;
@@ -336,6 +336,23 @@ final class Values
 		}
 
 		return $reached;
+	}
+
+	/**
+	 * What one arm of an expression choosing among several values gives: an object the trace does not know where it
+	 * knows none and the arm may be an object.
+	 *
+	 * @return array<string, true>
+	 */
+	private static function arm(
+		Expr $expr,
+		Frame $frame,
+		PathState $state,
+		TraceHooks $hooks,
+		?string $assignedTo
+	): array
+	{
+		return self::stored($expr, self::of($expr, $frame, $state, $hooks, $assignedTo));
 	}
 
 	/**

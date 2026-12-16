@@ -133,7 +133,7 @@ final class ComposerTest extends PHPStanTestCase
 				'nested:new:ComposerProduct,new:ComposerProduct' => 'always',
 				'oneCall:new:ComposerProduct' => 'always',
 				'productConstructed' => 'always',
-				'recursive:new:ComposerProduct' => 'always',
+				'recursive:@unknown,new:ComposerProduct' => 'always',
 				'twoCalls:new:ComposerProduct,new:ComposerProduct' => 'always',
 			],
 			$this->marks('callSiteAllocations'),
@@ -215,6 +215,7 @@ final class ComposerTest extends PHPStanTestCase
 				'given:@unknown' => 'always',
 				'matched:@unknown,new:ComposerProduct' => 'always',
 				'maybe:@unknown' => 'always',
+				'objectOr:@unknown' => 'always',
 				'productConstructed' => 'always',
 				'rest:' => 'always',
 				'scalars:new:ComposerProduct' => 'always',
@@ -445,7 +446,7 @@ final class ComposerTest extends PHPStanTestCase
 
 	public function testAClosureTheDriverRunsHasItsParametersBoundByPosition(): void
 	{
-		self::assertSame(['first:' => 'always', 'second:bound' => 'always'], $this->marks('boundClosure'));
+		self::assertSame(['first:@unknown' => 'always', 'second:bound' => 'always'], $this->marks('boundClosure'));
 	}
 
 	/**
