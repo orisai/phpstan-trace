@@ -121,6 +121,69 @@ final class ArgumentPassingTest extends PHPStanTestCase
 		self::assertSame([true, false, true, false], $answers);
 	}
 
+	public function testTheParameterTakingAnArgumentIsTheOneItsPositionOrNameNames(): void
+	{
+		[$calls, $effects, $class] = $this->cases();
+		$reflectionProvider = self::createReflectionProvider();
+		$passing = new ArgumentPassing($reflectionProvider);
+		$known = $reflectionProvider->getClass(PassingCases::class);
+		$receiverOf = static fn (Expr $receiver): ?ClassReflection => $receiver instanceof Variable
+			&& $receiver->name === 'known'
+				? $known
+				: null;
+		$read = static function (): void {
+		};
+		$describe = static fn (?array $parameter): ?string => $parameter === null
+			? null
+			: $parameter[0]->getName() . ' ' . $parameter[1];
+		$answers = [];
+		foreach ($calls as $call) {
+			$answers[] = $describe($passing->parameter($call, 0, $effects, $class, $receiverOf, $read));
+		}
+
+		self::assertSame(
+			[
+				'byReference value',
+				'byValue value',
+				'variadic first',
+				null,
+				null,
+				'mixed first',
+				null,
+				'instance value',
+				null,
+				null,
+				'__construct value',
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				'sort array',
+				'count value',
+				null,
+				null,
+				null,
+			],
+			$answers,
+		);
+		self::assertNull($passing->parameter($calls[2], 1, $effects, $class, $receiverOf, $read), 'a variadic one');
+
+		$named = [];
+		foreach ([[$calls[5], 'second'], [$calls[1], 'other']] as [$call, $name]) {
+			$renamed = clone $call;
+			assert($renamed instanceof StaticCall);
+			$arg = $renamed->args[0];
+			assert($arg instanceof Arg);
+			$renamed->args = [new Arg($arg->value, false, false, [], new Identifier($name))];
+			$named[] = $describe($passing->parameter($renamed, 0, $effects, $class, $receiverOf, $read));
+		}
+
+		self::assertSame(['mixed second', null], $named);
+	}
+
 	public function testACalleeAFreeBodyDoesNotNameIsNotKnown(): void
 	{
 		$reflectionProvider = self::createReflectionProvider();

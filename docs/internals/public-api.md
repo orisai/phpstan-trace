@@ -87,8 +87,11 @@ Why each is public where it is not obvious; the signatures are the code's, the s
 - The call sites: `Facts\Call` (`VariableEffects::calls()`: names, function candidates, arguments;
   `VariableEffects::callOf()`: the site of a call node).
 - How a call takes an argument by its callee's declaration: `Dispatch\ArgumentPassing` (`declared()`: by reference,
-  by value, or null for a callee it does not know; `byReference()`, unknown as by reference). It takes the class whose
-  code makes the call, null in a function or a script's top level, and tells the file of each declaration read.
+  by value, or null for a callee it does not know; `byReference()`, unknown as by reference; `parameter()`: the
+  declaration and the name of the one parameter taking the argument). It takes the class whose code makes the call,
+  null in a function or a script's top level, and tells the file of each declaration read.
+- The body of a declaration: `Summary\MethodSummaries::bodyOf()` (service `orisai.trace.methodSummaries`), the file
+  and the node it is written as, a trait method's in the trait's file, null without a body.
 - The control flow: `Facts\{ControlFlow, ReachingWrites, ReachingWrite, StoppingPoint}` (`VariableEffects::flow()`).
 - What a consumer knows a call or include does: `Facts\Assumptions` (given to the flow queries; `withCall()`,
   `withCallEffects()`, `withCatches()`, `callEffectAt()`, `catchResolver()`, `calls()`; immutable, the answers memoised

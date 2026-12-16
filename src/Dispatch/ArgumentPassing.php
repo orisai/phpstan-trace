@@ -14,6 +14,8 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PHPStan\Reflection\ClassReflection;
+use PHPStan\Reflection\ExtendedMethodReflection;
+use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ReflectionProvider;
 use function array_slice;
@@ -112,6 +114,59 @@ final class ArgumentPassing
 	}
 
 	/**
+	 * The callee's declaration and the name of its one parameter taking the argument, where the argument is not
+	 * unpacked and the parameter is not variadic.
+	 *
+	 * @param VariableEffects $effects the facts of the body making the call
+	 * @param ClassReflection|null $lexicalClass as for byReference()
+	 * @param callable(Expr): (ClassReflection|null) $receiverOf
+	 * @param callable(string): void $read
+	 * @return array{FunctionReflection|ExtendedMethodReflection, string}|null null also where the callee is not known
+	 */
+	public function parameter(
+		CallLike $call,
+		int $position,
+		VariableEffects $effects,
+		?ClassReflection $lexicalClass,
+		callable $receiverOf,
+		callable $read
+	): ?array
+	{
+		$args = [];
+		foreach ($call->getRawArgs() as $arg) {
+			if ($arg instanceof Arg) {
+				$args[] = $arg;
+			}
+		}
+
+		$arg = $args[$position] ?? null;
+		$callee = $arg === null || $arg->unpack
+			? null
+			: $this->callee($call, $effects, $lexicalClass, $receiverOf, $read);
+		if ($arg === null || $callee === null || $callee === false) {
+			return null;
+		}
+
+		$variants = $callee->getVariants();
+		if (count($variants) !== 1) {
+			return null;
+		}
+
+		$parameters = $variants[0]->getParameters();
+		$taken = $parameters[$position] ?? null;
+		if ($arg->name !== null) {
+			$taken = null;
+			foreach ($parameters as $parameter) {
+				if ($parameter->getName() === $arg->name->toString()) {
+					$taken = $parameter;
+				}
+			}
+		}
+
+		return $taken === null || $taken->isVariadic() ? null : [$callee, $taken->getName()];
+	}
+
+	/**
 	 * @param callable(Expr): (ClassReflection|null) $receiverOf
 	 * @param callable(string): void $read
 	 * @return list<ParametersAcceptor>|null null where the callee is not known
@@ -124,10 +179,32 @@ final class ArgumentPassing
 		callable $read
 	): ?array
 	{
+		$callee = $this->callee($call, $effects, $lexicalClass, $receiverOf, $read);
+		if ($callee === null) {
+			return null;
+		}
+
+		return $callee === false ? [] : $callee->getVariants();
+	}
+
+	/**
+	 * @param callable(Expr): (ClassReflection|null) $receiverOf
+	 * @param callable(string): void $read
+	 * @return FunctionReflection|ExtendedMethodReflection|false|null false for a class without a constructor, null
+	 *     where the callee is not known
+	 */
+	private function callee(
+		CallLike $call,
+		VariableEffects $effects,
+		?ClassReflection $lexicalClass,
+		callable $receiverOf,
+		callable $read
+	)
+	{
 		if ($call instanceof FuncCall) {
 			$fact = $effects->callOf($call);
 
-			return $fact === null ? null : $this->functionVariants($fact->getFunctionCandidates(), $read);
+			return $fact === null ? null : $this->functionOf($fact->getFunctionCandidates(), $read);
 		}
 
 		if ($call instanceof New_) {
@@ -149,10 +226,10 @@ final class ArgumentPassing
 			if ($constructor === null) {
 				self::readClass($class, $read);
 
-				return [];
+				return false;
 			}
 
-			return $this->methodVariants($class, $constructor->getName(), $read);
+			return $this->methodOf($class, $constructor->getName(), $read);
 		}
 
 		if ($call instanceof StaticCall) {
@@ -165,13 +242,13 @@ final class ArgumentPassing
 
 			return $class === null || ($constructor && strtolower($call->class->toString()) === 'static')
 				? null
-				: $this->methodVariants($class, $call->name->toString(), $read);
+				: $this->methodOf($class, $call->name->toString(), $read);
 		}
 
 		if (($call instanceof MethodCall || $call instanceof NullsafeMethodCall) && $call->name instanceof Identifier) {
 			$class = $receiverOf($call->var);
 
-			return $class === null ? null : $this->methodVariants($class, $call->name->toString(), $read);
+			return $class === null ? null : $this->methodOf($class, $call->name->toString(), $read);
 		}
 
 		return null;
@@ -180,9 +257,8 @@ final class ArgumentPassing
 	/**
 	 * @param list<string> $candidates
 	 * @param callable(string): void $read
-	 * @return list<ParametersAcceptor>|null
 	 */
-	private function functionVariants(array $candidates, callable $read): ?array
+	private function functionOf(array $candidates, callable $read): ?FunctionReflection
 	{
 		foreach ($candidates as $candidate) {
 			$name = new Name($candidate);
@@ -196,7 +272,7 @@ final class ArgumentPassing
 				$read($file);
 			}
 
-			return $function->getVariants();
+			return $function;
 		}
 
 		return null;
@@ -204,9 +280,8 @@ final class ArgumentPassing
 
 	/**
 	 * @param callable(string): void $read
-	 * @return list<ParametersAcceptor>|null
 	 */
-	private function methodVariants(ClassReflection $class, string $name, callable $read): ?array
+	private function methodOf(ClassReflection $class, string $name, callable $read): ?ExtendedMethodReflection
 	{
 		if (!$class->hasNativeMethod($name)) {
 			return null;
@@ -215,7 +290,7 @@ final class ArgumentPassing
 		$method = $class->getNativeMethod($name);
 		self::readClass($method->getDeclaringClass(), $read);
 
-		return $method->getVariants();
+		return $method;
 	}
 
 	/**

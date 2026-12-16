@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Summary;
 
+use OriPhpstan\Trace\Dispatch\CallResolver;
 use OriPhpstan\Trace\Includes\IncludeAnswer;
 use OriPhpstan\Trace\Includes\IncludeResolvers;
 use OriPhpstan\Trace\Includes\IncludeSite;
@@ -35,6 +36,8 @@ use PhpParser\NodeFinder;
 use PHPStan\File\CouldNotReadFileException;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
+use PHPStan\Reflection\ExtendedMethodReflection;
+use PHPStan\Reflection\FunctionReflection;
 use ReflectionMethod;
 use function array_key_exists;
 use function count;
@@ -334,6 +337,40 @@ final class MethodSummaries
 	public function functionNode(string $file, string $name): ?Function_
 	{
 		return $this->functionNodes($file)[strtolower(ltrim($name, '\\'))][1] ?? null;
+	}
+
+	/**
+	 * The file and the node of a declaration's body as written, a trait method's in the trait's file.
+	 *
+	 * @param FunctionReflection|ExtendedMethodReflection $declaration
+	 * @return array{string, Function_|ClassMethod}|null null for a declaration without a body or with no file
+	 */
+	public function bodyOf($declaration): ?array
+	{
+		if ($declaration instanceof FunctionReflection) {
+			$file = $declaration->getFileName();
+			$node = $file === null ? null : $this->functionNode($file, $declaration->getName());
+
+			return $file === null || $node === null ? null : [$file, $node];
+		}
+
+		$native = $declaration->getDeclaringClass()->getNativeReflection();
+		if (!$native->hasMethod($declaration->getName())) {
+			return null; // @codeCoverageIgnore a class declares the methods its reflection names
+		}
+
+		$method = $native->getMethod($declaration->getName());
+		$file = $method->getFileName();
+		$startLine = $method->getStartLine();
+		if ($file === false || $startLine === false) {
+			return null;
+		}
+
+		$class = $method->getDeclaringClass()->getName();
+		$node = $this->methodNode($file, $startLine, $method->getName(), $class)
+			?? $this->methodNode($file, $startLine, CallResolver::bodyName($method), $class);
+
+		return $node === null || $node->stmts === null ? null : [$file, $node];
 	}
 
 	/**
