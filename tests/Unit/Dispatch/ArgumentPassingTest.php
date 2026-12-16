@@ -2,7 +2,6 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Dispatch;
 
-use OriPhpstan\Trace\Compose\Frame;
 use OriPhpstan\Trace\Dispatch\ArgumentPassing;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Summary\MethodSummaries;
@@ -31,7 +30,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 
 	public function testACallTakesAnArgumentByReferenceAsItsCalleeDeclaresIt(): void
 	{
-		[$calls, $effects, $frame] = $this->cases();
+		[$calls, $effects, $class] = $this->cases();
 		$reflectionProvider = self::createReflectionProvider();
 		$passing = new ArgumentPassing($reflectionProvider);
 		$known = $reflectionProvider->getClass(PassingCases::class);
@@ -42,7 +41,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 				$call,
 				0,
 				$effects,
-				$frame,
+				$class,
 				static fn (Expr $receiver): ?ClassReflection => $receiver instanceof Variable
 					&& $receiver->name === 'known'
 						? $known
@@ -82,7 +81,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 			$answers,
 		);
 		self::assertTrue(
-			$passing->declared($calls[2], 1, $effects, $frame, static fn () => null, static function (): void {
+			$passing->declared($calls[2], 1, $effects, $class, static fn () => null, static function (): void {
 			}),
 		);
 
@@ -99,7 +98,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 
 	public function testANamedArgumentTakesItsParameterOrTheVariadicOne(): void
 	{
-		[$calls, $effects, $frame] = $this->cases();
+		[$calls, $effects, $class] = $this->cases();
 		$passing = new ArgumentPassing(self::createReflectionProvider());
 		$answers = [];
 		foreach ([[$calls[5], 'second'], [$calls[5], 'first'], [$calls[2], 'values'], [$calls[1], 'other']] as [$call, $name]) {
@@ -112,7 +111,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 				$named,
 				0,
 				$effects,
-				$frame,
+				$class,
 				static fn () => null,
 				static function (): void {
 				},
@@ -122,21 +121,19 @@ final class ArgumentPassingTest extends PHPStanTestCase
 		self::assertSame([true, false, true, false], $answers);
 	}
 
-	public function testACalleeTheFrameDoesNotNameIsNotKnown(): void
+	public function testACalleeAFreeBodyDoesNotNameIsNotKnown(): void
 	{
 		$reflectionProvider = self::createReflectionProvider();
 		$passing = new ArgumentPassing($reflectionProvider);
-		$class = $reflectionProvider->getClass(PassingCases::class);
 		$call = new StaticCall(new Node\Name('self'), 'byValue', [new Arg(new Variable('v'))]);
 		$node = new Function_('free', ['stmts' => [new Node\Stmt\Expression($call)]]);
-		$frame = new Frame($class, $class, 'free', __FILE__, 'free', $node, null, null, 'free()');
 
 		self::assertNull(
 			$passing->declared(
 				$call,
 				0,
 				VariableEffects::of($node),
-				$frame,
+				null,
 				static fn () => null,
 				static function (): void {
 				},
@@ -147,7 +144,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 				new FuncCall(new Node\Name('sort'), [new Arg(new Variable('v'))]),
 				0,
 				VariableEffects::of($node),
-				$frame,
+				null,
 				static fn () => null,
 				static function (): void {
 				},
@@ -157,7 +154,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 	}
 
 	/**
-	 * @return array{list<CallLike>, VariableEffects, Frame}
+	 * @return array{list<CallLike>, VariableEffects, ClassReflection}
 	 */
 	private function cases(): array
 	{
@@ -183,7 +180,7 @@ final class ArgumentPassingTest extends PHPStanTestCase
 			$calls[] = $call;
 		}
 
-		return [$calls, VariableEffects::of($node), new Frame($class, $class, 'calls', $file, 'calls', $node)];
+		return [$calls, VariableEffects::of($node), $class];
 	}
 
 }

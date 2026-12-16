@@ -2115,7 +2115,7 @@ final class Composer
 				$call,
 				$position,
 				$effects,
-				$frame,
+				$frame->isFree() ? null : $frame->getLexicalClass(),
 				static fn (): ?ClassReflection => null,
 				function (string $file): void {
 					$this->readFiles[$file] = true;
@@ -2528,7 +2528,7 @@ final class Composer
 				$call,
 				$position,
 				$effects,
-				$frame,
+				$frame->isFree() ? null : $frame->getLexicalClass(),
 				fn (Expr $receiver): ?ClassReflection => $this->receiverClassOf($receiver, $frame),
 				function (string $file): void {
 					$this->readFiles[$file] = true;
@@ -3788,7 +3788,7 @@ final class Composer
 				$call,
 				$position,
 				$effects,
-				$frame,
+				$frame->isFree() ? null : $frame->getLexicalClass(),
 				fn (Expr $receiver): ?ClassReflection => $this->receiverClassOf($receiver, $frame),
 				function (string $file): void {
 					$this->readFiles[$file] = true;

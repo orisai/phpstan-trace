@@ -2,7 +2,6 @@
 
 namespace OriPhpstan\Trace\Dispatch;
 
-use OriPhpstan\Trace\Compose\Frame;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
@@ -37,6 +36,8 @@ final class ArgumentPassing
 
 	/**
 	 * @param VariableEffects $effects the facts of the body making the call
+	 * @param ClassReflection|null $lexicalClass the class whose code makes the call (`self`, `static`, `parent`), null
+	 *     in a function or a script's top level
 	 * @param callable(Expr): (ClassReflection|null) $receiverOf the class of a method call's receiver, null where it is
 	 *     not known
 	 * @param callable(string): void $read told the file of each declaration read
@@ -46,16 +47,17 @@ final class ArgumentPassing
 		CallLike $call,
 		int $position,
 		VariableEffects $effects,
-		Frame $frame,
+		?ClassReflection $lexicalClass,
 		callable $receiverOf,
 		callable $read
 	): bool
 	{
-		return $this->declared($call, $position, $effects, $frame, $receiverOf, $read) ?? true;
+		return $this->declared($call, $position, $effects, $lexicalClass, $receiverOf, $read) ?? true;
 	}
 
 	/**
 	 * @param VariableEffects $effects the facts of the body making the call
+	 * @param ClassReflection|null $lexicalClass as for byReference()
 	 * @param callable(Expr): (ClassReflection|null) $receiverOf
 	 * @param callable(string): void $read
 	 * @return bool|null null where the callee is not known
@@ -64,7 +66,7 @@ final class ArgumentPassing
 		CallLike $call,
 		int $position,
 		VariableEffects $effects,
-		Frame $frame,
+		?ClassReflection $lexicalClass,
 		callable $receiverOf,
 		callable $read
 	): ?bool
@@ -77,7 +79,7 @@ final class ArgumentPassing
 		}
 
 		$arg = $args[$position] ?? null;
-		$variants = $arg === null ? null : $this->calleeVariants($call, $effects, $frame, $receiverOf, $read);
+		$variants = $arg === null ? null : $this->calleeVariants($call, $effects, $lexicalClass, $receiverOf, $read);
 		if ($arg === null || $variants === null) {
 			return null;
 		}
@@ -117,7 +119,7 @@ final class ArgumentPassing
 	private function calleeVariants(
 		CallLike $call,
 		VariableEffects $effects,
-		Frame $frame,
+		?ClassReflection $lexicalClass,
 		callable $receiverOf,
 		callable $read
 	): ?array
@@ -133,10 +135,12 @@ final class ArgumentPassing
 				return null;
 			}
 
-			$class = $this->named($call->class, $frame);
+			$class = $this->named($call->class, $lexicalClass);
 			if (
 				$class === null
-				|| (strtolower($call->class->toString()) === 'static' && !$frame->getLexicalClass()->isFinal())
+				|| (strtolower(
+					$call->class->toString(),
+				) === 'static' && ($lexicalClass === null || !$lexicalClass->isFinal()))
 			) {
 				return null;
 			}
@@ -156,7 +160,7 @@ final class ArgumentPassing
 				return null;
 			}
 
-			$class = $this->named($call->class, $frame);
+			$class = $this->named($call->class, $lexicalClass);
 			$constructor = strtolower($call->name->toString()) === '__construct';
 
 			return $class === null || ($constructor && strtolower($call->class->toString()) === 'static')
@@ -225,15 +229,15 @@ final class ArgumentPassing
 		}
 	}
 
-	private function named(Name $name, Frame $frame): ?ClassReflection
+	private function named(Name $name, ?ClassReflection $lexicalClass): ?ClassReflection
 	{
 		$lower = strtolower($name->toString());
 		if ($lower === 'self' || $lower === 'static' || $lower === 'parent') {
-			if ($frame->isFree()) {
+			if ($lexicalClass === null) {
 				return null;
 			}
 
-			return $lower === 'parent' ? $frame->getLexicalClass()->getParentClass() : $frame->getLexicalClass();
+			return $lower === 'parent' ? $lexicalClass->getParentClass() : $lexicalClass;
 		}
 
 		return $this->reflectionProvider->hasClass($name->toString())

@@ -332,7 +332,7 @@ final class DeclaredClasses
 					$call,
 					$position,
 					$effects,
-					$frame,
+					$frame->isFree() ? null : $frame->getLexicalClass(),
 					fn (Expr $receiver): ?ClassReflection => $this->classOf($receiver, $frame, $depth + 1),
 					function (string $file): void {
 						$this->readFile($file);

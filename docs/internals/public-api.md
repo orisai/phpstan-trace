@@ -84,7 +84,11 @@ Why each is public where it is not obvious; the signatures are the code's, the s
 - What an effect acts on: `Facts\{Place, PlaceStep}` (`VariableEffect::getPlace()`).
 - The function-likes a body declares: `Facts\Declaration` (`VariableEffects::declarations()`, `declarationsAt()`,
   computed on demand; `Declaration::IN_*`, `getConstantExpression()` for the closures of constant expressions).
-- The call sites: `Facts\Call` (`VariableEffects::calls()`: names, function candidates, arguments).
+- The call sites: `Facts\Call` (`VariableEffects::calls()`: names, function candidates, arguments;
+  `VariableEffects::callOf()`: the site of a call node).
+- How a call takes an argument by its callee's declaration: `Dispatch\ArgumentPassing` (`declared()`: by reference,
+  by value, or null for a callee it does not know; `byReference()`, unknown as by reference). It takes the class whose
+  code makes the call, null in a function or a script's top level, and tells the file of each declaration read.
 - The control flow: `Facts\{ControlFlow, ReachingWrites, ReachingWrite, StoppingPoint}` (`VariableEffects::flow()`).
 - What a consumer knows a call or include does: `Facts\Assumptions` (given to the flow queries; `withCall()`,
   `withCallEffects()`, `withCatches()`, `callEffectAt()`, `catchResolver()`, `calls()`; immutable, the answers memoised
