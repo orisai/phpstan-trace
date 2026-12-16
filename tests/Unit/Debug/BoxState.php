@@ -4,8 +4,8 @@ namespace Tests\OriPhpstan\Trace\Unit\Debug;
 
 use OriPhpstan\Trace\Compose\ConvergingState;
 use OriPhpstan\Trace\Compose\DomainState;
-use function array_unique;
 use function array_diff;
+use function array_unique;
 use function array_values;
 use function assert;
 

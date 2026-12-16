@@ -758,7 +758,9 @@ still asked of the domain the composer was built with, so wrapping changes no an
 A recording keeps its history on the path, apart from the domain's state: `PathState::getRecording()`, a
 `DomainState` the composer joins with the path (`Debug\TraceHistory`, whose join keeps an event certain only when both
 paths have it, so "on every path" falls out of the composer's ordinary joins). A recorded trace starts every path with
-one (`DumpedTrace::paths()`); a path without one carries none, and a join with it keeps none.
+one (`DumpedTrace::paths()`); a path without one carries none, and a join with it keeps none. Where a loop runs again
+because a `ConvergingState` domain grew, the recordings of the runs going on are joined into the entry with the domain,
+so a later round finding a reason at the entry already keeps the step of the round that opened it.
 
 Rules: a recording is made on demand, by `Debug\TraceDump` for one `dumpTrace()` call (`Debug\TraceDumpRule`,
 `orisai.trace.traceDump`), with its own composer; its results are returned as the dump's text and stored nowhere (no

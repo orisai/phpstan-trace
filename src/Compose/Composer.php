@@ -4058,8 +4058,13 @@ final class Composer
 		}
 
 		$back = null;
+		$recorded = null;
 		foreach ($again as $state) {
 			$back = $back === null ? $state->getDomain() : $back->joinedWith($state->getDomain(), '');
+			$recording = $state->getRecording();
+			if ($recording !== null) {
+				$recorded = $recorded === null ? $recording : $recorded->joinedWith($recording, '');
+			}
 		}
 
 		$grew = false;
@@ -4068,6 +4073,11 @@ final class Composer
 			$domain = $state->getDomain();
 			if ($back !== null && $domain instanceof ConvergingState && !$domain->covers($back)) {
 				$state = $state->withDomain($domain->joinedWith($back, ''));
+				$recording = $state->getRecording();
+				if ($recording !== null && $recorded !== null) {
+					$state = $state->withRecording($recording->joinedWith($recorded, ''));
+				}
+
 				$grew = true;
 			}
 
