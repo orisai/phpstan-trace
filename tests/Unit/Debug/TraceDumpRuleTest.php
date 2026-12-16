@@ -541,6 +541,30 @@ final class TraceDumpRuleTest extends RuleTestCase
 		]);
 	}
 
+	/**
+	 * A later round of a loop finds the reason at the loop's entry already: the step of the round that opened it is
+	 * named once.
+	 */
+	public function testALoopNamesTheStepThatOpenedTheAnswer(): void
+	{
+		$this->analyse([self::OWN . '/BoxLoop.php'], [
+			[
+				self::text(
+					'dumpTrace($box) in the box trace:',
+					'Origin: created at line 16 (' . self::NS . 'Vendor\\Box)',
+					'Events:',
+					'  line 18: $box->label(\'round\') -> vendor, followed ' . self::NS . 'Vendor\\Box::label(); only in a loop (body at line 18), zero or more times',
+					'  line 19: $box->fill() [fills the box] -> modelled by the domain: ' . self::NS . 'Vendor\\Box::fill(); only in a loop (body at line 18), zero or more times',
+					'Knowledge lost:',
+					'  line 19: $box->fill() opens the answer: filled from a source the domain does not read; only in a loop (body at line 18), zero or more times',
+					'Open at the call:',
+					'  filled from a source the domain does not read',
+				),
+				22,
+			],
+		]);
+	}
+
 	public function testATraceSpendingItsBudgetSaysSo(): void
 	{
 		$this->analyse([self::OWN . '/SpendingBuilder.php'], [

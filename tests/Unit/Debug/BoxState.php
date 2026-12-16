@@ -2,12 +2,14 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Debug;
 
+use OriPhpstan\Trace\Compose\ConvergingState;
 use OriPhpstan\Trace\Compose\DomainState;
 use function array_unique;
+use function array_diff;
 use function array_values;
 use function assert;
 
-final class BoxState implements DomainState
+final class BoxState implements ConvergingState
 {
 
 	/** @var array<string, list<string>> */
@@ -41,6 +43,18 @@ final class BoxState implements DomainState
 	public function getOpen(): array
 	{
 		return $this->open;
+	}
+
+	public function covers(DomainState $other): bool
+	{
+		assert($other instanceof self);
+		foreach ($other->open as $id => $reasons) {
+			if (array_diff($reasons, $this->open[$id] ?? []) !== []) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	public function joinedWith(DomainState $other, string $reason): DomainState
