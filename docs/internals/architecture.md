@@ -117,6 +117,21 @@ The core uses PHPStan's public API except where none exists; the internal symbol
   the parameter acceptor selection and the parameter-out extensions by their tags; PHPStan's first-class callable nodes
   stand for their calls.
 
+## Forked workers
+
+`Support\ForkedRunner` runs the build's jobs in workers forked from the main process.
+
+- The jobs of a worker that died (a signal, an exit, an unreadable result) run once more, in a quarter of the workers,
+  at least one. Fewer workers need less memory, and a worker killed by signal 9 usually means the machine ran out of
+  it. One round only: a job that kills every worker it runs in reaches the main process after two attempts.
+- What is left after that round runs in the main process.
+- The jobs of a worker that reported an error of its own (an exception it caught) run in the main process at once,
+  without the second round, as the error would repeat.
+- The first failure of a runner is reported once, with the jobs run again, and with the hint to lower
+  `orisai.trace.buildWorkers` after a signal 9.
+
+Pinned by `ForkedRunnerTest`.
+
 ## Spawned workers
 
 Where PHP cannot fork, `Support\SpawnedRunner` runs the jobs of a dependent's `Support\SpawnedJob` service in
