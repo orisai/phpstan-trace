@@ -185,6 +185,54 @@ final class ArgumentPassingTest extends PHPStanTestCase
 		self::assertSame(['mixed second', null], $named);
 	}
 
+	public function testTheCalleeIsTheDeclarationTheCallRuns(): void
+	{
+		[$calls, $effects, $class] = $this->cases();
+		$reflectionProvider = self::createReflectionProvider();
+		$passing = new ArgumentPassing($reflectionProvider);
+		$known = $reflectionProvider->getClass(PassingCases::class);
+		$receiverOf = static fn (Expr $receiver): ?ClassReflection => $receiver instanceof Variable
+			&& $receiver->name === 'known'
+				? $known
+				: null;
+		$read = static function (): void {
+		};
+		$answers = [];
+		foreach ($calls as $call) {
+			$callee = $passing->callee($call, $effects, $class, $receiverOf, $read);
+			$answers[] = $callee === null || $callee === false ? $callee : $callee->getName();
+		}
+
+		self::assertSame(
+			[
+				'byReference',
+				'byValue',
+				'variadic',
+				'mixed',
+				'byValue',
+				'mixed',
+				'byValue',
+				'instance',
+				null,
+				null,
+				'__construct',
+				false,
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				'sort',
+				'count',
+				null,
+				null,
+				null,
+			],
+			$answers,
+		);
+	}
+
 	public function testACalleeAFreeBodyDoesNotNameIsNotKnown(): void
 	{
 		$reflectionProvider = self::createReflectionProvider();

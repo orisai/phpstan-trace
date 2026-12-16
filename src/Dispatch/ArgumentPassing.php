@@ -188,12 +188,16 @@ final class ArgumentPassing
 	}
 
 	/**
+	 * The declaration a call runs.
+	 *
+	 * @param VariableEffects $effects the facts of the body making the call
+	 * @param ClassReflection|null $lexicalClass as for byReference()
 	 * @param callable(Expr): (ClassReflection|null) $receiverOf
 	 * @param callable(string): void $read
 	 * @return FunctionReflection|ExtendedMethodReflection|false|null false for a class without a constructor, null
 	 *     where the callee is not known
 	 */
-	private function callee(
+	public function callee(
 		CallLike $call,
 		VariableEffects $effects,
 		?ClassReflection $lexicalClass,
