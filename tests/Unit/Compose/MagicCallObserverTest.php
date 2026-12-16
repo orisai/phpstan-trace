@@ -71,6 +71,7 @@ final class MagicCallObserverTest extends PHPStanTestCase
 
 			public function left(Frame $frame, PathState $state, bool $returning): void
 			{
+				// Only the calls reached are read.
 			}
 
 		};
