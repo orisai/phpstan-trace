@@ -19,7 +19,6 @@ final class PathState
 	/** A local of a name with this prefix holds what it holds on every path joined: a join keeps the ids both hold. */
 	public const MUST = "\0must:";
 
-	/** The links of an activation's locals to the globals: under this prefix and the activation, a must-name per variable. */
 	/** @var array<string, string|null> */
 	private array $vars;
 
