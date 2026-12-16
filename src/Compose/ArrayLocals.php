@@ -74,8 +74,9 @@ final class ArrayLocals
 			return null;
 		}
 
-		$end = strpos($local, "\0", strlen(self::PREFIX));
-		$variable = substr($local, strlen(self::PREFIX), $end === false ? null : $end - strlen(self::PREFIX));
+		$rest = substr($local, strlen(self::PREFIX));
+		$end = strpos($rest, "\0");
+		$variable = $end === false ? $rest : substr($rest, 0, $end);
 
 		return $variable === '' ? null : $variable;
 	}
