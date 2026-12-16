@@ -242,7 +242,9 @@ name too) and a `new`; a first-class callable is no call, it creates a value ([C
 A closure (or an arrow function) passed as an argument of any call may run there, later or never: its body runs as an
 arm the path may skip before the call (`in a callback … passes to a call, which may not run it`), composed where it is
 written, so a variable it captures by `use`, or any variable of an arrow function, starts with what that frame's local
-holds there, and one it captures by reference holds afterwards what the closure left in it. A closure run after the
+holds there, and one it captures by reference holds afterwards what the closure left in it. A later operand of the same
+call assigning a variable it captures by value (`$this->m(function () use ($x) {…}, $x = …)`) does not reach it: the
+closure is created before that assignment, its captures held as a callable value's are. A closure run after the
 frame it is written in returned (an event handler appended elsewhere) captures what any assignment of that frame's
 body may leave in the variable.
 
@@ -694,6 +696,12 @@ A function, and a script's top level (`invokeScript()`), is composed in a frame 
 its entry and lexical class are a class without members (`stdClass`), so no call on `$this`, `self`, `static` or
 `parent` resolves, and its label names it (`fill()`, the script's path). A function entered through a call binds its
 parameters like a method (`Frame::boundParameter()`); entered from outside (`invokeFunction()`) nothing binds them.
+
+The locals of a script's top level are its globals: a body entered from it (`Frame::globalScope()`) reaches them by
+`global $x` and by `$GLOBALS['x']`, reading and replacing what the top level holds; a local bound by `global` is
+written back to the top level when the body leaves. A call the trace does not follow keeps the top level's locals:
+code it does not read rarely reaches them, and taking every such call as a possible write would open every answer
+after it.
 
 `getEntered()` lists the bodies of the traced object entered (a function as `function <name>`), `getReadFiles()` the files
 of every body entered or followed (added to the facts' read set).

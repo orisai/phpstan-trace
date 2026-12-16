@@ -87,9 +87,16 @@ orisai/phpstan-spaghetti).
   resolved (a dynamic name, a method of a receiver of unknown class) may hold any object after it. Why: the composer
   widens a local only for a callee declaring the parameter by reference (`Composer::passedByReference()`), so
   `$unknown->m($x)` keeps what `$x` held. Where to start: measure the findings it opens before deciding.
-- **The locals of a script are globals.** What: `$GLOBALS['x'] = …` and a function declaring `global $x` called from
-  a script's top level write the script's `$x`. Why: neither the facts, the selections nor the composer see those
-  writes. Where to start: `VariableEffectsBuilder` for a top-level body.
+- **The locals of a script are globals, beyond the bodies the composer enters.** What: a call the trace does not
+  follow (an unresolved dynamic callable, vendor code) may write a script's locals through `global`/`$GLOBALS`; the
+  facts and the selections see no such write, nor one of a function the composer enters; an `=&` rebinding a local
+  bound by `global` is not written back. Why: the composer reaches them only in bodies it enters; a blanket possible
+  write at every unfollowed call opens the forms of every benchmark script. Where to start: a project callee's own
+  `global`/`$GLOBALS` effects (`VariableEffects::globals()`) at the top level's calls.
+- **A by-value capture before a later nested assignment outside a call.** What: `[function () use ($x) {…}, $x = …]`
+  and other operands holding a closure and an assignment to its capture in one expression without a call. Why: the
+  creation-time capture is taken only for a closure among the operands of the call holding the assignment. Where to
+  start: `CallableComposition::capturingBefore()`.
 - **`$GLOBALS` arguments at the scope tier.** What: resolve the arguments of `f($GLOBALS['x'])`. Why: only the body's
   own effects are resolved. Where to start: `ScopeFeed`/`ScopeFacts`, when a consumer asks.
 - **The first iteration of a `for` with an initialisation.** What: decide it. Why: PHPStan hands the `For_` callback
