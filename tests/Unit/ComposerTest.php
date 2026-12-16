@@ -326,6 +326,20 @@ final class ComposerTest extends PHPStanTestCase
 		);
 	}
 
+	public function testAnArgumentPastTheParametersIsUnboundOnlyWhereTheBodyMayReadIt(): void
+	{
+		self::assertSame(['declaresNone' => 'always'], $this->marks('pastTheParametersIgnored'));
+		self::assertSame(['handler' => 'always'], $this->marks('pastTheParametersOfAClosure'));
+		self::assertSame(
+			['opaque:unbound:?' => 'always', 'readsWhatItIsPassed:' => 'always'],
+			$this->marks('pastTheParametersRead'),
+		);
+		self::assertSame(
+			['opaque:unbound:?' => 'always', 'readsOneOfWhatItIsPassed:' => 'always'],
+			$this->marks('pastTheParametersReadOneByOne'),
+		);
+	}
+
 	public function testAFieldOfAnObjectTheHooksSaySoOfIsKept(): void
 	{
 		self::assertSame(['field:made' => 'always'], $this->marks('fields'));

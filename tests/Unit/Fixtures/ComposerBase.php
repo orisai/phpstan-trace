@@ -186,6 +186,44 @@ abstract class ComposerBase
 		});
 	}
 
+	public function pastTheParametersIgnored(object $traced): void
+	{
+		$this->declaresNone($traced);
+	}
+
+	public function pastTheParametersRead(object $traced): void
+	{
+		$this->readsWhatItIsPassed($traced);
+	}
+
+	public function pastTheParametersReadOneByOne(object $traced): void
+	{
+		$this->readsOneOfWhatItIsPassed($traced);
+	}
+
+	public function pastTheParametersOfAClosure(object $traced): void
+	{
+		$handler = static function (): void {
+			mark('handler');
+		};
+		$handler($traced);
+	}
+
+	private function declaresNone(): void
+	{
+		mark('declaresNone');
+	}
+
+	private function readsWhatItIsPassed(): void
+	{
+		mark('readsWhatItIsPassed', func_get_args());
+	}
+
+	private function readsOneOfWhatItIsPassed(): void
+	{
+		mark('readsOneOfWhatItIsPassed', func_get_arg(0));
+	}
+
 	/**
 	 * @param mixed ...$values
 	 */

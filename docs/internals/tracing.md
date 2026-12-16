@@ -451,8 +451,10 @@ is followed as that object, as a clone shares what its fields hold; properties a
 those fields (the original keeps its own), or let out of sight when the object is not kept. A clone of any other object
 is the domain's to name.
 A `foreach` over an array literal starts each variable it assigns, a destructured one included, holding any object
-the items hold. An argument no parameter binds (one past the parameters, read by `func_get_args()`) is handed to the
-hooks as unbound.
+the items hold. An argument no parameter binds is handed to the hooks as unbound where the body may read it: by
+reference, collected by a variadic, unpacked, or past the parameters of a body naming `func_get_args()`,
+`func_get_arg()` or `debug_backtrace()` (a nested function's body not counted); past the parameters of any other body
+nothing reads it (`Composer::mayReadItsArguments()`).
 
 ## Opaque calls
 

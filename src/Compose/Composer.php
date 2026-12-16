@@ -2613,7 +2613,7 @@ final class Composer
 
 	/**
 	 * The arguments an entered body does not bind to a parameter it traces: passed by reference, collected by a
-	 * variadic parameter, or unpacked.
+	 * variadic parameter, unpacked, or past the parameters of a body that may read them (`func_get_args()`).
 	 *
 	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
 	 * @return list<Expr>
@@ -2635,6 +2635,7 @@ final class Composer
 		}
 
 		$unbound = [];
+		$readsPast = null;
 		$last = $byPosition[count($byPosition) - 1] ?? null;
 		foreach ($call->getArgs() as $position => $arg) {
 			$variable = $arg->value instanceof Variable && is_string($arg->value->name) && $arg->value->name !== 'this';
@@ -2658,12 +2659,60 @@ final class Composer
 			}
 
 			$parameter = $byPosition[$position] ?? ($last !== null && $last[1] ? $last : null);
-			if ($parameter === null || $parameter[0]) {
+			if ($parameter === null ? $readsPast ??= self::mayReadItsArguments($node) : $parameter[0]) {
 				$unbound[] = $arg->value;
 			}
 		}
 
 		return $unbound;
+	}
+
+	/**
+	 * Whether the body may read an argument no parameter binds: it names a function returning its arguments
+	 * (`func_get_args()`, `func_get_arg()`, `debug_backtrace()`), not counting nested function bodies.
+	 *
+	 * @param ClassMethod|Function_|Closure|ArrowFunction $node
+	 */
+	private static function mayReadItsArguments($node): bool
+	{
+		$reads = false;
+		$visit = static function (AstNode $node) use (&$visit, &$reads): void {
+			if (
+				$reads
+				|| $node instanceof Expr\Closure
+				|| $node instanceof Expr\ArrowFunction
+				|| $node instanceof Function_
+				|| $node instanceof Stmt\ClassLike
+			) {
+				return;
+			}
+
+			$name = $node instanceof String_ ? strtolower($node->value) : null;
+			if ($node instanceof Name) {
+				$name = $node->toLowerString();
+			}
+
+			if (in_array($name, ['func_get_args', 'func_get_arg', 'debug_backtrace'], true)) {
+				$reads = true;
+
+				return;
+			}
+
+			foreach ($node->getSubNodeNames() as $name) {
+				// @phpstan-ignore property.dynamicName
+				$sub = $node->$name;
+				foreach (is_array($sub) ? $sub : [$sub] as $item) {
+					if ($item instanceof AstNode) {
+						$visit($item);
+					}
+				}
+			}
+		};
+		foreach ($node instanceof ArrowFunction ? [$node->expr] : $node->getStmts() ?? [] as $statement) {
+			$visit($statement);
+		}
+
+		return $reads;
 	}
 
 	/**
