@@ -29,6 +29,7 @@ use function is_string;
 use function preg_match;
 use function strlen;
 use function strncmp;
+use function strpos;
 use function strtolower;
 use function substr;
 
@@ -64,6 +65,19 @@ final class ArrayLocals
 	public static function item(string $name, string $key): string
 	{
 		return self::PREFIX . $name . "\0" . $key;
+	}
+
+	/** The variable whose array a marker or item local keeps, null for another local. */
+	public static function variableOf(string $local): ?string
+	{
+		if (strncmp($local, self::PREFIX, strlen(self::PREFIX)) !== 0) {
+			return null;
+		}
+
+		$end = strpos($local, "\0", strlen(self::PREFIX));
+		$variable = substr($local, strlen(self::PREFIX), $end === false ? null : $end - strlen(self::PREFIX));
+
+		return $variable === '' ? null : $variable;
 	}
 
 	public static function isOfResult(string $local): bool

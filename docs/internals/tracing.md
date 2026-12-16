@@ -698,8 +698,11 @@ its entry and lexical class are a class without members (`stdClass`), so no call
 parameters like a method (`Frame::boundParameter()`); entered from outside (`invokeFunction()`) nothing binds them.
 
 The locals of a script's top level are its globals: a body entered from it (`Frame::globalScope()`) reaches them by
-`global $x` and by `$GLOBALS['x']`, reading and replacing what the top level holds; a local bound by `global` is
-written back to the top level when the body leaves. A call the trace does not follow keeps the top level's locals:
+`global $x` and by `$GLOBALS['x']`. `global` binds the body's variable to the top level's (`PathState::withGlobal()`),
+and a reference to a bound variable binds the new one too: the bound variable is read and written in the top level's
+locals, so every body sharing it sees the last write. `unset()`, `static`, another `global` and `=&` assigning the bound
+variable unbind it. A path joining one that does not share a binding takes the global's value into the variable, no
+longer bound, and leaves the global possibly changed. A call the trace does not follow keeps the top level's locals:
 code it does not read rarely reaches them, and taking every such call as a possible write would open every answer
 after it.
 

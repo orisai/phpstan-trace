@@ -89,9 +89,11 @@ orisai/phpstan-spaghetti).
   `$unknown->m($x)` keeps what `$x` held. Where to start: measure the findings it opens before deciding.
 - **The locals of a script are globals, beyond the bodies the composer enters.** What: a call the trace does not
   follow (an unresolved dynamic callable, vendor code) may write a script's locals through `global`/`$GLOBALS`; the
-  facts and the selections see no such write, nor one of a function the composer enters; an `=&` rebinding a local
-  bound by `global` is not written back. Why: the composer reaches them only in bodies it enters; a blanket possible
-  write at every unfollowed call opens the forms of every benchmark script. Where to start: a project callee's own
+  facts and the selections see no such write, nor one of a function the composer enters; a method handed no traced
+  value is not entered, so its `global` writes are not seen either; the array items a body keeps for a bound variable
+  are kept under the top level's name whether or not the top level keeps that array. Why: the composer reaches them
+  only in bodies it enters; a blanket possible write at every unfollowed call opens the forms of every benchmark
+  script. Where to start: a project callee's own
   `global`/`$GLOBALS` effects (`VariableEffects::globals()`) at the top level's calls.
 - **A by-value capture before a later nested assignment outside a call.** What: `[function () use ($x) {…}, $x = …]`
   and other operands holding a closure and an assignment to its capture in one expression without a call. Why: the
