@@ -69,6 +69,9 @@ final class VariableEffects
 	/** @var list<Call> */
 	private array $calls;
 
+	/** @var array<int, Call>|null */
+	private ?array $callsByNode = null;
+
 	/**
 	 * @var array{
 	 *     blocks: list<list<int>>,
@@ -758,6 +761,21 @@ final class VariableEffects
 	public function calls(): array
 	{
 		return $this->calls;
+	}
+
+	/** The call site of a call node of the body; null for a node it does not hold. */
+	public function callOf(CallLike $node): ?Call
+	{
+		if ($this->callsByNode === null) {
+			$this->callsByNode = [];
+			foreach ($this->calls as $call) {
+				$this->callsByNode[spl_object_id($call->getNode())] = $call;
+			}
+		}
+
+		$call = $this->callsByNode[spl_object_id($node)] ?? null;
+
+		return $call !== null && $call->getNode() === $node ? $call : null;
 	}
 
 	/**

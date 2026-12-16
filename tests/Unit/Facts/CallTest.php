@@ -102,6 +102,16 @@ final class CallTest extends TestCase
 		self::assertSame(2, $flow->changedBetween($f->getNode(), $g->getNode(), 'a'));
 	}
 
+	public function testTheCallSiteOfANodeOfTheBody(): void
+	{
+		$body = self::bodyOf('<?php f(); g();');
+		$effects = VariableEffects::of($body);
+		[$f, $g] = $effects->calls();
+		self::assertSame($g, $effects->callOf($g->getNode()));
+		self::assertSame($f, $effects->callOf($f->getNode()));
+		self::assertNull($effects->callOf(clone $f->getNode()));
+	}
+
 	/**
 	 * @return list<string>
 	 */

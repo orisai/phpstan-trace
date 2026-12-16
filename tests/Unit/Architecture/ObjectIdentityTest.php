@@ -210,6 +210,7 @@ final class ObjectIdentityTest extends TestCase
 			'Facts/ScopePass.php' => ['stage' => 'aaa'],
 			'Facts/Structure.php' => ['chainOf' => 'a', 'knows' => 'a'],
 			'Facts/VariableEffects.php' => [
+				'callOf' => 'aa',
 				'closuresInWrittenPlaces' => 'bb',
 				'conditionOf' => 'a',
 				'decidesLoop' => 'a',

@@ -123,13 +123,9 @@ final class ArgumentPassing
 	): ?array
 	{
 		if ($call instanceof FuncCall) {
-			foreach ($effects->calls() as $fact) {
-				if ($fact->getNode() === $call) {
-					return $this->functionVariants($fact->getFunctionCandidates(), $read);
-				}
-			}
+			$fact = $effects->callOf($call);
 
-			return null;
+			return $fact === null ? null : $this->functionVariants($fact->getFunctionCandidates(), $read);
 		}
 
 		if ($call instanceof New_) {

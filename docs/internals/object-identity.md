@@ -252,6 +252,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Facts/Structure::knows`, `chainOf` | node of the body | `$statementOf` | body | a: `holds()` |
 | `Facts/VariableEffects::effectsIn` ×2, `closuresInWrittenPlaces` ×2 | statement | `$ranges` | body | b: the body (`$node`) |
 | `Facts/VariableEffects::conditionOf`, `decidesLoop`, `flow`, `objects` | node, assumptions | flow data, `$terminatedFlows`, `$objects` | body | a |
+| `Facts/VariableEffects::callOf` ×2 | call node of the body | `$callsByNode` | body | a: the call keeps its node, `===` |
 | `Facts/VariableEffectsBuilder::*` ×27 | node of the body, `Doc` | the builder's maps, handed to `VariableEffects` | body | b: the body walked |
 
 No call is d or e; the counts per class are the test's.
