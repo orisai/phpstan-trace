@@ -73,7 +73,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 	{
 		return [
 			'Compose/CallableComposition.php' => array_fill_keys(
-				['callables', 'createdByCall', 'synthesized', 'assignedOnce', 'storeSites', 'createdBefore'],
+				['callables', 'createdByCall', 'synthesized', 'assignedOnce', 'storeSites', 'createdBefore', 'capturedByValue'],
 				self::PER_TRACE,
 			),
 			'Compose/Composer.php' => array_fill_keys(

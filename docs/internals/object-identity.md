@@ -221,6 +221,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Dispatch/DeclaredClasses::remembered` ×2 | expression, its body | `DeclarationMemo::$entries` | process (the consumer's memo) | a: both as `WeakReference`, `===` |
 | `Dispatch/DeclaredClasses::assignedOnce` | body | `$assigned` | the hooks' (a trace) | a: entry keeps the body |
 | `Compose/CallableComposition::isAssignedOnce` | frame's body | `$assignedOnce` | trace | a: entry keeps the body |
+| `Compose/CallableComposition::capturesByValue` | body | `$capturedByValue` | trace | b: summaries |
 | `Compose/CallableComposition::createdBefore` | assignment | `$createdBefore` | trace | b: summaries |
 | `Compose/CallableComposition::createdInArguments` | call | `$createdByCall` | trace | b: summaries / composer memos |
 | `Compose/CallableComposition::iteratedAs` ×2 | call site, synthesized call | `$iterated` | trace | b: summaries / `$synthesized` |

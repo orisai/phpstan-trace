@@ -128,6 +128,7 @@ final class ObjectIdentityTest extends TestCase
 		return [
 			'Compose/AssumedOutcomes.php' => ['split' => 'c'],
 			'Compose/CallableComposition.php' => [
+				'capturesByValue' => 'b',
 				'createdBefore' => 'b',
 				'createdInArguments' => 'b',
 				'isAssignedOnce' => 'a',

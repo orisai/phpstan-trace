@@ -26,6 +26,7 @@ use PhpParser\Node\Expr\NullsafeMethodCall;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
@@ -81,6 +82,9 @@ trait CallableComposition
 
 	/** @var array<int, list<Closure|ArrowFunction>> */
 	private array $createdBefore = [];
+
+	/** @var array<int, array<string, true>> by body: the variables a closure or an arrow function it creates captures by value */
+	private array $capturedByValue = [];
 
 	/**
 	 * @param list<Expr> $created
@@ -138,7 +142,9 @@ trait CallableComposition
 	 */
 	private function createdBefore(array $program, int $index, Assignment $node, Frame $frame, array $states): array
 	{
-		$created = $this->createdBefore[spl_object_id($node)] ??= self::capturingBefore($program, $index, $node);
+		$created = $this->createdBefore[spl_object_id($node)] ??= $this->capturesByValue($frame, $node)
+			? self::capturingBefore($program, $index, $node)
+			: [];
 		if ($created === []) {
 			return $states;
 		}
@@ -158,6 +164,35 @@ trait CallableComposition
 		}
 
 		return $out;
+	}
+
+	/** Whether a closure or an arrow function the body creates captures the variable the assignment writes by value. */
+	private function capturesByValue(Frame $frame, Assignment $node): bool
+	{
+		$body = $frame->getNode();
+		$captured = $this->capturedByValue[spl_object_id($body)] ??= self::capturedByValueIn($body);
+		$var = $node->getAssignment()->var;
+
+		return $var instanceof Variable && is_string($var->name) && isset($captured[$var->name]);
+	}
+
+	/**
+	 * @return array<string, true>
+	 */
+	private static function capturedByValueIn(FunctionLike $body): array
+	{
+		$captured = [];
+		foreach (CallableCreation::in($body->getStmts() ?? []) as $expr) {
+			if ($expr instanceof Closure || $expr instanceof ArrowFunction) {
+				foreach (self::captures($expr) as $name => $byReference) {
+					if (!$byReference) {
+						$captured[$name] = true;
+					}
+				}
+			}
+		}
+
+		return $captured;
 	}
 
 	/**
