@@ -1794,8 +1794,7 @@ final class Composer
 
 	/**
 	 * A method PHP calls by itself runs on the objects of the trace whose class declares it (the traced object, an
-	 * allocation): a call on any other object is handed nothing the trace follows, an observer still sees it reached
-	 * where the receiver may hold an object.
+	 * allocation): a call on any other object runs nothing the trace follows, yet a receiver holding one is reached.
 	 *
 	 * @param list<PathState> $states
 	 */
