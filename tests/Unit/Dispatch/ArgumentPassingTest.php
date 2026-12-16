@@ -24,6 +24,7 @@ use function array_map;
 use function assert;
 use function realpath;
 use function sort;
+use const PHP_VERSION_ID;
 
 final class ArgumentPassingTest extends PHPStanTestCase
 {
@@ -161,8 +162,8 @@ final class ArgumentPassingTest extends PHPStanTestCase
 				null,
 				null,
 				null,
-				'sort array',
-				'count value',
+				PHP_VERSION_ID < 80_000 ? 'sort array_arg' : 'sort array',
+				PHP_VERSION_ID < 80_000 ? 'count var' : 'count value',
 				null,
 				null,
 				null,
