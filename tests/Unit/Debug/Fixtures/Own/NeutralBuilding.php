@@ -73,7 +73,7 @@ class NeutralBuilding
 
 		QueryHelper::narrow($qb);
 		QueryHelper::narrow(...[$qb]);
-		QueryHelper::narrow($qb, 'extra');
+		QueryHelper::narrowAll($qb, 'extra');
 		narrowQuery($qb);
 		while ($kind > 0) {
 			while ($kind > 1) {
