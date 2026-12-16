@@ -7,9 +7,7 @@ use function array_key_exists;
 use function assert;
 use function count;
 use function serialize;
-use function strlen;
 use function strncmp;
-use function substr;
 
 /**
  * One path through the traced code: the path variables an extension sets (a framework's request state), what each live
@@ -22,12 +20,6 @@ final class PathState
 	public const MUST = "\0must:";
 
 	/** The links of an activation's locals to the globals: under this prefix and the activation, a must-name per variable. */
-	private const LINKS = "\0global>";
-
-	private const AT = "\0at:";
-
-	private const AS = "\0as:";
-
 	/** @var array<string, string|null> */
 	private array $vars;
 
@@ -41,6 +33,9 @@ final class PathState
 
 	private ?DomainState $recording;
 
+	/** @var array<string, array<string, array{string, string}>> by activation and variable: the global's activation and name */
+	private array $links;
+
 	private ?string $key = null;
 
 	private ?string $heapKey = null;
@@ -52,13 +47,15 @@ final class PathState
 	 * @param array<string, string|null> $vars
 	 * @param array<string, array<string, array<string, true>>> $locals
 	 * @param array<string, array<string, array<string, true>>> $heap
+	 * @param array<string, array<string, array{string, string}>> $links
 	 */
 	public function __construct(
 		array $vars,
 		DomainState $domain,
 		array $locals = [],
 		array $heap = [],
-		?DomainState $recording = null
+		?DomainState $recording = null,
+		array $links = []
 	)
 	{
 		$this->vars = $vars;
@@ -66,6 +63,7 @@ final class PathState
 		$this->locals = $locals;
 		$this->heap = $heap;
 		$this->recording = $recording;
+		$this->links = $links;
 	}
 
 	public function key(): string
@@ -96,7 +94,7 @@ final class PathState
 		$vars = $this->vars;
 		$vars[$name] = $value;
 
-		return new self($vars, $this->domain, $this->locals, $this->heap, $this->recording);
+		return new self($vars, $this->domain, $this->locals, $this->heap, $this->recording, $this->links);
 	}
 
 	public function withoutVar(string $name): self
@@ -108,7 +106,7 @@ final class PathState
 		$vars = $this->vars;
 		unset($vars[$name]);
 
-		return new self($vars, $this->domain, $this->locals, $this->heap, $this->recording);
+		return new self($vars, $this->domain, $this->locals, $this->heap, $this->recording, $this->links);
 	}
 
 	public function getDomain(): DomainState
@@ -127,12 +125,12 @@ final class PathState
 
 	public function withRecording(DomainState $recording): self
 	{
-		return new self($this->vars, $this->domain, $this->locals, $this->heap, $recording);
+		return new self($this->vars, $this->domain, $this->locals, $this->heap, $recording, $this->links);
 	}
 
 	public function withDomain(DomainState $domain): self
 	{
-		return new self($this->vars, $domain, $this->locals, $this->heap, $this->recording);
+		return new self($this->vars, $domain, $this->locals, $this->heap, $this->recording, $this->links);
 	}
 
 	/**
@@ -140,7 +138,9 @@ final class PathState
 	 */
 	public function local(string $activation, string $name): array
 	{
-		[$activation, $name] = $this->linked($activation, $name) ?? [$activation, $name];
+		if ($this->links !== []) {
+			[$activation, $name] = $this->linked($activation, $name) ?? [$activation, $name];
+		}
 
 		return $this->locals[$activation][$name] ?? [];
 	}
@@ -153,10 +153,9 @@ final class PathState
 	public function locals(string $activation): array
 	{
 		$locals = $this->locals[$activation] ?? [];
-		foreach ($this->locals[self::LINKS . $activation] ?? [] as $link => $target) {
-			[$global, $name] = self::target($target);
+		foreach ($this->links[$activation] ?? [] as $variable => [$global, $name]) {
 			foreach (self::localsOf($this->locals[$global] ?? [], $name) as $local => $ids) {
-				$locals[self::renamed($local, $name, substr($link, strlen(self::MUST)))] = $ids;
+				$locals[self::renamed($local, $name, (string) $variable)] = $ids;
 			}
 		}
 
@@ -170,24 +169,35 @@ final class PathState
 	 */
 	public function globalOf(string $activation, string $variable): ?array
 	{
-		$target = $this->locals[self::LINKS . $activation][self::MUST . $variable] ?? null;
-
-		return $target === null ? null : self::target($target);
+		return $this->links[$activation][$variable] ?? null;
 	}
 
 	/** The variable bound to a global, read and written there until it is unbound. */
 	public function withGlobal(string $activation, string $variable, string $global, string $name): self
 	{
-		return $this->withOwnLocal(
-			self::LINKS . $activation,
-			self::MUST . $variable,
-			[self::AT . $global => true, self::AS . $name => true],
-		);
+		if (($this->links[$activation][$variable] ?? null) === [$global, $name]) {
+			return $this;
+		}
+
+		$links = $this->links;
+		$links[$activation][$variable] = [$global, $name];
+
+		return new self($this->vars, $this->domain, $this->locals, $this->heap, $this->recording, $links);
 	}
 
 	public function withoutGlobal(string $activation, string $variable): self
 	{
-		return $this->withOwnLocal(self::LINKS . $activation, self::MUST . $variable, []);
+		if (!isset($this->links[$activation][$variable])) {
+			return $this;
+		}
+
+		$links = $this->links;
+		unset($links[$activation][$variable]);
+		if ($links[$activation] === []) {
+			unset($links[$activation]);
+		}
+
+		return new self($this->vars, $this->domain, $this->locals, $this->heap, $this->recording, $links);
 	}
 
 	/**
@@ -195,7 +205,9 @@ final class PathState
 	 */
 	public function withLocal(string $activation, string $name, array $ids): self
 	{
-		[$activation, $name] = $this->linked($activation, $name) ?? [$activation, $name];
+		if ($this->links !== []) {
+			[$activation, $name] = $this->linked($activation, $name) ?? [$activation, $name];
+		}
 
 		return $this->withOwnLocal($activation, $name, $ids);
 	}
@@ -219,19 +231,20 @@ final class PathState
 			$locals[$activation][$name] = $ids;
 		}
 
-		return new self($this->vars, $this->domain, $locals, $this->heap, $this->recording);
+		return new self($this->vars, $this->domain, $locals, $this->heap, $this->recording, $this->links);
 	}
 
 	public function withoutActivation(string $activation): self
 	{
-		if (!isset($this->locals[$activation]) && !isset($this->locals[self::LINKS . $activation])) {
+		if (!isset($this->locals[$activation]) && !isset($this->links[$activation])) {
 			return $this;
 		}
 
 		$locals = $this->locals;
-		unset($locals[$activation], $locals[self::LINKS . $activation]);
+		$links = $this->links;
+		unset($locals[$activation], $links[$activation]);
 
-		return new self($this->vars, $this->domain, $locals, $this->heap, $this->recording);
+		return new self($this->vars, $this->domain, $locals, $this->heap, $this->recording, $links);
 	}
 
 	public function localsKey(string $activation): string
@@ -281,7 +294,7 @@ final class PathState
 		$heap = $this->heap;
 		$heap[$object][$name] = $joined;
 
-		return new self($this->vars, $this->domain, $this->locals, $heap, $this->recording);
+		return new self($this->vars, $this->domain, $this->locals, $heap, $this->recording, $this->links);
 	}
 
 	/**
@@ -306,7 +319,7 @@ final class PathState
 			$heap[$object][$name] = $ids;
 		}
 
-		return new self($this->vars, $this->domain, $this->locals, $heap, $this->recording);
+		return new self($this->vars, $this->domain, $this->locals, $heap, $this->recording, $this->links);
 	}
 
 	/**
@@ -325,17 +338,17 @@ final class PathState
 
 	public function joinedWith(self $other, string $reason): self
 	{
+		[$locals, $links] = $this->joinedLocals($other);
+
 		return new self(
 			$this->vars,
 			$this->domain->joinedWith($other->domain, $reason),
-			self::unionLocals(
-				self::unlinkedApart($this->locals, $other->locals),
-				self::unlinkedApart($other->locals, $this->locals),
-			),
+			$locals,
 			self::unionLocals($this->heap, $other->heap),
 			$this->recording === null || $other->recording === null
 				? null
 				: $this->recording->joinedWith($other->recording, $reason),
+			$links,
 		);
 	}
 
@@ -344,19 +357,47 @@ final class PathState
 	{
 		$domain = $this->domain;
 		assert($domain instanceof PartitionedState);
+		[$locals, $links] = $this->joinedLocals($other);
 
 		return new self(
 			$this->vars,
 			$domain->joinedApart($other->domain, $reason),
-			self::unionLocals(
-				self::unlinkedApart($this->locals, $other->locals),
-				self::unlinkedApart($other->locals, $this->locals),
-			),
+			$locals,
 			self::unionLocals($this->heap, $other->heap),
 			$this->recording === null || $other->recording === null
 				? null
 				: $this->recording->joinedWith($other->recording, $reason),
+			$links,
 		);
+	}
+
+	/**
+	 * The locals and the bindings of two paths joined: a binding both share stays.
+	 *
+	 * @return array{array<string, array<string, array<string, true>>>, array<string, array<string, array{string, string}>>}
+	 */
+	private function joinedLocals(self $other): array
+	{
+		if ($this->links === [] && $other->links === []) {
+			return [self::unionLocals($this->locals, $other->locals), []];
+		}
+
+		$shared = [];
+		foreach ($this->links as $activation => $variables) {
+			foreach ($variables as $variable => $target) {
+				if (($other->links[$activation][$variable] ?? null) === $target) {
+					$shared[$activation][$variable] = $target;
+				}
+			}
+		}
+
+		return [
+			self::unionLocals(
+				self::unlinkedApart($this->locals, $this->links, $shared),
+				self::unlinkedApart($other->locals, $other->links, $shared),
+			),
+			$shared,
+		];
 	}
 
 	/**
@@ -366,33 +407,14 @@ final class PathState
 	 */
 	private function linked(string $activation, string $local): ?array
 	{
-		if (!isset($this->locals[self::LINKS . $activation])) {
+		if (!isset($this->links[$activation])) {
 			return null;
 		}
 
 		$variable = strncmp($local, "\0", 1) === 0 ? ArrayLocals::variableOf($local) : $local;
-		$target = $variable === null ? null : $this->globalOf($activation, $variable);
+		$target = $variable === null ? null : $this->links[$activation][$variable] ?? null;
 
 		return $target === null ? null : [$target[0], self::renamed($local, $variable, $target[1])];
-	}
-
-	/**
-	 * @param array<string, true> $target
-	 * @return array{string, string}
-	 */
-	private static function target(array $target): array
-	{
-		$global = '';
-		$name = '';
-		foreach ($target as $part => $_) {
-			if (strncmp($part, self::AT, strlen(self::AT)) === 0) {
-				$global = substr($part, strlen(self::AT));
-			} else {
-				$name = substr($part, strlen(self::AS));
-			}
-		}
-
-		return [$global, $name];
 	}
 
 	/**
@@ -430,34 +452,23 @@ final class PathState
 	 * global holds and is no longer bound, and the global may be changed later through it.
 	 *
 	 * @param array<string, array<string, array<string, true>>> $locals
-	 * @param array<string, array<string, array<string, true>>> $other
+	 * @param array<string, array<string, array{string, string}>> $links
+	 * @param array<string, array<string, array{string, string}>> $shared
 	 * @return array<string, array<string, array<string, true>>>
 	 */
-	private static function unlinkedApart(array $locals, array $other): array
+	private static function unlinkedApart(array $locals, array $links, array $shared): array
 	{
-		foreach ($locals as $links => $variables) {
-			if (strncmp($links, self::LINKS, strlen(self::LINKS)) !== 0) {
-				continue;
-			}
-
-			$activation = substr($links, strlen(self::LINKS));
-			foreach ($variables as $link => $target) {
-				if (($other[$links][$link] ?? null) === $target) {
+		foreach ($links as $activation => $variables) {
+			foreach ($variables as $variable => [$global, $name]) {
+				if (isset($shared[$activation][$variable])) {
 					continue;
 				}
 
-				$variable = substr($link, strlen(self::MUST));
-				[$global, $name] = self::target($target);
 				foreach (self::localsOf($locals[$global] ?? [], $name) as $local => $ids) {
-					$locals[$activation][self::renamed($local, $name, $variable)] = $ids;
+					$locals[$activation][self::renamed($local, $name, (string) $variable)] = $ids;
 				}
 
 				$locals[$global][$name] = ($locals[$global][$name] ?? []) + [ValueId::UNKNOWN => true];
-				unset($locals[$links][$link]);
-			}
-
-			if ($locals[$links] === []) {
-				unset($locals[$links]);
 			}
 		}
 
