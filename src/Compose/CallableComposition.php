@@ -142,8 +142,8 @@ trait CallableComposition
 	 */
 	private function createdBefore(array $program, int $index, Assignment $node, Frame $frame, array $states): array
 	{
-		$created = $this->createdBefore[spl_object_id($node)] ??= $this->capturesByValue($frame, $node)
-			? self::capturingBefore($program, $index, $node)
+		$created = $this->capturesByValue($frame, $node)
+			? $this->createdBefore[spl_object_id($node)] ??= self::capturingBefore($program, $index, $node)
 			: [];
 		if ($created === []) {
 			return $states;
