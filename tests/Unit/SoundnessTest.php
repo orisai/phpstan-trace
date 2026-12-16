@@ -24,6 +24,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PropertyHooks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Rebinding;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\References;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\ScopeReach;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\SharedGlobalOutsideAScript;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StatementOrder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StoredCallables;
 use function realpath;
@@ -122,12 +123,18 @@ final class SoundnessTest extends PHPStanTestCase
 		require_once __DIR__ . '/Fixtures/Soundness/SharedGlobalFunctions.php';
 		self::assertSame(
 			[
-				'next' => 'afterBoundOnSomePaths:@unknown, afterGlobalsThenLocal:T, afterNested:T, afterNestedOnSomePaths:T,'
+				'next' => 'afterBoundOnSomePaths:@unknown,T, afterGlobalsThenLocal:T, afterNested:T, afterNestedOnSomePaths:T,'
 					. ' afterRecursive:T, aliased:T, boundOnSomePaths:T, globalsThenLocal:T, handed:T, localThenGlobals:T,'
 					. ' method:T, nested:T, nestedOnSomePaths:T, rebound:, recursive: (maybe), thrown:T',
 			],
 			$this->traceScript((string) realpath(__DIR__ . '/Fixtures/Soundness/shared-globals.php')),
 		);
+	}
+
+	public function testAGlobalOutsideAScriptHoldsNothingTheTraceKnows(): void
+	{
+		require_once __DIR__ . '/Fixtures/Soundness/SharedGlobalFunctions.php';
+		self::assertSame(['next' => 'outside:'], $this->trace(SharedGlobalOutsideAScript::class, 'bound'));
 	}
 
 	public function testAStoreReplacesWhatTheFieldOfOneKnownObjectHeld(): void

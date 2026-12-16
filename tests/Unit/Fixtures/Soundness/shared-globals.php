@@ -34,6 +34,6 @@ mark('aliased', $traced);
 $traced = null;
 sharedRebound();
 mark('rebound', $traced);
-$traced = null;
+$traced = new Traced();
 sharedBoundOnSomePaths();
 mark('afterBoundOnSomePaths', $traced);
