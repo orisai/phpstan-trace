@@ -279,8 +279,6 @@ final class Frame
 		return $this->foreign;
 	}
 
-	/** The body as it runs on the path: its identity under the chain of calls entering it, which keys its locals. */
-
 	/** The frame of the script whose top level the trace runs this frame from, its locals the globals; null outside one. */
 	public function globalScope(): ?self
 	{
@@ -294,6 +292,7 @@ final class Frame
 			: null;
 	}
 
+	/** The body as it runs on the path: its identity under the chain of calls entering it, which keys its locals. */
 	public function activation(): string
 	{
 		return $this->activation ??= $this->callSite . '>' . $this->key;
