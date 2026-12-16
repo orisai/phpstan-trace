@@ -104,15 +104,3 @@ final class SharedGlobalMethods
 	}
 
 }
-
-final class SharedGlobalOutsideAScript
-{
-
-	public function bound(): void
-	{
-		$traced = new Traced();
-		global $traced;
-		mark('outside', $traced);
-	}
-
-}

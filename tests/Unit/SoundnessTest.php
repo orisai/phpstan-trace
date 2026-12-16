@@ -133,7 +133,6 @@ final class SoundnessTest extends PHPStanTestCase
 
 	public function testAGlobalOutsideAScriptHoldsNothingTheTraceKnows(): void
 	{
-		require_once __DIR__ . '/Fixtures/Soundness/SharedGlobalFunctions.php';
 		self::assertSame(['next' => 'outside:'], $this->trace(SharedGlobalOutsideAScript::class, 'bound'));
 	}
 
