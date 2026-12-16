@@ -91,7 +91,7 @@ final class Values
 				: $state->local($frame->activation(), $expr->name);
 		}
 
-		$global = self::globalOf($expr, $frame);
+		$global = $expr instanceof ArrayDimFetch ? self::globalOf($expr, $frame) : null;
 		if ($global !== null) {
 			return $state->local($global[0], $global[1]);
 		}
@@ -552,7 +552,7 @@ final class Values
 			return $kept ? $state : self::handedOut($stored, $state);
 		}
 
-		$global = self::globalOf($target, $frame);
+		$global = $target instanceof ArrayDimFetch ? self::globalOf($target, $frame) : null;
 		if ($global !== null && $node instanceof Assign) {
 			return $state->withLocal(
 				$global[0],
@@ -920,11 +920,10 @@ final class Values
 	 *
 	 * @return array{string, string}|null
 	 */
-	private static function globalOf(Expr $expr, Frame $frame): ?array
+	private static function globalOf(ArrayDimFetch $expr, Frame $frame): ?array
 	{
 		if (
-			!$expr instanceof ArrayDimFetch
-			|| !$expr->var instanceof Variable
+			!$expr->var instanceof Variable
 			|| $expr->var->name !== 'GLOBALS'
 			|| !$expr->dim instanceof String_
 		) {
