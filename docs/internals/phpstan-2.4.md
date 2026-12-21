@@ -6,9 +6,11 @@ What PHPStan 2.4 changes for the core, the rules that follow from it, and what t
 
 ## The floor
 
-The core requires `phpstan/phpstan ^2.4.0` (and `nikic/php-parser ^5.10.0` for development). Recursive types exist
+The core requires `phpstan/phpstan ~2.4.0` (and `nikic/php-parser ~5.10.0` for development). Recursive types exist
 since 2.4.0 and have to be handled anyway, and the `lowest` profiles then test the release the code is written
-against. A new PHPStan feature is used by raising the floor, not by a runtime version check.
+against. A new PHPStan feature is used by raising the floor, not by a runtime version check. The constraint allows the
+checked minor only: its patch releases install, a new minor does not until the symbols below were checked against it
+and the constraint names it (`~2.4.0 || ~2.5.0`).
 
 ## Internal PHPStan symbols the core uses
 

@@ -27,7 +27,7 @@ takes about 12 seconds.
 
 The development tools of `composer.json` require their newest version that installs on every profile's PHP; the
 libraries the package supports (`phpstan/phpstan`, `nikic/php-parser`) keep their real floors, which the `lowest`
-profiles test.
+profiles test, and allow the checked minor only ([phpstan-2.4.md](phpstan-2.4.md#the-floor)).
 
 A reviewer: `make gates-check`. Exit 0 – nothing to run. Otherwise `make gates-missing` runs what the check named
 and records it next to the rest; `make gates-check` again. To distrust a record and run everything: `make gates REUSE=0`.
