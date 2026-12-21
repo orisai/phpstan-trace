@@ -2,8 +2,10 @@
 
 namespace OriPhpstan\Trace\Facts;
 
+use Closure as PhpClosure;
 use PhpParser\Modifiers;
 use PhpParser\Node;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
@@ -11,6 +13,7 @@ use PhpParser\Node\Stmt\Function_;
 use PhpParser\NodeFinder;
 use PHPStan\Analyser\ExpressionResultStorage;
 use PHPStan\Analyser\NodeScopeResolver;
+use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
 use PHPStan\Analyser\StatementContext;
@@ -90,6 +93,37 @@ final class NodeScopeWalk implements ScopeWalk
 	}
 
 	public function walk(callable $visit): ?array
+	{
+		$modes = self::evaluationModes($this->nodeScopeResolver, false, null);
+		try {
+			return $this->walkFresh($visit);
+		} finally {
+			self::evaluationModes($this->nodeScopeResolver, ...$modes);
+		}
+	}
+
+	/**
+	 * Sets the modes of PHPStan's evaluation of a node on demand (a node answered from storage without being visited, a
+	 * closure argument typed without its body walked) and returns the ones replaced.
+	 *
+	 * @return array{bool, Expr|null}
+	 */
+	private static function evaluationModes(NodeScopeResolver $resolver, bool $stored, ?Expr $consumed): array
+	{
+		return PhpClosure::bind(static function (NodeScopeResolver $resolver, bool $stored, ?Expr $consumed): array {
+			$replaced = [$resolver->returnStoredExpressionResults, $resolver->consumeStoredExpression];
+			$resolver->returnStoredExpressionResults = $stored;
+			$resolver->consumeStoredExpression = $consumed;
+
+			return $replaced;
+		}, null, NodeScopeResolver::class)($resolver, $stored, $consumed);
+	}
+
+	/**
+	 * @param callable(Node, Scope): void $visit
+	 * @return list<string>|null
+	 */
+	private function walkFresh(callable $visit): ?array
 	{
 		$this->classes = [];
 		try {

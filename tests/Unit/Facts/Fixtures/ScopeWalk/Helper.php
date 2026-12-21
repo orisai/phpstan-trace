@@ -18,4 +18,8 @@ final class Helper
 		$x = 1;
 	}
 
+	public function later(callable $callback): void
+	{
+	}
+
 }

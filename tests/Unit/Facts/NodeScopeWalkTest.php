@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Facts;
 
+use Closure as PhpClosure;
 use OriPhpstan\Trace\Facts\Declaration;
 use OriPhpstan\Trace\Facts\ScopeFacts;
 use OriPhpstan\Trace\Facts\ScopeFeed;
@@ -13,6 +14,7 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
@@ -22,6 +24,7 @@ use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Trait_;
 use PhpParser\NodeFinder;
+use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\MethodReturnStatementsNode;
 use PHPStan\Parser\Parser;
@@ -41,6 +44,7 @@ final class NodeScopeWalkTest extends PHPStanTestCase
 		parent::setUpBeforeClass();
 		require_once self::DIR . '/Helper.php';
 		require_once self::DIR . '/walked.php';
+		require_once self::DIR . '/deferring.php';
 	}
 
 	public function testAMethodIsWalkedForItsClassAndItsWalkFedOnlyOnceKept(): void
@@ -277,6 +281,43 @@ final class NodeScopeWalkTest extends PHPStanTestCase
 		self::assertNull($this->pass()->run($facts, $walk));
 		self::assertFalse($facts->scope()->isComplete());
 		self::assertCount(0, $walk->dependedOnClasses());
+	}
+
+	public function testAWalkAskedWhilePhpstanEvaluatesOnDemandVisitsTheBodyOfAClosureArgument(): void
+	{
+		$stmts = $this->parse('deferring.php');
+		$class = self::classLike($stmts, Class_::class, 'Deferring');
+		$method = $class->getMethod('run');
+		self::assertNotNull($method);
+		$walk = $this->walks()->ofBody(self::DIR . '/deferring.php', $method, $class);
+		$calls = static function () use ($walk): array {
+			$calls = [];
+			self::assertNotNull($walk->walk(static function (Node $node) use (&$calls): void {
+				if ($node instanceof MethodCall && $node->name instanceof Identifier) {
+					$calls[] = $node->name->toString();
+				}
+			}));
+
+			return $calls;
+		};
+		$resolver = self::getContainer()->getByType(NodeScopeResolver::class);
+		$onDemand = PhpClosure::bind(static function (NodeScopeResolver $resolver, bool $on): bool {
+			$was = $resolver->returnStoredExpressionResults;
+			$resolver->returnStoredExpressionResults = $on;
+
+			return $was;
+		}, null, NodeScopeResolver::class);
+
+		self::assertSame(['byValue', 'later'], $calls());
+		$onDemand($resolver, true);
+		try {
+			$during = $calls();
+		} finally {
+			$after = $onDemand($resolver, false);
+		}
+
+		self::assertSame(['byValue', 'later'], $during);
+		self::assertTrue($after, 'the evaluation goes on as it was');
 	}
 
 	/**
