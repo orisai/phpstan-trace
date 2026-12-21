@@ -109,7 +109,11 @@ The core uses PHPStan's public API except where none exists; the internal symbol
   `NodeScopeResolver::processStmtNodesInternal()` (`processFileNodes()` for a file's top level),
   `suspendNodeGatherers()`/`restoreNodeGatherers()`, `MutatingScope::toWalkScope()`,
   `pushExpressionResultStorage()`/`popExpressionResultStorage()` with a fresh `ExpressionResultStorage`,
-  `MutatingScope::enterTrait()` and `DependencyResolver::resolveFileDependencies()`. A trait method is walked under the
+  `MutatingScope::enterTrait()` and `DependencyResolver::resolveFileDependencies()`. A walk asked while PHPStan
+  evaluates a node on demand (a type extension asking the type of a node no walk visited) turns that evaluation's
+  modes off for its own walk, `returnStoredExpressionResults` and `consumeStoredExpression`: in them PHPStan answers a
+  node from storage without visiting it and types a closure argument without walking its body, so the walk would see
+  fewer nodes than where nothing is evaluated on demand. A trait method is walked under the
   name and visibility the using class's adaptations give it, as PHPStan's `TraitUseHandler` does. A walk PHPStan throws
   in walked nothing whole and answers null ([semantics.md](semantics.md#the-scope-pass)).
 - **`Facts\WriteBackAdapter`**: the one reader of PHPStan's `VariableAssignNode`.

@@ -16,7 +16,8 @@ These are not `@api`; on a new PHPStan version check each still exists with the 
 
 - `VariableAssignNode` (`Facts\WriteBackAdapter`);
 - in `Facts\NodeScopeWalk`: `NodeScopeResolver::processFileNodes()`, `processStmtNodesInternal()`,
-  `suspendNodeGatherers()` and `restoreNodeGatherers()`; `MutatingScope::toWalkScope()`, `enterTrait()`,
+  `suspendNodeGatherers()` and `restoreNodeGatherers()`, the properties `returnStoredExpressionResults` and
+  `consumeStoredExpression`; `MutatingScope::toWalkScope()`, `enterTrait()`,
   `pushExpressionResultStorage()` and `popExpressionResultStorage()`; `ExpressionResultStorage`;
   `DependencyResolver::resolveFileDependencies()` and its `ResolvedDependencies` (`getClassReflections()`,
   `getFileDependencies()`, `getUsedTraitFileDependencies()`);
