@@ -298,6 +298,14 @@ run. Where to start: after the facts work above; both together:
 2. a `Composer` forked after the constructor (`Composer::fork()` with the domain hooks' own copy), so the traces of one
    class share the constructor prefix (≈7 % of tree and forms entries).
 
+## Releases of PHPStan
+
+- **A check of the installed PHPStan against the newest release checked.** What: a table of the checked releases and a
+  test apart from the suite failing on a newer patch release, in a CI job no status check requires. Why: the internal
+  symbols of [phpstan-2.4.md](phpstan-2.4.md) may change in a patch release, which the `~2.4.0` constraint installs.
+  Where to start: the same check of orisai/phpstan-spaghetti (`tests/Releases/`, the table in its
+  `docs/internals/phpstan-internals.md`).
+
 ## Later features
 
 - **The merged walk.** What: one walk for every domain. Why: it saves at most 12 % of the core's body walks
