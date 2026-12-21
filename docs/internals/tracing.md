@@ -242,11 +242,13 @@ name too) and a `new`; a first-class callable is no call, it creates a value ([C
 A closure (or an arrow function) passed as an argument of any call may run there, later or never: its body runs as an
 arm the path may skip before the call (`in a callback … passes to a call, which may not run it`), composed where it is
 written, so a variable it captures by `use`, or any variable of an arrow function, starts with what that frame's local
-holds there, and one it captures by reference holds afterwards what the closure left in it. A later operand of the same
-call assigning a variable it captures by value (`$this->m(function () use ($x) {…}, $x = …)`) does not reach it: the
-closure is created before that assignment, its captures held as a callable value's are. A closure run after the
-frame it is written in returned (an event handler appended elsewhere) captures what any assignment of that frame's
-body may leave in the variable.
+holds there, and one it captures by reference holds afterwards what the closure left in it. Every closure takes its
+by-value captures where PHP creates it (`CallableComposition::creating()`), held as a callable value's are: a later
+operand of the same statement assigning a variable it captures by value (`$this->m(function () use ($x) {…}, $x = …)`,
+`[function () use ($x) {…}, f($x = …)]`) does not reach it, and each iteration of a loop takes its own. A closure
+written in a frame the trace is not running (an event handler a domain names) captures by value what the writes
+reaching its creation leave in the variable (the facts' `ControlFlow::reachingWrites()`; every assignment of the body
+when a reference may write it too), by reference what any assignment of that body may leave.
 
 ### Callable values
 
@@ -287,7 +289,7 @@ hold what it captures by value and the object it is bound to when that is not th
 A method of the traced object runs as its own call would (`own`: entered, late-bound, its `never` and the model's
 effects applied); a method of another object runs on what the callable is bound to, followed when it is handed a
 traced value; a closure runs with what it captured where it was created, by reference with what the creating frame
-holds while that frame runs. A callable returned to a caller the trace does not read runs as an arm there and lets out
+holds while that frame runs, and once it returned with what the frame left in the variable. A callable returned to a caller the trace does not read runs as an arm there and lets out
 of sight only what the code holding it could change (above); one handed to a modelled call runs there as an arm, as it
 does at any call.
 

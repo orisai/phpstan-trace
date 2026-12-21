@@ -38,11 +38,15 @@ orisai/phpstan-spaghetti).
 - **One definition of a write in the composer.** What: `Compose\Values::assigned()` decides locals from the facts'
   `effectsAt()`. Why: it still reads `Ir\Leaf::getAssignments()`. Where to start: rewrite on the facts,
   byte-identical first.
-- **A closure's by-value capture at its creation.** What: take every capture where PHP takes it, at creation. Why: the
-  composer takes it at creation for a stored callable (`CallableComposition::created()`), at the call for a literal
-  argument (`Composer::captured()`) and from any assignment of the body for a dead frame (`Composer::environment()`).
-  Where to start: those three sites; check that a deferred `use (&$x)` capture sees later outer writes
-  (`$x = null; $this->onY[] = function () use (&$x) { $x->m(); }; $x = new A();` sees `A`).
+- **A closure's creation in evaluation order.** What: an IR node creating the closure where PHP evaluates it, so a
+  by-value capture never needs `CallableComposition::capturingBefore()`. Why: a closure is created at its call or its
+  statement, and before an assignment only when both are in one flat program, so
+  `[function () use ($x) {…}, $c && ($x = …)]` (the assignment in an arm, the closure outside it) takes the capture
+  late. Where to start: with "What a statement exposes, after its operands" below.
+- **Writes of a closure run after its frame returned.** What: what a closure run once its creating frame returned
+  assigns to a variable it captures by reference reaches the closures sharing the variable (the callable value's
+  field). Why: `Composer::capturedBack()` writes back only into a running frame, so a second run of such a closure
+  misses the first run's write. Where to start: `CallableComposition::runClosure()`.
 - **The generic part of `TraceHooks::boundaryCall()` as a `CallEffect`.** What: the composer reads a domain's
   `CallEffects` for the receiver returned, a creation and the callables run or kept; `boundaryCall()` keeps the domain
   part. Why: each domain models the generic part itself.
@@ -95,10 +99,6 @@ orisai/phpstan-spaghetti).
   only in bodies it enters; a blanket possible write at every unfollowed call opens the forms of every benchmark
   script. Where to start: a project callee's own
   `global`/`$GLOBALS` effects (`VariableEffects::globals()`) at the top level's calls.
-- **A by-value capture before a later nested assignment outside a call.** What: `[function () use ($x) {…}, $x = …]`
-  and other operands holding a closure and an assignment to its capture in one expression without a call. Why: the
-  creation-time capture is taken only for a closure among the operands of the call holding the assignment. Where to
-  start: `CallableComposition::capturingBefore()`.
 - **`$GLOBALS` arguments at the scope tier.** What: resolve the arguments of `f($GLOBALS['x'])`. Why: only the body's
   own effects are resolved. Where to start: `ScopeFeed`/`ScopeFacts`, when a consumer asks.
 - **The first iteration of a `for` with an initialisation.** What: decide it. Why: PHPStan hands the `For_` callback

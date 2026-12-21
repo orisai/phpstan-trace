@@ -44,7 +44,6 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Type\TypeCombinator;
 use function array_key_first;
 use function array_slice;
-use function array_values;
 use function assert;
 use function count;
 use function in_array;
@@ -262,8 +261,9 @@ trait CallableComposition
 					($expr instanceof Closure || $expr instanceof ArrowFunction)
 					&& $expr->getEndFilePos() < $start
 					&& (self::captures($expr)[$name] ?? true) === false
+					&& !in_array($expr, $created, true)
 				) {
-					$created[spl_object_id($expr)] = $expr;
+					$created[] = $expr;
 				}
 			}
 
@@ -272,7 +272,7 @@ trait CallableComposition
 			}
 		}
 
-		return array_values($created);
+		return $created;
 	}
 
 	/**

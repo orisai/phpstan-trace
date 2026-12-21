@@ -220,7 +220,7 @@ final class Composer
 	/** @var array<string, bool> */
 	private array $neverReturning = [];
 
-	/** @var array<string, array{array<string, array<string, true>>, list<array{string, int, array<string, true>}>}> */
+	/** @var array<string, array{array<string, array<string, true>>, list<array{string, Variable, array<string, true>}>}> */
 	private array $environments = [];
 
 	/** @var array<string, int> */
@@ -3076,14 +3076,12 @@ final class Composer
 	}
 
 	/**
-	 * A closure starts with what it captures from the frame it is written in and that frame's $this. One created on the
-	 * path holds by value what the frame held where it was created, by reference what the frame's variable holds while
-	 * the frame runs, else what the frame left in it. One written in a frame the trace is not running (an event handler
-	 * appended elsewhere) holds by value what the writes reaching its creation may have left in the variable, by
-	 * reference what any write of the frame's body may leave.
+	 * A closure starts with what it captures from the frame it is written in and that frame's $this, by value as PHP
+	 * takes it where the closure is created.
 	 *
 	 * @param Closure|ArrowFunction $closure
-	 * @param string|null $id the callable value the path created; null for a closure the trace did not see created
+	 * @param string|null $id the callable value the path created, holding its captures; null for a closure the trace did
+	 *     not see created
 	 * @param list<PathState> $states
 	 * @param array<string, array<string, true>> $held what the variables of a frame the trace is not running hold
 	 * @return list<PathState>
@@ -3168,7 +3166,7 @@ final class Composer
 
 		$ids = [];
 		foreach ($writes as [$written, $variable, $assigned]) {
-			if ($written === $name && isset($reaching[$variable])) {
+			if ($written === $name && in_array($variable, $reaching, true)) {
 				$ids += $assigned;
 			}
 		}
@@ -3177,7 +3175,7 @@ final class Composer
 	}
 
 	/**
-	 * @return array{array<string, array<string, true>>, list<array{string, int, array<string, true>}>} what each
+	 * @return array{array<string, array<string, true>>, list<array{string, Variable, array<string, true>}>} what each
 	 *     variable may hold after any assignment of the body, and each assignment with what it may assign
 	 */
 	private function writesOf(Frame $frame, PathState $state): array
@@ -3192,7 +3190,7 @@ final class Composer
 				&& is_string($candidate->var->name),
 		) as $assign) {
 			if ($assign instanceof Assign && $assign->var instanceof Variable && is_string($assign->var->name)) {
-				$assigns[] = [$assign->var->name, $assign];
+				$assigns[] = [$assign->var->name, $assign->var, $assign];
 			}
 		}
 
@@ -3205,10 +3203,10 @@ final class Composer
 
 			$grew = false;
 			$writes = [];
-			foreach ($assigns as [$name, $assign]) {
+			foreach ($assigns as [$name, $variable, $assign]) {
 				$held = $environment[$name] ?? [];
 				$assigned = Values::of($assign, $frame, $probe, $this->hooks);
-				$writes[] = [$name, spl_object_id($assign->var), $assigned];
+				$writes[] = [$name, $variable, $assigned];
 				$joined = $held + $assigned;
 				if (count($joined) !== count($held)) {
 					$environment[$name] = $joined;
@@ -3224,7 +3222,7 @@ final class Composer
 	 * The variables of the writes of a variable that may be the last before the closure is created.
 	 *
 	 * @param Closure|ArrowFunction $closure
-	 * @return array<int, true>|null by the written variable node's object id; null when other writes may reach too
+	 * @return list<Variable>|null the written variable nodes; null when other writes may reach too
 	 */
 	private static function reachingCreation(Frame $frame, $closure, string $name): ?array
 	{
@@ -3242,7 +3240,7 @@ final class Composer
 		foreach ($reaching->getEffects() as $effect) {
 			$variable = $effect->getVariable();
 			if ($variable !== null) {
-				$variables[spl_object_id($variable)] = true;
+				$variables[] = $variable;
 			}
 		}
 
