@@ -43,6 +43,10 @@ orisai/phpstan-spaghetti).
   statement, and before an assignment only when both are in one flat program, so
   `[function () use ($x) {…}, $c && ($x = …)]` (the assignment in an arm, the closure outside it) takes the capture
   late. Where to start: with "What a statement exposes, after its operands" below.
+- **Every write of a frame the trace does not run.** What: what a variable of such a frame may hold, for the closures
+  written there, counts every write (`foreach`, `list()`, a `catch`, a write through a reference, `global`, `static`).
+  Why: `Composer::writesOf()` reads only `$x = …`, so `$r = &$x; $r = $other;` before `function () use ($x) {…}` leaves
+  `$other` out. Where to start: the facts' `VariableEffects::effectsOn()` with `Values` of each write's value.
 - **Writes of a closure run after its frame returned.** What: what a closure run once its creating frame returned
   assigns to a variable it captures by reference reaches the closures sharing the variable (the callable value's
   field). Why: `Composer::capturedBack()` writes back only into a running frame, so a second run of such a closure

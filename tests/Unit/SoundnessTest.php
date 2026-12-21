@@ -39,6 +39,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\SharedGlobalOutsideAScript;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StatementOrder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StoredCallables;
 use function assert;
+use function count;
 use function realpath;
 use function strlen;
 use function strncmp;
@@ -146,14 +147,23 @@ final class SoundnessTest extends PHPStanTestCase
 		$summaries = new MethodSummaries($parser);
 		$class = $reflectionProvider->getClass(Handlers::class);
 		$handlers = [];
-		foreach (['appendingByValue', 'appendingByReference'] as $name) {
+		foreach (
+			[
+				'appendingByValue',
+				'appendingByReference',
+				'appendingBesideAReference',
+				'appendingBesideAGoto',
+				'appendingInAClosure',
+			] as $name
+		) {
 			$native = $class->getNativeReflection()->getMethod($name);
 			$file = $native->getFileName();
 			self::assertIsString($file);
 			$method = $summaries->methodNode($file, (int) $native->getStartLine(), $name, Handlers::class);
 			self::assertNotNull($method);
-			$closure = (new NodeFinder())->findFirstInstanceOf($method->stmts ?? [], Closure::class);
-			self::assertInstanceOf(Closure::class, $closure);
+			$closures = (new NodeFinder())->findInstanceOf($method->stmts ?? [], Closure::class);
+			self::assertNotSame([], $closures);
+			$closure = $closures[count($closures) - 1];
 			$handlers[] = [$closure, new Frame($class, $class, $name, $file, $name, $method)];
 		}
 
@@ -167,7 +177,10 @@ final class SoundnessTest extends PHPStanTestCase
 		);
 
 		self::assertSame(
-			['next' => 'byReference:N,T (maybe), byValue:T (maybe)'],
+			[
+				'next' => 'besideAGoto:N,T (maybe), besideAReference:N,T (maybe), byReference:N,T (maybe), '
+					. 'byValue:T (maybe), inAClosure:N,T (maybe)',
+			],
 			self::marksOf($composer->fireEvent('onChange', [], [new PathState([], new MarkState([]))])),
 		);
 	}
