@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Trace\Unit;
 
+use Closure;
 use LogicException;
 use OriPhpstan\Trace\Compose\ConditionOutcomes;
 use OriPhpstan\Trace\Compose\Frame;
@@ -37,6 +38,7 @@ use PhpParser\PrettyPrinter\Standard;
 use PHPStan\Reflection\ClassReflection;
 use ReflectionMethod;
 use RuntimeException;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\EventHolder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Traced;
 use function array_keys;
 use function array_unique;
@@ -59,14 +61,21 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 	/** @var array<string, ClassReflection> */
 	private array $receivers;
 
+	/** @var (Closure(MethodCall|NullsafeMethodCall, ClassReflection, Frame): (list<array{Expr, Frame}>|null))|null */
+	private ?Closure $eventHandlers;
+
 	/**
 	 * A receiver named by a key (a local or a property of that name) is an object of the class.
 	 *
 	 * @param array<string, ClassReflection> $receivers
+	 * @param (Closure(MethodCall|NullsafeMethodCall, ClassReflection, Frame): (list<array{Expr, Frame}>|null))|null $eventHandlers
+	 *     the handlers of an event; null: a call on an EventHolder names an event with no handlers known, any other is
+	 *     no event
 	 */
-	public function __construct(array $receivers = [])
+	public function __construct(array $receivers = [], ?Closure $eventHandlers = null)
 	{
 		$this->receivers = $receivers;
+		$this->eventHandlers = $eventHandlers;
 	}
 
 	public function leaf(Stmt $stmt, Frame $frame, PathState $state): PathState
@@ -200,7 +209,11 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 
 	public function eventHandlers($call, ClassReflection $receiver, Frame $frame): ?array
 	{
-		return null;
+		if ($this->eventHandlers !== null) {
+			return ($this->eventHandlers)($call, $receiver, $frame);
+		}
+
+		return $receiver->getName() === EventHolder::class ? [] : null;
 	}
 
 	public function boundaryCall(ReflectionMethod $target, $call, Frame $frame, PathState $state): ?array
@@ -296,7 +309,7 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 		PathState $state
 	): ?PathState
 	{
-		return null;
+		return $class->getName() === EventHolder::class ? $state : null;
 	}
 
 	public function magicAccessor(ClassReflection $class, string $property, bool $write): ?string

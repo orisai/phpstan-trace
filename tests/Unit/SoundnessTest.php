@@ -3,7 +3,16 @@
 namespace Tests\OriPhpstan\Trace\Unit;
 
 use OriPhpstan\Trace\Compose\AssumedOutcomes;
+use OriPhpstan\Trace\Compose\Composer;
 use OriPhpstan\Trace\Compose\Flow;
+use OriPhpstan\Trace\Compose\Frame;
+use OriPhpstan\Trace\Compose\PathState;
+use OriPhpstan\Trace\Dispatch\CallResolver;
+use OriPhpstan\Trace\Summary\MethodSummaries;
+use OriPhpstan\Trace\VendorBoundary;
+use PhpParser\Node\Expr\Closure;
+use PhpParser\NodeFinder;
+use PHPStan\Parser\Parser;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\AbstractFields;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\BailOuts;
@@ -12,10 +21,12 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\CallableValues;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\CatchEntries;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Catches;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Conditions;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\EventHolder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Fields;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FinallyBlocks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FirstClassCallables;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Generators;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Handlers;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\HookedFields;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Jumps;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\LoopConditions;
@@ -27,7 +38,10 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\ScopeReach;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\SharedGlobalOutsideAScript;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StatementOrder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StoredCallables;
+use function assert;
 use function realpath;
+use function strlen;
+use function strncmp;
 
 /** Every construct the core reads, each method's whole result: the marks every way out of it carries, by how it leaves. */
 final class SoundnessTest extends PHPStanTestCase
@@ -107,6 +121,55 @@ final class SoundnessTest extends PHPStanTestCase
 			$this->trace($class, 'keptUnreadable'),
 		);
 		self::assertSame(['next' => 'escaped:fn, returned:T (maybe)'], $this->trace($class, 'returned'));
+	}
+
+	public function testAClosureCapturesByValueWhereItIsCreated(): void
+	{
+		$class = CallableValues::class;
+		self::assertSame(['next' => 'iteration:T (maybe)'], $this->trace($class, 'capturedInEachIteration'));
+		self::assertSame(['next' => 'item:T (maybe)'], $this->trace($class, 'capturedBeforeALaterItem'));
+		$hooks = new TracedValueHooks(['holder' => self::createReflectionProvider()->getClass(EventHolder::class)]);
+		self::assertSame(
+			['next' => 'byReference:T (maybe)'],
+			$this->traceCounting($class, 'appendedByReferenceInAFrameThatReturned', null, $hooks)[0],
+		);
+	}
+
+	public function testAHandlerOfAFrameTheTraceDoesNotRunCapturesWhatPhpCaptures(): void
+	{
+		$reflectionProvider = self::createReflectionProvider();
+		$root = realpath(__DIR__ . '/Fixtures');
+		self::assertNotFalse($root);
+
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		assert($parser instanceof Parser);
+		$summaries = new MethodSummaries($parser);
+		$class = $reflectionProvider->getClass(Handlers::class);
+		$handlers = [];
+		foreach (['appendingByValue', 'appendingByReference'] as $name) {
+			$native = $class->getNativeReflection()->getMethod($name);
+			$file = $native->getFileName();
+			self::assertIsString($file);
+			$method = $summaries->methodNode($file, (int) $native->getStartLine(), $name, Handlers::class);
+			self::assertNotNull($method);
+			$closure = (new NodeFinder())->findFirstInstanceOf($method->stmts ?? [], Closure::class);
+			self::assertInstanceOf(Closure::class, $closure);
+			$handlers[] = [$closure, new Frame($class, $class, $name, $file, $name, $method)];
+		}
+
+		$composer = new Composer(
+			$reflectionProvider,
+			$summaries,
+			new CallResolver(),
+			new VendorBoundary(static fn (string $path): bool => strncmp($path, $root, strlen($root)) === 0),
+			new TracedValueHooks([], static fn (): array => $handlers),
+			$class,
+		);
+
+		self::assertSame(
+			['next' => 'byReference:N,T (maybe), byValue:T (maybe)'],
+			self::marksOf($composer->fireEvent('onChange', [], [new PathState([], new MarkState([]))])),
+		);
 	}
 
 	public function testAFunctionReachesTheLocalsOfTheScriptTopLevelAsGlobals(): void

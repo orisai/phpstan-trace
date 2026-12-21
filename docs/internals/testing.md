@@ -35,6 +35,8 @@ Maintainer documentation; the user-facing guide is ../../README.md.
   `throwing.php` always throws.
 - A condition naming `known()`, `->known` or `$known` entered on an outcome is a mark `<condition>=<outcome>`; a path
   already holding the other outcome does not enter.
+- `new EventHolder()` is an object of the domain; a call on it naming no method is an event, its handlers those the
+  path appended.
 - With the trait `AssignmentMarks` an assignment is marked `<where>:<place> after <marks>`, `<where>` being `leaf`
   (`TraceHooks::leaf()`), `at` (`PositionEffects::assigned()`) or `split` (`PositionEffects::splitLeaf()`); a place
   applied twice before its statement's leaf ended is `again:<place>`.

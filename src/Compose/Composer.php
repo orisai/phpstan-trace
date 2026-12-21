@@ -142,6 +142,8 @@ final class Composer
 	/** The hidden local saying a closure was created before its statement or call completes. */
 	private const CREATED = "\0created:";
 
+	private const BY_REFERENCE = "\0byReference";
+
 	/** The class a path leaving by a throw throws, when it is known (ThrownClass::key()). */
 	private const THROWN = "\0thrown";
 
@@ -218,7 +220,7 @@ final class Composer
 	/** @var array<string, bool> */
 	private array $neverReturning = [];
 
-	/** @var array<string, array<string, array<string, true>>> */
+	/** @var array<string, array{array<string, array<string, true>>, list<array{string, int, array<string, true>}>}> */
 	private array $environments = [];
 
 	/** @var array<string, int> */
@@ -619,7 +621,13 @@ final class Composer
 		$states = self::entered(
 			$closure->params,
 			$frame->activation(),
-			$enclosing === null ? $states : $this->captured($closure, $frame, $enclosing, $states),
+			$enclosing === null ? $states : $this->captured(
+				$closure,
+				ValueId::callable($enclosing->getFile(), $closure->getStartFilePos()),
+				$frame,
+				$enclosing,
+				$states,
+			),
 		);
 		foreach ($parameters as $position => $ids) {
 			$param = $closure->params[$position] ?? null;
@@ -697,7 +705,7 @@ final class Composer
 					}
 
 					if ($created !== []) {
-						$state = $this->created($created, $frame, $state);
+						$state = $this->created($created, $frame, $state, true);
 					}
 
 					if ($access !== 0) {
@@ -2970,7 +2978,7 @@ final class Composer
 					$state = $state->withLocal($callerActivation, $argument, $state->local($activation, $parameter));
 				}
 
-				$state = $state->withoutActivation($activation);
+				$state = $this->capturedAtExit($frame, $state)->withoutActivation($activation);
 				if ($returned !== [] && $caller !== null && $call !== null) {
 					$state = $state->withLocal($caller->activation(), ValueId::result($call), $returned);
 				} elseif ($returned !== []) {
@@ -3068,57 +3076,67 @@ final class Composer
 	}
 
 	/**
-	 * A closure starts with what it captures from the frame it is written in and that frame's $this; one run after the
-	 * frame returned (an event handler) captures what any assignment of the frame's body may have left in a variable.
+	 * A closure starts with what it captures from the frame it is written in and that frame's $this. One created on the
+	 * path holds by value what the frame held where it was created, by reference what the frame's variable holds while
+	 * the frame runs, else what the frame left in it. One written in a frame the trace is not running (an event handler
+	 * appended elsewhere) holds by value what the writes reaching its creation may have left in the variable, by
+	 * reference what any write of the frame's body may leave.
 	 *
 	 * @param Closure|ArrowFunction $closure
+	 * @param string|null $id the callable value the path created; null for a closure the trace did not see created
 	 * @param list<PathState> $states
-	 * @param array<string, array<string, true>> $held
+	 * @param array<string, array<string, true>> $held what the variables of a frame the trace is not running hold
 	 * @return list<PathState>
 	 */
-	private function captured($closure, Frame $frame, Frame $enclosing, array $states, array $held = []): array
+	private function captured(
+		$closure,
+		?string $id,
+		Frame $frame,
+		Frame $enclosing,
+		array $states,
+		array $held = []
+	): array
 	{
 		$activation = $frame->activation();
 		$outer = $enclosing->activation();
 		$live = isset($this->live[$outer]);
-		$parameters = [];
-		foreach ($closure->params as $param) {
-			if ($param->var instanceof Variable && is_string($param->var->name)) {
-				$parameters[$param->var->name] = true;
-			}
-		}
-
+		$captures = self::captures($closure);
 		$bound = [];
 		foreach ($states as $state) {
-			$entering = $frame->isForeign()
-				? $state->withLocal(
+			$entering = $state;
+			if ($id !== null) {
+				foreach ($captures as $name => $byReference) {
+					$ids = $state->field($id, $byReference ? $name : Values::HELD . $name);
+					if ($byReference && $live) {
+						$ids += $state->local($outer, $name);
+					}
+
+					$entering = $entering->withLocal($activation, $name, $ids);
+				}
+
+				$bound[] = $frame->isForeign()
+					? $entering->withLocal($activation, ValueId::THIS, $state->field($id, self::BOUND))
+					: $entering;
+
+				continue;
+			}
+
+			if ($frame->isForeign()) {
+				$entering = $entering->withLocal(
 					$activation,
 					ValueId::THIS,
 					$held[ValueId::THIS] ?? $state->local($outer, ValueId::THIS),
-				)
-				: $state;
-			$locals = $live ? $state->locals($outer) : $held + $this->environment($enclosing, $state);
-			$id = ValueId::callable($enclosing->getFile(), $closure->getStartFilePos());
-			if ($state->local($outer, self::CREATED . $id) !== []) {
-				foreach (self::captures($closure) as $name => $byReference) {
-					if (!$byReference) {
-						$locals[$name] = $state->field($id, Values::HELD . $name);
-					}
-				}
+				);
 			}
 
-			if ($closure instanceof ArrowFunction) {
-				foreach ($locals as $name => $ids) {
-					if (!isset($parameters[$name]) && strncmp($name, "\0", 1) !== 0) {
-						$entering = $entering->withLocal($activation, $name, $ids);
-					}
-				}
-			} else {
-				foreach ($closure->uses as $use) {
-					if (is_string($use->var->name)) {
-						$entering = $entering->withLocal($activation, $use->var->name, $locals[$use->var->name] ?? []);
-					}
-				}
+			foreach ($captures as $name => $byReference) {
+				$entering = $entering->withLocal(
+					$activation,
+					$name,
+					$live
+						? $state->local($outer, $name)
+						: $held[$name] ?? $this->environment($enclosing, $closure, $name, $byReference, $state),
+				);
 			}
 
 			$bound[] = $entering;
@@ -3128,15 +3146,43 @@ final class Composer
 	}
 
 	/**
-	 * @return array<string, array<string, true>>
+	 * What a variable a closure captures may hold, of a frame the trace is not running: by value what the writes
+	 * reaching the closure's creation leave, by reference what any write of the body leaves.
+	 *
+	 * @param Closure|ArrowFunction $closure
+	 * @return array<string, true>
 	 */
-	private function environment(Frame $frame, PathState $state): array
+	private function environment(
+		Frame $frame,
+		$closure,
+		string $name,
+		bool $byReference,
+		PathState $state
+	): array
 	{
-		$activation = $frame->activation();
-		if (isset($this->environments[$activation])) {
-			return $this->environments[$activation];
+		[$joined, $writes] = $this->environments[$frame->activation()] ??= $this->writesOf($frame, $state);
+		$reaching = $byReference ? null : self::reachingCreation($frame, $closure, $name);
+		if ($reaching === null) {
+			return $joined[$name] ?? [];
 		}
 
+		$ids = [];
+		foreach ($writes as [$written, $variable, $assigned]) {
+			if ($written === $name && isset($reaching[$variable])) {
+				$ids += $assigned;
+			}
+		}
+
+		return $ids;
+	}
+
+	/**
+	 * @return array{array<string, array<string, true>>, list<array{string, int, array<string, true>}>} what each
+	 *     variable may hold after any assignment of the body, and each assignment with what it may assign
+	 */
+	private function writesOf(Frame $frame, PathState $state): array
+	{
+		$activation = $frame->activation();
 		$node = $frame->getNode();
 		$assigns = [];
 		foreach (BodyNodes::find(
@@ -3158,9 +3204,12 @@ final class Composer
 			}
 
 			$grew = false;
+			$writes = [];
 			foreach ($assigns as [$name, $assign]) {
 				$held = $environment[$name] ?? [];
-				$joined = $held + Values::of($assign, $frame, $probe, $this->hooks);
+				$assigned = Values::of($assign, $frame, $probe, $this->hooks);
+				$writes[] = [$name, spl_object_id($assign->var), $assigned];
+				$joined = $held + $assigned;
 				if (count($joined) !== count($held)) {
 					$environment[$name] = $joined;
 					$grew = true;
@@ -3168,7 +3217,36 @@ final class Composer
 			}
 		} while ($grew);
 
-		return $this->environments[$activation] = $environment;
+		return [$environment, $writes];
+	}
+
+	/**
+	 * The variables of the writes of a variable that may be the last before the closure is created.
+	 *
+	 * @param Closure|ArrowFunction $closure
+	 * @return array<int, true>|null by the written variable node's object id; null when other writes may reach too
+	 */
+	private static function reachingCreation(Frame $frame, $closure, string $name): ?array
+	{
+		$flow = VariableEffects::of($frame->getNode())->flow();
+		if ($flow->isOpen() || !$flow->knows($closure)) {
+			return null;
+		}
+
+		$reaching = $flow->reachingWrites($closure, $name);
+		if ($reaching->getPartial() !== []) {
+			return null;
+		}
+
+		$variables = [];
+		foreach ($reaching->getEffects() as $effect) {
+			$variable = $effect->getVariable();
+			if ($variable !== null) {
+				$variables[spl_object_id($variable)] = true;
+			}
+		}
+
+		return $variables;
 	}
 
 	/**

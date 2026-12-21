@@ -44,6 +44,7 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Type\TypeCombinator;
 use function array_key_first;
 use function array_slice;
+use function array_values;
 use function assert;
 use function count;
 use function in_array;
@@ -88,53 +89,91 @@ trait CallableComposition
 
 	/**
 	 * @param list<Expr> $created
+	 * @param bool $completing whether the statement creating them completes: a callable created before an assignment
+	 *     of its operands is not created again
 	 */
-	private function created(array $created, Frame $frame, PathState $state): PathState
+	private function created(array $created, Frame $frame, PathState $state, bool $completing = false): PathState
 	{
 		$activation = $frame->activation();
 		foreach ($created as $expr) {
 			$id = ValueId::callable($frame->getFile(), $expr->getStartFilePos());
 			if ($state->local($activation, self::CREATED . $id) !== []) {
+				if ($completing) {
+					$state = $state->withLocal($activation, self::CREATED . $id, []);
+				}
+
 				continue;
 			}
 
-			$this->callables[$id] = [$expr, $frame];
-			if ($this->readsTarget($this->creationTarget($expr, $frame, $state, null), $frame)) {
-				$state = $state->withField($id, Values::READABLE, [Values::READABLE => true]);
-			}
+			$state = $this->creating($expr, $id, $frame, $state);
+		}
 
-			if ($expr instanceof Closure || $expr instanceof ArrowFunction) {
-				foreach (self::captures($expr) as $name => $byReference) {
-					$state = $state->withField(
-						$id,
-						$byReference ? $name : Values::HELD . $name,
-						$state->local($activation, $name),
+		return $state;
+	}
+
+	/** A callable value created: what it captures by value and the object it is bound to are taken here. */
+	private function creating(Expr $expr, string $id, Frame $frame, PathState $state): PathState
+	{
+		$activation = $frame->activation();
+		$this->callables[$id] = [$expr, $frame];
+		if ($this->readsTarget($this->creationTarget($expr, $frame, $state, null), $frame)) {
+			$state = $state->withField($id, Values::READABLE, [Values::READABLE => true]);
+		}
+
+		if ($expr instanceof Closure || $expr instanceof ArrowFunction) {
+			foreach (self::captures($expr) as $name => $byReference) {
+				$state = $state->withField(
+					$id,
+					$byReference ? $name : Values::HELD . $name,
+					$state->local($activation, $name),
+				);
+				if ($byReference) {
+					$state = $state->withLocal(
+						$activation,
+						self::BY_REFERENCE,
+						$state->local($activation, self::BY_REFERENCE) + [$id => true],
 					);
 				}
+			}
 
-				if (!$expr->static && $frame->isForeign()) {
-					$state = $state->withField($id, self::BOUND, $state->local($activation, ValueId::THIS));
+			return !$expr->static && $frame->isForeign()
+				? $state->withField($id, self::BOUND, $state->local($activation, ValueId::THIS))
+				: $state;
+		}
+
+		$receiver = $expr instanceof MethodCall
+			? $expr->var
+			: ($expr instanceof Array_ ? (CallableCreation::methodArray($expr)[0] ?? null) : null);
+		if ($receiver === null || $receiver instanceof ClassConstFetch || self::isOwnReceiver($receiver, $frame)) {
+			return $state;
+		}
+
+		return $state->withField($id, self::BOUND, Values::of($receiver, $frame, $state, $this->hooks));
+	}
+
+	/**
+	 * What a frame leaving leaves in the variables the closures it created capture by reference is what they hold
+	 * when such a closure runs later.
+	 */
+	private function capturedAtExit(Frame $frame, PathState $state): PathState
+	{
+		$activation = $frame->activation();
+		foreach ($state->local($activation, self::BY_REFERENCE) as $id => $_) {
+			$closure = $this->callables[$id][0];
+			assert($closure instanceof Closure);
+			foreach (self::captures($closure) as $name => $byReference) {
+				if ($byReference) {
+					$state = $state->withField($id, $name, $state->local($activation, $name));
 				}
-
-				continue;
 			}
-
-			$receiver = $expr instanceof MethodCall
-				? $expr->var
-				: ($expr instanceof Array_ ? (CallableCreation::methodArray($expr)[0] ?? null) : null);
-			if ($receiver === null || $receiver instanceof ClassConstFetch || self::isOwnReceiver($receiver, $frame)) {
-				continue;
-			}
-
-			$state = $state->withField($id, self::BOUND, Values::of($receiver, $frame, $state, $this->hooks));
 		}
 
 		return $state;
 	}
 
 	/**
-	 * The closures of the call or statement an assignment of its operands completes in that PHP creates before it and
-	 * that capture by value a variable it writes, created where PHP creates them, before the write.
+	 * The closures of the calls and the statement an assignment completes in that PHP creates before it and that
+	 * capture by value the variable it writes, created where PHP creates them, before the write.
 	 *
 	 * @param list<IrNode> $program
 	 * @param list<PathState> $states
@@ -151,13 +190,10 @@ trait CallableComposition
 
 		$out = [];
 		foreach ($states as $state) {
-			$state = $this->created($created, $frame, $state);
 			foreach ($created as $expr) {
-				$state = $state->withLocal(
-					$frame->activation(),
-					self::CREATED . ValueId::callable($frame->getFile(), $expr->getStartFilePos()),
-					[self::CREATED => true],
-				);
+				$id = ValueId::callable($frame->getFile(), $expr->getStartFilePos());
+				$state = $this->creating($expr, $id, $frame, $state)
+					->withLocal($frame->activation(), self::CREATED . $id, [self::CREATED => true]);
 			}
 
 			$out[] = $state;
@@ -208,6 +244,7 @@ trait CallableComposition
 
 		$name = $assignment->var->name;
 		$start = $assignment->getStartFilePos();
+		$created = [];
 		foreach (array_slice($program, $index + 1) as $later) {
 			$completing = $later instanceof CallSite
 				? $later->getCall()
@@ -220,21 +257,22 @@ trait CallableComposition
 				continue;
 			}
 
-			$created = [];
 			foreach (CallableCreation::in([$completing]) as $expr) {
 				if (
 					($expr instanceof Closure || $expr instanceof ArrowFunction)
 					&& $expr->getEndFilePos() < $start
 					&& (self::captures($expr)[$name] ?? true) === false
 				) {
-					$created[] = $expr;
+					$created[spl_object_id($expr)] = $expr;
 				}
 			}
 
-			return $created;
+			if ($later instanceof Leaf) {
+				break;
+			}
 		}
 
-		return [];
+		return array_values($created);
 	}
 
 	/**
@@ -1235,30 +1273,8 @@ trait CallableComposition
 			null,
 			$creation->isForeign(),
 		);
-		$activation = $closureFrame->activation();
-		$outer = $creation->activation();
-		$live = isset($this->live[$outer]);
-		$entering = [];
-		if ($id === null) {
-			$entering = $this->captured($closure, $closureFrame, $creation, $states, $held);
-		} else {
-			foreach ($states as $state) {
-				foreach (self::captures($closure) as $name => $byReference) {
-					$ids = $state->field($id, $byReference ? $name : Values::HELD . $name);
-					if ($byReference && $live) {
-						$ids += $state->local($outer, $name);
-					}
-
-					$state = $state->withLocal($activation, $name, $ids);
-				}
-
-				if ($creation->isForeign()) {
-					$state = $state->withLocal($activation, ValueId::THIS, $state->field($id, self::BOUND));
-				}
-
-				$entering[] = $state;
-			}
-		}
+		$live = isset($this->live[$creation->activation()]);
+		$entering = $this->captured($closure, $id, $closureFrame, $creation, $states, $held);
 
 		if ($this->summaries->of($closure)->jumps() || !$this->withinEntries()) {
 			return Flow::of($this->unreadClosure($closureFrame, $entering));

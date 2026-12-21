@@ -80,6 +80,34 @@ final class CallableValues
 		$this->run(fn () => mark('arrow', $traced), $traced = null);
 	}
 
+	/**
+	 * @param list<int> $items
+	 */
+	public function capturedInEachIteration(array $items): void
+	{
+		$traced = null;
+		foreach ($items as $item) {
+			$this->run(function () use ($traced): void {
+				mark('iteration', $traced);
+			}, $traced = new Traced());
+		}
+	}
+
+	public function capturedBeforeALaterItem(): void
+	{
+		$traced = new Traced();
+		$pair = [function () use ($traced): void {
+			mark('item', $traced);
+		}, $this->kept($traced = null)];
+		$pair[0]();
+	}
+
+	public function appendedByReferenceInAFrameThatReturned(): void
+	{
+		$holder = $this->appendingByReference();
+		$holder->onChange();
+	}
+
 	public function immediatelyInvoked(): void
 	{
 		$traced = new Traced();
@@ -162,6 +190,23 @@ final class CallableValues
 		mark('compared');
 
 		return $a <=> $b;
+	}
+
+	private function appendingByReference(): EventHolder
+	{
+		$traced = null;
+		$holder = new EventHolder();
+		$holder->onChange[] = function () use (&$traced): void {
+			mark('byReference', $traced);
+		};
+		$traced = new Traced();
+
+		return $holder;
+	}
+
+	private function kept(?Traced $value): ?Traced
+	{
+		return $value;
 	}
 
 	private function run(callable $callback, ?Traced $unused): void
