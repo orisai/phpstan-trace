@@ -269,8 +269,6 @@ Work in the dependents for which the core's API is ready.
   `Finality` and `DeclaredClasses`.
 - **A call index of public members.** What: who calls a public method or writes a public property from outside the
   class's hierarchy. Why: the dependents read only the hierarchy. Where to start: the project-wide call index above.
-- **Trait visibility changes.** What: read `m as protected;` (a visibility change without an alias). Why: the method
-  keeps the trait's visibility in the index.
 - **The warm cost of the index in an open project.** What: cut the ~30 ms per warm run left of the 47 ms
   ([class-hierarchy.md](class-hierarchy.md#invalidation)): listing the scanned directories ~9 ms, hashing the files,
   reading their facts and assembling the index ~20 ms. Where to start: cache the assembled index under the inputs

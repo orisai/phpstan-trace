@@ -448,6 +448,31 @@ final class ClassHierarchyTest extends BaseTestCase
 		);
 	}
 
+	public function testATraitAdaptationChangesWhatTheClassDeclares(): void
+	{
+		$this->write(
+			'src/Adapted.php',
+			'abstract class Adapted {}'
+			. ' trait Hidden { protected function m() {} private static function s() {} abstract public function a(); }'
+			. ' class AdaptedChild extends Adapted { use Hidden, \\Vendor\\SomeTrait {'
+			. ' m as public; s as protected aliased; m as copy; a as final; Hidden::m as private kept; foreign as other; } }',
+		);
+
+		$child = $this->hierarchy()->answer('App\Adapted', false)->getSubclasses()[0];
+		self::assertSame(
+			[
+				'a' => ['a', 'public', true, true, false],
+				'aliased' => ['aliased', 'protected', false, false, true],
+				'copy' => ['copy', 'protected', false, false, false],
+				'kept' => ['kept', 'private', false, false, false],
+				'm' => ['m', 'public', false, false, false],
+				'other' => ['other', 'public', false, false, false],
+				's' => ['s', 'private', false, false, true],
+			],
+			$child['methods'],
+		);
+	}
+
 	public function testWhetherConstructingASubclassRunsTheConstructor(): void
 	{
 		$this->write('src/Built.php', 'class Built { public function __construct() {} }');

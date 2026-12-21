@@ -26,7 +26,7 @@ use function strlen;
 
 abstract class A extends BaseControl implements S, \Countable
 {
-	use \App\Traits\T1, T2 { T2::foo as protected bar; baz as qux; }
+	use \App\Traits\T1, T2 { T2::foo as protected bar; baz as qux; m as private; T1::n as final; }
 	public function __construct() { parent::__construct(); $f = function () use ($x) { return 1; }; }
 	final protected static function helper(): void
 	{
@@ -49,8 +49,11 @@ PHP);
 		self::assertSame('App\Base\Control', $a['parent']);
 		self::assertSame(['App\Contracts\Sender', 'Countable'], $a['supertypes']);
 		self::assertSame(['App\Traits\T1', 'App\Ui\T2'], $a['traits']);
-		self::assertSame(['bar', 'qux', '__construct', 'helper', 'count', 'ref', 'list'], array_keys($a['methods']));
-		self::assertSame(['bar', 'protected', false, false, false], $a['methods']['bar']);
+		self::assertSame(
+			[['foo', 'bar', 'protected', false], ['baz', 'qux', null, false], ['m', null, 'private', false], ['n', null, null, true]],
+			$a['adaptations'],
+		);
+		self::assertSame(['__construct', 'helper', 'count', 'ref', 'list'], array_keys($a['methods']));
 		self::assertSame(['helper', 'protected', true, false, true], $a['methods']['helper']);
 		self::assertSame(['count', 'public', false, true, false], $a['methods']['count']);
 		self::assertSame(['ref', 'private', false, false, false], $a['methods']['ref']);

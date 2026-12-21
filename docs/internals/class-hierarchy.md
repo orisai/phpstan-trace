@@ -17,8 +17,8 @@ OPEN (`LIBRARY`), read as written by the dependents, as a library's users may ex
 
 Per class-like (`Hierarchy\DeclarationScanner`, a token scan, no parser): the kind (class, interface, trait, enum), the
 name (null for an anonymous class), the parent, the interfaces (or the parents of an interface), the used traits, the
-declared methods (name, visibility, `final`, `abstract`, `static`; a trait method aliased by `as` counts under its new
-name), the declared constants (name, visibility, `final`), the properties its body may write and access (below), `final`, `abstract`, whether the declaration is conditional (inside a function, an `if` or any other block but a
+declared methods (name, visibility, `final`, `abstract`, `static`), the trait adaptations (`m as alias`,
+`T::m as protected alias`, `m as protected;`, `m as final;`), the declared constants (name, visibility, `final`), the properties its body may write and access (below), `final`, `abstract`, whether the declaration is conditional (inside a function, an `if` or any other block but a
 namespace), its line, and for a class with a constructor whether it calls `parent::__construct()`.
 
 Per file besides: the literal `class_alias('A', 'B')` / `class_alias(A::class, B::class)` pairs and the test doubles
@@ -42,7 +42,9 @@ tracked on the scope:
   `line`, `kind`, `abstract`, `parent`;
 - **what each declares**: an entry's `methods` (lowercase name => name, visibility, `final`, `abstract`, `static`) and
   `constants` (name => visibility, `final`), its known traits' included, `foreignTraits` the unknown ones (which may
-  declare anything); `getDeclaration()` is the class's own entry;
+  declare anything); an adaptation applies to a known trait's method: an alias is the method under the new name, both
+  keep its flags and take the visibility and `final` the adaptation states, and an alias of a method the index does not
+  know is a public method without flags; `getDeclaration()` is the class's own entry;
 - **constructors**: an entry's `runsConstructor`, whether constructing it runs the asked class's constructor: every
   constructor between calls `parent::__construct()` somewhere in its body (syntactically; a call under a condition
   counts as a call), an absent one inherits, a constructor from a trait (known or not) counts as skipping it;

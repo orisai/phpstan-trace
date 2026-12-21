@@ -90,7 +90,8 @@ use const T_XOR_EQUAL;
  *
  * @phpstan-type Method array{string, string, bool, bool, bool}
  * @phpstan-type Constant array{string, bool}
- * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, accesses: list<string>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
+ * @phpstan-type Adaptation array{string, string|null, string|null, bool}
+ * @phpstan-type ClassLike array{kind: string, name: string|null, parent: string|null, supertypes: list<string>, traits: list<string>, adaptations: list<Adaptation>, methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, accesses: list<string>, final: bool, abstract: bool, conditional: bool, line: int, constructor: bool|null}
  * @phpstan-type Facts array{classes: list<ClassLike>, aliases: list<array{string, string}>, doubles: list<array{string, string, int}>, unknownDoubles: list<array{string, int}>}
  *
  * @internal
@@ -418,6 +419,7 @@ final class DeclarationScanner
 			'parent' => $parent,
 			'supertypes' => $supertypes,
 			'traits' => [],
+			'adaptations' => [],
 			'methods' => [],
 			'constants' => [],
 			'writes' => $writes,
@@ -810,7 +812,7 @@ final class DeclarationScanner
 			return;
 		}
 
-		// The adaptations: `m as alias`, `T::m as protected alias`; an alias is a method the class declares.
+		// The adaptations: `m as alias`, `T::m as protected alias`, `m as protected`.
 		$end = $this->closing($j);
 		for ($k = $j + 1; $k < $end; $k++) {
 			$token = $this->tokens[$k];
@@ -818,25 +820,34 @@ final class DeclarationScanner
 				continue;
 			}
 
-			$visibility = 'public';
+			$method = $this->tokens[$this->last($k - 1, $j)] ?? null;
+			if (!is_array($method) || $method[0] !== T_STRING) {
+				continue;
+			}
+
+			$visibility = null;
+			$final = false;
 			$next = $this->skip($k + 1);
 			$nextToken = $this->tokens[$next] ?? null;
 			while (is_array($nextToken) && in_array($nextToken[0], [T_PUBLIC, T_PROTECTED, T_PRIVATE, T_FINAL], true)) {
-				if ($nextToken[0] === T_PROTECTED) {
-					$visibility = 'protected';
-				} elseif ($nextToken[0] === T_PRIVATE) {
-					$visibility = 'private';
+				if ($nextToken[0] === T_FINAL) {
+					$final = true;
+				} else {
+					$visibility = strtolower($nextToken[1]);
 				}
 
 				$next = $this->skip($next + 1);
 				$nextToken = $this->tokens[$next] ?? null;
 			}
 
-			if (is_array($nextToken) && $nextToken[0] === T_STRING) {
-				$entry = $this->classes[$class];
-				$entry['methods'][strtolower($nextToken[1])] = [$nextToken[1], $visibility, false, false, false];
-				$this->classes[$class] = $entry;
-			}
+			$entry = $this->classes[$class];
+			$entry['adaptations'][] = [
+				$method[1],
+				is_array($nextToken) && $nextToken[0] === T_STRING ? $nextToken[1] : null,
+				$visibility,
+				$final,
+			];
+			$this->classes[$class] = $entry;
 		}
 	}
 

@@ -370,6 +370,24 @@ final class ClassHierarchy
 			}
 		}
 
+		$fromTraits = $methods;
+		foreach ($class['adaptations'] as [$method, $alias, $visibility, $final]) {
+			$adapted = $fromTraits[strtolower($method)] ?? null;
+			if ($alias !== null) {
+				$methods[strtolower($alias)] = $adapted === null
+					? [$alias, $visibility ?? 'public', $final, false, false]
+					: [$alias, $visibility ?? $adapted[1], $final || $adapted[2], $adapted[3], $adapted[4]];
+			} elseif ($adapted !== null) {
+				$methods[strtolower($method)] = [
+					$adapted[0],
+					$visibility ?? $adapted[1],
+					$final || $adapted[2],
+					$adapted[3],
+					$adapted[4],
+				];
+			}
+		}
+
 		foreach ($class['methods'] as $method => $declaration) {
 			$methods[$method] = $declaration;
 		}
