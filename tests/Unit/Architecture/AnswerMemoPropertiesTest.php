@@ -260,6 +260,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			) + ['computations' => 'how many values each store computed, a debug count'],
 			'Support/ProjectInstalledVersions.php' => ['instances' => self::INPUT_ONLY],
 			'Support/QuestionMemo.php' => ['entries' => self::BOOKKEEPING],
+			'Support/RecordedDependencies.php' => ['analysedFiles' => self::INPUT_ONLY],
 			'Support/SpawnedRunner.php' => ['workerFailures' => 'the failures of the spawned workers of one build'],
 			'Support/TestCode.php' => array_fill_keys(['paths', 'tests'], self::INPUT_ONLY),
 			'Support/TokenFactsStore.php' => array_fill_keys(['computed', 'memo'], self::INPUT_ONLY),

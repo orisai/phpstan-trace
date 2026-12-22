@@ -33,6 +33,11 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 		);
 	}
 
+	public function testTheTraitsOfAWalkedClassAreRecorded(): void
+	{
+		self::assertArrayHasKey(__DIR__ . '/Recorded/Makes.php', $this->walkOf(__DIR__ . '/Recorded/Lib.php')['files']);
+	}
+
 	public function testARecordIsCurrentWhileItsFilesAndPackagesAreAsRecorded(): void
 	{
 		$file = TempDirectory::path('recorded-dependencies') . '/Lib.php';
