@@ -104,7 +104,9 @@ default the root package's `autoload-dev` paths.
 - **What the configuration gives the inference is read once** (`Support\InferenceInputs`), for the salt above and for a
   dependent's narrower one (orisai/phpstan-spaghetti salts by the packages registering extensions, not by every installed
   package). A configuration file of only `includes`, `parameters` and `parametersSchema`, such as a baseline, declares
-  nothing else and adds nothing.
+  nothing else and adds nothing. Another NEON file counts by its lines outside those sections, comments aside, and
+  is parsed only where its lines do not tell the sections: parsing every file of an analysis costs more than the rest of
+  the salt.
 - **A kept walk is valid while what it reflected is** (`Support\RecordedDependencies`): the files and packages PHPStan's
   own result cache would track for the walked file, by content hash and version.
 

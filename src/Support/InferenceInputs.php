@@ -13,6 +13,7 @@ use function array_slice;
 use function count;
 use function file_get_contents;
 use function get_class;
+use function in_array;
 use function is_array;
 use function is_file;
 use function is_int;
@@ -21,13 +22,19 @@ use function is_string;
 use function ksort;
 use function pathinfo;
 use function preg_match;
+use function preg_replace;
+use function preg_split;
 use function rtrim;
 use function serialize;
 use function sha1;
 use function sha1_file;
+use function str_replace;
+use function strlen;
 use function strncmp;
+use function strpos;
 use function strtolower;
 use const PATHINFO_EXTENSION;
+use const PREG_SPLIT_NO_EMPTY;
 use const SORT_STRING;
 
 /**
@@ -290,8 +297,14 @@ final class InferenceInputs
 		try {
 			$extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 			if ($extension === 'neon') {
-				if (preg_match(self::OTHER_SECTION_LINE, rtrim((string) file_get_contents($file))) === 0) {
+				$text = rtrim((string) file_get_contents($file));
+				if (preg_match(self::OTHER_SECTION_LINE, $text) === 0) {
 					return null;
+				}
+
+				$lines = self::definingLines($text);
+				if ($lines !== null) {
+					return sha1($lines);
 				}
 
 				$content = (new NeonAdapter([]))->load($file);
@@ -313,6 +326,41 @@ final class InferenceInputs
 		}
 
 		return $content === [] ? null : sha1(serialize($content));
+	}
+
+	/**
+	 * The lines of a NEON text outside the sections read from the container, without empty and comment lines.
+	 *
+	 * @return string|null null when the lines do not tell the sections: a multi-line string, an open bracket
+	 */
+	private static function definingLines(string $text): ?string
+	{
+		if (strpos($text, "'''") !== false || strpos($text, '"""') !== false) {
+			return null;
+		}
+
+		$kept = '';
+		$lines = (string) preg_replace('~^[ \t]*(?:#.*)?\R~m', '', $text . "\n");
+		foreach ((array) preg_split('~^(?=[^ \t])~m', $lines, -1, PREG_SPLIT_NO_EMPTY) as $section) {
+			$section = (string) $section;
+			if (preg_match('~^(\w+):(?:\s|$)~', $section, $match) !== 1) {
+				return null;
+			}
+
+			if (in_array($match[1], self::CONTAINER_SECTIONS, true)) {
+				continue;
+			}
+
+			$opened = strlen(str_replace(['(', '[', '{'], '', $section));
+			$closed = strlen(str_replace([')', ']', '}'], '', $section));
+			if ($opened !== $closed) {
+				return null;
+			}
+
+			$kept .= $section;
+		}
+
+		return $kept;
 	}
 
 	/**
