@@ -12,7 +12,7 @@ use const PREG_SET_ORDER;
 
 /**
  * The table of supported versions in the internal docs: each row is a package line with its lowest supported and
- * newest checked release and the day of that check.
+ * newest checked release.
  */
 final class SupportedVersionsTable
 {
@@ -20,14 +20,14 @@ final class SupportedVersionsTable
 	public const DOC = 'docs/internals/supported-versions.md';
 
 	/**
-	 * @return array<string, list<array{line: string, lowest: string, newest: string, day: string}>> the lines of each package,
+	 * @return array<string, list<array{line: string, lowest: string, newest: string}>> the lines of each package,
 	 *         lowest first
 	 */
 	public static function rows(): array
 	{
 		preg_match_all(
 			'~^\| `(?<package>[a-z0-9_.-]+/[a-z0-9_.-]+)` +\| (?<line>\d+\.\d+) +\| (?<lowest>\d+\.\d+\.\d+) +\|'
-			. ' (?<newest>\d+\.\d+\.\d+) +\| (?<day>\d{4}-\d{2}-\d{2}) +\|$~m',
+			. ' (?<newest>\d+\.\d+\.\d+) +\|$~m',
 			(string) file_get_contents(self::root() . '/' . self::DOC),
 			$matches,
 			PREG_SET_ORDER,
@@ -39,7 +39,6 @@ final class SupportedVersionsTable
 				'line' => $match['line'],
 				'lowest' => $match['lowest'],
 				'newest' => $match['newest'],
-				'day' => $match['day'],
 			];
 		}
 
