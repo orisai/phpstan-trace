@@ -117,13 +117,16 @@ final class HierarchyFactsStore
 		return $this->tokenisedFiles;
 	}
 
+	/** Writes what was computed and lets go of the facts, which the index built from them holds; a later read loads them. */
 	public function flush(): void
 	{
+		$stored = $this->stored;
+		$this->stored = null;
 		if ($this->computed === [] || $this->directory === null) {
 			return;
 		}
 
-		$entries = $this->stored ?? $this->read();
+		$entries = $stored ?? $this->read();
 		foreach ($this->computed as $file => $entry) {
 			$entries[$file] = $entry;
 		}
@@ -135,7 +138,6 @@ final class HierarchyFactsStore
 			}
 		}
 
-		$this->stored = $entries;
 		if (!is_dir($this->directory) && !@mkdir($this->directory, 0777, true) && !is_dir($this->directory)) {
 			return; // @codeCoverageIgnore IO: the store directory cannot be created
 		}
