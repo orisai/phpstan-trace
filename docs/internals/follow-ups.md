@@ -36,9 +36,12 @@ orisai/phpstan-spaghetti).
 - **The core combines conditions.** What: `TraceHooks::condition()` is asked only for domain atoms; the core combines
   `!`/`&&`/`||` and PHP's comparisons (loose `==`, non-strict `in_array()`) through `AssumedOutcomes` and skips the arm
   the scope tier proves dead. Why: a domain still decides whole conditions. Where to start: `Composer::branch()`.
-- **One definition of a write in the composer.** What: `Compose\Values::assigned()` decides locals from the facts'
-  `effectsAt()`. Why: it still reads `Ir\Leaf::getAssignments()`. Where to start: rewrite on the facts,
-  byte-identical first.
+- **One definition of a write in the composer.** What: `Compose\Values::assigned()` takes the assignments of a statement
+  from `Ir\Leaf::getAssignments()`, a walk of its own beside the facts. Why: `LeafAssignmentsTest` holds both to the same
+  variable assignments in the same order, but nothing makes them one. Where to start: the leaf of a condition or a loop's
+  header is no statement `effectsIn()` knows, and the synthesized body of a short property hook has no positions to
+  find its assignments by, so the facts need them listed per leaf; the composer reads the facts of a body only where it
+  needs them, and building them for every traced body costs about three times the walk.
 - **A closure's creation in evaluation order.** What: an IR node creating the closure where PHP evaluates it, so a
   by-value capture never needs `CallableComposition::capturingBefore()`. Why: a closure is created at its call or its
   statement, and before an assignment only when both are in one flat program, so
