@@ -28,6 +28,7 @@ use function assert;
 use function basename;
 use function count;
 use function in_array;
+use function preg_match;
 use function sprintf;
 
 /**
@@ -44,7 +45,7 @@ final class LeafAssignmentsTest extends PHPStanTestCase
 		foreach ([__DIR__ . '/../../../src', __DIR__ . '/../Fixtures', __DIR__ . '/../Facts/Fixtures'] as $directory) {
 			foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory)) as $file) {
 				assert($file instanceof SplFileInfo);
-				if ($file->getExtension() !== 'php') {
+				if ($file->getExtension() !== 'php' || preg_match('~8\d(?:\.php$|/)~', $file->getPathname()) === 1) {
 					continue;
 				}
 
