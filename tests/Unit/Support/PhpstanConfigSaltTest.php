@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
+use OriPhpstan\Trace\Support\InferenceInputs;
 use OriPhpstan\Trace\Support\PhpstanConfigSalt;
 use OriPhpstan\Trace\Support\RuntimeOnlySymbols;
 use OriPhpstan\Trace\Support\TokenFactsStore;
@@ -11,6 +12,7 @@ use PHPStan\Reflection\BetterReflection\SourceStubber\ExtensionVersionProvider;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
+use Tests\OriPhpstan\Trace\Unit\Support\Salted\SaltedExtension;
 use function dirname;
 use function function_exists;
 
@@ -93,6 +95,34 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 		}
 	}
 
+	public function testAnExtensionOfEveryKindTheInferenceAsksIsPartOfTheSalt(): void
+	{
+		$base = $this->salt([]);
+		foreach (InferenceInputs::EXTENSION_TAGS as $tag) {
+			self::assertNotSame($base, $this->salt([], [], [], [$tag => [new SaltedExtension()]]), $tag);
+		}
+	}
+
+	public function testTheServicesOfAConfigurationFileArePartOfTheSaltAndItsParametersAreNot(): void
+	{
+		$dir = TempDirectory::path('phpstan-config-salt-files');
+		$write = function (string $contents) use ($dir): string {
+			FileSystem::write($dir . '/project.neon', $contents);
+
+			return $this->salt([], [], [], [], [$dir . '/project.neon']);
+		};
+
+		try {
+			$base = $this->salt([]);
+			self::assertSame($base, $write("parameters:\n\tignoreErrors:\n\t\t- '#^One$#'\n"));
+			$one = $write("services:\n\t-\n\t\tclass: Extension\n\t\targuments: [one]\n");
+			self::assertNotSame($base, $one);
+			self::assertNotSame($one, $write("services:\n\t-\n\t\tclass: Extension\n\t\targuments: [two]\n"));
+		} finally {
+			FileSystem::delete($dir);
+		}
+	}
+
 	public function testTheRunningPhpLacksStubsOnlyForFewSymbols(): void
 	{
 		$names = (new RuntimeOnlySymbols())->names();
@@ -109,16 +139,26 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 	 * @param array<string, mixed> $parameters
 	 * @param list<string> $paths
 	 * @param list<string> $runtimeOnlySymbols
+	 * @param array<string, list<object>> $services by tag
+	 * @param list<string> $configFiles
 	 */
-	private function salt(array $parameters, array $paths = [], array $runtimeOnlySymbols = []): string
+	private function salt(
+		array $parameters,
+		array $paths = [],
+		array $runtimeOnlySymbols = [],
+		array $services = [],
+		array $configFiles = []
+	): string
 	{
 		$parameters['parametersNotInvalidatingCache'] = [['parameters', 'custom', 'editor'], ['parameters', 'top']];
 		$container = $this->createStub(Container::class);
 		$container->method('getParameters')->willReturn($parameters);
 		$container->method('getParameter')->willReturnCallback(
-			static fn (string $name): array => $name === 'paths' ? $paths : [],
+			static fn (string $name): array => ['paths' => $paths, 'allConfigFiles' => $configFiles][$name] ?? [],
 		);
-		$container->method('getServicesByTag')->willReturn([]);
+		$container->method('getServicesByTag')->willReturnCallback(
+			static fn (string $tag): array => $services[$tag] ?? [],
+		);
 		$container->method('getByType')->willReturnMap([
 			[PhpVersion::class, self::getContainer()->getByType(PhpVersion::class)],
 			// @phpstan-ignore phpstanApi.classConstant, phpstanApi.classConstant (the salt reads it)

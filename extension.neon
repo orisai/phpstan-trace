@@ -146,6 +146,17 @@ services:
 			- phpstan.resultCacheMetaExtension
 		autowired: false
 
+	# What the configuration gives PHPStan's inference (InferenceInputs), read once per process for every salt.
+	orisai.trace.inferenceInputs:
+		class: OriPhpstan\Trace\Support\InferenceInputs
+		arguments:
+			packages: @orisai.trace.installedPackages
+		autowired: false
+
+	orisai.trace.installedPackages:
+		class: OriPhpstan\Trace\Support\InstalledPackages
+		autowired: false
+
 	# What PHPStan's result-cache metadata holds about the configuration types depend on (PhpstanConfigSalt).
 	orisai.trace.phpstanConfigSalt:
 		class: OriPhpstan\Trace\Support\PhpstanConfigSalt
@@ -154,6 +165,7 @@ services:
 			saltDigests:
 				- @orisai.trace.includeResolvers::digest()
 			tokenFacts: @orisai.trace.tokenFacts
+			inputs: @orisai.trace.inferenceInputs
 		autowired: false
 
 	# The content hash of each file a kept answer depends on, read once per run (FileHashes).

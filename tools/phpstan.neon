@@ -48,3 +48,14 @@ parameters:
 		-
 			identifiers: [phpstanApi.constructor, phpstanApi.method]
 			path: ../src/Facts/NodeScopeWalk.php
+		# What a kept walk depended on is what PHPStan's own result cache resolves for an analysed file.
+		-
+			identifier: phpstanApi.method
+			path: ../src/Support/RecordedDependencies.php
+		-
+			identifiers: [phpstanApi.classConstant, phpstanApi.method]
+			path: ../tests/Unit/Support/RecordedDependenciesTest.php
+		# A configuration file is read as PHPStan reads it (InferenceInputs).
+		-
+			identifiers: [phpstanApi.constructor, phpstanApi.method]
+			path: ../src/Support/InferenceInputs.php

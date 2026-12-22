@@ -23,6 +23,9 @@ These are not `@api`; on a new PHPStan version check each still exists with the 
   `pushExpressionResultStorage()` and `popExpressionResultStorage()`; `ExpressionResultStorage`;
   `DependencyResolver::resolveFileDependencies()` and its `ResolvedDependencies` (`getClassReflections()`,
   `getFileDependencies()`, `getUsedTraitFileDependencies()`);
+- in `Support\RecordedDependencies`: `DependencyResolver::resolveFileDependencies()` and its `ResolvedDependencies`
+  (`getFileDependencies()`, `getUsedTraitFileDependencies()`, `getPackageDependencies()`);
+- `NeonAdapter` (`Support\InferenceInputs`);
 - `BootstrapFilesRunner::mergeNewAutoloadFunctions()`;
 - `PathRoutingParser`;
 - `CpuCoreCounter`;

@@ -280,11 +280,10 @@ Work in the dependents for which the core's API is ready.
 
 ## Deduplication with the dependents
 
-- **One runner, salt and store.** What: the core's `ForkedRunner`, `PhpstanConfigSalt` and validated store replace
-  phpstan-spaghetti's `Summary\WalkRunner`, `SummarySalt` and `WalkDependencies` and phpstan-nette's three stores. Why:
-  `WalkRunner` has the same design (a queue, results through files, a redo in the main process, OPcache off, SIGKILL).
-  Where to start: each in its own commit with its package's invalidation tests (phpstan-spaghetti's
-  `SummaryInvalidationTest`, phpstan-nette's spawn tests).
+- **One validated store.** What: phpstan-nette's three stores validate their entries through the core's
+  `Support\RecordedDependencies` and salt them through `Support\InferenceInputs`, as phpstan-spaghetti's walks do. Why:
+  one definition of when a kept answer is current; it saves no measurable time. Where to start: each store in its own
+  commit with phpstan-nette's spawn tests.
 
 ## Per-process reuse of traces
 

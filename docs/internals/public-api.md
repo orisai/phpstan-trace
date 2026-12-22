@@ -68,6 +68,10 @@ Why each is public where it is not obvious; the signatures are the code's, the s
 - `Model\FileBodyModels`, `Model\ModelVocabulary`, `Parse\*`, `VendorBoundary`: services and user-facing names.
 - The whole of `Support` (`OpenQuestions`, `QuestionMemo`, `ForkedRunner`, the salts, stores and file readers the
   dependents share) but its classes marked `@internal`.
+- `Support\InferenceInputs` (`parameters()`, `files()`, `definitions()`, `extensions()`, `classFiles()`,
+  `classesTagged()`), `Support\RecordedDependencies` (`resolve()`, `unchanged()`, `union()`, `reset()`) and
+  `Support\InstalledPackages`: what a dependent's salt and kept walks depend on; services
+  `orisai.trace.inferenceInputs` and `orisai.trace.installedPackages`.
 - `Support\SpawnedRunner`, `Support\SpawnedJob`: `ForkedRunner`'s sibling where the process cannot fork, subprocesses
   booting the configuration that run a job service of the dependent's (phpstan-nette's `PreAnalysisFactsJob`,
   [architecture.md](architecture.md#spawned-workers)). `SpawnedJobs`, their entry point, `SpawnedContainer`, the main

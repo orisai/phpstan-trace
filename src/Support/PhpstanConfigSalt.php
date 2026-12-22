@@ -9,20 +9,15 @@ use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\BetterReflection\SourceStubber\ExtensionVersionProvider;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-use ReflectionClass;
 use SplFileInfo;
-use Throwable;
 use function array_key_exists;
 use function array_shift;
-use function array_slice;
 use function array_unique;
 use function array_values;
 use function assert;
-use function count;
 use function is_array;
 use function is_dir;
 use function is_file;
-use function is_int;
 use function is_string;
 use function ksort;
 use function realpath;
@@ -30,7 +25,6 @@ use function serialize;
 use function sha1;
 use function sha1_file;
 use function sort;
-use function strncmp;
 use function strrpos;
 use function substr;
 use const PHP_VERSION_ID;
@@ -44,48 +38,10 @@ use const SORT_STRING;
 final class PhpstanConfigSalt
 {
 
-	private const RUN_PARAMETERS = [
-		'analysedPaths',
-		'analysedPathsFromConfig',
-		'additionalConfigFiles',
-		'allConfigFiles',
-		'cliAutoloadFile',
-		'currentWorkingDirectory',
-		'debugMode',
-		'env',
-		'generateBaselineFile',
-		'productionMode',
-		'rootDir',
-		'singleReflectionFile',
-		'singleReflectionInsteadOfFile',
-		'tmpDir',
-		'resultCachePath',
-		'tempDir',
-	];
-
-	private const FILE_PARAMETERS = ['bootstrapFiles', 'stubFiles', 'scanFiles'];
-
 	/** Sets of paths: a respelling of the same set (order, duplicates, a symlink) is the same configuration. */
 	private const PATH_SET_PARAMETERS = [
 		['paths'],
 		['orisai', 'trace', 'testPaths'],
-	];
-
-	private const EXTENSION_TAGS = [
-		'phpstan.broker.dynamicMethodReturnTypeExtension',
-		'phpstan.broker.dynamicStaticMethodReturnTypeExtension',
-		'phpstan.broker.dynamicFunctionReturnTypeExtension',
-		'phpstan.broker.operatorTypeSpecifyingExtension',
-		'phpstan.broker.unaryOperatorTypeSpecifyingExtension',
-		'phpstan.broker.expressionTypeResolverExtension',
-		'phpstan.broker.propertiesClassReflectionExtension',
-		'phpstan.broker.methodsClassReflectionExtension',
-		'phpstan.broker.allowedSubTypesClassReflectionExtension',
-		'phpstan.typeSpecifier.functionTypeSpecifyingExtension',
-		'phpstan.typeSpecifier.methodTypeSpecifyingExtension',
-		'phpstan.typeSpecifier.staticMethodTypeSpecifyingExtension',
-		'phpstan.phpDoc.typeNodeResolverExtension',
-		'phpstan.stubFilesExtension',
 	];
 
 	private Container $container;
@@ -102,6 +58,8 @@ final class PhpstanConfigSalt
 
 	private RuntimeOnlySymbols $runtimeOnlySymbols;
 
+	private InferenceInputs $inputs;
+
 	/**
 	 * @param list<string> $saltFiles files outside the configuration types depend on (the models of traced bodies)
 	 * @param list<string> $saltDigests digests of other inputs outside the configuration (the include resolvers)
@@ -111,7 +69,8 @@ final class PhpstanConfigSalt
 		array $saltFiles = [],
 		array $saltDigests = [],
 		?TokenFactsStore $tokenFacts = null,
-		?RuntimeOnlySymbols $runtimeOnlySymbols = null
+		?RuntimeOnlySymbols $runtimeOnlySymbols = null,
+		?InferenceInputs $inputs = null
 	)
 	{
 		$this->container = $container;
@@ -119,6 +78,7 @@ final class PhpstanConfigSalt
 		$this->saltDigests = $saltDigests;
 		$this->tokenFacts = $tokenFacts ?? new TokenFactsStore();
 		$this->runtimeOnlySymbols = $runtimeOnlySymbols ?? new RuntimeOnlySymbols();
+		$this->inputs = $inputs ?? new InferenceInputs($container);
 	}
 
 	public function get(): string
@@ -131,37 +91,10 @@ final class PhpstanConfigSalt
 	 */
 	private function components(): array
 	{
-		$parameters = $this->container->getParameters();
-		foreach (self::RUN_PARAMETERS as $name) {
-			unset($parameters[$name]);
-		}
-
-		$notInvalidating = $parameters['parametersNotInvalidatingCache'] ?? [];
-		if (is_array($notInvalidating)) {
-			foreach ($notInvalidating as $path) {
-				$path = is_array($path) ? $path : [$path];
-				if (count($path) >= 2 && $path[0] === 'parameters') {
-					self::without($parameters, array_slice($path, 1));
-				}
-			}
-		}
-
+		$parameters = $this->inputs->parameters();
 		foreach (self::PATH_SET_PARAMETERS as $path) {
 			self::normalisePaths($parameters, $path);
 		}
-
-		ksort($parameters, SORT_STRING);
-
-		$files = [];
-		foreach (self::FILE_PARAMETERS as $name) {
-			foreach ($this->container->getParameter($name) as $file) {
-				if (is_string($file)) {
-					$files[$file] = is_file($file) ? sha1_file($file) : null;
-				}
-			}
-		}
-
-		ksort($files, SORT_STRING);
 
 		return [
 			'php' => PHP_VERSION_ID,
@@ -171,8 +104,9 @@ final class PhpstanConfigSalt
 			'mentionedRuntimeOnlySymbols' => $this->mentionedRuntimeOnlySymbols(),
 			'parameters' => $parameters,
 			'installed' => self::installed(),
-			'files' => $files,
-			'extensionFiles' => $this->extensionFiles(),
+			'files' => $this->inputs->files(),
+			'definitions' => $this->inputs->definitions(),
+			'extensionFiles' => $this->inputs->extensions()['files'],
 			'saltFiles' => self::hashed($this->saltFiles),
 			'saltDigests' => $this->saltDigests,
 		];
@@ -275,24 +209,6 @@ final class PhpstanConfigSalt
 	}
 
 	/**
-	 * @param array<mixed> $parameters
-	 * @param array<mixed> $path
-	 */
-	private static function without(array &$parameters, array $path): void
-	{
-		$key = array_shift($path);
-		if ((!is_string($key) && !is_int($key)) || !array_key_exists($key, $parameters)) {
-			return;
-		}
-
-		if ($path === []) {
-			unset($parameters[$key]);
-		} elseif (is_array($parameters[$key])) {
-			self::without($parameters[$key], $path);
-		}
-	}
-
-	/**
 	 * @return list<array<string, mixed>>
 	 */
 	private static function installed(): array
@@ -310,37 +226,6 @@ final class PhpstanConfigSalt
 		}
 
 		return $installs;
-	}
-
-	/**
-	 * @return array<string, string|false>
-	 */
-	private function extensionFiles(): array
-	{
-		$files = [];
-		foreach (self::EXTENSION_TAGS as $tag) {
-			try {
-				$services = $this->container->getServicesByTag($tag);
-			} catch (Throwable $e) { // @codeCoverageIgnore PHPStan internals: a tagged service fails to build
-				continue; // @codeCoverageIgnore PHPStan internals: a tagged service fails to build
-			}
-
-			foreach ($services as $service) {
-				$class = new ReflectionClass($service);
-				do {
-					$file = $class->getFileName();
-					if ($file !== false && strncmp($file, 'phar://', 7) !== 0) {
-						$files[$file] ??= sha1_file($file);
-					}
-
-					$class = $class->getParentClass();
-				} while ($class !== false);
-			}
-		}
-
-		ksort($files, SORT_STRING);
-
-		return $files;
 	}
 
 }

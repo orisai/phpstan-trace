@@ -23,8 +23,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `Facts\ScopeWalks`), including PHPStan's purity and listed side effects as call defaults
 - The class hierarchy of the scanned code (`Hierarchy\ClassHierarchy`) and effective finality in closed projects
   (`Hierarchy\Finality`), tracked as per-class value dependencies
-- Support for the dependents' stores: configuration salt, file hashes, token facts, open questions, a forked runner and
-  a spawned one where the process cannot fork
+- Support for the dependents' stores: configuration salt and its inputs, recorded dependencies, file hashes, token facts,
+  open questions, a forked runner and a spawned one where the process cannot fork
 - Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `buildWorkers`, `countTestDoubles`; the project
   type is PHPStan's `projectType`
 

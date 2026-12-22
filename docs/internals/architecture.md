@@ -91,13 +91,22 @@ default the root package's `autoload-dev` paths.
 - **The configuration salt** (`Support\PhpstanConfigSalt`) hashes what PHPStan's own result-cache meta
   (`ResultCacheManager::getMeta()`) holds about the configuration types depend on: the PHPStan and PHP versions, the
   PHP version analysed for, the parameters minus `parametersNotInvalidatingCache`, the installed packages, the
-  bootstrap, stub and scanned files, and the files of the type extensions the configuration registers. It leaves out
+  bootstrap, stub and scanned files, the files of the extensions the inference asks (every tag of
+  `InferenceInputs::EXTENSION_TAGS`), and what the configuration files declare besides parameters (a changed argument
+  of a type extension's service). It leaves out
   what names one run (the analysed paths, the environment, the output level) and the meta extensions, the core's own
   pre-analysis build among them. Of the loaded PHP extensions it takes only what changes a reflection: the extension
   versions selecting PHPStan's stubs, and the symbols missing from the stubs that the configured paths mention
   (`Support\RuntimeOnlySymbols`, such as `spx_profiler_stop()`, unknown without the spx extension), so a profiler loaded
   for one run keeps the stores. The symbols are lowercased because a mention matches case-insensitively; where PHPStan's
   stubs map cannot be found, every internal symbol counts.
+
+- **What the configuration gives the inference is read once** (`Support\InferenceInputs`), for the salt above and for a
+  dependent's narrower one (orisai/phpstan-spaghetti salts by the packages registering extensions, not by every installed
+  package). A configuration file of only `includes`, `parameters` and `parametersSchema`, such as a baseline, declares
+  nothing else and adds nothing.
+- **A kept walk is valid while what it reflected is** (`Support\RecordedDependencies`): the files and packages PHPStan's
+  own result cache would track for the walked file, by content hash and version.
 
 ## PHPStan internals
 
