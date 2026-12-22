@@ -28,6 +28,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Rebinding;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\References;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\ScopeReach;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\SharedGlobalOutsideAScript;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\SharedVariables;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StatementOrder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StoredCallables;
 use function realpath;
@@ -191,6 +192,36 @@ final class SoundnessTest extends PHPStanTestCase
 				'methodOfALocal' => 'opaque:unresolved:?:N (maybe)',
 				'replaced' => 'replaced:T (maybe)',
 				'unsetAndCounted' => 'counted: (maybe), unset: (maybe)',
+			] as $method => $marks
+		) {
+			yield $method => [$method, $marks];
+		}
+	}
+
+	/**
+	 * @dataProvider provideVariablesClosuresShare
+	 */
+	public function testClosuresShareAVariableTheyCaptureByReference(string $method, string $marks): void
+	{
+		self::assertSame(['next' => $marks], $this->trace(SharedVariables::class, $method));
+	}
+
+	/**
+	 * @return iterable<string, array{string, string}>
+	 */
+	public static function provideVariablesClosuresShare(): iterable
+	{
+		foreach (
+			[
+				'runTwice' => 'between, last: (maybe), last:T (maybe)',
+				'writtenByAnother' => 'between, read:N (maybe), read:N,T (maybe)',
+				'writtenThroughAnAlias' => 'read:N,T (maybe)',
+				'writtenByANestedClosure' => 'after:N,T, before:N',
+				'readByANestedClosure' => 'nested:N,T (maybe)',
+				'writtenByANestedClosureOfAFrameThatReturned' => 'read:N,T (maybe)',
+				'writtenWhileTheFrameRuns' => 'alias:T, value:T',
+				'writtenByAnArgument' => 'alias:T, value:T',
+				'anotherVariable' => 'read:N (maybe)',
 			] as $method => $marks
 		) {
 			yield $method => [$method, $marks];

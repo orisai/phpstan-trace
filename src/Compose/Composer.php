@@ -646,7 +646,8 @@ final class Composer
 
 		$flow = $this->body($frame, $key, !$this->boundary->isFirstParty($frame->getStandingFile()), $states);
 		if ($enclosing !== null) {
-			$flow = self::capturedBack($closure, $frame, $enclosing, $flow);
+			$id = ValueId::callable($enclosing->getFile(), $closure->getStartFilePos());
+			$flow = $this->capturedBack($closure, $id, $frame, $enclosing, $flow);
 		}
 
 		return self::returning($this->leaving($flow, $frame, null, null), self::reasonFor($frame));
@@ -2983,7 +2984,6 @@ final class Composer
 	{
 		$activation = $frame->activation();
 		$written = $caller === null || $call === null ? [] : self::referencedArguments($frame);
-		$callerActivation = $caller === null ? '' : $caller->activation();
 		$out = new Flow();
 		foreach ($flow->buckets() as $bucket) {
 			foreach ($flow->states($bucket) as $state) {
@@ -2996,7 +2996,8 @@ final class Composer
 				}
 
 				foreach ($written as $parameter => $argument) {
-					$state = $state->withLocal($callerActivation, $argument, $state->local($activation, $parameter));
+					assert($caller !== null);
+					$state = $this->leftIn($caller, $argument, $state->local($activation, $parameter), $state);
 				}
 
 				$state = $this->capturedAtExit($frame, $state)->withoutActivation($activation);
@@ -3125,11 +3126,9 @@ final class Composer
 			$entering = $state;
 			if ($id !== null) {
 				foreach ($captures as $name => $byReference) {
-					$ids = $state->field($id, $byReference ? $name : Values::HELD . $name);
-					if ($byReference && $live) {
-						$ids += $state->local($outer, $name);
-					}
-
+					$ids = $byReference
+						? $this->sharedHeld($id, $name, $state)
+						: $state->field($id, Values::HELD . $name);
 					$entering = $entering->withLocal($activation, $name, $ids);
 				}
 
@@ -3215,46 +3214,6 @@ final class Composer
 		}
 
 		return $known[1]->takenBy($callable, $name, $byReference);
-	}
-
-	/**
-	 * What a closure assigns to a variable it captures by reference is what the enclosing frame's variable holds after.
-	 *
-	 * @param Closure|ArrowFunction $closure
-	 */
-	private static function capturedBack($closure, Frame $frame, Frame $enclosing, Flow $flow): Flow
-	{
-		if (!$closure instanceof Closure) {
-			return $flow;
-		}
-
-		$byReference = [];
-		foreach ($closure->uses as $use) {
-			if ($use->byRef && is_string($use->var->name)) {
-				$byReference[] = $use->var->name;
-			}
-		}
-
-		if ($byReference === []) {
-			return $flow;
-		}
-
-		$out = new Flow();
-		foreach ($flow->buckets() as $bucket) {
-			foreach ($flow->states($bucket) as $state) {
-				foreach ($byReference as $name) {
-					$state = $state->withLocal(
-						$enclosing->activation(),
-						$name,
-						$state->local($frame->activation(), $name),
-					);
-				}
-
-				$out->add($bucket, $state, '');
-			}
-		}
-
-		return $out;
 	}
 
 	/**

@@ -28,10 +28,13 @@ use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\Static_;
 use PhpParser\Node\Stmt\Unset_;
 use PHPStan\Reflection\ReflectionProvider;
+use function array_diff_key;
 use function array_key_first;
 use function count;
 use function is_string;
 use function strncmp;
+use function strrpos;
+use function substr;
 
 /**
  * The objects an expression may evaluate to on a path, read off the locals of the body and the fields the trace keeps;
@@ -53,6 +56,12 @@ final class Values
 	 * (ONCE, MANY), whether code the trace does not read was handed it (ESCAPED).
 	 */
 	public const OBJECTS = "\0objects";
+
+	/**
+	 * The variables the closures of a frame that returned share by reference (`sharing()`), under a heap entry no object
+	 * has.
+	 */
+	private const SHARED = "\0shared";
 
 	private const ONCE = 'once';
 
@@ -700,15 +709,70 @@ final class Values
 		return $ids;
 	}
 
+	/**
+	 * The names of the variable a local is, on some path at least: itself and those a reference binds with it.
+	 *
+	 * @return array<string, true>
+	 */
+	public static function namesOf(string $name, string $activation, PathState $state): array
+	{
+		$names = $state->local($activation, self::REFERENCE . $name);
+		unset($names[self::UNTRACKED]);
+
+		return $names + [$name => true];
+	}
+
+	/** A variable a closure captures by reference, named by the closure and its name there. */
+	public static function capture(string $closure, string $name): string
+	{
+		return $closure . "\0" . $name;
+	}
+
+	/**
+	 * The path with captures known to be one variable, which outlives the frame that created it.
+	 *
+	 * @param array<string, true> $captures
+	 */
+	public static function sharing(array $captures, PathState $state): PathState
+	{
+		foreach ($captures as $capture => $_) {
+			$state = $state->withField(self::SHARED, $capture, $captures);
+		}
+
+		return $state;
+	}
+
+	/**
+	 * The captures one variable with the given one, itself included, through every frame that returned.
+	 *
+	 * @return array<string, array{string, string}> the closure and the name there
+	 */
+	public static function sharedWith(string $closure, string $name, PathState $state): array
+	{
+		$shared = [];
+		$queue = [self::capture($closure, $name) => true];
+		while ($queue !== []) {
+			$capture = array_key_first($queue);
+			unset($queue[$capture]);
+			$end = (int) strrpos($capture, "\0");
+			$shared[$capture] = [substr($capture, 0, $end), substr($capture, $end + 1)];
+			$queue += array_diff_key($state->field(self::SHARED, $capture), $shared);
+		}
+
+		return $shared;
+	}
+
 	private static function isEscaped(string $object, PathState $state): bool
 	{
 		return isset($state->field(self::OBJECTS, $object)[self::ESCAPED]);
 	}
 
 	/**
+	 * What a local holds from here on, and every name a reference binds with it.
+	 *
 	 * @param array<string, true> $ids
 	 */
-	private static function toLocal(
+	public static function toLocal(
 		string $name,
 		array $ids,
 		Frame $frame,

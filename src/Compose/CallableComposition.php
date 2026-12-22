@@ -151,23 +151,134 @@ trait CallableComposition
 	}
 
 	/**
-	 * What a frame leaving leaves in the variables the closures it created capture by reference is what they hold
-	 * when such a closure runs later.
+	 * What a frame leaving leaves in the variables the closures it created capture by reference is what they hold when
+	 * such a closure runs later. Those closures share the variable from there on, with the leaving frame's own closure
+	 * where that captured it by reference too.
 	 */
 	private function capturedAtExit(Frame $frame, PathState $state): PathState
 	{
 		$activation = $frame->activation();
-		foreach ($state->local($activation, self::BY_REFERENCE) as $id => $_) {
-			$closure = $this->callables[$id][0];
-			assert($closure instanceof Closure);
-			foreach (self::captures($closure) as $name => $byReference) {
+		$closures = $state->local($activation, self::BY_REFERENCE);
+		if ($closures === []) {
+			return $state;
+		}
+
+		$captures = [];
+		$own = $frame->getNode();
+		if ($own instanceof Closure) {
+			$closures[ValueId::callable($frame->getFile(), $own->getStartFilePos())] = true;
+		}
+
+		foreach ($closures as $id => $_) {
+			$closure = $this->callables[$id][0] ?? null;
+			foreach ($closure instanceof Closure ? self::captures($closure) : [] as $name => $byReference) {
 				if ($byReference) {
+					$captures[$name][Values::capture($id, $name)] = true;
 					$state = $state->withField($id, $name, $state->local($activation, $name));
 				}
 			}
 		}
 
+		foreach ($captures as $name => $shared) {
+			foreach (Values::namesOf($name, $activation, $state) as $alias => $_) {
+				$shared += $captures[$alias] ?? [];
+			}
+
+			$state = count($shared) > 1 ? Values::sharing($shared, $state) : $state;
+		}
+
 		return $state;
+	}
+
+	/**
+	 * What a variable a closure captures by reference may hold when it runs: what the frames that returned left in it,
+	 * and what the frame holds in it that still runs.
+	 *
+	 * @return array<string, true>
+	 */
+	private function sharedHeld(string $id, string $name, PathState $state): array
+	{
+		$ids = [];
+		foreach (Values::sharedWith($id, $name, $state) as [$closure, $variable]) {
+			$ids += $state->field($closure, $variable);
+			$creation = $this->callables[$closure][1] ?? null;
+			if ($creation !== null && isset($this->live[$creation->activation()])) {
+				$ids += $state->local($creation->activation(), $variable);
+			}
+		}
+
+		return $ids;
+	}
+
+	/**
+	 * What a closure run assigned to the variables it captures by reference: what the frame creating it holds after,
+	 * when that runs, and what every closure sharing the variable may find once a frame returned.
+	 *
+	 * @param Closure|ArrowFunction $closure
+	 * @param string|null $id the callable value the path created
+	 */
+	private function capturedBack($closure, ?string $id, Frame $frame, Frame $creation, Flow $flow): Flow
+	{
+		$names = [];
+		foreach ($closure instanceof Closure ? self::captures($closure) : [] as $name => $byReference) {
+			if ($byReference) {
+				$names[] = $name;
+			}
+		}
+
+		$live = isset($this->live[$creation->activation()]);
+		if ($names === [] || ($id === null && !$live)) {
+			return $flow;
+		}
+
+		$out = new Flow();
+		foreach ($flow->buckets() as $bucket) {
+			foreach ($flow->states($bucket) as $state) {
+				foreach ($names as $name) {
+					$left = $state->local($frame->activation(), $name);
+					$shared = $id === null ? [] : Values::sharedWith($id, $name, $state);
+					$state = !$live || count($shared) > 1
+						? $this->sharedLeft($shared, $left, $state)
+						: $this->leftIn($creation, $name, $left, $state);
+				}
+
+				$out->add($bucket, $state, '');
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @param array<string, array{string, string}> $shared
+	 * @param array<string, true> $ids
+	 */
+	private function sharedLeft(array $shared, array $ids, PathState $state): PathState
+	{
+		foreach ($shared as [$closure, $name]) {
+			$state = $state->withField($closure, $name, $ids);
+			$creation = $this->callables[$closure][1] ?? null;
+			if ($creation !== null && isset($this->live[$creation->activation()])) {
+				$state = $this->leftIn(
+					$creation,
+					$name,
+					$state->local($creation->activation(), $name) + $ids,
+					$state,
+				);
+			}
+		}
+
+		return $state;
+	}
+
+	/**
+	 * @param array<string, true> $ids
+	 */
+	private function leftIn(Frame $frame, string $name, array $ids, PathState $state): PathState
+	{
+		return $state->local($frame->activation(), $name) === $ids
+			? $state
+			: Values::toLocal($name, $ids, $frame, $state, $this->hooks);
 	}
 
 	/**
@@ -1273,7 +1384,6 @@ trait CallableComposition
 			null,
 			$creation->isForeign(),
 		);
-		$live = isset($this->live[$creation->activation()]);
 		$entering = $this->captured($closure, $id, $closureFrame, $creation, $states, $held);
 
 		if ($this->summaries->of($closure)->jumps() || !$this->withinEntries()) {
@@ -1286,10 +1396,7 @@ trait CallableComposition
 			!$this->boundary->isFirstParty($creation->getFile()),
 			$this->bound($closureFrame, $frame, null, $entering),
 		);
-		if ($live) {
-			$flow = self::capturedBack($closure, $closureFrame, $creation, $flow);
-		}
-
+		$flow = $this->capturedBack($closure, $id, $closureFrame, $creation, $flow);
 		$out = self::returning($this->leaving($flow, $closureFrame, $frame, $call), self::reasonFor($closureFrame));
 
 		return $this->unbound($out, $call, $closure, $frame);

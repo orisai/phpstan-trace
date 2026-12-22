@@ -48,10 +48,6 @@ orisai/phpstan-spaghetti).
   may hold at any time. Why: `FrameWrites` reads the field on the path the callable runs on, so a callable created
   before `$this->box` was replaced takes the later object as certain. Where to start: `FrameWrites::value()`; an object
   of no known identity beside every field read opens each handler capturing a field, so measure the findings first.
-- **Writes of a closure run after its frame returned.** What: what a closure run once its creating frame returned
-  assigns to a variable it captures by reference reaches the closures sharing the variable (the callable value's
-  field). Why: `Composer::capturedBack()` writes back only into a running frame, so a second run of such a closure
-  misses the first run's write. Where to start: `CallableComposition::runClosure()`.
 - **The generic part of `TraceHooks::boundaryCall()` as a `CallEffect`.** What: the composer reads a domain's
   `CallEffects` for the receiver returned, a creation and the callables run or kept; `boundaryCall()` keeps the domain
   part. Why: each domain models the generic part itself.

@@ -306,7 +306,12 @@ hold what it captures by value and the object it is bound to when that is not th
 A method of the traced object runs as its own call would (`own`: entered, late-bound, its `never` and the model's
 effects applied); a method of another object runs on what the callable is bound to, followed when it is handed a
 traced value; a closure runs with what it captured where it was created, by reference with what the creating frame
-holds while that frame runs, and once it returned with what the frame left in the variable. A callable returned to a caller the trace does not read runs as an arm there and lets out
+holds while that frame runs, and once it returned with what the variable was left with by the frame and by every closure
+run since that shares it. The closures of a frame capturing one variable by reference (under any name a reference in the
+frame binds) share it once the frame returned (`Values::sharing()`), a closure created in another one with that one's
+capture too; a write adds to what each of them and a creating frame still running hold, as an earlier run may have been
+of another closure of the same place. A write a closure or a callee makes into a local of a running frame reaches every
+name a reference binds there. A callable returned to a caller the trace does not read runs as an arm there and lets out
 of sight only what the code holding it could change (above); one handed to a modelled call runs there as an arm, as it
 does at any call.
 
