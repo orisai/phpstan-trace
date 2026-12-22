@@ -195,6 +195,7 @@ final class SoundnessTest extends PHPStanTestCase
 				'assignedWhereNull' => 'assignedWhereNull:T (maybe)',
 				'foreachOfNestedItems' => 'foreachOfNestedItems:N,T (maybe)',
 				'foreachOfAProperty' => 'foreachOfAProperty:N (maybe)',
+				'foreachOfACall' => 'foreachOfACall:@unknown (maybe)',
 				'inAnArrowFunction' => 'inAnArrowFunction:T (maybe)',
 				'takenByReference' => 'takenByReference:@unknown (maybe)',
 				'variableVariable' => 'variableVariable:N,T (maybe)',

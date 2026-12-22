@@ -3,6 +3,7 @@
 namespace Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness;
 
 use RuntimeException;
+use function iterator_to_array;
 
 final class HandlerWrites
 {
@@ -201,6 +202,15 @@ final class HandlerWrites
 		foreach ($this->named as $value) {
 			$this->onChange[] = function () use ($value): void {
 				mark('foreachOfAProperty', $value);
+			};
+		}
+	}
+
+	public function foreachOfACall(): void
+	{
+		foreach (iterator_to_array($this->named) as $value) {
+			$this->onChange[] = function () use ($value): void {
+				mark('foreachOfACall', $value);
 			};
 		}
 	}

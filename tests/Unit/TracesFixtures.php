@@ -16,6 +16,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\Expr\MethodCall;
 use PhpParser\NodeFinder;
 use PHPStan\Parser\Parser;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Traced;
@@ -127,6 +128,7 @@ trait TracesFixtures
 			$node->stmts ?? [],
 			static fn (Node $candidate): bool => $candidate instanceof Closure
 				|| $candidate instanceof ArrowFunction
+				|| ($candidate instanceof MethodCall && $candidate->isFirstClassCallable())
 				|| ($candidate instanceof Array_ && CallableCreation::methodArray($candidate) !== null),
 		);
 		$callable = $callables[count($callables) - 1] ?? null;

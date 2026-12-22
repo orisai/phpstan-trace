@@ -3,6 +3,7 @@
 namespace Tests\OriPhpstan\Trace\Unit;
 
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\AppendedCallable;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\CloneWith;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\ConstantClosures;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness85\NeverReturning;
@@ -31,6 +32,14 @@ final class SoundnessPhp85Test extends PHPStanTestCase
 		self::assertSame(['next' => 'inClosure:T'], $this->trace(Pipes::class, 'pipedClosure'));
 		self::assertSame(['next' => 'recorded:T'], $this->trace(Pipes::class, 'pipedStatic'));
 		self::assertSame(['next' => 'chained:T, given:T'], $this->trace(Pipes::class, 'chained'));
+	}
+
+	public function testAFirstClassCallableOfAFrameTheTraceDoesNotRunTakesItsReceiver(): void
+	{
+		self::assertSame(
+			['next' => 'opaque:unresolved:?:N (maybe)'],
+			$this->traceHandlerOf(AppendedCallable::class, 'methodOfALocal'),
+		);
 	}
 
 	/** A call declared `never` exits (no catch, no finally block) or throws (a `never` return type needs PHP 8.1). */
