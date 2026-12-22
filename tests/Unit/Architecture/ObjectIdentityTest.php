@@ -144,6 +144,7 @@ final class ObjectIdentityTest extends TestCase
 				'callSite' => 'b',
 				'calledBack' => 'b',
 				'deferred' => 'b',
+				'environment' => 'b',
 				'escapingArguments' => 'c',
 				'handedToModel' => 'bbbc',
 				'implemented' => 'b',
@@ -156,6 +157,7 @@ final class ObjectIdentityTest extends TestCase
 				'propertyAccess' => 'b',
 			],
 			'Compose/Frame.php' => ['__construct' => 'b'],
+			'Compose/FrameWrites.php' => ['solve' => 'b', 'taken' => 'b'],
 			'Compose/ValueId.php' => ['result' => 'b'],
 			'Debug/TraceDump.php' => ['losses' => 'c', 'render' => 'c'],
 			'Debug/TraceRecording.php' => [

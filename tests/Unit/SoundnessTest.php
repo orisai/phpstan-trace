@@ -148,6 +148,19 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['next' => $marks], $this->traceHandlerOf(HandlerWrites::class, $method));
 	}
 
+	public function testWhatADomainKnowsAVariableToHoldReachesTheOthers(): void
+	{
+		self::assertSame(
+			['next' => 'assignedFromAKnownVariable:@unknown,N (maybe)'],
+			$this->traceHandlerOf(
+				HandlerWrites::class,
+				'assignedFromAKnownVariable',
+				null,
+				['known' => ['N' => true]],
+			),
+		);
+	}
+
 	public function testAFrameTheTraceDoesNotRunIsReadOnEachPath(): void
 	{
 		self::assertSame(

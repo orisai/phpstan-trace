@@ -264,6 +264,8 @@ variable with it by reference (`use (&$x)`) and of the function-likes the callab
 - By value a callable takes what `ControlFlow::reachingWrites()` answers at its creation, every write where the variable is
   bound by reference or the body has a `goto`; a closure nested in another takes what that one took.
 - The receiver of a callable array or a first-class callable named by a local (`[$grid, 'reload']`) is taken like a capture.
+- A variable a domain knows of (the third item of a handler, `TraceHooks::eventHandlers()`) holds that too, and gives it
+  on to those assigned from it.
 - The writes are read on each path the callable runs on, as a value may come from a field: what the field holds then, not
   when the frame ran.
 

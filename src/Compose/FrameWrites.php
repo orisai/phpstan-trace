@@ -70,12 +70,16 @@ final class FrameWrites
 	private array $shared = [];
 
 	/** @var array<string, array<string, true>> */
+	private array $known;
+
+	/** @var array<string, array<string, true>> */
 	private array $held = [];
 
 	/** @var array<int, array<string, array<string, true>>> by effect and name */
 	private array $assigned = [];
 
 	/**
+	 * @param array<string, array<string, true>> $known what a domain knows some variables of the frame to hold
 	 * @param list<FunctionLike> $around the function-likes of the body holding the callable, outermost first
 	 * @param callable(CallLike, int, VariableEffects): bool $byReference whether the callee declares that it takes the
 	 *     argument at the position by reference
@@ -85,6 +89,7 @@ final class FrameWrites
 		Frame $frame,
 		array $around,
 		PathState $state,
+		array $known,
 		TraceHooks $hooks,
 		callable $byReference,
 		callable $included
@@ -93,6 +98,7 @@ final class FrameWrites
 		$this->frame = $frame;
 		$this->around = $around;
 		$this->state = $state->withoutActivation($frame->activation());
+		$this->known = $known;
 		$this->hooks = $hooks;
 		$this->byReference = $byReference;
 		$this->included = $included;
@@ -204,7 +210,8 @@ final class FrameWrites
 					$variable = $this->variable($body, $name);
 					$held = $this->held[$variable] ?? [];
 					$probes[$body] ??= $this->probe($body);
-					$ids = $this->value($body, $effect, $name, $argument, $probes[$body]);
+					$ids = $this->value($body, $effect, $name, $argument, $probes[$body])
+						+ ($body === 0 ? $this->known[$name] ?? [] : []);
 					if (!$unknown) {
 						unset($ids[ValueId::UNKNOWN]);
 					}

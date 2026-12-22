@@ -105,9 +105,10 @@ trait TracesFixtures
 	 *
 	 * @param class-string $class
 	 * @param string|null $firing the method firing the event; null: the driver fires it
+	 * @param array<string, array<string, true>> $held what a domain knows the variables of the method to hold
 	 * @return array<string, string>
 	 */
-	public function traceHandlerOf(string $class, string $method, ?string $firing = null): array
+	public function traceHandlerOf(string $class, string $method, ?string $firing = null, array $held = []): array
 	{
 		$reflectionProvider = self::createReflectionProvider();
 		$root = realpath(__DIR__ . '/Fixtures');
@@ -130,7 +131,7 @@ trait TracesFixtures
 		);
 		$callable = $callables[count($callables) - 1] ?? null;
 		assert($callable instanceof Expr);
-		$handler = [$callable, new Frame($reflection, $reflection, $method, $file, $method, $node)];
+		$handler = [$callable, new Frame($reflection, $reflection, $method, $file, $method, $node), $held];
 
 		$composer = new Composer(
 			$reflectionProvider,

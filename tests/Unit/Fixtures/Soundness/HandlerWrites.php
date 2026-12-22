@@ -318,6 +318,15 @@ final class HandlerWrites
 		};
 	}
 
+	public function assignedFromAKnownVariable(): void
+	{
+		$known = $this->kept;
+		$value = $known;
+		$this->onChange[] = function () use ($value): void {
+			mark('assignedFromAKnownVariable', $value);
+		};
+	}
+
 	public function firesTwice(): void
 	{
 		$this->kept = new Traced();

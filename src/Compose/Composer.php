@@ -220,7 +220,11 @@ final class Composer
 	/** @var array<string, bool> */
 	private array $neverReturning = [];
 
-	/** @var array<string, array{PathState, FrameWrites}> the writes of a frame the trace does not run, as the last path read them */
+	/**
+	 * The writes of a frame the trace does not run, with the path and what a domain knows, as they were last read.
+	 *
+	 * @var array<string, array{PathState, array<string, array<string, true>>, FrameWrites}>
+	 */
 	private array $environments = [];
 
 	/** @var array<string, int> */
@@ -1385,7 +1389,12 @@ final class Composer
 				}
 			} else {
 				foreach ($states as $state) {
-					$holding = self::holding($state, $written, $held + $this->receiverHeld($handler, $written, $state));
+					$holding = self::holding($state, $written, $held + $this->receiverHeld(
+						$handler,
+						$written,
+						$held,
+						$state,
+					));
 					$target = $this->creationTarget($handler, $written, $holding, null);
 					$flow = $target === null ? new Flow() : $this->runTarget(
 						$target,
@@ -1409,9 +1418,10 @@ final class Composer
 	/**
 	 * What the local a callable of a frame the trace is not running names its receiver by may hold.
 	 *
+	 * @param array<string, array<string, true>> $held
 	 * @return array<string, array<string, true>>
 	 */
-	private function receiverHeld(Expr $callable, Frame $frame, PathState $state): array
+	private function receiverHeld(Expr $callable, Frame $frame, array $held, PathState $state): array
 	{
 		$receiver = $callable instanceof MethodCall
 			? $callable->var
@@ -1421,7 +1431,7 @@ final class Composer
 			&& is_string($receiver->name)
 			&& $receiver->name !== 'this'
 			&& !isset($this->live[$frame->activation()])
-			? [$receiver->name => $this->environment($frame, $callable, $receiver->name, false, $state)]
+			? [$receiver->name => $this->environment($frame, $callable, $receiver->name, false, $held, $state)]
 			: [];
 	}
 
@@ -3153,7 +3163,14 @@ final class Composer
 					$name,
 					$live
 						? $state->local($outer, $name)
-						: $held[$name] ?? $this->environment($enclosing, $closure, $name, $byReference, $state),
+						: $held[$name] ?? $this->environment(
+							$enclosing,
+							$closure,
+							$name,
+							$byReference,
+							$held,
+							$state,
+						),
 				);
 			}
 
@@ -3166,6 +3183,7 @@ final class Composer
 	/**
 	 * What a variable a callable takes may hold, of a frame the trace is not running (FrameWrites).
 	 *
+	 * @param array<string, array<string, true>> $held
 	 * @return array<string, true>
 	 */
 	private function environment(
@@ -3173,6 +3191,7 @@ final class Composer
 		Expr $callable,
 		string $name,
 		bool $byReference,
+		array $held,
 		PathState $state
 	): array
 	{
@@ -3189,14 +3208,16 @@ final class Composer
 		}
 
 		$known = $this->environments[$key] ?? null;
-		if ($known === null || $known[0] !== $state) {
+		if ($known === null || $known[0] !== $state || $known[1] !== $held) {
 			$lexicalClass = $frame->isFree() ? null : $frame->getLexicalClass();
 			$known = $this->environments[$key] = [
 				$state,
+				$held,
 				new FrameWrites(
 					$frame,
 					$around,
 					$state,
+					$held,
 					$this->hooks,
 					fn (CallLike $call, int $position, VariableEffects $effects): bool => $this->arguments->declared(
 						$call,
@@ -3213,7 +3234,7 @@ final class Composer
 			];
 		}
 
-		return $known[1]->takenBy($callable, $name, $byReference);
+		return $known[2]->takenBy($callable, $name, $byReference);
 	}
 
 	/**

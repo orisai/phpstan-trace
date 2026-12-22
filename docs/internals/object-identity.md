@@ -232,6 +232,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Compose/CallableComposition::storedCallables` | statement | `$storeSites` key | trace | b: summaries |
 | `Compose/Composer::appendedHandlers` ×3 | handler expression, event call | local `$ownNodes`, local name set and cleared | one call | c |
 | `Compose/Composer::callSite`, `deferred`, `calledBack` | call | `$iterated`, `$callbackCalls` | trace | b: summaries / composer memos / `$driven` |
+| `Compose/Composer::environment` | function-likes around a callable | `$environments` key | trace | b: the entry's `FrameWrites::$around` |
 | `Compose/Composer::escapingArguments` | argument value | local `$calledBack` | one call | c: looked up by the call's arguments, alive throughout |
 | `Compose/Composer::handedToModel` ×4 | call, callback receiver, made call | `$callbacks` key, `$callbackCalls`, local `$calledBack` | trace / one call | b, b, b: `$callbacks`; c |
 | `Compose/Composer::implemented`, `joinedAll` | call | `$joinedCalls` key | trace | b: summaries / composer memos / `$driven` |
@@ -240,6 +241,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Compose/Composer::magicAccess` ×2, `propertyAccess` | property fetch | `$magicAccesses`, `$hookCalls` | trace | b: summaries |
 | `Compose/Composer::neverReturns` | call | `$neverReturning` key | trace | b: summaries / composer memos |
 | `Compose/Frame::__construct` | the call entering the frame | `callSite`, hence `activation()` | trace | b: summaries / composer memos / `$driven` |
+| `Compose/FrameWrites::solve`, `taken` | variable effect | `$assigned` | the object | b: `$writes` |
 | `Compose/ValueId::result` | call | local name `"\0call:<id>"` | trace | b: as `Frame` |
 | `Compose/AssumedOutcomes::split` | `PathState` | local `$distinct` | one call | c: dedup, first occurrence kept (order not by id) |
 | `Debug/TraceRecording::*` ×14 | call | `$resolutions`, `$refusals`, `$targetMethods`, `$ownTargets`, `$entered` | trace (a dump) | b: as `Frame` |

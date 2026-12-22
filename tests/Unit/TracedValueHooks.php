@@ -61,14 +61,20 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 	/** @var array<string, ClassReflection> */
 	private array $receivers;
 
-	/** @var (Closure(MethodCall|NullsafeMethodCall, ClassReflection, Frame): (list<array{Expr, Frame}>|null))|null */
+	/**
+	 * @var (Closure(MethodCall|NullsafeMethodCall, ClassReflection, Frame): (
+	 *     list<array{0: Expr, 1: Frame, 2?: array<string, array<string, true>>}>|null
+	 * ))|null
+	 */
 	private ?Closure $eventHandlers;
 
 	/**
 	 * A receiver named by a key (a local or a property of that name) is an object of the class.
 	 *
 	 * @param array<string, ClassReflection> $receivers
-	 * @param (Closure(MethodCall|NullsafeMethodCall, ClassReflection, Frame): (list<array{Expr, Frame}>|null))|null $eventHandlers
+	 * @param (Closure(MethodCall|NullsafeMethodCall, ClassReflection, Frame): (
+	 *     list<array{0: Expr, 1: Frame, 2?: array<string, array<string, true>>}>|null
+	 * ))|null $eventHandlers
 	 *     the handlers of an event; null: a call on an EventHolder names an event with no handlers known, any other is
 	 *     no event
 	 */
