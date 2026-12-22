@@ -143,6 +143,8 @@ only, so a syntax tree is freed only when nothing it holds leads back to it.
 - **Nothing the facts keep holds them back**: the scope tier (`ScopeFacts`) holds its facts weakly, as they keep it;
   a scope tier outliving its facts throws. `VariableEffectsReleaseTest` pins that a forgotten tree is freed with the
   collector off.
+- **The scan facts are let go once the index is built** (`HierarchyFactsStore::flush()`), as the index holds what is
+  asked; they are read again only for a changed file set.
 - A node attribute holding another node of its tree (an ancestor, a body) is the same cycle on a smaller scale.
 
 ## Forked workers

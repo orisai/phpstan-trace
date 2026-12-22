@@ -18,6 +18,7 @@ orisai/phpstan-spaghetti).
 - [Object identity](#object-identity)
 - [Class hierarchy](#class-hierarchy)
 - [Deduplication with the dependents](#deduplication-with-the-dependents)
+- [Memory of a build at one process](#memory-of-a-build-at-one-process)
 - [Per-process reuse of traces](#per-process-reuse-of-traces)
 - [Later features](#later-features)
 - [Blocked on upstream](#blocked-on-upstream)
@@ -284,6 +285,14 @@ Work in the dependents for which the core's API is ready.
   `Support\RecordedDependencies` and salt them through `Support\InferenceInputs`, as phpstan-spaghetti's walks do. Why:
   one definition of when a kept answer is current; it saves no measurable time. Where to start: each store in its own
   commit with phpstan-nette's spawn tests.
+
+## Memory of a build at one process
+
+- **A serial build in one forked worker.** What: with one process and `pcntl`, `ForkedRunner` runs the jobs in one fork
+  instead of the main process. Why: the main process keeps what the build inferred (PHPStan's reflection and its own
+  caches, a heap of about 1.1 GB after a first build of the generated application against 0.36 GB with eight workers)
+  and the analysis worker forked from it inherits it. The analysis then warms its reflection itself, so measure the time
+  against the memory first. Where to start: `ForkedRunner`'s serial case.
 
 ## Per-process reuse of traces
 
