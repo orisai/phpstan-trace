@@ -10,6 +10,7 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 - [class-hierarchy.md](class-hierarchy.md): the class hierarchy of the scanned code and effective finality
 - [object-identity.md](object-identity.md): when an object id is safe to key by, and the allowed patterns
 - [phpstan-2.4.md](phpstan-2.4.md): what PHPStan 2.4 changes for the core and the internal symbols to check on upgrades
+- [supported-versions.md](supported-versions.md): the PHPStan and php-parser releases checked, and how to check a new one
 - [testing.md](testing.md): temporary files, test containers, the test domain and the generated bodies
 - [coverage-gaps.md](coverage-gaps.md): the coverage check and how to answer its failures
 - [gates.md](gates.md): recording and checking every CI gate per tree

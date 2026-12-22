@@ -261,6 +261,58 @@ jobs:
           path: "var/log"
           if-no-files-found: "ignore"
 
+  # Whether the installed PHPStan and php-parser are newer than the newest releases checked in
+  # docs/internals/supported-versions.md: a new release fails this job, which no status check requires.
+  releases:
+    name: "Newest releases - ${{ matrix.profile || 'default' }}"
+    runs-on: "${{ matrix.operating-system }}"
+
+    if: |
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - operating-system: "ubuntu-latest"
+            profile: ""
+            php-version: "8.4"
+          - operating-system: "ubuntu-latest"
+            profile: "php74"
+            php-version: "7.4"
+
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@v7"
+
+      - name: "PHP"
+        uses: "orisai/github-workflows/.github/actions/setup-php@v1"
+        with:
+          version: "${{ matrix.php-version }}"
+          token: "${{ secrets.GITHUB_TOKEN }}"
+
+      - name: "Composer"
+        uses: "orisai/github-workflows/.github/actions/setup-composer@v1"
+        with:
+          command: "${{ matrix.profile && format('make profile PROFILE={0} PROFILE_PHP=php', matrix.profile) || 'make update' }}"
+
+      - name: "PHPUnit"
+        run: "make tests-releases PROFILE=${{ matrix.profile }} PROFILE_PHP=php"
+
+      - name: "List the releases to check"
+        if: "failure()"
+        env:
+          PROFILE: "${{ matrix.profile || 'default' }}"
+        run: |
+          grep -hE 'is newer than|belongs to no line' var/tests/failed/*.log \
+            | sed -e 's/\. Check.*/./' \
+            | sort -u \
+            | while IFS= read -r line; do
+              echo "::error title=Release to check (${PROFILE})::${line}"
+              echo "- ${line}" >> "$GITHUB_STEP_SUMMARY"
+            done
+
   status-check:
     name: "Status check - ${{ github.workflow }}"
     runs-on: "ubuntu-latest"

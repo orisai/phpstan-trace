@@ -306,14 +306,6 @@ run. Where to start: after the facts work above; both together:
 2. a `Composer` forked after the constructor (`Composer::fork()` with the domain hooks' own copy), so the traces of one
    class share the constructor prefix (≈7 % of tree and forms entries).
 
-## Releases of PHPStan
-
-- **A check of the installed PHPStan against the newest release checked.** What: a table of the checked releases and a
-  test apart from the suite failing on a newer patch release, in a CI job no status check requires. Why: the internal
-  symbols of [phpstan-2.4.md](phpstan-2.4.md) may change in a patch release, which the `~2.4.0` constraint installs.
-  Where to start: the same check of orisai/phpstan-spaghetti (`tests/Releases/`, the table in its
-  `docs/internals/phpstan-internals.md`).
-
 ## Later features
 
 - **The merged walk.** What: one walk for every domain. Why: it saves at most 12 % of the core's body walks
@@ -332,10 +324,10 @@ run. Where to start: after the facts work above; both together:
   PHPStan says which by-reference arguments the walk wrote back and whether the callee promised it
   ([phpstan-2.4.md](phpstan-2.4.md#upstream-requests)).
 - **Reports to file** ([phpstan-2.4.md](phpstan-2.4.md#upstream-requests)): the unbounded recursion of
-  `VarTagTypeRuleHelper::isValidSuperType()` on a recursive alias
+  `VarTagTypeRuleHelper::isValidSuperType()` on a recursive alias, still on 2.4.1
   ([draft](upstream-reports/var-tag-type-rule-helper-recursion.md)) and a node after a file's top-level walk
   ([draft](upstream-reports/file-end-node-request.md), which lets phpstan-spaghetti drop its own end inference).
 - **The recursive `while` in the smoke fixture.** What: add the `while` reassigning a
   `__recursive<list<list<__recursion>>>` to `tests/Unit/Facts/Fixtures/ScopeFeed/recursive.php`. Why: it hangs
-  PHPStan 2.4.0 under bleeding edge (`OverlappingArrayUnionRule::areToldApart()`), fixed upstream after 2.4.0. Where to
-  start: once the PHPStan floor includes the fix.
+  PHPStan 2.4.0 under bleeding edge (`OverlappingArrayUnionRule::areToldApart()`), fixed in 2.4.1. Where to start:
+  once the PHPStan floor is 2.4.1 or later.

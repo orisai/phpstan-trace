@@ -10,7 +10,7 @@ The core requires `phpstan/phpstan ~2.4.0` (and `nikic/php-parser ~5.10.0` for d
 since 2.4.0 and have to be handled anyway, and the `lowest` profiles then test the release the code is written
 against. A new PHPStan feature is used by raising the floor, not by a runtime version check. The constraint allows the
 checked minor only: its patch releases install, a new minor does not until the symbols below were checked against it
-and the constraint names it (`~2.4.0 || ~2.5.0`).
+and the constraint names it (`~2.4.0 || ~2.5.0`). The releases checked are in [supported-versions.md](supported-versions.md).
 
 ## Internal PHPStan symbols the core uses
 
@@ -28,7 +28,8 @@ These are not `@api`; on a new PHPStan version check each still exists with the 
 - `NeonAdapter` (`Support\InferenceInputs`);
 - `BootstrapFilesRunner::mergeNewAutoloadFunctions()`;
 - `PathRoutingParser`;
-- `CpuCoreCounter`;
+- `CpuCoreCounter`, and the private constant `AUTO_PROCESSES_LIMIT` of `Parallel\Scheduler`, its cap of
+  `maximumNumberOfProcesses: auto` (20 in 2.4.0, 28 from 2.4.1), read by `Support\BuildProcesses`;
 - `ExtensionVersionProvider`;
 - `ParserErrorsException`;
 - `CouldNotReadFileException`;
@@ -63,7 +64,7 @@ recursive types (`__recursive<array<string, string|__recursion>>`, `__recursion<
   alias with `@param-out` and `filter_var(…, FILTER_REQUIRE_ARRAY)` through a condition, a foreach, a `do`-`while`, a
   clone, a callable call, a by-reference out type, a coalesce and the identity facts. It leaves out a `while`
   reassigning `__recursive<list<list<__recursion>>>`, which hangs PHPStan 2.4.0 under bleeding edge
-  ([report](upstream-reports/overlapping-array-union-rule-recursion.md), fixed upstream after 2.4.0).
+  ([report](upstream-reports/overlapping-array-union-rule-recursion.md), fixed in 2.4.1).
 - Cycles of the trace (open questions, `Composer::withinBudget()`, recursion cuts) and include cycles are about
   reachability, not values; recursive types do not apply to them.
 
@@ -96,7 +97,7 @@ The issue texts, each reproduced on the released 2.4.0 phar in an empty project,
 [upstream-reports/](upstream-reports/):
 
 1. Unbounded recursion in `VarTagTypeRuleHelper::isValidSuperType()` with `@phpstan-type R list<list<R>>`, level 2,
-   `reportWrongPhpDocTypeInVarTag: true`, no bleeding edge:
+   `reportWrongPhpDocTypeInVarTag: true`, no bleeding edge (2.4.1 still exhausts the memory):
    [var-tag-type-rule-helper-recursion.md](upstream-reports/var-tag-type-rule-helper-recursion.md).
 2. A node after a file's top-level walk (an `ExecutionEndNode` for the file, or a node carrying the final scope):
    [file-end-node-request.md](upstream-reports/file-end-node-request.md).
@@ -104,5 +105,5 @@ The issue texts, each reproduced on the released 2.4.0 phar in an empty project,
    No draft yet.
 
 The unbounded recursion in `OverlappingArrayUnionRule::areToldApart()`
-([overlapping-array-union-rule-recursion.md](upstream-reports/overlapping-array-union-rule-recursion.md)) is fixed
-upstream after 2.4.0 and needs no report.
+([overlapping-array-union-rule-recursion.md](upstream-reports/overlapping-array-union-rule-recursion.md)) is fixed in
+2.4.1 and needs no report.

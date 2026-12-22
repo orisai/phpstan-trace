@@ -80,6 +80,7 @@ make lint                         # parse src and tests on PHP 7.4
 make phpstan                      # static analysis
 make tests                        # tests, make tests PROFILE=<name> with a profile
 make tests-profiles               # tests with every profile
+make tests-releases               # the installed PHPStan and php-parser were checked (not in make tests)
 make text                         # comments and docs keep the text rules
 make gates && make gates-check    # run and record every gate on HEAD
 ```

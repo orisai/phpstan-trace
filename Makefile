@@ -59,6 +59,9 @@ tests: ## Run all tests, spawned analyses included, with a dependency profile on
 	mkdir -p var/tools/PHPUnit var/tests
 	$(PROFILE_ENV) $(PRE_PHP) $(PROFILE_PHP) tools/tests/run.php "$(VENDOR_DIR)/phpstan/phpstan/phpstan.phar" $(PROFILE_PHP) "$(VENDOR_DIR)/bin/paratest" -c $(PHPUNIT_CONFIG) --runner=WrapperRunner -p$(LOGICAL_CORES) --no-test-tokens $(ARGS)
 
+tests-releases: ## Check that no installed PHPStan or php-parser is newer than the newest release checked in docs/internals/supported-versions.md: make tests-releases [PROFILE=php74]
+	make tests ARGS="tests/Releases $(ARGS)"
+
 tests-profiles: ## Run all tests with the newest and the lowest dependencies on PHP 8.4 and 7.4 (make profile PROFILE=… of each first)
 	make tests
 	make tests PROFILE=php74

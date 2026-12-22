@@ -1,6 +1,6 @@
 Maintainer documentation; the user-facing guide is ../../../README.md. A report to post as a
 phpstan/phpstan issue: the title below, then everything under "Body" as the issue text.
-Fixed upstream after 2.4.0, so it is not to be filed; kept as the reproducer.
+Fixed in 2.4.1, so it is not to be filed; kept as the reproducer.
 
 # Title
 

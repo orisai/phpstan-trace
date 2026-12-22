@@ -13,6 +13,7 @@
 	<testsuites>
 		<testsuite name="all">
 			<directory>../tests</directory>
+			<exclude>../tests/Releases</exclude>
 		</testsuite>
 	</testsuites>
 
