@@ -247,8 +247,25 @@ by-value captures where PHP creates it (`CallableComposition::creating()`), held
 operand of the same statement assigning a variable it captures by value (`$this->m(function () use ($x) {…}, $x = …)`,
 `[function () use ($x) {…}, f($x = …)]`) does not reach it, and each iteration of a loop takes its own. A closure
 written in a frame the trace is not running (an event handler a domain names) captures by value what the writes
-reaching its creation leave in the variable (the facts' `ControlFlow::reachingWrites()`; every assignment of the body
-when a reference may write it too), by reference what any assignment of that body may leave.
+reaching its creation leave in the variable, by reference what any write of that frame may leave
+([below](#a-frame-the-trace-does-not-run)).
+
+#### A frame the trace does not run
+
+`FrameWrites` reads what the variables of such a frame may hold off the facts of its body, of the closures sharing a
+variable with it by reference (`use (&$x)`) and of the function-likes the callable is nested in:
+
+- Every write counts, with what a frame that runs would hold: the value assigned (an object of no known identity where
+  the trace knows none), the elements of a `foreach`, the item of a destructured array literal, any object for a catch,
+  a parameter that may hold one, `global`, `static`, an argument the callee declares by reference, an include that
+  writes the variable, `extract()` and `eval()`. A write of a variable variable reaches every variable of its body.
+- Names a reference binds (`$a = &$b`, a closure's `use (&$a)`) are one variable. A reference to or from anything else (a
+  property, an element, an array item) may leave any object.
+- By value a callable takes what `ControlFlow::reachingWrites()` answers at its creation, every write where the variable is
+  bound by reference or the body has a `goto`; a closure nested in another takes what that one took.
+- The receiver of a callable array or a first-class callable named by a local (`[$grid, 'reload']`) is taken like a capture.
+- The writes are read on each path the callable runs on, as a value may come from a field: what the field holds then, not
+  when the frame ran.
 
 ### Callable values
 

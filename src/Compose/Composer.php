@@ -15,6 +15,7 @@ use OriPhpstan\Trace\Includes\IncludeAnswer;
 use OriPhpstan\Trace\Includes\IncludeReach;
 use OriPhpstan\Trace\Ir\Assignment;
 use OriPhpstan\Trace\Ir\Branch;
+use OriPhpstan\Trace\Ir\CallableCreation;
 use OriPhpstan\Trace\Ir\CallSite;
 use OriPhpstan\Trace\Ir\Jump;
 use OriPhpstan\Trace\Ir\Leaf;
@@ -35,7 +36,6 @@ use PhpParser\Node as AstNode;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;
-use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\ConstFetch;
@@ -220,7 +220,7 @@ final class Composer
 	/** @var array<string, bool> */
 	private array $neverReturning = [];
 
-	/** @var array<string, array{array<string, array<string, true>>, list<array{string, Variable, array<string, true>}>}> */
+	/** @var array<string, array{PathState, FrameWrites}> the writes of a frame the trace does not run, as the last path read them */
 	private array $environments = [];
 
 	/** @var array<string, int> */
@@ -1384,7 +1384,8 @@ final class Composer
 				}
 			} else {
 				foreach ($states as $state) {
-					$target = $this->creationTarget($handler, $written, self::holding($state, $written, $held), null);
+					$holding = self::holding($state, $written, $held + $this->receiverHeld($handler, $written, $state));
+					$target = $this->creationTarget($handler, $written, $holding, null);
 					$flow = $target === null ? new Flow() : $this->runTarget(
 						$target,
 						$call,
@@ -1402,6 +1403,25 @@ final class Composer
 		}
 
 		return $states;
+	}
+
+	/**
+	 * What the local a callable of a frame the trace is not running names its receiver by may hold.
+	 *
+	 * @return array<string, array<string, true>>
+	 */
+	private function receiverHeld(Expr $callable, Frame $frame, PathState $state): array
+	{
+		$receiver = $callable instanceof MethodCall
+			? $callable->var
+			: ($callable instanceof Expr\Array_ ? (CallableCreation::methodArray($callable)[0] ?? null) : null);
+
+		return $receiver instanceof Variable
+			&& is_string($receiver->name)
+			&& $receiver->name !== 'this'
+			&& !isset($this->live[$frame->activation()])
+			? [$receiver->name => $this->environment($frame, $callable, $receiver->name, false, $state)]
+			: [];
 	}
 
 	/**
@@ -2925,7 +2945,8 @@ final class Composer
 		return $states;
 	}
 
-	private static function mayHoldObject(AstNode\Param $param): bool
+	/** @internal */
+	public static function mayHoldObject(AstNode\Param $param): bool
 	{
 		return !$param->variadic && self::typeMayHoldObject($param->type);
 	}
@@ -3144,107 +3165,56 @@ final class Composer
 	}
 
 	/**
-	 * What a variable a closure captures may hold, of a frame the trace is not running: by value what the writes
-	 * reaching the closure's creation leave, by reference what any write of the body leaves.
+	 * What a variable a callable takes may hold, of a frame the trace is not running (FrameWrites).
 	 *
-	 * @param Closure|ArrowFunction $closure
 	 * @return array<string, true>
 	 */
 	private function environment(
 		Frame $frame,
-		$closure,
+		Expr $callable,
 		string $name,
 		bool $byReference,
 		PathState $state
 	): array
 	{
-		[$joined, $writes] = $this->environments[$frame->activation()] ??= $this->writesOf($frame, $state);
-		$reaching = $byReference ? null : self::reachingCreation($frame, $closure, $name);
-		if ($reaching === null) {
-			return $joined[$name] ?? [];
-		}
-
-		$ids = [];
-		foreach ($writes as [$written, $variable, $assigned]) {
-			if ($written === $name && in_array($variable, $reaching, true)) {
-				$ids += $assigned;
+		$around = [];
+		$key = $frame->activation();
+		foreach (VariableEffects::of($frame->getNode())->declarationsAt(
+			$callable->getStartFilePos(),
+			$callable->getEndFilePos(),
+		) as $declaration) {
+			if ($declaration->getNode() !== $callable) {
+				$around[] = $declaration->getNode();
+				$key .= "\0" . spl_object_id($declaration->getNode());
 			}
 		}
 
-		return $ids;
-	}
-
-	/**
-	 * @return array{array<string, array<string, true>>, list<array{string, Variable, array<string, true>}>} what each
-	 *     variable may hold after any assignment of the body, and each assignment with what it may assign
-	 */
-	private function writesOf(Frame $frame, PathState $state): array
-	{
-		$activation = $frame->activation();
-		$node = $frame->getNode();
-		$assigns = [];
-		foreach (BodyNodes::find(
-			$node instanceof ArrowFunction ? [$node->expr] : ($node->stmts ?? []),
-			static fn (AstNode $candidate): bool => $candidate instanceof Assign
-				&& $candidate->var instanceof Variable
-				&& is_string($candidate->var->name),
-		) as $assign) {
-			if ($assign instanceof Assign && $assign->var instanceof Variable && is_string($assign->var->name)) {
-				$assigns[] = [$assign->var->name, $assign->var, $assign];
-			}
+		$known = $this->environments[$key] ?? null;
+		if ($known === null || $known[0] !== $state) {
+			$lexicalClass = $frame->isFree() ? null : $frame->getLexicalClass();
+			$known = $this->environments[$key] = [
+				$state,
+				new FrameWrites(
+					$frame,
+					$around,
+					$state,
+					$this->hooks,
+					fn (CallLike $call, int $position, VariableEffects $effects): bool => $this->arguments->declared(
+						$call,
+						$position,
+						$effects,
+						$lexicalClass,
+						fn (Expr $receiver): ?ClassReflection => $this->receiverClassOf($receiver, $frame),
+						function (string $file): void {
+							$this->readFiles[$file] = true;
+						},
+					) === true,
+					fn (Stmt $stmt): IncludeReach => $this->includeReach($stmt, $frame),
+				),
+			];
 		}
 
-		$environment = [];
-		do {
-			$probe = $state->withoutActivation($activation);
-			foreach ($environment as $name => $ids) {
-				$probe = $probe->withLocal($activation, $name, $ids);
-			}
-
-			$grew = false;
-			$writes = [];
-			foreach ($assigns as [$name, $variable, $assign]) {
-				$held = $environment[$name] ?? [];
-				$assigned = Values::of($assign, $frame, $probe, $this->hooks);
-				$writes[] = [$name, $variable, $assigned];
-				$joined = $held + $assigned;
-				if (count($joined) !== count($held)) {
-					$environment[$name] = $joined;
-					$grew = true;
-				}
-			}
-		} while ($grew);
-
-		return [$environment, $writes];
-	}
-
-	/**
-	 * The variables of the writes of a variable that may be the last before the closure is created.
-	 *
-	 * @param Closure|ArrowFunction $closure
-	 * @return list<Variable>|null the written variable nodes; null when other writes may reach too
-	 */
-	private static function reachingCreation(Frame $frame, $closure, string $name): ?array
-	{
-		$flow = VariableEffects::of($frame->getNode())->flow();
-		if ($flow->isOpen() || !$flow->knows($closure)) {
-			return null;
-		}
-
-		$reaching = $flow->reachingWrites($closure, $name);
-		if ($reaching->getPartial() !== []) {
-			return null;
-		}
-
-		$variables = [];
-		foreach ($reaching->getEffects() as $effect) {
-			$variable = $effect->getVariable();
-			if ($variable !== null) {
-				$variables[] = $variable;
-			}
-		}
-
-		return $variables;
+		return $known[1]->takenBy($callable, $name, $byReference);
 	}
 
 	/**

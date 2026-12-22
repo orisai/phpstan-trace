@@ -3,16 +3,7 @@
 namespace Tests\OriPhpstan\Trace\Unit;
 
 use OriPhpstan\Trace\Compose\AssumedOutcomes;
-use OriPhpstan\Trace\Compose\Composer;
 use OriPhpstan\Trace\Compose\Flow;
-use OriPhpstan\Trace\Compose\Frame;
-use OriPhpstan\Trace\Compose\PathState;
-use OriPhpstan\Trace\Dispatch\CallResolver;
-use OriPhpstan\Trace\Summary\MethodSummaries;
-use OriPhpstan\Trace\VendorBoundary;
-use PhpParser\Node\Expr\Closure;
-use PhpParser\NodeFinder;
-use PHPStan\Parser\Parser;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\AbstractFields;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\BailOuts;
@@ -27,6 +18,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FinallyBlocks;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\FirstClassCallables;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Generators;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Handlers;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\HandlerWrites;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\HookedFields;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Jumps;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\LoopConditions;
@@ -38,11 +30,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\ScopeReach;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\SharedGlobalOutsideAScript;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StatementOrder;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\StoredCallables;
-use function assert;
-use function count;
 use function realpath;
-use function strlen;
-use function strncmp;
 
 /** Every construct the core reads, each method's whole result: the marks every way out of it carries, by how it leaves. */
 final class SoundnessTest extends PHPStanTestCase
@@ -138,51 +126,75 @@ final class SoundnessTest extends PHPStanTestCase
 
 	public function testAHandlerOfAFrameTheTraceDoesNotRunCapturesWhatPhpCaptures(): void
 	{
-		$reflectionProvider = self::createReflectionProvider();
-		$root = realpath(__DIR__ . '/Fixtures');
-		self::assertNotFalse($root);
-
-		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
-		assert($parser instanceof Parser);
-		$summaries = new MethodSummaries($parser);
-		$class = $reflectionProvider->getClass(Handlers::class);
-		$handlers = [];
 		foreach (
 			[
-				'appendingByValue',
-				'appendingByReference',
-				'appendingBesideAReference',
-				'appendingBesideAGoto',
-				'appendingInAClosure',
-			] as $name
+				'appendingByValue' => 'byValue:T (maybe)',
+				'appendingByReference' => 'byReference:N,T (maybe)',
+				'appendingBesideAReference' => 'besideAReference:N,T (maybe)',
+				'appendingBesideAGoto' => 'besideAGoto:N,T (maybe)',
+				'appendingInAClosure' => 'inAClosure:T (maybe)',
+			] as $method => $marks
 		) {
-			$native = $class->getNativeReflection()->getMethod($name);
-			$file = $native->getFileName();
-			self::assertIsString($file);
-			$method = $summaries->methodNode($file, (int) $native->getStartLine(), $name, Handlers::class);
-			self::assertNotNull($method);
-			$closures = (new NodeFinder())->findInstanceOf($method->stmts ?? [], Closure::class);
-			self::assertNotSame([], $closures);
-			$closure = $closures[count($closures) - 1];
-			$handlers[] = [$closure, new Frame($class, $class, $name, $file, $name, $method)];
+			self::assertSame(['next' => $marks], $this->traceHandlerOf(Handlers::class, $method), $method);
 		}
+	}
 
-		$composer = new Composer(
-			$reflectionProvider,
-			$summaries,
-			new CallResolver(),
-			new VendorBoundary(static fn (string $path): bool => strncmp($path, $root, strlen($root)) === 0),
-			new TracedValueHooks([], static fn (): array => $handlers),
-			$class,
-		);
+	/**
+	 * @dataProvider provideWritesOfAFrameTheTraceDoesNotRun
+	 */
+	public function testAHandlerOfAFrameTheTraceDoesNotRunCapturesEveryWrite(string $method, string $marks): void
+	{
+		self::assertSame(['next' => $marks], $this->traceHandlerOf(HandlerWrites::class, $method));
+	}
 
+	public function testAFrameTheTraceDoesNotRunIsReadOnEachPath(): void
+	{
 		self::assertSame(
-			[
-				'next' => 'besideAGoto:N,T (maybe), besideAReference:N,T (maybe), byReference:N,T (maybe), '
-					. 'byValue:T (maybe), inAClosure:N,T (maybe)',
-			],
-			self::marksOf($composer->fireEvent('onChange', [], [new PathState([], new MarkState([]))])),
+			['next' => 'between, readFromAField:N (maybe), readFromAField:T (maybe)'],
+			$this->traceHandlerOf(HandlerWrites::class, 'readFromAField', 'firesTwice'),
 		);
+	}
+
+	/**
+	 * @return iterable<string, array{string, string}>
+	 */
+	public static function provideWritesOfAFrameTheTraceDoesNotRun(): iterable
+	{
+		foreach (
+			[
+				'throughAReference' => 'throughAReference:N,T (maybe)',
+				'throughAReferenceOfAReference' => 'throughAReferenceOfAReference:N,T (maybe)',
+				'referenceToAProperty' => 'referenceToAProperty:@unknown,N,T (maybe)',
+				'storedByReference' => 'storedByReference:@unknown,T (maybe)',
+				'foreachOfALiteral' => 'foreachOfALiteral:N,T (maybe)',
+				'foreachOfUnknownItems' => 'foreachKey:@unknown (maybe), foreachOfUnknownItems:@unknown,T (maybe)',
+				'foreachByReference' => 'foreachByReference:@unknown,T (maybe)',
+				'destructured' => 'destructuredFirst:N (maybe), destructuredSecond:T (maybe), '
+					. 'destructuredUnknown:@unknown (maybe)',
+				'caught' => 'caught:@unknown,T (maybe)',
+				'globalVariable' => 'globalVariable:@unknown,T (maybe)',
+				'staticVariable' => 'staticVariable:@unknown,T (maybe)',
+				'parameter' => 'parameter:@unknown (maybe), scalarParameter: (maybe)',
+				'filledByACall' => 'filledByACall:@unknown,T (maybe), readByACall:T (maybe)',
+				'extracted' => 'extracted:@unknown,T (maybe)',
+				'included' => 'included:@unknown,T (maybe)',
+				'assignedWhereNull' => 'assignedWhereNull:T (maybe)',
+				'foreachOfNestedItems' => 'foreachOfNestedItems:N,T (maybe)',
+				'foreachOfAProperty' => 'foreachOfAProperty:N (maybe)',
+				'inAnArrowFunction' => 'inAnArrowFunction:T (maybe)',
+				'takenByReference' => 'takenByReference:@unknown (maybe)',
+				'variableVariable' => 'variableVariable:N,T (maybe)',
+				'assignedACallResult' => 'assignedACallResult:@unknown,T (maybe)',
+				'assignedByAClosure' => 'assignedByAClosure:N,T (maybe)',
+				'writtenInAClosure' => 'otherOfAClosure:N (maybe), ownOfAClosure:T (maybe)',
+				'anotherLocalOfAClosure' => 'anotherLocalOfAClosure:T (maybe)',
+				'methodOfALocal' => 'opaque:unresolved:?:N (maybe)',
+				'replaced' => 'replaced:T (maybe)',
+				'unsetAndCounted' => 'counted: (maybe), unset: (maybe)',
+			] as $method => $marks
+		) {
+			yield $method => [$method, $marks];
+		}
 	}
 
 	public function testAFunctionReachesTheLocalsOfTheScriptTopLevelAsGlobals(): void
