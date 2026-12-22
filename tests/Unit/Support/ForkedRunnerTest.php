@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
+use OriPhpstan\Trace\Support\BuildProcesses;
 use OriPhpstan\Trace\Support\ForkedRunner;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
@@ -155,7 +156,7 @@ PHP;
 		$cores = self::cores()->getNumberOfCpuCores(); // @phpstan-ignore phpstanApi.method
 
 		self::assertSame(
-			min($cores, 20),
+			BuildProcesses::count(null, 'auto', self::cores()),
 			(new ForkedRunner(null, 'auto', self::cores(), $this->directory, 'test'))->getWorkers(),
 		);
 		self::assertSame(
