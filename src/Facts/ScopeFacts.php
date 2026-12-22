@@ -7,6 +7,7 @@ use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Variable;
+use WeakReference;
 use function array_keys;
 use function assert;
 use function implode;
@@ -22,7 +23,8 @@ use function sprintf;
 final class ScopeFacts
 {
 
-	private VariableEffects $facts;
+	/** @var WeakReference<VariableEffects> */
+	private WeakReference $facts;
 
 	/** @var array<int, array{CallLike, CallScope}> */
 	private array $calls = [];
@@ -76,7 +78,7 @@ final class ScopeFacts
 
 	public function __construct(VariableEffects $facts)
 	{
-		$this->facts = $facts;
+		$this->facts = WeakReference::create($facts);
 	}
 
 	/** The call site of the body at the node, null when the node is none (or one of a function-like it declares). */
@@ -84,7 +86,7 @@ final class ScopeFacts
 	{
 		if ($this->callsByNode === null) {
 			$this->callsByNode = [];
-			foreach ($this->facts->calls() as $call) {
+			foreach ($this->facts()->calls() as $call) {
 				$this->callsByNode[spl_object_id($call->getNode())] = $call;
 			}
 		}
@@ -121,7 +123,7 @@ final class ScopeFacts
 	{
 		if ($this->argumentsByValue === null) {
 			$this->argumentsByValue = [];
-			foreach ($this->facts->calls() as $call) {
+			foreach ($this->facts()->calls() as $call) {
 				foreach ($call->getArguments() as $position => $arg) {
 					$this->argumentsByValue[spl_object_id($arg->value)] = [$call, $position];
 				}
@@ -145,7 +147,7 @@ final class ScopeFacts
 	 */
 	public function adopt(self $staged): void
 	{
-		assert($staged->facts === $this->facts);
+		assert($staged->facts() === $this->facts());
 
 		if ($staged->phpDocTypesAsCertain) {
 			$this->phpDocTypesAsCertain = true;
@@ -200,7 +202,7 @@ final class ScopeFacts
 	 */
 	public function knowsCondition(Expr $condition): bool
 	{
-		return $this->facts->conditionOf($condition) !== null;
+		return $this->facts()->conditionOf($condition) !== null;
 	}
 
 	/**
@@ -227,7 +229,7 @@ final class ScopeFacts
 	 */
 	public function knowsLoop(Node $loop): bool
 	{
-		return $this->facts->decidesLoop($loop);
+		return $this->facts()->decidesLoop($loop);
 	}
 
 	/**
@@ -285,7 +287,7 @@ final class ScopeFacts
 		}
 
 		$objects = ObjectFlow::build(
-			$this->facts,
+			$this->facts(),
 			$this->flow($phpDocTypesAsCertain, $assumptions),
 			$this->effects(),
 			$assumptions,
@@ -376,7 +378,7 @@ final class ScopeFacts
 	 */
 	public function ofContext(string $context): self
 	{
-		return $context === '' ? $this : $this->contexts[$context] ??= new self($this->facts);
+		return $context === '' ? $this : $this->contexts[$context] ??= new self($this->facts());
 	}
 
 	/**
@@ -497,8 +499,8 @@ final class ScopeFacts
 			return $this->effects[1];
 		}
 
-		$effects = $this->facts->effects();
-		foreach ($this->facts->argumentEffects() as $index => [$call, $position]) {
+		$effects = $this->facts()->effects();
+		foreach ($this->facts()->argumentEffects() as $index => [$call, $position]) {
 			$effect = $effects[$index];
 			$argument = $this->callAt($call) !== null ? $this->callAt($call)->getArgument($position) : null;
 			if ($argument === null || $effect->getTier() !== Tier::POSSIBLE) {
@@ -534,7 +536,7 @@ final class ScopeFacts
 	public function flow(?bool $phpDocTypesAsCertain = null, ?Assumptions $assumptions = null): ControlFlow
 	{
 		$phpDocTypesAsCertain ??= $this->phpDocTypesAsCertain;
-		$terminations = $assumptions !== null ? $this->facts->terminations($assumptions, $this->catches) : [];
+		$terminations = $assumptions !== null ? $this->facts()->terminations($assumptions, $this->catches) : [];
 		$digest = $this->digest() . ($terminations !== [] ? ':' . $assumptions->digest() : '');
 		$key = (int) $phpDocTypesAsCertain . ($terminations !== [] ? ':' . spl_object_id($assumptions) : '');
 		$known = $this->flows[$key] ?? null;
@@ -549,13 +551,13 @@ final class ScopeFacts
 
 		foreach ($this->calls as [$node, $scope]) {
 			if ($scope->neverReturns() && !isset($stated[spl_object_id($node)])) {
-				$terminations[] = $this->facts->neverReturning($node);
+				$terminations[] = $this->facts()->neverReturning($node);
 			}
 		}
 
 		$defining = [];
 		$effects = $this->effects();
-		foreach ($this->facts->argumentEffects() as $index => [$call, $position]) {
+		foreach ($this->facts()->argumentEffects() as $index => [$call, $position]) {
 			$argument = $this->callAt($call) !== null ? $this->callAt($call)->getArgument($position) : null;
 			if (
 				$argument !== null
@@ -577,7 +579,7 @@ final class ScopeFacts
 			$loops[$id] = $decided[$phpDocTypesAsCertain ? 2 : 1];
 		}
 
-		$flow = $this->facts->scopedFlow(
+		$flow = $this->facts()->scopedFlow(
 			$effects,
 			['defining' => $defining, 'conditions' => $conditions, 'loops' => $loops],
 			$terminations,
@@ -636,6 +638,18 @@ final class ScopeFacts
 	private static function position(Node $node): string
 	{
 		return sprintf('%010d:%010d:%s', $node->getStartFilePos(), $node->getEndFilePos(), $node->getType());
+	}
+
+	private function facts(): VariableEffects
+	{
+		$facts = $this->facts->get();
+		if ($facts === null) {
+			throw new LogicException(
+				'The facts of this scope tier were freed: hold the facts, not only their scope tier.',
+			);
+		}
+
+		return $facts;
 	}
 
 }

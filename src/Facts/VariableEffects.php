@@ -13,6 +13,8 @@ use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\TryCatch;
+use PhpParser\NodeFinder;
+use function array_key_exists;
 use function array_key_first;
 use function array_key_last;
 use function array_slice;
@@ -238,6 +240,45 @@ final class VariableEffects
 		}
 
 		return self::of($main, $phpVersionId);
+	}
+
+	/**
+	 * Drops the facts kept on the nodes of the trees, which lead back to them: a tree dropped without it stays in memory
+	 * where the cycle collector is off, as in PHPStan. Facts held elsewhere stay whole; of() computes them again.
+	 *
+	 * @param array<Node> $nodes
+	 */
+	public static function forget(array $nodes): void
+	{
+		$mains = [];
+		(new NodeFinder())->find($nodes, static function (Node $node) use (&$mains): bool {
+			$statements = $node->getAttribute(self::STATEMENTS_ATTRIBUTE);
+			foreach (is_array($statements) ? $statements : [] as $main) {
+				$mains[] = $main;
+			}
+
+			self::unkeep($node);
+
+			return false;
+		});
+		foreach ($mains as $main) {
+			if ($main instanceof Node) {
+				self::unkeep($main);
+			}
+		}
+	}
+
+	private static function unkeep(Node $node): void
+	{
+		$attributes = $node->getAttributes();
+		if (
+			array_key_exists(self::ATTRIBUTE, $attributes)
+			|| array_key_exists(self::BODY_ATTRIBUTE, $attributes)
+			|| array_key_exists(self::STATEMENTS_ATTRIBUTE, $attributes)
+		) {
+			unset($attributes[self::ATTRIBUTE], $attributes[self::BODY_ATTRIBUTE], $attributes[self::STATEMENTS_ATTRIBUTE]);
+			$node->setAttributes($attributes);
+		}
 	}
 
 	/** Whether two function-like nodes are one body: the same node, or a shallow clone of a method sharing its statements. */

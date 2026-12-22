@@ -80,7 +80,8 @@ Why each is public where it is not obvious; the signatures are the code's, the s
   (the effects per point, on a name, of statements, the nested closures' effects; a property hook too) and
   `VariableEffects::ofStatements()` (a file's top level, `VariableEffects::STATEMENTS_NAME`). `of()` takes the analysed
   PHP version (`PHP_VERSION_ID` format) as an optional second argument; `annotations()` and `globals()` list the doc
-  tags naming a variable and the effects on global variables.
+  tags naming a variable and the effects on global variables. `VariableEffects::forget()` drops the facts kept on a
+  tree's nodes, for a consumer dropping a tree it parsed ([architecture.md](architecture.md#memory-without-the-cycle-collector)).
 - What an effect acts on: `Facts\{Place, PlaceStep}` (`VariableEffect::getPlace()`).
 - The function-likes a body declares: `Facts\Declaration` (`VariableEffects::declarations()`, `declarationsAt()`,
   computed on demand; `Declaration::IN_*`, `getConstantExpression()` for the closures of constant expressions).

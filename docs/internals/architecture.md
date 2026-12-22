@@ -121,6 +121,21 @@ The core uses PHPStan's public API except where none exists; the internal symbol
   the parameter acceptor selection and the parameter-out extensions by their tags; PHPStan's first-class callable nodes
   stand for their calls.
 
+## Memory without the cycle collector
+
+PHPStan turns PHP's cycle collector off (`gc_disable()` in its binary), and the collector's root buffer then stays
+protected: a later `gc_enable()` and `gc_collect_cycles()` collect nothing. An object is freed by its reference count
+only, so a syntax tree is freed only when nothing it holds leads back to it.
+
+- **The facts of a body are kept on its nodes** (`VariableEffects::of()`, `ofStatements()`), and the facts hold nodes
+  of the same tree, so a tree whose facts were computed is a cycle. Whoever drops a tree it parsed itself calls
+  `VariableEffects::forget()` on it first (phpstan-spaghetti's `Includes\SourceFiles`). Facts held elsewhere stay
+  whole; `of()` computes them again for the forgotten nodes.
+- **Nothing the facts keep holds them back**: the scope tier (`ScopeFacts`) holds its facts weakly, as they keep it;
+  a scope tier outliving its facts throws. `VariableEffectsReleaseTest` pins that a forgotten tree is freed with the
+  collector off.
+- A node attribute holding another node of its tree (an ancestor, a body) is the same cycle on a smaller scale.
+
 ## Forked workers
 
 `Support\ForkedRunner` runs the build's jobs in workers forked from the main process.
