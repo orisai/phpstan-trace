@@ -196,16 +196,6 @@ Work in the dependents for which the core's API is ready.
   `HeaderOutputCaughtCollector::isCaught()`, `IncludeReach::readsFirst()` (its follow-ups, "The core's facts, the
   consumers left"). Why: one definition of a write, a read and an identity for every package. Where to start: each move
   keeps the answers byte-identical, proven by a differential run of the old and new mechanism side by side.
-- **phpstan-nette: `Compose\ConditionOutcomes` in `AttachmentTraceHooks`.** Why: its clone guards stay unproven
-  without it. Where to start: on `$form->getParent() === $c` true (either side, `$c` one object on the path), record
-  every object `$form` may be as a child of `$c` (a synthetic child `"\0parentOf:" . $child` in the component tree, so
-  `formsUnder()` finds it); on `isset($c['name'])` (a literal name, `$c` one object) refuse the true outcome where the
-  tree holds the name NEVER; a removal of the form or anything opening `$c`'s tree drops the synthetic child;
-  `lookup(X::class, false) === $c` is no proof (an ancestor). `ComponentTreeModel::withTree()` becomes public.
-- **phpstan-nette: `Compose\PositionEffects` in the attachment and Latte domains.** Why: an assignment before a
-  render, or an attachment earlier in the same statement, is answered less precisely than as separate statements.
-  Where to start: `AttachmentTraceHooks` sets a local's exact object in `assigned()`; `LatteTraceHooks` reads a template
-  variable's assignment in `assigned()` and a render in `called()`; `leaf()`/`splitLeaf()` skip what was told.
 - **phpstan-nette: abstract methods.** What: call `Composer::followImplementations()` where a composer is built with a
   `Finality` and record `getValueDependencies()` beside `getReadFiles()`
   ([abstract methods](semantics.md#abstract-methods-join-their-implementations)). Why: abstract methods then run their

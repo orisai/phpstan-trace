@@ -149,8 +149,8 @@ variable, which held nothing traced on 1,009 and `@unknown` on 85; no answer mov
 with its outcome, refuses the other outcome of one it holds for certain): bodies entered unchanged; each change is an arm
 no longer entered on the outcome its condition rules out (an early-return guard's impossible arm, a ternary's,
 `&&`'s, a `while` body's) or an outcome handed over; a false `&&` joined at the branch's end keeps the impossible arm
-possible unless a `PartitionedMarkState` keeps the two ways apart. No dependent implements `ConditionOutcomes`, so
-nothing moves for them.
+possible unless a `PartitionedMarkState` keeps the two ways apart. phpstan-nette's attachment and component-tree domains
+implement `ConditionOutcomes`.
 
 ## Loop conditions
 
