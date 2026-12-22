@@ -152,8 +152,7 @@ trait CallableComposition
 
 	/**
 	 * What a frame leaving leaves in the variables the closures it created capture by reference is what they hold when
-	 * such a closure runs later. Those closures share the variable from there on, with the leaving frame's own closure
-	 * where that captured it by reference too.
+	 * such a closure runs later; the closures share the variable from there on.
 	 */
 	private function capturedAtExit(Frame $frame, PathState $state): PathState
 	{
