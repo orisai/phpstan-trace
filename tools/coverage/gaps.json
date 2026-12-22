@@ -33,36 +33,12 @@
 			"at": "src/Compose/ArrayLocals.php:86-86"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Compose\\ArrayLocals::literal#97a16634d7",
-			"class": "missing-test",
-			"reason": "a kept local assigned a literal with a spread/by-ref/nested-array item (`$a = [...$x]`, `['k' => [..]]`)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/ArrayLocals.php:140-140"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\ArrayLocals::literal#be206e8ae3",
-			"class": "missing-test",
-			"reason": "a kept local assigned a literal with explicit keys (`$a = ['k' => new Traced()]`) and one with a non-literal key (`[$k => $v]`)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/ArrayLocals.php:146-148"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Compose\\ArrayLocals::sealed#c5ed02f315",
 			"class": "missing-test",
 			"reason": "a closure with `use ($x)` whose body assigns a local (Values::assignment asks isKept() on the closure node)",
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Compose/ArrayLocals.php:226-228"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Compose\\ArrayLocals::targets#0e69a68d1b",
-			"class": "missing-test",
-			"reason": "any destructuring assignment in a traced body (`[$a, $b] = [new Traced(), $x];`, `['k' => $a] = $this->m();`, `[, $b] = ...`, `[&$a] = ...`)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Compose/ArrayLocals.php:173-204"
 		},
 		{
 			"key": "OriPhpstan\\Trace\\Compose\\ArrayLocals::walk#3b624306f3",

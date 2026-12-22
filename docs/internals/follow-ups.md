@@ -246,10 +246,6 @@ Work in the dependents for which the core's API is ready.
 - **The dependents read the facts queries.** What: phpstan-spaghetti's write and read sets and phpstan-nette's
   `ReadPoint` read `Facts\VariableEffects`, `ControlFlow` and the scope tier instead of walking the syntax; each
   dependent adds the classes to its `TracingApiTest` when it starts reading them.
-- **Remove the dependents' reaches into internals.** What: make the answers public on a core class or move the logic.
-  Why: phpstan-nette's `ComponentTreeTraceHooks` uses `Compose\ArrayLocals::literal()`, `targets()`, `isKept()`, and
-  `StatementMentions` uses `Summary\ScopeAccess::of()`, both baselined there. Where to start: `ArrayLocals`,
-  `ScopeAccess`.
 
 ## Object identity
 

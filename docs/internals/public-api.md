@@ -19,9 +19,8 @@ the opposite way ([architecture.md](architecture.md#boundary)). The public API i
   `tools/phpstan.neon`; a dependent's test pinning the core's internals (`SummaryBuilder`, `Ir\Node` in
   phpstan-spaghetti) is a test of internals, not API, and its PHPStan configuration ignores the internal-class use for
   that test only. No public test seam is added for them.
-- **Known reaches into internals** are baselined in phpstan-nette's `tools/phpstan.common.neon` (with counts):
-  `NetteTracing\ComponentTree\ComponentTreeTraceHooks` → `ArrayLocals::literal()`, `targets()`, `isKept()` (3);
-  `Component\Tracing\StatementMentions` → `ScopeAccess::of()` and its constants (4).
+- **A dependent needing an answer of an internal class** gets it from a public class asking one question, which delegates
+  (`Summary\ScopeReach`, `Summary\KeptItems`); a dependent baselines no reach into an internal one.
 
 ## Stability
 
@@ -98,6 +97,12 @@ Why each is public where it is not obvious; the signatures are the code's, the s
   declaration read.
 - The body of a declaration: `Summary\MethodSummaries::bodyOf()` (service `orisai.trace.methodSummaries`), the file
   and the node it is written as, a trait method's in the trait's file, null without a body.
+- How a statement reaches the locals without naming them: `Summary\ScopeReach::of($stmt)` (`reachesEveryLocal()`,
+  `includesFile()`), as the composer reads it for `exposed()` ([tracing.md](tracing.md#scope-access)); what an include
+  reaches is `Includes\IncludeReach`'s.
+- Whether the trace keeps the array literal an assignment writes by key, so its objects stay in sight:
+  `Summary\KeptItems::ofAssignment($assign, $body)`, `$body` the node of the frame evaluating it
+  ([tracing.md](tracing.md#identity)).
 - The control flow: `Facts\{ControlFlow, ReachingWrites, ReachingWrite, StoppingPoint}` (`VariableEffects::flow()`).
 - What a consumer knows a call or include does: `Facts\Assumptions` (given to the flow queries; `withCall()`,
   `withCallEffects()`, `withCatches()`, `callEffectAt()`, `catchResolver()`, `calls()`; immutable, the answers memoised
