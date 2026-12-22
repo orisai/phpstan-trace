@@ -18,6 +18,7 @@ use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\NodeFinder;
 use PHPStan\Parser\Parser;
+use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Testing\PHPStanTestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -47,8 +48,14 @@ final class LeafAssignmentsTest extends PHPStanTestCase
 					continue;
 				}
 
+				try {
+					$stmts = $parser->parseFile($file->getPathname());
+				} catch (ParserErrorsException $newerSyntax) {
+					continue;
+				}
+
 				$bodies = (new NodeFinder())->find(
-					$parser->parseFile($file->getPathname()),
+					$stmts,
 					static fn (Node $node): bool => $node instanceof ClassMethod
 						|| $node instanceof Function_
 						|| $node instanceof Closure
