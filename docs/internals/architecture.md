@@ -39,7 +39,7 @@ run), so the core's contracts do not assume one domain per walk:
 ## Configuration
 
 `extension.neon` defines every service under `orisai.trace.*` and the options under `parameters.orisai.trace`
-(`testPaths`, `traceModelledBodies`, `buildWorkers`, `countTestDoubles`), validated by `TraceConfiguration`. Every
+(`testPaths`, `traceModelledBodies`, `countTestDoubles`), validated by `TraceConfiguration`. Every
 service is named, so an analysis including the file twice (each dependent includes it) merges the definitions instead
 of registering a service twice. An extension contributes through tags: `orisai.trace.bodyModels`,
 `orisai.trace.includeResolver`, `orisai.trace.traceLabeller`, `orisai.trace.traceDomain`. The names and their rules: [public-api.md](public-api.md#names-and-options).
@@ -160,7 +160,7 @@ only, so a syntax tree is freed only when nothing it holds leads back to it.
 - The jobs of a worker that reported an error of its own (an exception it caught) run in the main process at once,
   without the second round, as the error would repeat.
 - The first failure of a runner is reported once, with the jobs run again, and with the hint to run fewer workers after a
-  signal 9: PHPStan's `parallel.maximumNumberOfProcesses`, or the runner's own number where one is configured.
+  signal 9: a lower `parallel.maximumNumberOfProcesses` of PHPStan.
 
 Pinned by `ForkedRunnerTest`.
 
@@ -169,11 +169,12 @@ Pinned by `ForkedRunnerTest`.
 The build has no settings of its own for what PHPStan's `parallel.*` already says; both runners follow them.
 
 - **`maximumNumberOfProcesses`**: the cap of the workers, `auto` with the cap of PHPStan's `Scheduler`
-  (`Support\BuildProcesses`).
+  (`Support\BuildProcesses`). The `workers` argument of a runner is `null` in every configuration; a number there is
+  for tests, which need that many workers on a machine with fewer cores.
 - **`loadLimit`**: applied by PHPStan's `CpuCoreCounter`, whose `getNumberOfCpuCores()` the workers are counted from, as
   the analysis's are. PHPStan passes no load average to the counter, so the limit is a part of the detected cores
   (0.5 is half of them) whatever the load is. The counter is one service that counts once, so the build and the analysis
-  after it get the same number. A configured number of workers is taken as it is.
+  after it get the same number.
 - **`processTimeout`** (`Support\ProcessTimeout`): the longest a worker may take over one job, raised to PHPStan's least
   value as `ParallelAnalyser` raises it. A dependent's runner gets it by autowiring. Each worker reports the job it takes
   in a file, and the main process watches the files while it waits (`Support\WorkerWatch`). A worker that times out ends
@@ -219,13 +220,13 @@ the name of the compiled class. So:
 - `--memory-limit` reaches the subprocesses as the main process's `memory_limit`, `--autoload-file` and `--level`
   as options of `diagnose`; `--xdebug` changes no container.
 - Nothing is spawned outside PHPStan's command line, because a test's container has no main script a subprocess
-  could start. Nothing is spawned in a subprocess, with `workers: 1`, or without `proc_open()` either.
+  could start. Nothing is spawned in a subprocess, with `maximumNumberOfProcesses: 1`, or without `proc_open()` either.
 
 - The jobs of a subprocess that died, one killed by a signal included, run in the main process, with a note.
 
 Pinned by `SpawnedRunnerCommandLineTest`. In every case every job runs once in a subprocess with the main process's
 parameters, class hierarchy (from its snapshot), memory limit and autoload file, and its answer is that of
-`buildWorkers: 1`. The tmpDir holds one compiled container (two when a baseline is generated, because `diagnose`
+`maximumNumberOfProcesses: 1`. The tmpDir holds one compiled container (two when a baseline is generated, because `diagnose`
 builds its own container without the baseline), and a configuration edited after the boot sends the jobs back. Also
 pinned by `SpawnedRunnerTest`.
 

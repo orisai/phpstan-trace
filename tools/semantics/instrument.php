@@ -3,7 +3,7 @@
 // Instruments a scratch copy of phpstan-nette (argv[1], extracted by git archive, with a copied vendor whose
 // orisai/phpstan-trace/src is this repository's) for the counts of the syntax walks and body walks.
 // Then: phpstan-nette's tools/profiling/generate.php <app> <lib> 30 50 15 30 300, a config including the app's
-// phpstan.neon with orisai.trace.buildWorkers: 1, and tools/profiling/run.sh with GSX_OUT=<prefix> and
+// phpstan.neon with parallel.maximumNumberOfProcesses: 1, and tools/profiling/run.sh with GSX_OUT=<prefix> and
 // --autoload-file=tools/semantics/gsx/autoload.php; report.php, groups.php <analysed nodes> and merge-bound.php read
 // the <prefix>.<pid>.json dumps, count-nodes.php <phpstan.phar> <dirs> gives the analysed nodes. Never on a working tree.
 

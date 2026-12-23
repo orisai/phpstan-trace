@@ -579,7 +579,7 @@ final class ForkedRunner
 					$redone,
 				)
 				: sprintf('the main process redid the %d job(s) left without a result', $redone),
-			$this->killed ? BuildProcesses::hintOfKilled($this->workers) : '',
+			$this->killed ? BuildProcesses::hintOfKilled() : '',
 		);
 		if ($this->notify !== null) {
 			($this->notify)($message);

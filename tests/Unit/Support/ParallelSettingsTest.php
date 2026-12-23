@@ -59,6 +59,16 @@ final class ParallelSettingsTest extends PHPStanTestCase
 		}
 	}
 
+	public function testTheRunnersOfTheCoreTakeTheProcessesOfTheAnalysis(): void
+	{
+		foreach (['orisai.trace.forkedRunner', 'orisai.trace.spawnedRunner'] as $name) {
+			$runner = self::getContainer()->getService($name);
+			self::assertTrue($runner instanceof ForkedRunner || $runner instanceof SpawnedRunner);
+			self::assertNull(self::property($runner, 'workers'), $name);
+			self::assertSame(8, self::property($runner, 'maximumProcesses'), $name);
+		}
+	}
+
 	public function testTheLoadLimitLeavesTheBuildAsManyProcessesAsTheAnalysis(): void
 	{
 		$cores = self::getContainer()->getByType(CpuCoreCounter::class); // @phpstan-ignore phpstanApi.classConstant

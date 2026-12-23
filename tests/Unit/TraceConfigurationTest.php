@@ -13,7 +13,6 @@ final class TraceConfigurationTest extends BaseTestCase
 		'testPaths' => null,
 		'countTestDoubles' => true,
 		'traceModelledBodies' => false,
-		'buildWorkers' => null,
 	];
 
 	public function testTheDefaultsAndValuesAreRead(): void
@@ -21,18 +20,15 @@ final class TraceConfigurationTest extends BaseTestCase
 		$defaults = new TraceConfiguration(self::DEFAULTS);
 		self::assertNull($defaults->testPaths());
 		self::assertFalse($defaults->traceModelledBodies());
-		self::assertNull($defaults->buildWorkers());
 		self::assertTrue($defaults->countTestDoubles());
 
 		$set = new TraceConfiguration([
 			'testPaths' => ['tests'],
 			'traceModelledBodies' => true,
-			'buildWorkers' => 3,
 			'countTestDoubles' => false,
 		]);
 		self::assertSame(['tests'], $set->testPaths());
 		self::assertTrue($set->traceModelledBodies());
-		self::assertSame(3, $set->buildWorkers());
 		self::assertFalse($set->countTestDoubles());
 	}
 
@@ -42,18 +38,13 @@ final class TraceConfigurationTest extends BaseTestCase
 	public static function provideInvalid(): iterable
 	{
 		yield 'an unknown key' => [
-			['buildWorker' => 2] + self::DEFAULTS,
-			"Unexpected item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}buildWorker'.",
+			['buildWorkers' => 2] + self::DEFAULTS,
+			"Unexpected item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}buildWorkers'.",
 		];
 
 		yield 'a missing key' => [
-			['traceModelledBodies' => false, 'buildWorkers' => null],
+			['traceModelledBodies' => false],
 			"The mandatory item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}testPaths' is missing.",
-		];
-
-		yield 'no workers' => [
-			['buildWorkers' => 0] + self::DEFAULTS,
-			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}buildWorkers' expects to be int in range 1.. or null, 0 given.",
 		];
 
 		yield 'the removed package type' => [

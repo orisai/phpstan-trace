@@ -315,10 +315,7 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 			"\treportUnmatchedIgnoredErrors: false",
 			"\tignoreErrors: ['#^" . $marker . "$#']",
 			"\tparallel:",
-			"\t\tmaximumNumberOfProcesses: 2",
-			"\torisai:",
-			"\t\ttrace:",
-			"\t\t\tbuildWorkers: " . ($workers ?? 'null'),
+			"\t\tmaximumNumberOfProcesses: " . ($workers ?? 2),
 		];
 		if ($configuredPaths) {
 			$lines[] = "\tpaths:";

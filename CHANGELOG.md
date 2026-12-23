@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Support for the dependents' stores: configuration salt and its inputs, recorded dependencies, file hashes, token facts,
   open questions, a forked runner and a spawned one where the process cannot fork, both following PHPStan's
   `parallel.maximumNumberOfProcesses`, `parallel.loadLimit` and `parallel.processTimeout`
-- Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `buildWorkers`, `countTestDoubles`; the project
+- Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `countTestDoubles`; the project
   type is PHPStan's `projectType`
 
 ### Internal

@@ -9,10 +9,9 @@ use function intdiv;
 use function is_int;
 use function max;
 use function min;
-use function sprintf;
 
 /**
- * How many processes a build runs in: orisai.trace.buildWorkers, or as many as PHPStan's parallel analysis takes.
+ * How many processes a build runs in: as many as PHPStan's parallel analysis takes, or the number a runner is given.
  *
  * @internal
  */
@@ -53,11 +52,10 @@ final class BuildProcesses
 	}
 
 	/** What to do about a worker killed by signal 9, for the report of its failure. */
-	public static function hintOfKilled(?int $workers): string
+	public static function hintOfKilled(): string
 	{
-		return ' A worker killed by signal 9 usually means the machine ran out of memory; ' . ($workers === null
-			? 'a lower parallel.maximumNumberOfProcesses of PHPStan needs less.'
-			: sprintf('fewer than the %d workers configured need less.', $workers));
+		return ' A worker killed by signal 9 usually means the machine ran out of memory; '
+			. 'a lower parallel.maximumNumberOfProcesses of PHPStan needs less.';
 	}
 
 }

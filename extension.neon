@@ -3,12 +3,8 @@ parameters:
 		trace:
 			testPaths: null
 			traceModelledBodies: false
-			buildWorkers: null
 			# Whether test doubles, generated and hand-written, count as subclasses of a closed project (Hierarchy\Finality).
 			countTestDoubles: true
-	# How many processes compute the stores changes nothing they hold.
-	parametersNotInvalidatingCache:
-		- [parameters, orisai, trace, buildWorkers]
 	scanFiles:
 		# The words of a model file (BodyModels), for PHPStan reading one.
 		- src/Model/functions.php
@@ -39,7 +35,7 @@ services:
 	orisai.trace.forkedRunner:
 		class: OriPhpstan\Trace\Support\ForkedRunner
 		arguments:
-			workers: @orisai.trace.configuration::buildWorkers()
+			workers: null
 			maximumProcesses: %parallel.maximumNumberOfProcesses%
 			directory: %tmpDir%/orisai-trace/workers
 			label: orisai/phpstan-trace
@@ -49,7 +45,7 @@ services:
 	orisai.trace.spawnedRunner:
 		factory: OriPhpstan\Trace\Support\SpawnedRunner::create
 		arguments:
-			workers: @orisai.trace.configuration::buildWorkers()
+			workers: null
 			maximumProcesses: %parallel.maximumNumberOfProcesses%
 			directory: %tmpDir%/orisai-trace/workers
 			label: orisai/phpstan-trace

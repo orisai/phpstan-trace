@@ -656,7 +656,7 @@ final class SpawnedRunner
 			count($failures) === 1 ? 'a spawned worker failed' : count($failures) . ' spawned workers failed',
 			implode('; ', $failures),
 			$redone,
-			$this->killed ? BuildProcesses::hintOfKilled($this->workers) : '',
+			$this->killed ? BuildProcesses::hintOfKilled() : '',
 		);
 		if ($this->notify !== null) {
 			($this->notify)($message);

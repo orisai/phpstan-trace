@@ -46,7 +46,6 @@ parameters:
 		trace:
 			testPaths: null # your test code; null reads the root composer.json's autoload-dev paths
 			traceModelledBodies: false # trace the bodies a model replaces instead of running the models
-			buildWorkers: null # processes of the build before the analysis; null as many as PHPStan's own; fewer use less memory
 			countTestDoubles: true # in a closed project, test doubles keep the classes they extend open
 ```
 

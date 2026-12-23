@@ -67,7 +67,7 @@ final class BuildProcessesTest extends BaseTestCase
 		yield 'one core' => [0.0];
 	}
 
-	public function testConfiguredWorkersWin(): void
+	public function testAForcedNumberIsTakenAsItIs(): void
 	{
 		self::assertSame(5, BuildProcesses::count(5, 'auto', self::cores(64)));
 		self::assertSame(1, BuildProcesses::count(0, 'auto', self::cores(64)));

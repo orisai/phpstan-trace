@@ -275,7 +275,7 @@ PHP;
 				. ' worker N was killed by signal 9 without a result);'
 				. ' 2 job(s) ran again in 2 worker(s), the main process redid 0.'
 				. ' A worker killed by signal 9 usually means the machine ran out of memory;'
-				. " fewer than the 8 workers configured need less.\n"],
+				. " a lower parallel.maximumNumberOfProcesses of PHPStan needs less.\n"],
 			self::numbered($this->notices),
 		);
 	}

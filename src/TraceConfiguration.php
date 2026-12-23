@@ -26,11 +26,9 @@ final class TraceConfiguration
 
 	private const PATH = ['parameters', 'orisai', 'trace'];
 
-	private const KEYS = ['traceModelledBodies', 'buildWorkers', 'testPaths', 'countTestDoubles'];
+	private const KEYS = ['traceModelledBodies', 'testPaths', 'countTestDoubles'];
 
 	private bool $traceModelledBodies;
-
-	private ?int $buildWorkers;
 
 	/** @var list<string>|null */
 	private ?array $testPaths;
@@ -66,11 +64,6 @@ final class TraceConfiguration
 			throw self::expected('traceModelledBodies', 'bool', $traceModelledBodies);
 		}
 
-		$buildWorkers = $config['buildWorkers'];
-		if ($buildWorkers !== null && (!is_int($buildWorkers) || $buildWorkers < 1)) {
-			throw self::expected('buildWorkers', 'int in range 1.. or null', $buildWorkers);
-		}
-
 		$testPaths = null;
 		if ($config['testPaths'] !== null) {
 			if (!is_array($config['testPaths']) || array_values($config['testPaths']) !== $config['testPaths']) {
@@ -94,18 +87,12 @@ final class TraceConfiguration
 
 		$this->traceModelledBodies = $traceModelledBodies;
 		$this->countTestDoubles = $countTestDoubles;
-		$this->buildWorkers = $buildWorkers;
 		$this->testPaths = $testPaths;
 	}
 
 	public function traceModelledBodies(): bool
 	{
 		return $this->traceModelledBodies;
-	}
-
-	public function buildWorkers(): ?int
-	{
-		return $this->buildWorkers;
 	}
 
 	/**

@@ -13,7 +13,7 @@ repeat a measurement before relying on its number.
   `src` and `extension.neon` overlaid on their `vendor/orisai/phpstan-trace`. A new fixture traced by both shows what the
   old code answered.
 - **The generated application**: phpstan-nette's `tools/profiling/generate.php 30 50 15 30 300` (565 analysed files,
-  255,569 nodes), one process (`orisai.trace.buildWorkers: 1`, `maximumNumberOfProcesses: 1`), through
+  255,569 nodes), one process (`parallel.maximumNumberOfProcesses: 1`), through
   `tools/profiling/run.sh`; its outputs compared by digest with the scratch paths removed (first run with `--debug`,
   priming and warm run with the result cache).
 - **Node visits**: `tools/semantics/` (`instrument.php` counts every node a library `NodeFinder`/`NodeTraverser`, a

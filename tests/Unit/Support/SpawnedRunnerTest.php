@@ -152,7 +152,7 @@ PHP;
 			['test: a spawned worker failed (worker 1 was killed by signal 9 without a result);'
 				. ' the main process redid the 2 job(s) left without a result.'
 				. ' A worker killed by signal 9 usually means the machine ran out of memory;'
-				. " fewer than the 2 workers configured need less.\n"],
+				. " a lower parallel.maximumNumberOfProcesses of PHPStan needs less.\n"],
 			$this->notices,
 		);
 	}
