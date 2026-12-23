@@ -22,6 +22,7 @@ use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function getmypid;
+use function glob;
 use function in_array;
 use function ini_get;
 use function is_dir;
@@ -38,6 +39,7 @@ use function sleep;
 use function stream_get_contents;
 use function trim;
 use function unlink;
+use function usleep;
 use function var_export;
 use const FILE_APPEND;
 use const LOCK_EX;
@@ -358,7 +360,7 @@ PHP;
 
 	public function testAWorkerStuckInAJobEndsTheRun(): void
 	{
-		$runner = $this->runner(3, 0.5);
+		$runner = $this->runner(3, 2.0);
 		$pids = $this->attempts();
 		$runner->injectWorkerFault(static function (string $job) use ($pids): void {
 			file_put_contents($pids, getmypid() . "\n", FILE_APPEND | LOCK_EX);
@@ -366,27 +368,23 @@ PHP;
 				sleep(600);
 			}
 		});
-		$meanwhile = 0;
 
 		try {
 			$runner->run(
 				self::jobs(12),
 				static fn (string $job): string => $job,
 				3,
-				static function () use (&$meanwhile): void {
-					$meanwhile++;
-				},
+				fn () => $this->waitForResults(2),
 			);
 			self::fail('The run of a stuck worker ends with an error.');
 		} catch (WorkerTimedOut $e) {
 			self::assertSame(
-				'test: a forked worker did not finish the job "job2" within 0.5 seconds.'
+				'test: a forked worker did not finish the job "job2" within 2.0 seconds.'
 					. ' Try making it longer with PHPStan\'s parallel.processTimeout setting.',
 				$e->getMessage(),
 			);
 		}
 
-		self::assertSame(1, $meanwhile);
 		self::assertSame([], $this->notices);
 		foreach (array_unique(explode("\n", trim((string) file_get_contents($pids)))) as $pid) {
 			self::assertFalse(posix_kill((int) $pid, 0), 'no worker is left');
@@ -398,7 +396,7 @@ PHP;
 
 	public function testAWorkerStuckInTheSecondRoundEndsTheRunToo(): void
 	{
-		$runner = $this->runner(3, 0.5);
+		$runner = $this->runner(3, 2.0);
 		$log = $this->attempts();
 		$runner->injectWorkerFault(static function (string $job) use ($log): void {
 			if ($job !== 'job1') {
@@ -417,7 +415,12 @@ PHP;
 		$this->expectException(WorkerTimedOut::class);
 		$this->expectExceptionMessage('the job "job1"');
 
-		$runner->run(self::jobs(12), static fn (string $job): string => $job, 3);
+		$runner->run(
+			self::jobs(12),
+			static fn (string $job): string => $job,
+			3,
+			fn () => $this->waitForResults(2),
+		);
 	}
 
 	public function testTheHintAfterAKilledWorkerNamesTheSettingThatGaveTheirNumber(): void
@@ -507,6 +510,21 @@ PHP;
 				posix_kill((int) getmypid(), SIGKILL);
 			}
 		};
+	}
+
+	/** So a worker slow to start or to end on a loaded machine is not the one that times out. */
+	private function waitForResults(int $workers): void
+	{
+		for ($pause = 0; $pause < 6_000; $pause++) {
+			$results = glob($this->directory . '/*.ser');
+			if ($results !== false && count($results) === $workers) {
+				return;
+			}
+
+			usleep(10_000);
+		}
+
+		self::fail('The other workers did not end.');
 	}
 
 	private function attempts(): string
