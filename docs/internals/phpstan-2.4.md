@@ -28,8 +28,10 @@ These are not `@api`; on a new PHPStan version check each still exists with the 
 - `NeonAdapter` (`Support\InferenceInputs`);
 - `BootstrapFilesRunner::mergeNewAutoloadFunctions()`;
 - `PathRoutingParser`;
-- `CpuCoreCounter`, and the private constant `AUTO_PROCESSES_LIMIT` of `Parallel\Scheduler`, its cap of
+- `CpuCoreCounter::getNumberOfCpuCores()`, which applies `parallel.loadLimit`, and the private constant `AUTO_PROCESSES_LIMIT` of `Parallel\Scheduler`, its cap of
   `maximumNumberOfProcesses: auto` (20 in 2.4.0, 28 from 2.4.1), read by `Support\BuildProcesses`;
+- the private constant `DEFAULT_TIMEOUT` of `Parallel\ParallelAnalyser`, the least `parallel.processTimeout` (600
+  seconds), read by `Support\ProcessTimeout`;
 - `ExtensionVersionProvider`;
 - `ParserErrorsException`;
 - `CouldNotReadFileException`;

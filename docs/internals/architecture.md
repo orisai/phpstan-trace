@@ -159,10 +159,36 @@ only, so a syntax tree is freed only when nothing it holds leads back to it.
 - What is left after that round runs in the main process.
 - The jobs of a worker that reported an error of its own (an exception it caught) run in the main process at once,
   without the second round, as the error would repeat.
-- The first failure of a runner is reported once, with the jobs run again, and with the hint to lower
-  `orisai.trace.buildWorkers` after a signal 9.
+- The first failure of a runner is reported once, with the jobs run again, and with the hint to run fewer workers after a
+  signal 9: PHPStan's `parallel.maximumNumberOfProcesses`, or the runner's own number where one is configured.
 
 Pinned by `ForkedRunnerTest`.
+
+## The parallel settings of PHPStan
+
+The build has no settings of its own for what PHPStan's `parallel.*` already says; both runners follow them.
+
+- **`maximumNumberOfProcesses`**: the cap of the workers, `auto` with the cap of PHPStan's `Scheduler`
+  (`Support\BuildProcesses`).
+- **`loadLimit`**: applied by PHPStan's `CpuCoreCounter`, whose `getNumberOfCpuCores()` the workers are counted from, as
+  the analysis's are. PHPStan passes no load average to the counter, so the limit is a part of the detected cores
+  (0.5 is half of them) whatever the load is. The counter is one service that counts once, so the build and the analysis
+  after it get the same number. A configured number of workers is taken as it is.
+- **`processTimeout`** (`Support\ProcessTimeout`): the longest a worker may take over one job, raised to PHPStan's least
+  value as `ParallelAnalyser` raises it. A dependent's runner gets it by autowiring. Each worker reports the job it takes
+  in a file, and the main process watches the files while it waits (`Support\WorkerWatch`). A worker that times out ends
+  the build: every worker is killed and `WorkerTimedOut`, naming the runner's label and the job, fails the run. The jobs
+  are not run again, as the main process would hang on the same job.
+- As in PHPStan, the time starts again with each job. The differences: a job is one file or unit, PHPStan's holds up to
+  `jobSize` files; the boot of a subprocess counts as a job, while PHPStan starts to count after it; the time counts
+  while the main process waits, so not during `$meanwhile`; the workers are killed, while PHPStan only closes their
+  connections. A build in the main process alone has no timeout, as PHPStan's analysis in one process has none.
+- **Not followed**: `jobSize` and `minimumNumberOfJobsPerProcess` size PHPStan's batches of files, while a forked worker
+  takes one job at a time and the least number of jobs worth a worker differs per step (`workersFor()`); `buffer` is
+  the longest message of PHPStan's connection to its workers, and results of the build go through files.
+
+Pinned by `ParallelSettingsTest`, `BuildProcessesTest`, `WorkerWatchTest`, `ForkedRunnerTest`, `SpawnedRunnerTest` and
+`SpawnedRunnerCommandLineTest`.
 
 ## Spawned workers
 
@@ -194,6 +220,8 @@ the name of the compiled class. So:
   as options of `diagnose`; `--xdebug` changes no container.
 - Nothing is spawned outside PHPStan's command line, because a test's container has no main script a subprocess
   could start. Nothing is spawned in a subprocess, with `workers: 1`, or without `proc_open()` either.
+
+- The jobs of a subprocess that died, one killed by a signal included, run in the main process, with a note.
 
 Pinned by `SpawnedRunnerCommandLineTest`. In every case every job runs once in a subprocess with the main process's
 parameters, class hierarchy (from its snapshot), memory limit and autoload file, and its answer is that of

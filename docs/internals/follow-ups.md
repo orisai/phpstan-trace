@@ -279,6 +279,12 @@ Work in the dependents for which the core's API is ready.
   and the analysis worker forked from it inherits it. The analysis then warms its reflection itself, so measure the time
   against the memory first. Where to start: `ForkedRunner`'s serial case.
 
+- **Workers of a main process that died.** What: a forked worker ends when its parent is gone. Why: when the system
+  kills the main process, its workers finish the whole queue and keep their memory meanwhile. Where to start:
+  `ForkedRunner::drain()`, `posix_getppid()` before each job; a subprocess has its share only.
+- **A second round of subprocesses.** What: the jobs of a killed subprocess run once more in fewer subprocesses, as those
+  of a forked worker do. Why: now the main process runs them all. Where to start: `SpawnedRunner::run()`.
+
 ## Per-process reuse of traces
 
 What: two designs, both core changes in `Composer` ([measured](tracing.md#per-process-reuse-of-traces): about

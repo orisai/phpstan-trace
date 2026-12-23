@@ -50,6 +50,19 @@ parameters:
 			countTestDoubles: true # in a closed project, test doubles keep the classes they extend open
 ```
 
+The build before the analysis runs in processes of its own and follows PHPStan's settings for the analysis:
+
+```neon
+parameters:
+	parallel:
+		maximumNumberOfProcesses: 4 # fewer processes use less memory
+		loadLimit: 0.5 # the part of the CPU cores to use
+		processTimeout: 1800.0 # seconds one process may take over one file; PHPStan raises less than 600 to 600
+```
+
+A process that exceeds `processTimeout` ends the run with an error. When the system kills a process, usually for lack of
+memory, the build computes its part again and prints a note: lower `maximumNumberOfProcesses`.
+
 Your code (first-party, traced) is the `paths` of your configuration.
 
 Set PHPStan's `projectType` once, for PHPStan and every extension built on the core: `open` (PHPStan's default) for a

@@ -74,8 +74,11 @@ Why each is public where it is not obvious; the signatures are the code's, the s
 - `Support\SpawnedRunner`, `Support\SpawnedJob`: `ForkedRunner`'s sibling where the process cannot fork, subprocesses
   booting the configuration that run a job service of the dependent's (phpstan-nette's `PreAnalysisFactsJob`,
   [architecture.md](architecture.md#spawned-workers)). `SpawnedJobs`, their entry point, `SpawnedContainer`, the main
-  process's container a subprocess builds again, and `BuildProcesses`, the process count both runners share, are
-  internal.
+  process's container a subprocess builds again, `BuildProcesses`, the process count both runners share, and
+  `WorkerWatch`, how both wait for their workers, are internal.
+- `Support\ProcessTimeout`, `Support\WorkerTimedOut`: PHPStan's `parallel.processTimeout` for both runners, autowired
+  into a dependent's, and the error of a worker exceeding it
+  ([architecture.md](architecture.md#the-parallel-settings-of-phpstan)).
 
 ### The facts of a body
 

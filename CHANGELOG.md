@@ -24,7 +24,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The class hierarchy of the scanned code (`Hierarchy\ClassHierarchy`) and effective finality in closed projects
   (`Hierarchy\Finality`), tracked as per-class value dependencies
 - Support for the dependents' stores: configuration salt and its inputs, recorded dependencies, file hashes, token facts,
-  open questions, a forked runner and a spawned one where the process cannot fork
+  open questions, a forked runner and a spawned one where the process cannot fork, both following PHPStan's
+  `parallel.maximumNumberOfProcesses`, `parallel.loadLimit` and `parallel.processTimeout`
 - Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `buildWorkers`, `countTestDoubles`; the project
   type is PHPStan's `projectType`
 
