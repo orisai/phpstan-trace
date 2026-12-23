@@ -24,8 +24,6 @@ final class SharedRichParserTest extends PHPStanTestCase
 
 	private const Third = __DIR__ . '/../Fixtures/Parse/Third.php';
 
-	private const Twin = __DIR__ . '/../Fixtures/Parse/Twin.txt';
-
 	public function testAFileIsParsedOnceAndServedAsTheSameNodes(): void
 	{
 		$counting = $this->counting();
@@ -156,26 +154,6 @@ final class SharedRichParserTest extends PHPStanTestCase
 			self::real(self::First) => 1,
 			self::real(self::Second) => 1,
 		], $counting->counts());
-	}
-
-	public function testTwoFilesOfOneSourceNeverShareNodes(): void
-	{
-		$counting = $this->counting();
-		$parser = new SharedRichParser(
-			$counting,
-			8,
-			0,
-			$this->cachedParser($counting),
-			$this->routing([self::First, self::Twin]),
-		);
-
-		$first = $parser->parseFile(self::First);
-		$twin = $parser->parseFile(self::Twin);
-
-		self::assertNotSame([], $twin);
-		self::assertNotSame($first[0], $twin[0]);
-		self::assertSame($twin, $parser->parseFile(self::Twin));
-		self::assertSame($first, $parser->parseFile(self::First));
 	}
 
 	private function counting(): CountingParser

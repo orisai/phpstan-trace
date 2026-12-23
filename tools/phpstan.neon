@@ -40,6 +40,9 @@ parameters:
 		-
 			identifiers: [phpstanApi.constructor, phpstanApi.method]
 			path: ../tests/Unit/Parse/SharedRichParserTest.php
+		-
+			identifiers: [phpstanApi.classConstant, phpstanApi.constructor, phpstanApi.method]
+			path: ../tests/Unit/Parse/LivingTreeParserTest.php
 		# The tests build PHPStan's scan excluder (the service fileExcluderScan) the way its container does.
 		-
 			identifiers: [phpstanApi.constructor, phpstanApi.interface, phpstanApi.method]

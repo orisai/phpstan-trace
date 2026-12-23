@@ -7,14 +7,12 @@ use PHPStan\File\CouldNotReadFileException;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Parser\PathRoutingParser;
-use WeakReference;
 use function array_key_exists;
 use function array_key_first;
 use function count;
 use function filesize;
 use function is_file;
 use function realpath;
-use function spl_object_id;
 
 /**
  * The one rich parse of a file per process for every consumer reading bodies, as PHPStan analyses a file: the AST of
@@ -45,9 +43,6 @@ final class SharedRichParser implements Parser
 	private array $sourceBytes = [];
 
 	private int $recentSourceBytes = 0;
-
-	/** @var array<int, array{WeakReference<Stmt>, string}> */
-	private array $owners = [];
 
 	public function __construct(
 		Parser $richParser,
@@ -122,7 +117,7 @@ final class SharedRichParser implements Parser
 	}
 
 	/**
-	 * A file PHPStan analyses in this run is served from PHPStan's own AST cache.
+	 * A file PHPStan analyses in this run is served as the tree PHPStan analyses.
 	 *
 	 * @return array<Stmt> no statements for a file no parser reads
 	 */
@@ -134,10 +129,7 @@ final class SharedRichParser implements Parser
 				&& $this->pathRoutingParser !== null
 				&& !$this->pathRoutingParser->returnsSimplifiedAst($file)
 			) {
-				$stmts = $this->analysedFilesParser->parseFile($file);
-				if ($this->claim($file, $stmts)) {
-					return $stmts;
-				}
+				return $this->analysedFilesParser->parseFile($file);
 			}
 
 			return $this->richParser->parseFile($file);
@@ -175,29 +167,6 @@ final class SharedRichParser implements Parser
 		unset($this->recent[$key]);
 		$this->recentSourceBytes -= $this->sourceBytes[$key] ?? 0;
 		unset($this->sourceBytes[$key]);
-	}
-
-	/**
-	 * Whether the nodes PHPStan's AST cache served are the file's own: the cache keys an AST by its source, so a second
-	 * file of the same source would get the first one's nodes.
-	 *
-	 * @param array<Stmt> $stmts
-	 */
-	private function claim(string $file, array $stmts): bool
-	{
-		$first = $stmts[array_key_first($stmts) ?? 0] ?? null;
-		if ($first === null) {
-			return true;
-		}
-
-		$id = spl_object_id($first);
-		if (isset($this->owners[$id]) && $this->owners[$id][0]->get() === $first) {
-			return $this->owners[$id][1] === $file;
-		}
-
-		$this->owners[$id] = [WeakReference::create($first), $file];
-
-		return true;
 	}
 
 	private static function key(string $file): string

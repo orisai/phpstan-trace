@@ -250,7 +250,7 @@ Work in the dependents for which the core's API is ready.
 
 - **Native `WeakMap` once PHP 7.4 support is dropped.** What: replace the int-keyed maps with a `WeakReference` and
   `===`. Why: they exist only because the PHP 7 polyfill costs ~70 times an array access and leaks values referencing
-  their key. Where to start: `SharedRichParser::$owners`, `DeclarationMemo`.
+  their key. Where to start: `LivingTrees::$owners`, `DeclarationMemo`.
 
 ## Class hierarchy
 

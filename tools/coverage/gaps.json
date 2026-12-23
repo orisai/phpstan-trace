@@ -3129,14 +3129,6 @@
 			"at": "src/Parse/RetainingParser.php:38-38"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Parse\\SharedRichParser::claim#ffe31e4eb4",
-			"class": "missing-test",
-			"reason": "SharedRichParserTest: an empty file PHPStan analyses served by the analysed-files parser",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Parse/SharedRichParser.php:185-185"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Parse\\SharedRichParser::parseString#6e2578d625",
 			"class": "missing-test",
 			"reason": "Parser interface method: SharedRichParserTest calling parseString()",

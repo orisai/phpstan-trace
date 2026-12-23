@@ -1,0 +1,3 @@
+parameters:
+	cache:
+		nodesByStringCountMax: 1

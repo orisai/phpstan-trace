@@ -87,16 +87,38 @@ services:
 			files: %bootstrapFiles%
 		autowired: false
 
+	# The trees of the parsed files something still holds: PHPStan's analysis of a file and everybody reading the file
+	# meanwhile get the same nodes, whatever PHPStan's AST cache evicted (docs/internals/tracing.md#parses).
+	orisai.trace.livingTrees:
+		class: OriPhpstan\Trace\Parse\LivingTrees
+		autowired: false
+
+	orisai.trace.analysedFilesParser:
+		class: OriPhpstan\Trace\Parse\LivingTreeParser
+		arguments:
+			parser: @cachedRichParser
+			trees: @orisai.trace.livingTrees
+			uncached: @currentPhpVersionRichParser
+		autowired: false
+
+	pathRoutingParser:
+		arguments:
+			currentPhpVersionRichParser: @orisai.trace.analysedFilesParser
+
 	# One rich parse of a file per process, shared by the tracing core and Forms (docs/internals/tracing.md#parses). A file
-	# PHPStan analyses in this run comes from its own AST cache (cachedRichParser behind pathRoutingParser), every other
-	# file from the uncached rich parser (the CleaningParser-wrapped simple parser would strip the statements read).
+	# PHPStan analyses in this run is the tree PHPStan analyses, every other file comes from the uncached rich parser (the
+	# CleaningParser-wrapped simple parser would strip the statements read).
 	orisai.trace.sharedRichParser:
 		class: OriPhpstan\Trace\Parse\SharedRichParser
 		arguments:
-			richParser: @currentPhpVersionRichParser
+			richParser: OriPhpstan\Trace\Parse\LivingTreeParser(
+				@currentPhpVersionRichParser
+				@orisai.trace.livingTrees
+				@currentPhpVersionRichParser
+			)
 			limit: %cache.nodesByStringCountMax%
 			sourceBytesLimit: %cache.nodesByStringSourceBytesMax%
-			analysedFilesParser: @cachedRichParser
+			analysedFilesParser: @orisai.trace.analysedFilesParser
 			pathRoutingParser: @pathRoutingParser
 		autowired: false
 

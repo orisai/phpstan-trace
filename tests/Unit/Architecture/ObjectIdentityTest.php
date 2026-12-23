@@ -241,7 +241,7 @@ final class ObjectIdentityTest extends TestCase
 				'tryCatch' => 'b',
 				'walk' => 'b',
 			],
-			'Parse/SharedRichParser.php' => ['claim' => 'a'],
+			'Parse/LivingTrees.php' => ['add' => 'a'],
 			'Summary/MethodSummaries.php' => ['collected' => 'b', 'of' => 'b'],
 		];
 	}

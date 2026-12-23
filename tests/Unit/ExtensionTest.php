@@ -29,6 +29,7 @@ final class ExtensionTest extends PHPStanTestCase
 	public function testEveryServiceOfTheCoreIsCreated(): void
 	{
 		foreach ([
+			'orisai.trace.analysedFilesParser',
 			'orisai.trace.bodyModels',
 			'orisai.trace.bodyModelsMeta',
 			'orisai.trace.bootstrapFilesLoader',
@@ -38,6 +39,7 @@ final class ExtensionTest extends PHPStanTestCase
 			'orisai.trace.includeResolvers',
 			'orisai.trace.includeResolversMeta',
 			'orisai.trace.installedVersions',
+			'orisai.trace.livingTrees',
 			'orisai.trace.methodSummaries',
 			'orisai.trace.openQuestions',
 			'orisai.trace.packageType',

@@ -168,7 +168,7 @@ On PHP 8 the dependency is dead weight.
 - Process-long, keyed by nodes the map itself must keep (`MethodSummaries`: a summary is reused because the node
   stays): holding (b). A `WeakMap` would drop the summaries of every vendor body only the summaries hold, and on PHP 7.4
   it leaks them anyway.
-- Process-long, keyed by nodes others hold (`SharedRichParser::$owners`, `DeclarationMemo`, nette's
+- Process-long, keyed by nodes others hold (`LivingTrees::$owners`, `DeclarationMemo`, nette's
   `AssignedValueTyper`): a `WeakReference` with `===` (a). A `WeakMap` would also drop the dead entries' slots, but
   these maps are small, a stale slot is overwritten by its key's next write, and `AssignedValueTyper`'s are released
   with the summaries; not worth a dependency for three packages.
@@ -217,7 +217,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 |---|---|---|---|---|
 | `Summary/MethodSummaries::of` | body node | `$summaries` | process, until `release()` | b: `$summarised` |
 | `Summary/MethodSummaries::collected` | body node | `$collected` | process, until `release()` | b: `$summarised` (`of()` first) |
-| `Parse/SharedRichParser::claim` | first statement of a file | `$owners` | process | a: `WeakReference`, `===` |
+| `Parse/LivingTrees::add` | first statement of a file | `$owners` | process | a: `WeakReference`, `===` |
 | `Dispatch/DeclaredClasses::remembered` ×2 | expression, its body | `DeclarationMemo::$entries` | process (the consumer's memo) | a: both as `WeakReference`, `===` |
 | `Dispatch/DeclaredClasses::assignedOnce` | body | `$assigned` | the hooks' (a trace) | a: entry keeps the body |
 | `Compose/CallableComposition::isAssignedOnce` | frame's body | `$assignedOnce` | trace | a: entry keeps the body |

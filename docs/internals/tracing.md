@@ -144,14 +144,28 @@ What it returns, for any file, first-party or not:
   is not read — an opaque call for tracing, an unresolved callee or method for Forms (`UnparsableBodyFileTest`), never a
   body that adds nothing.
 
-A file PHPStan analyses in this run (`PathRoutingParser::returnsSimplifiedAst()` is false) comes from PHPStan's own
-`cachedRichParser`, so its body is parsed once together with PHPStan's analysis of it; every other file from the
-uncached `currentPhpVersionRichParser`. PHPStan's cache keys an AST by its source, so two files of one source share
-nodes there; a consumer keying a fact by node identity would then attribute it to the wrong file, so the second file is
-parsed on its own (`SharedRichParserTest`). Reusing PHPStan's nodes is safe because nothing mutates them: the rich
-visitors set their attributes while parsing, Forms clones a method before it rewrites one (`PropertyFormAccess`,
+A file PHPStan analyses in this run (`PathRoutingParser::returnsSimplifiedAst()` is false) is the tree PHPStan analyses,
+so its body is parsed once together with PHPStan's analysis of it; every other file comes from the uncached
+`currentPhpVersionRichParser`. Sharing PHPStan's nodes is safe because nothing mutates them: the rich visitors set their
+attributes while parsing, Forms clones a method before it rewrites one (`PropertyFormAccess`,
 `ExternalComponentAccess`), and the Latte postprocessors change only the compiled template's own AST, which
 `currentPhpVersionSimpleDirectParser` parses apart. Forms reads the analysed file of its scope from that cache too.
+
+**A file has one tree at a time.** While anything holds the tree of a file, every parser of the process serves that tree:
+PHPStan's analysis (`pathRoutingParser` gets its analysed files from `orisai.trace.analysedFilesParser`), the shared rich
+parse and the summaries. `LivingTrees` finds it by weak references to its statements and holds none itself, so it keeps
+no memory; a tree partly freed, or of a file changed on disk since, is no longer served.
+
+- Why: PHPStan's `cachedRichParser` evicts by count and size, whoever still uses the tree. The first question of a
+  process that reads every first-party file (an index over the project) evicted the file being analysed once more than
+  `cache.nodesByStringCountMax` analysed files were read; the consumers then got a second tree of it, and a node of the
+  scope compared by identity with a node of the file (`===`, `Structure::knows()`) was not found. What a consumer
+  answered then depended on which file its worker analysed first.
+- So a node a rule or an extension gets from the scope is a node of what the shared parse serves for the scope's file,
+  for as long as the file is analysed (`LivingTreeParserTest`). Not so for the nodes of a trait's body, whose file is not
+  the scope's.
+- PHPStan's cache keys a tree by its source, so two files of one source would share nodes, and a fact keyed by node
+  identity would be the wrong file's; the second file is parsed on its own, for PHPStan's analysis too.
 
 A file is kept until it is the least recently used past the limits of PHPStan's own AST cache
 (`cache.nodesByStringCountMax` files and `cache.nodesByStringSourceBytesMax` bytes of source, never below 32 files),
