@@ -5,9 +5,14 @@ namespace Tests\OriPhpstan\Trace\Unit\Support\Spawned;
 use OriPhpstan\Trace\Support\SpawnedJob;
 use OriPhpstan\Trace\Support\SpawnedRunner;
 use RuntimeException;
+use function file_put_contents;
 use function getmypid;
 use function ini_get;
+use function posix_kill;
+use function sleep;
 use function strpos;
+use function substr;
+use const SIGKILL;
 
 final class EchoJob implements SpawnedJob
 {
@@ -34,6 +39,15 @@ final class EchoJob implements SpawnedJob
 
 		if ($spawned && strpos($job, 'throw') === 0) {
 			throw new RuntimeException('a failing job');
+		}
+
+		if ($spawned && $job === 'kill') {
+			posix_kill((int) getmypid(), SIGKILL);
+		}
+
+		if ($spawned && strpos($job, 'hang:') === 0) {
+			file_put_contents(substr($job, 5), (string) getmypid());
+			sleep(600);
 		}
 
 		return [$job, (int) getmypid(), $this->tmpDir, ini_get('memory_limit'), $this->runner->getWorkers()];

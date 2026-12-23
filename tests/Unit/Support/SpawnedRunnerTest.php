@@ -3,8 +3,10 @@
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
 use OriPhpstan\Trace\Hierarchy\ClassHierarchy;
+use OriPhpstan\Trace\Support\ProcessTimeout;
 use OriPhpstan\Trace\Support\SpawnedContainer;
 use OriPhpstan\Trace\Support\SpawnedRunner;
+use OriPhpstan\Trace\Support\WorkerTimedOut;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
@@ -17,17 +19,39 @@ use function array_slice;
 use function array_unique;
 use function array_values;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
 use function getenv;
 use function getmypid;
 use function ini_get;
 use function is_dir;
 use function mkdir;
+use function posix_kill;
+use function proc_close;
+use function proc_open;
 use function range;
 use function scandir;
+use function stream_get_contents;
+use const PHP_BINARY;
 
 final class SpawnedRunnerTest extends PHPStanTestCase
 {
+
+	private const DisabledProcess = <<<'PHP'
+<?php
+[, $autoload, $directory] = $argv;
+require $autoload;
+$new = static fn (string $class): object => (new ReflectionClass($class))->newInstanceWithoutConstructor();
+echo (new \OriPhpstan\Trace\Support\SpawnedRunner(
+	4,
+	'auto',
+	$new(\PHPStan\Process\CpuCoreCounter::class),
+	$directory,
+	'test',
+	[__FILE__],
+	$new(\OriPhpstan\Trace\Support\SpawnedContainer::class),
+))->getWorkers();
+PHP;
 
 	private string $directory;
 
@@ -108,6 +132,68 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 		self::assertStringContainsString('the main process redid the 4 job(s)', $this->notices[0]);
 	}
 
+	/**
+	 * @requires extension posix
+	 */
+	public function testTheJobsOfAKilledSubprocessRunInThisProcess(): void
+	{
+		$runner = $this->runner(2);
+		$jobs = ['kill', 'job-1', 'job-2', 'job-3'];
+
+		/** @var array<string, array{string, int, string, string, int}> $results */
+		$results = $runner->run($jobs, $this->job(), 2);
+
+		self::assertSame($jobs, array_keys($results));
+		self::assertSame(getmypid(), $results['kill'][1]);
+		self::assertSame(getmypid(), $results['job-2'][1]);
+		self::assertSame(2, $runner->getRedone());
+		self::assertSame(['worker 1 was killed by signal 9 without a result'], $runner->getWorkerFailures());
+		self::assertSame(
+			['test: a spawned worker failed (worker 1 was killed by signal 9 without a result);'
+				. ' the main process redid the 2 job(s) left without a result.'
+				. ' A worker killed by signal 9 usually means the machine ran out of memory;'
+				. " fewer than the 2 workers configured need less.\n"],
+			$this->notices,
+		);
+	}
+
+	/**
+	 * @requires extension posix
+	 */
+	public function testASubprocessStuckInAJobEndsTheRun(): void
+	{
+		$runner = $this->runner(2, new ProcessTimeout(10.0));
+		$pidFile = $this->directory . '/hanging';
+
+		try {
+			$runner->run(['job-1', 'hang:' . $pidFile, 'job-2', 'job-3'], $this->job(), 2);
+			self::fail('The run of a stuck worker ends with an error.');
+		} catch (WorkerTimedOut $e) {
+			self::assertSame(
+				'test: a spawned worker did not finish the job "hang:' . $pidFile . '" within 10.0 seconds.'
+					. ' Try making it longer with PHPStan\'s parallel.processTimeout setting.',
+				$e->getMessage(),
+			);
+		}
+
+		self::assertSame(2, $runner->getSpawns());
+		self::assertSame(0, $runner->getRedone());
+		self::assertSame([], $this->notices);
+		self::assertSame(['.', '..'], scandir($this->directory . '/workers'), 'no file of a share is left');
+		$pid = (int) file_get_contents($pidFile);
+		self::assertFalse(posix_kill($pid, 0), 'no subprocess is left');
+	}
+
+	public function testASubprocessStuckBeforeItsFirstJobEndsTheRun(): void
+	{
+		$runner = $this->runner(2, new ProcessTimeout(0.05));
+
+		$this->expectException(WorkerTimedOut::class);
+		$this->expectExceptionMessage('test: a spawned worker did not start its first job within 0.1 seconds.');
+
+		$runner->run(self::jobs('job', 4), $this->job(), 2);
+	}
+
 	public function testTheMainProcessWorksMeanwhileAndAloneBelowTwoWorkers(): void
 	{
 		$runner = $this->runner(4);
@@ -158,6 +244,45 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 		self::assertNull(SpawnedRunner::share());
 	}
 
+	/**
+	 * @dataProvider provideNeededFunctions
+	 */
+	public function testNothingIsSpawnedWithoutAFunctionTheRunnerNeeds(string $function): void
+	{
+		$script = $this->directory . '/disabled.php';
+		file_put_contents($script, self::DisabledProcess);
+
+		$process = proc_open(
+			[
+				PHP_BINARY,
+				'-d',
+				'disable_functions=' . $function,
+				$script,
+				dirname(__DIR__, 2) . '/bootstrap.php',
+				$this->directory . '/workers',
+			],
+			[1 => ['pipe', 'w']],
+			$pipes,
+		);
+		self::assertNotFalse($process);
+		$output = stream_get_contents($pipes[1]);
+		self::assertSame(0, proc_close($process));
+
+		self::assertSame($function === 'getmyuid' ? '4' : '1', $output);
+	}
+
+	/**
+	 * @return iterable<string, array{string}>
+	 */
+	public static function provideNeededFunctions(): iterable
+	{
+		yield 'one it does not need' => ['getmyuid'];
+		yield 'proc_open' => ['proc_open'];
+		yield 'proc_close' => ['proc_close'];
+		yield 'proc_get_status' => ['proc_get_status'];
+		yield 'proc_terminate' => ['proc_terminate'];
+	}
+
 	public function testWorkersAreWorthSpawningForEnoughJobsOnly(): void
 	{
 		$runner = $this->runner(8);
@@ -198,14 +323,14 @@ final class SpawnedRunnerTest extends PHPStanTestCase
 		self::assertContains(ClassHierarchy::SETTING . "='1:/the snapshot.ser'", $command);
 	}
 
-	private function runner(int $workers): SpawnedRunner
+	private function runner(int $workers, ?ProcessTimeout $timeout = null): SpawnedRunner
 	{
 		$runner = new SpawnedRunner($workers, 'auto', self::cores(), $this->directory . '/workers', 'test', [
 			dirname(__DIR__, 3) . '/' . self::vendorDirectory() . '/bin/phpstan',
 			'analyse',
 			'-c',
 			$this->config(),
-		], self::spawnedContainer());
+		], self::spawnedContainer(), null, $timeout);
 		$runner->notifyWith(function (string $message): void {
 			$this->notices[] = $message;
 		});

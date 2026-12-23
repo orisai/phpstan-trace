@@ -5,6 +5,7 @@ namespace OriPhpstan\Trace\Support;
 use PHPStan\Process\CpuCoreCounter;
 use RuntimeException;
 use Throwable;
+use function array_diff_key;
 use function array_key_exists;
 use function array_map;
 use function count;
@@ -55,6 +56,7 @@ use const LOCK_UN;
 use const PCNTL_EINTR;
 use const SIGKILL;
 use const STDERR;
+use const WNOHANG;
 
 /**
  * Runs jobs in processes forked from this one, each taking the next job of a shared queue; the jobs of a worker that
@@ -73,6 +75,8 @@ final class ForkedRunner
 	private string $directory;
 
 	private string $label;
+
+	private ?ProcessTimeout $timeout;
 
 	private ?int $resolvedWorkers = null;
 
@@ -98,13 +102,15 @@ final class ForkedRunner
 
 	/**
 	 * @param int|string $maximumProcesses
+	 * @param ProcessTimeout|null $timeout null waits for the workers without a limit
 	 */
 	public function __construct(
 		?int $workers,
 		$maximumProcesses,
 		CpuCoreCounter $cpuCoreCounter,
 		string $directory,
-		string $label
+		string $label,
+		?ProcessTimeout $timeout = null
 	)
 	{
 		$this->workers = $workers;
@@ -112,6 +118,7 @@ final class ForkedRunner
 		$this->cpuCoreCounter = $cpuCoreCounter;
 		$this->directory = $directory;
 		$this->label = $label;
+		$this->timeout = $timeout;
 	}
 
 	public function getWorkers(): int
@@ -185,6 +192,7 @@ final class ForkedRunner
 	 * @param callable(string): T $work
 	 * @param (callable(): void)|null $meanwhile
 	 * @return array<string, T> in the order of $jobs
+	 * @throws WorkerTimedOut
 	 */
 	public function run(array $jobs, callable $work, int $workers, ?callable $meanwhile = null): array
 	{
@@ -258,6 +266,7 @@ final class ForkedRunner
 		$counter = $prefix . '.next';
 		file_put_contents($counter, '0');
 		$children = [];
+		$statuses = [];
 		$byWorker = [];
 		$errored = [];
 		$failures = [];
@@ -269,7 +278,7 @@ final class ForkedRunner
 				}
 
 				if ($pid === 0) {
-					$this->child($jobs, $work, $counter, $prefix . '-' . $index . '.ser', $index);
+					$this->child($jobs, $work, $counter, self::resultFile($prefix, $index), $index);
 				}
 
 				$children[$index] = $pid;
@@ -281,14 +290,25 @@ final class ForkedRunner
 			}
 		} finally {
 			$this->rounds[] = ['workers' => count($children), 'jobs' => count($jobs)];
+			$timedOut = $this->wait($children, $prefix, $statuses);
 			foreach ($children as $index => $pid) {
-				$failure = $this->collect($pid, $prefix . '-' . $index . '.ser', $byWorker, $errored, $index);
+				$failure = $this->collect(
+					$statuses[$index] ?? 0,
+					self::resultFile($prefix, $index),
+					$byWorker,
+					$errored,
+					$index,
+				);
 				if ($failure !== null) {
 					$failures[] = $failure;
 				}
 			}
 
 			@unlink($counter);
+		}
+
+		if ($timedOut !== null) {
+			throw WorkerTimedOut::of($this->label, 'forked', $jobs[$timedOut[0]] ?? null, $timedOut[1]);
 		}
 
 		$found = [];
@@ -308,6 +328,65 @@ final class ForkedRunner
 		}
 
 		return [$found, $died, $failures];
+	}
+
+	/**
+	 * Waits until every worker ended; the first to spend too long on a job ends them all.
+	 *
+	 * @param array<int, int> $children
+	 * @param array<int, int> $statuses the wait status of each worker
+	 * @return array{int, float}|null the job a worker spent too long on, -1 before its first, and the timeout
+	 */
+	private function wait(array $children, string $prefix, array &$statuses): ?array
+	{
+		$files = [];
+		foreach ($children as $index => $pid) {
+			$files[$index] = self::progressFile(self::resultFile($prefix, $index));
+		}
+
+		$seconds = $this->timeout !== null ? $this->timeout->getSeconds() : null;
+		$timedOut = (new WorkerWatch($seconds))->wait(
+			$files,
+			static function (int $index) use ($children, &$statuses): bool {
+				$reaped = pcntl_waitpid($children[$index], $status, WNOHANG);
+				if ($reaped === 0 || ($reaped === -1 && pcntl_get_last_error() === PCNTL_EINTR)) {
+					return false;
+				}
+
+				$statuses[$index] = is_int($status) ? $status : 0;
+
+				return true;
+			},
+		);
+		if ($timedOut === null || $seconds === null) {
+			return null;
+		}
+
+		$job = WorkerWatch::reported($files[$timedOut]) ?? -1;
+		$running = array_diff_key($children, $statuses);
+		foreach ($running as $pid) {
+			posix_kill($pid, SIGKILL);
+		}
+
+		foreach ($running as $index => $pid) {
+			do {
+				$reaped = pcntl_waitpid($pid, $status);
+			} while ($reaped === -1 && pcntl_get_last_error() === PCNTL_EINTR);
+
+			$statuses[$index] = is_int($status) ? $status : 0;
+		}
+
+		return [$job, $seconds];
+	}
+
+	private static function resultFile(string $prefix, int $index): string
+	{
+		return $prefix . '-' . $index . '.ser';
+	}
+
+	private static function progressFile(string $resultFile): string
+	{
+		return $resultFile . '.progress';
 	}
 
 	private static function canFork(): bool
@@ -332,10 +411,17 @@ final class ForkedRunner
 	 * @param list<string> $taken
 	 * @return array<string, mixed>
 	 */
-	private static function drain(array $jobs, callable $work, string $counter, array &$taken): array
+	private static function drain(
+		array $jobs,
+		callable $work,
+		string $counter,
+		string $progressFile,
+		array &$taken
+	): array
 	{
 		$results = [];
-		while (($job = $jobs[self::take($counter)] ?? null) !== null) {
+		while (($job = $jobs[$next = self::take($counter)] ?? null) !== null) {
+			WorkerWatch::report($progressFile, $next);
 			$taken[] = $job;
 			$results[$job] = $work($job);
 		}
@@ -389,7 +475,7 @@ final class ForkedRunner
 
 		$taken = [];
 		try {
-			$data = ['results' => self::drain($jobs, $work, $counter, $taken)];
+			$data = ['results' => self::drain($jobs, $work, $counter, self::progressFile($resultFile), $taken)];
 		} catch (Throwable $e) {
 			$data = [
 				'error' => sprintf(
@@ -424,15 +510,18 @@ final class ForkedRunner
 	 * @param array<int, array<string, mixed>> $byWorker
 	 * @param array<string, true> $errored
 	 */
-	private function collect(int $pid, string $resultFile, array &$byWorker, array &$errored, int $index): ?string
+	private function collect(
+		int $status,
+		string $resultFile,
+		array &$byWorker,
+		array &$errored,
+		int $index
+	): ?string
 	{
-		do {
-			$reaped = pcntl_waitpid($pid, $status);
-		} while ($reaped === -1 && pcntl_get_last_error() === PCNTL_EINTR);
-
 		$contents = is_file($resultFile) ? @file_get_contents($resultFile) : false;
 		@unlink($resultFile);
 		@unlink($resultFile . '.tmp');
+		@unlink(self::progressFile($resultFile));
 		$data = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : false;
 		if (is_array($data) && isset($data['results']) && is_array($data['results'])) {
 			/** @var array<string, mixed> $results */
@@ -452,7 +541,6 @@ final class ForkedRunner
 			return sprintf('worker %d: %s', $index, $data['error']);
 		}
 
-		$status = is_int($status) ? $status : 0;
 		if (pcntl_wifsignaled($status) && pcntl_wtermsig($status) === SIGKILL) {
 			$this->killed = true;
 		}
@@ -491,10 +579,7 @@ final class ForkedRunner
 					$redone,
 				)
 				: sprintf('the main process redid the %d job(s) left without a result', $redone),
-			$this->killed
-				? ' A worker killed by signal 9 usually means the machine ran out of memory;'
-					. ' orisai.trace.buildWorkers lowers the number of workers.'
-				: '',
+			$this->killed ? BuildProcesses::hintOfKilled($this->workers) : '',
 		);
 		if ($this->notify !== null) {
 			($this->notify)($message);

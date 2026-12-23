@@ -11,6 +11,8 @@ use PHPStan\Process\Restart\RestartExtensionRegistry;
 use PHPStan\Turbo\TurboExtensionSelector;
 use RuntimeException;
 use Throwable;
+use function array_diff_key;
+use function array_intersect;
 use function array_key_exists;
 use function array_map;
 use function array_slice;
@@ -29,7 +31,6 @@ use function getcwd;
 use function getenv;
 use function getmypid;
 use function implode;
-use function in_array;
 use function ini_get;
 use function is_array;
 use function is_dir;
@@ -40,7 +41,9 @@ use function min;
 use function mkdir;
 use function php_ini_loaded_file;
 use function proc_close;
+use function proc_get_status;
 use function proc_open;
+use function proc_terminate;
 use function putenv;
 use function rename;
 use function serialize;
@@ -70,6 +73,11 @@ final class SpawnedRunner
 	/** The options of `analyse` a subprocess's container depends on, which `diagnose` takes too: [long, short]. */
 	private const FORWARDED_OPTIONS = [['configuration', 'c'], ['level', 'l'], ['autoload-file', 'a']];
 
+	private const FUNCTIONS = ['proc_open', 'proc_close', 'proc_get_status', 'proc_terminate'];
+
+	/** SIGKILL, which only the pcntl extension names. */
+	private const KILL = 9;
+
 	private ?int $workers;
 
 	/** @var int|string */
@@ -88,6 +96,8 @@ final class SpawnedRunner
 
 	private ?ClassHierarchy $hierarchy;
 
+	private ?ProcessTimeout $timeout;
+
 	private ?int $resolvedWorkers = null;
 
 	private int $spawns = 0;
@@ -97,6 +107,8 @@ final class SpawnedRunner
 
 	private int $redone = 0;
 
+	private bool $killed = false;
+
 	/** @var (callable(string): void)|null */
 	private $notify = null;
 
@@ -104,6 +116,7 @@ final class SpawnedRunner
 	 * @param int|string $maximumProcesses
 	 * @param list<string>|null $command the command line of the PHPStan process whose container the subprocesses boot, as
 	 *                                   $_SERVER['argv'] holds it; null where it is none
+	 * @param ProcessTimeout|null $timeout null waits for the subprocesses without a limit
 	 */
 	public function __construct(
 		?int $workers,
@@ -113,7 +126,8 @@ final class SpawnedRunner
 		string $label,
 		?array $command,
 		SpawnedContainer $container,
-		?ClassHierarchy $hierarchy = null
+		?ClassHierarchy $hierarchy = null,
+		?ProcessTimeout $timeout = null
 	)
 	{
 		$this->workers = $workers;
@@ -124,6 +138,7 @@ final class SpawnedRunner
 		$this->command = $command;
 		$this->container = $container;
 		$this->hierarchy = $hierarchy;
+		$this->timeout = $timeout;
 	}
 
 	/**
@@ -131,6 +146,7 @@ final class SpawnedRunner
 	 * subprocess could start.
 	 *
 	 * @param int|string $maximumProcesses
+	 * @param ProcessTimeout|null $timeout null waits for the subprocesses without a limit
 	 */
 	public static function create(
 		?int $workers,
@@ -139,7 +155,8 @@ final class SpawnedRunner
 		string $directory,
 		string $label,
 		Container $container,
-		?ClassHierarchy $hierarchy = null
+		?ClassHierarchy $hierarchy = null,
+		?ProcessTimeout $timeout = null
 	): self
 	{
 		/** @var list<string>|null $command */
@@ -154,6 +171,7 @@ final class SpawnedRunner
 			$command,
 			SpawnedContainer::of($container),
 			$hierarchy,
+			$timeout,
 		);
 	}
 
@@ -223,6 +241,7 @@ final class SpawnedRunner
 	 * @param list<string> $jobs
 	 * @param (callable(): void)|null $meanwhile
 	 * @return array<string, mixed> in the order of $jobs
+	 * @throws WorkerTimedOut
 	 */
 	public function run(array $jobs, SpawnedJob $job, int $workers, ?callable $meanwhile = null): array
 	{
@@ -272,6 +291,7 @@ final class SpawnedRunner
 						'class' => get_class($job),
 						'jobs' => $share,
 						'result' => $base . '.result',
+						'progress' => $base . '.progress',
 						'container' => $this->container->toArray(),
 					]));
 					$process = $this->spawn($base, $index + 1, $hierarchy);
@@ -294,12 +314,26 @@ final class SpawnedRunner
 				$meanwhile();
 			}
 		} finally {
+			$statuses = [];
+			$timedOut = $this->wait($started, $statuses);
 			foreach ($started as $index => [$process, $base]) {
-				$failure = self::collect($process, $base, $found, $index + 1);
+				proc_close($process);
+				$failure = $this->collect($statuses[$index] ?? null, $base, $found, $index + 1);
 				if ($failure !== null) {
 					$failures[] = $failure;
 				}
 			}
+		}
+
+		if ($timedOut !== null) {
+			[$index, $number, $seconds] = $timedOut;
+
+			throw WorkerTimedOut::of(
+				$this->label,
+				'spawned',
+				$number === null ? null : $shares[$index][$number] ?? null,
+				$seconds,
+			);
 		}
 
 		$missing = [];
@@ -340,6 +374,7 @@ final class SpawnedRunner
 		/** @var list<string> $jobs */
 		$jobs = $data['jobs'] ?? [];
 		$result = $data['result'];
+		$progress = is_string($data['progress'] ?? null) ? $data['progress'] : $result . '.progress';
 		/** @var class-string<SpawnedJob> $class */
 		$class = $data['class'];
 		try {
@@ -354,7 +389,8 @@ final class SpawnedRunner
 			assert($job instanceof SpawnedJob); // @codeCoverageIgnore the subprocess's OPcache optimizer drops it
 
 			$results = [];
-			foreach ($jobs as $name) {
+			foreach ($jobs as $number => $name) {
+				WorkerWatch::report($progress, $number);
 				$results[$name] = $job->run($name);
 			}
 
@@ -485,15 +521,56 @@ final class SpawnedRunner
 	}
 
 	/**
-	 * @param resource $process
+	 * Waits until every subprocess ended; the first to spend too long on a job, or before its first, ends them all.
+	 *
+	 * @param array<int, array{resource, string}> $started
+	 * @param array<int, array{exitcode: int, signaled: bool, termsig: int}> $statuses of each subprocess that ended itself
+	 * @return array{int, int|null, float}|null the subprocess that spent too long, the number of the job in its share, null
+	 *     before its first, and the timeout
+	 */
+	private function wait(array $started, array &$statuses): ?array
+	{
+		$files = [];
+		foreach ($started as $index => [, $base]) {
+			$files[$index] = $base . '.progress';
+		}
+
+		$seconds = $this->timeout !== null ? $this->timeout->getSeconds() : null;
+		$timedOut = (new WorkerWatch($seconds))->wait(
+			$files,
+			static function (int $index) use ($started, &$statuses): bool {
+				$status = proc_get_status($started[$index][0]);
+				if ($status['running']) {
+					return false;
+				}
+
+				// Before PHP 8.3 only the first status after the end has the exit code.
+				$statuses[$index] = $status;
+
+				return true;
+			},
+		);
+		if ($timedOut === null || $seconds === null) {
+			return null;
+		}
+
+		$job = WorkerWatch::reported($files[$timedOut]);
+		foreach (array_diff_key($started, $statuses) as [$process]) {
+			proc_terminate($process, self::KILL);
+		}
+
+		return [$timedOut, $job, $seconds];
+	}
+
+	/**
+	 * @param array{exitcode: int, signaled: bool, termsig: int}|null $status
 	 * @param array<string, mixed> $found
 	 */
-	private static function collect($process, string $base, array &$found, int $worker): ?string
+	private function collect(?array $status, string $base, array &$found, int $worker): ?string
 	{
-		$status = proc_close($process);
 		$contents = is_file($base . '.result') ? @file_get_contents($base . '.result') : false;
 		$errors = is_file($base . '.err') ? trim((string) @file_get_contents($base . '.err')) : '';
-		foreach (['.jobs', '.result', '.result.tmp', '.out', '.err'] as $suffix) {
+		foreach (['.jobs', '.result', '.result.tmp', '.progress', '.out', '.err'] as $suffix) {
 			@unlink($base . $suffix);
 		}
 
@@ -511,11 +588,15 @@ final class SpawnedRunner
 		}
 
 		$lines = $errors === '' ? [] : explode("\n", $errors);
+		$signal = $status !== null && $status['signaled'] ? $status['termsig'] : null;
+		if ($signal === self::KILL) {
+			$this->killed = true;
+		}
 
 		return sprintf(
-			'worker %d exited with status %d without a result%s',
+			'worker %d %s without a result%s',
 			$worker,
-			$status,
+			$signal !== null ? 'was killed by signal ' . $signal : 'exited with status ' . ($status['exitcode'] ?? -1),
 			$lines === [] ? '' : ': ' . implode(' ', array_map('trim', array_slice($lines, -3))),
 		);
 	}
@@ -541,8 +622,10 @@ final class SpawnedRunner
 
 	private static function canSpawn(): bool
 	{
-		if (!function_exists('proc_open') || !function_exists('proc_close')) {
-			return false;
+		foreach (self::FUNCTIONS as $function) {
+			if (!function_exists($function)) {
+				return false;
+			}
 		}
 
 		$disabled = array_map(
@@ -550,7 +633,7 @@ final class SpawnedRunner
 			explode(',', (string) ini_get('disable_functions')),
 		);
 
-		return !in_array('proc_open', $disabled, true) && !in_array('proc_close', $disabled, true);
+		return array_intersect(self::FUNCTIONS, $disabled) === [];
 	}
 
 	/**
@@ -568,11 +651,12 @@ final class SpawnedRunner
 		}
 
 		$message = sprintf(
-			"%s: %s (%s); the main process redid the %d job(s) left without a result.\n",
+			"%s: %s (%s); the main process redid the %d job(s) left without a result.%s\n",
 			$this->label,
 			count($failures) === 1 ? 'a spawned worker failed' : count($failures) . ' spawned workers failed',
 			implode('; ', $failures),
 			$redone,
+			$this->killed ? BuildProcesses::hintOfKilled($this->workers) : '',
 		);
 		if ($this->notify !== null) {
 			($this->notify)($message);

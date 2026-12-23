@@ -31,6 +31,10 @@ services:
 			paths: %paths%
 		autowired: false
 
+	# parallel.processTimeout for the workers of every build, those of a dependent's runners too (autowired).
+	orisai.trace.processTimeout:
+		factory: OriPhpstan\Trace\Support\ProcessTimeout::ofParallelAnalysis(%parallel.processTimeout%)
+
 	# The forked workers of the pre-analysis build (PreAnalysisIndexBuilder::computeAhead()).
 	orisai.trace.forkedRunner:
 		class: OriPhpstan\Trace\Support\ForkedRunner

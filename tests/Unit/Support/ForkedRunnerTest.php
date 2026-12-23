@@ -4,6 +4,8 @@ namespace Tests\OriPhpstan\Trace\Unit\Support;
 
 use OriPhpstan\Trace\Support\BuildProcesses;
 use OriPhpstan\Trace\Support\ForkedRunner;
+use OriPhpstan\Trace\Support\ProcessTimeout;
+use OriPhpstan\Trace\Support\WorkerTimedOut;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
 use RuntimeException;
@@ -31,8 +33,11 @@ use function preg_replace;
 use function proc_close;
 use function proc_open;
 use function range;
+use function scandir;
+use function sleep;
 use function stream_get_contents;
 use function trim;
+use function unlink;
 use function var_export;
 use const FILE_APPEND;
 use const LOCK_EX;
@@ -268,7 +273,7 @@ PHP;
 				. ' worker N was killed by signal 9 without a result);'
 				. ' 2 job(s) ran again in 2 worker(s), the main process redid 0.'
 				. ' A worker killed by signal 9 usually means the machine ran out of memory;'
-				. " orisai.trace.buildWorkers lowers the number of workers.\n"],
+				. " fewer than the 8 workers configured need less.\n"],
 			self::numbered($this->notices),
 		);
 	}
@@ -351,6 +356,91 @@ PHP;
 		self::assertCount(1, $this->notices, 'a failure is reported once per runner');
 	}
 
+	public function testAWorkerStuckInAJobEndsTheRun(): void
+	{
+		$runner = $this->runner(3, 0.5);
+		$pids = $this->attempts();
+		$runner->injectWorkerFault(static function (string $job) use ($pids): void {
+			file_put_contents($pids, getmypid() . "\n", FILE_APPEND | LOCK_EX);
+			if ($job === 'job2') {
+				sleep(600);
+			}
+		});
+		$meanwhile = 0;
+
+		try {
+			$runner->run(
+				self::jobs(12),
+				static fn (string $job): string => $job,
+				3,
+				static function () use (&$meanwhile): void {
+					$meanwhile++;
+				},
+			);
+			self::fail('The run of a stuck worker ends with an error.');
+		} catch (WorkerTimedOut $e) {
+			self::assertSame(
+				'test: a forked worker did not finish the job "job2" within 0.5 seconds.'
+					. ' Try making it longer with PHPStan\'s parallel.processTimeout setting.',
+				$e->getMessage(),
+			);
+		}
+
+		self::assertSame(1, $meanwhile);
+		self::assertSame([], $this->notices);
+		foreach (array_unique(explode("\n", trim((string) file_get_contents($pids)))) as $pid) {
+			self::assertFalse(posix_kill((int) $pid, 0), 'no worker is left');
+		}
+
+		unlink($pids);
+		self::assertSame(['.', '..'], scandir($this->directory), 'no file of the workers is left');
+	}
+
+	public function testAWorkerStuckInTheSecondRoundEndsTheRunToo(): void
+	{
+		$runner = $this->runner(3, 0.5);
+		$log = $this->attempts();
+		$runner->injectWorkerFault(static function (string $job) use ($log): void {
+			if ($job !== 'job1') {
+				return;
+			}
+
+			$first = self::attemptsOf($log, $job) === 0;
+			file_put_contents($log, $job . "\n", FILE_APPEND | LOCK_EX);
+			if ($first) {
+				posix_kill((int) getmypid(), SIGKILL);
+			}
+
+			sleep(600);
+		});
+
+		$this->expectException(WorkerTimedOut::class);
+		$this->expectExceptionMessage('the job "job1"');
+
+		$runner->run(self::jobs(12), static fn (string $job): string => $job, 3);
+	}
+
+	public function testTheHintAfterAKilledWorkerNamesTheSettingThatGaveTheirNumber(): void
+	{
+		$runner = new ForkedRunner(null, 2, self::cores(), $this->directory, 'test');
+		if ($runner->getWorkers() < 2) {
+			self::markTestSkipped('Needs two CPU cores.');
+		}
+
+		$runner->notifyWith(function (string $message): void {
+			$this->notices[] = $message;
+		});
+		$runner->injectWorkerFault($this->killOnFirstAttempt(['job1']));
+
+		$runner->run(self::jobs(4), static fn (string $job): string => $job, 2);
+
+		self::assertCount(1, $this->notices);
+		self::assertStringEndsWith(
+			"usually means the machine ran out of memory; a lower parallel.maximumNumberOfProcesses of PHPStan needs less.\n",
+			$this->notices[0],
+		);
+	}
+
 	public function testEachWorkerCallsTheExitHookOnceBeforeItKillsItself(): void
 	{
 		mkdir($this->directory);
@@ -385,9 +475,16 @@ PHP;
 		self::assertNotContains($main, $called);
 	}
 
-	private function runner(int $workers): ForkedRunner
+	private function runner(int $workers, ?float $timeout = null): ForkedRunner
 	{
-		$runner = new ForkedRunner($workers, 'auto', self::cores(), $this->directory, 'test');
+		$runner = new ForkedRunner(
+			$workers,
+			'auto',
+			self::cores(),
+			$this->directory,
+			'test',
+			$timeout === null ? null : new ProcessTimeout($timeout),
+		);
 		$runner->notifyWith(function (string $message): void {
 			$this->notices[] = $message;
 		});

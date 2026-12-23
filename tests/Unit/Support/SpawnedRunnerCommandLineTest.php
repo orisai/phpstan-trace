@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
+use OriPhpstan\Trace\Support\ProcessTimeout;
 use PHPUnit\Framework\TestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
@@ -17,6 +18,7 @@ use function is_file;
 use function is_resource;
 use function json_decode;
 use function json_encode;
+use function preg_replace;
 use function proc_close;
 use function proc_open;
 use function putenv;
@@ -182,6 +184,28 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 		}
 	}
 
+	public function testAStuckSubprocessFailsTheAnalysisWithTheSettingThatRaisesTheTimeout(): void
+	{
+		// Less than a subprocess takes to boot, which PHPStan's setting does not allow.
+		$timeout = 0.05;
+		$log = $this->directory . '/log.json';
+		FileSystem::write(
+			$this->directory . '/phpstan.neon',
+			$this->config($this->directory . '/tmp-timeout', $log, true, null, 'A', null, $timeout),
+		);
+
+		[$exitCode, $output] = $this->phpstan(['-c', 'phpstan.neon'], '');
+
+		self::assertSame(1, $exitCode, $output);
+		$words = (string) preg_replace('~\s+~', ' ', $output);
+		self::assertStringContainsString(
+			'orisai/phpstan-trace: a spawned worker did not start its first job within 0.1 seconds.',
+			$words,
+		);
+		self::assertStringContainsString('parallel.processTimeout', $words);
+		self::assertFalse(is_file($log), 'the build did not go on');
+	}
+
 	/**
 	 * @param Run $run
 	 * @return list<array<string, mixed>>
@@ -222,6 +246,24 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 			);
 		}
 
+		[, $output] = $this->phpstan($arguments, $workingDirectory);
+
+		self::assertTrue(is_file($log), $output);
+		$decoded = json_decode((string) file_get_contents($log), true);
+		self::assertIsArray($decoded, $output);
+		$containers = glob($tmpDir . '/cache/nette.configurator/Container_*.php');
+		$decoded['containers'] = $containers === false ? [] : $containers;
+
+		/** @var Run $decoded */
+		return $decoded;
+	}
+
+	/**
+	 * @param list<string> $arguments
+	 * @return array{int, string} the exit code and the output
+	 */
+	private function phpstan(array $arguments, string $workingDirectory): array
+	{
 		// An empty variable, which an environment given to proc_open() leaves out.
 		putenv('ORISAI_TRACE_TEST_EMPTY=');
 		$process = proc_open(
@@ -246,16 +288,9 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 		$errorOutput = (string) stream_get_contents($pipes[2]);
 		fclose($pipes[1]);
 		fclose($pipes[2]);
-		proc_close($process);
+		$exitCode = proc_close($process);
 
-		self::assertTrue(is_file($log), $output . $errorOutput);
-		$decoded = json_decode((string) file_get_contents($log), true);
-		self::assertIsArray($decoded, $output . $errorOutput);
-		$containers = glob($tmpDir . '/cache/nette.configurator/Container_*.php');
-		$decoded['containers'] = $containers === false ? [] : $containers;
-
-		/** @var Run $decoded */
-		return $decoded;
+		return [$exitCode, $output . $errorOutput];
 	}
 
 	/**
@@ -267,7 +302,8 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 		bool $configuredPaths,
 		?int $workers,
 		string $marker,
-		?array $replacement
+		?array $replacement,
+		?float $timeout = null
 	): string
 	{
 		$lines = [
@@ -290,6 +326,10 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 		}
 
 		$lines[] = 'services:';
+		if ($timeout !== null) {
+			$lines[] = "\torisai.trace.processTimeout: " . ProcessTimeout::class . '(' . $timeout . ')';
+		}
+
 		$lines[] = "\ttestContainerJob:";
 		$lines[] = "\t\tclass: " . ContainerJob::class;
 		$lines[] = "\t\targuments:";

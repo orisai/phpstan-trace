@@ -1,0 +1,30 @@
+includes:
+	- ../../../../extension.neon
+
+parameters:
+	level: 0
+	parallel:
+		processTimeout: 1234.5
+		maximumNumberOfProcesses: 8
+		loadLimit: 0.0
+
+services:
+	# The runners of a dependent, declared without a timeout.
+	dependentForked:
+		class: OriPhpstan\Trace\Support\ForkedRunner
+		arguments:
+			workers: null
+			maximumProcesses: %parallel.maximumNumberOfProcesses%
+			directory: %tmpDir%/dependent
+			label: dependent
+		autowired: false
+
+	dependentSpawned:
+		factory: OriPhpstan\Trace\Support\SpawnedRunner::create
+		arguments:
+			workers: null
+			maximumProcesses: %parallel.maximumNumberOfProcesses%
+			directory: %tmpDir%/dependent
+			label: dependent
+			hierarchy: @orisai.trace.classHierarchy
+		autowired: false

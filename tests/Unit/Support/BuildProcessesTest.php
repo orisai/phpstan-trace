@@ -11,6 +11,7 @@ use ReflectionProperty;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use function array_map;
 use function class_exists;
+use function max;
 use function range;
 
 final class BuildProcessesTest extends BaseTestCase
@@ -38,6 +39,32 @@ final class BuildProcessesTest extends BaseTestCase
 		yield 'auto below the cap' => [4, 'auto'];
 		yield 'a configured number below the cores' => [64, 3];
 		yield 'a configured number above the cores' => [2, 8];
+	}
+
+	/**
+	 * parallel.loadLimit is in the count the analysis's workers start from.
+	 *
+	 * @dataProvider provideLoadLimits
+	 */
+	public function testTakesTheCoresTheLoadLimitLeaves(?float $loadLimit): void
+	{
+		$cores = new CpuCoreCounter($loadLimit); // @phpstan-ignore phpstanApi.constructor
+		$available = $cores->getNumberOfCpuCores(); // @phpstan-ignore phpstanApi.method
+		$detected = $cores->getDetectedNumberOfCpuCores(); // @phpstan-ignore phpstanApi.method
+
+		self::assertSame(self::phpstanProcesses($available, 1_000), BuildProcesses::count(null, 1_000, $cores));
+		self::assertLessThanOrEqual(max(1, (int) ($detected * ($loadLimit ?? 1.0))), $available);
+	}
+
+	/**
+	 * @return iterable<string, array{float|null}>
+	 */
+	public static function provideLoadLimits(): iterable
+	{
+		yield 'none' => [null];
+		yield 'every core' => [1.0];
+		yield 'half of the cores' => [0.5];
+		yield 'one core' => [0.0];
 	}
 
 	public function testConfiguredWorkersWin(): void

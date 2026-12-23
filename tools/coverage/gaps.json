@@ -3593,14 +3593,6 @@
 			"at": "src/Support/SpawnedJobs.php:29-29"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::canSpawn#135bd81c78",
-			"class": "missing-test",
-			"reason": "Needs seam: a PHP 8 subprocess with -d disable_functions=proc_open asking getWorkers() (1)",
-			"effort": "M",
-			"priority": 2,
-			"at": "src/Support/SpawnedRunner.php:553-553"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Support\\SpawnedRunner::reportFailures#8720b4dd21",
 			"class": "missing-test",
 			"reason": "A runner whose workers fail on two run() calls: the second failure is recorded but not notified (as ForkedRunnerTest::testTheMainProcessRunsEverythingWhenAllWorkersDie)",
