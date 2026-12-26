@@ -169,6 +169,28 @@ only, so a syntax tree is freed only when nothing it holds leads back to it.
 
 Pinned by `ForkedRunnerTest`.
 
+## Values computed once across the processes
+
+A store on the disk publishes a finished value to the other processes, which does not stop two of them from computing it
+at the same time. `Support\ComputedOnce` (`orisai.trace.computedOnce`, one service for every store) does: the first
+process needing a value takes its lock, the others wait and read what it stored.
+
+- **Only a process holding no lock waits.** A process already computing a value here computes a value it finds locked
+  itself, so no two processes wait for each other, whatever cycles the values form. The price is a value computed twice
+  where both askers were inside another one. A value many others need is therefore worth a round of the forked workers
+  of its own before them, one job per value.
+- **A store with a lock of its own computes under it without waiting here** (`withoutWaiting()`): a process holding that
+  lock and waiting for a value would otherwise stop the process computing the value, once that one needs the lock. The
+  other direction is safe while such locks are taken in an order without a cycle.
+- **No fork waits for its parent's lock.** A process forked while a value is computed inherits what is held, so it never
+  waits either.
+- **A value not to be shared is waited for once.** A provisional value ([tracing.md](tracing.md#questions-cycles-and-provisional-answers))
+  is computed and left out of the store; a process which waited for it and finds nothing computes it without the lock,
+  so such values are not computed one process after another.
+- **A dead process holds nothing.** The system frees its lock, and the next process computes the value.
+- **A fixed number of lock files**, by a hash of the key: nothing deletes them, since deleting one that is in use would
+  let two processes lock the same key. Two keys sharing a file cost a wait, never a wrong value.
+
 ## The parallel settings of PHPStan
 
 The build has no settings of its own for what PHPStan's `parallel.*` already says; both runners follow them.

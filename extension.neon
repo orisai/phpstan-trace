@@ -43,6 +43,12 @@ services:
 			salt: @orisai.trace.phpstanConfigSalt
 		autowired: false
 
+	# The values the stores on the disk share between the processes, computed by one process each (Support\ComputedOnce).
+	orisai.trace.computedOnce:
+		class: OriPhpstan\Trace\Support\ComputedOnce
+		arguments:
+			directory: %tmpDir%/orisai-trace/locks
+
 	# The subprocesses of the pre-analysis build where it cannot fork (Support\SpawnedRunner), and their entry point.
 	orisai.trace.spawnedRunner:
 		factory: OriPhpstan\Trace\Support\SpawnedRunner::create
