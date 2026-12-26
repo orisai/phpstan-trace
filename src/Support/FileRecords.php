@@ -18,15 +18,23 @@ final class FileRecords
 
 	private TokenFactsStore $tokenFacts;
 
+	private InstalledPackages $packages;
+
 	private bool $constructorsInferred;
 
 	/**
 	 * @param bool $constructorsInferred PHPStan's inferPrivatePropertyTypeFromConstructor, a declaration told by a body
 	 */
-	public function __construct(FileHashes $hashes, TokenFactsStore $tokenFacts, bool $constructorsInferred)
+	public function __construct(
+		FileHashes $hashes,
+		TokenFactsStore $tokenFacts,
+		InstalledPackages $packages,
+		bool $constructorsInferred
+	)
 	{
 		$this->hashes = $hashes;
 		$this->tokenFacts = $tokenFacts;
+		$this->packages = $packages;
 		$this->constructorsInferred = $constructorsInferred;
 	}
 
@@ -36,11 +44,14 @@ final class FileRecords
 		return $this->hashes->of($file);
 	}
 
-	/** Of a file of which PHPStan reflected what the answer rests on: an edited body or comment keeps the answer. */
+	/**
+	 * Of a file of which PHPStan reflected what the answer rests on: an edited body or comment keeps the answer. A file
+	 * of an installed package, which an update replaces, is not worth a digest.
+	 */
 	public function ofDeclarations(string $file): string
 	{
 		$hash = $this->hashes->of($file);
-		$digest = $this->constructorsInferred
+		$digest = $this->constructorsInferred || $this->packages->packageOf($file) !== null
 			? DeclarationDigest::NONE
 			: $this->tokenFacts->declarationDigestOf($file, $hash);
 

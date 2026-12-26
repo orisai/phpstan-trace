@@ -11,7 +11,8 @@ nothing for a walk that only reflected the file, so such a file is compared by w
 
 - `ofContent()`: the hash of its content;
 - `ofDeclarations()`: the same hash and the digest of its declarations. The digest is asked for only where the hash
-  differs. A file without a digest gets the record of its content.
+  differs. A file without a digest gets the record of its content, and so does a file of an installed package: an update
+  replaces it, a digest of it would only cost the first run.
 
 `FileRecords::join()` makes one record of two: the content wins, as one of the answers rests on it.
 

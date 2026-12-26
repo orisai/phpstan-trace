@@ -221,6 +221,7 @@ services:
 		arguments:
 			hashes: @orisai.trace.fileHashes
 			tokenFacts: @orisai.trace.tokenFacts
+			packages: @orisai.trace.installedPackages
 			constructorsInferred: %inferPrivatePropertyTypeFromConstructor%
 		autowired: false
 

@@ -4,7 +4,10 @@ namespace Tests\OriPhpstan\Trace\Unit\Support;
 
 use OriPhpstan\Trace\Support\FileHashes;
 use OriPhpstan\Trace\Support\FileRecords;
+use OriPhpstan\Trace\Support\InstalledPackages;
 use OriPhpstan\Trace\Support\TokenFactsStore;
+use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
@@ -74,6 +77,13 @@ final class FileRecordsTest extends BaseTestCase
 		self::assertTrue($this->records()->isCurrent($this->file, ''));
 	}
 
+	public function testAFileOfAnInstalledPackageIsRecordedByItsContent(): void
+	{
+		$file = (string) (new ReflectionClass(TestCase::class))->getFileName();
+
+		self::assertSame(sha1_file($file), $this->records()->ofDeclarations($file));
+	}
+
 	public function testTheContentWinsOverTheDeclarations(): void
 	{
 		$content = $this->records()->ofContent($this->file);
@@ -86,7 +96,12 @@ final class FileRecordsTest extends BaseTestCase
 
 	private function records(bool $constructorsInferred = false): FileRecords
 	{
-		return new FileRecords(new FileHashes(), new TokenFactsStore(), $constructorsInferred);
+		return new FileRecords(
+			new FileHashes(),
+			new TokenFactsStore(),
+			new InstalledPackages(),
+			$constructorsInferred,
+		);
 	}
 
 }

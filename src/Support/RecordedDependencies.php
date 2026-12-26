@@ -148,7 +148,7 @@ final class RecordedDependencies
 
 	private function freshRecords(): FileRecords
 	{
-		return new FileRecords(new FileHashes(), $this->tokenFacts, $this->constructorsInferred);
+		return new FileRecords(new FileHashes(), $this->tokenFacts, $this->packages, $this->constructorsInferred);
 	}
 
 }
