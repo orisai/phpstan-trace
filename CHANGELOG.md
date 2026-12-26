@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   hierarchy is built before the workers of the pre-analysis are forked, a worker decodes only the class-likes it is
   asked about, and a run whose scanned files did not change opens the kept index
 - Traces of one process share what callees declare, a statement's facts and the keys of a path
+- A remembered declared class records its read files as one shared list, so a long script whose locals only its scope
+  types does not replay every included file for each expression
 - `make tests` loads the turbo extension, where PHPStan ships it, by ini instead of PHPStan's restart
   (`tools/tests/run.php`); a failed run keeps its complete output in `var/tests/failed`
 - `make coverage` records every PHP process of the tests, the workers `ForkedRunner` forks included; the weekly

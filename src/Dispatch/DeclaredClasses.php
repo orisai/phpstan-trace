@@ -31,6 +31,7 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function array_fill_keys;
 use function count;
 use function is_string;
 use function spl_object_id;
@@ -47,14 +48,24 @@ final class DeclaredClasses
 
 	private ReflectionProvider $reflectionProvider;
 
-	/** @var array<string, true> */
+	/** @var array<int|string, true> files and the memo's lists of files, in the order they were first read */
 	private array $readFiles = [];
 
-	/** @var array<string, array{ClassMethod|Function_|Closure|ArrowFunction, Expr|false|null, array<string, true>}> */
+	/** @var list<string>|null the files of the first reads */
+	private ?array $fileList = null;
+
+	private int $fileListReads = 0;
+
+	/** @var array<string, array{ClassMethod|Function_|Closure|ArrowFunction, Expr|false|null, int}> */
 	private array $assigned = [];
 
-	/** @var array<string, true>|null the files the answer being computed read; null while none is */
+	/** @var array<int|string, true>|null what the answer being computed read; null while none is */
 	private ?array $recorded = null;
+
+	/** @var list<string> the files the last typed expression depends on */
+	private array $typedFiles = [];
+
+	private int $typedList = 0;
 
 	private DeclarationMemo $memo;
 
@@ -142,7 +153,7 @@ final class DeclaredClasses
 	{
 		$known = $this->memo->get($key, $nodes);
 		if ($known !== null) {
-			$this->readFiles($known[1]);
+			$this->readList($known[1]);
 
 			return $known[0];
 		}
@@ -151,12 +162,13 @@ final class DeclaredClasses
 		$this->recorded = [];
 		try {
 			$value = $compute();
-			$files = $this->recorded;
 		} finally {
-			$this->recorded = $outer === null ? null : $outer + $this->recorded;
+			$list = $this->memo->listOf($this->recorded);
+			$this->recorded = $outer;
+			$this->readList($list);
 		}
 
-		$this->memo->set($key, $nodes, $value, $files);
+		$this->memo->set($key, $nodes, $value, $list);
 
 		return $value;
 	}
@@ -221,12 +233,12 @@ final class DeclaredClasses
 	 */
 	public function getReadFiles(): array
 	{
-		$files = [];
-		foreach ($this->readFiles as $file => $_) {
-			$files[] = $file;
+		if ($this->fileList === null || $this->fileListReads !== count($this->readFiles)) {
+			$this->fileList = $this->memo->filesOf($this->readFiles);
+			$this->fileListReads = count($this->readFiles);
 		}
 
-		return $files;
+		return $this->fileList;
 	}
 
 	private function returned(?ClassReflection $owner, string $name): ?ClassReflection
@@ -308,7 +320,7 @@ final class DeclaredClasses
 		$key = $name . "\0" . $depth . "\0" . $frame->declarationKey();
 		$known = $this->assigned[$key] ?? null;
 		if ($known !== null && $known[0] === $node) {
-			$this->readFiles($known[2]);
+			$this->readList($known[2]);
 
 			return $known[1];
 		}
@@ -331,12 +343,13 @@ final class DeclaredClasses
 					},
 				),
 			);
-			$files = $this->recorded;
 		} finally {
-			$this->recorded = $outer === null ? null : $outer + $this->recorded;
+			$list = $this->memo->listOf($this->recorded);
+			$this->recorded = $outer;
+			$this->readList($list);
 		}
 
-		$this->assigned[$key] = [$node, $assigned, $files];
+		$this->assigned[$key] = [$node, $assigned, $list];
 
 		return $assigned;
 	}
@@ -375,9 +388,12 @@ final class DeclaredClasses
 
 		$read = [];
 		$type = TypeCombinator::removeNull($this->types->typeOf($expr, $frame, $read));
-		foreach ($read as $file) {
-			$this->readFile($file);
+		if ($read !== $this->typedFiles) {
+			$this->typedFiles = $read;
+			$this->typedList = $this->memo->listOf(array_fill_keys($read, true));
 		}
+
+		$this->readList($this->typedList);
 
 		$classes = $type->getObjectClassReflections();
 
@@ -446,18 +462,16 @@ final class DeclaredClasses
 		}
 	}
 
-	/**
-	 * @param array<string, true> $files
-	 */
-	private function readFiles(array $files): void
+	/** Records the list whole, whatever it holds. */
+	private function readList(int $list): void
 	{
-		if ($files === []) {
+		if ($list === 0) {
 			return;
 		}
 
-		$this->readFiles += $files;
+		$this->readFiles[$list] = true;
 		if ($this->recorded !== null) {
-			$this->recorded = $this->recorded === [] ? $files : $this->recorded + $files;
+			$this->recorded[$list] = true;
 		}
 	}
 

@@ -213,6 +213,11 @@ nothing, and persisted the same caches.
 Forms' `RecordingParser` sits above the service and records every read file, a parse served from memory included, so
 what a shape depends on is recorded whichever parse serves it.
 
+An answer of `DeclaredClasses` taken from its memo records the files it read as one list, which `DeclarationMemo` keeps
+once however many answers read it (`listOf()`), and an answer records into the one asking for it only when it is
+computed. The type of a script's local depends on every file the script includes, so replaying the files of each answer
+would cost the expressions of a script times its files (`ScriptReadFilesTest`).
+
 Resolving a declared class records the file it is declared in (`DeclaredClasses::getReadFiles()`), and a domain may
 judge the same receiver by its type without recording it. So the composer resolves the receiver of a call that hands
 arguments also where nothing it hands is a callable: skipping the lookup as unused drops the file from the read set, and

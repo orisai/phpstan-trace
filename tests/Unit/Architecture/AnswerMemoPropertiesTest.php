@@ -114,9 +114,9 @@ final class AnswerMemoPropertiesTest extends TestCase
 				self::PER_TRACE,
 			),
 			'Dispatch/CalleeDeclarations.php' => array_fill_keys(['functions', 'never', 'boundThis'], self::INPUT_ONLY),
-			'Dispatch/DeclarationMemo.php' => ['entries' => self::INPUT_ONLY],
+			'Dispatch/DeclarationMemo.php' => array_fill_keys(['entries', 'listOf'], self::INPUT_ONLY),
 			'Dispatch/DeclaredClasses.php' => array_fill_keys(
-				['readFiles', 'assigned'],
+				['readFiles', 'assigned', 'typedFiles'],
 				self::PER_TRACE,
 			),
 			'Facts/Assumptions.php' => array_fill_keys(
