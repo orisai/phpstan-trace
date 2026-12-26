@@ -27,6 +27,8 @@ final class ScannedFactsTest extends PHPStanTestCase
 
 	protected function setUp(): void
 	{
+		parent::setUp();
+
 		$this->directory = TempDirectory::path('scanned-facts');
 		FileSystem::createDir($this->directory . '/src');
 		for ($i = 0; $i < self::Files; $i++) {
@@ -95,7 +97,7 @@ final class ScannedFactsTest extends PHPStanTestCase
 		$runner = new ForkedRunner(
 			2,
 			'auto',
-			self::getContainer()->getByType(CpuCoreCounter::class),
+			self::cores(),
 			$this->directory . '/workers',
 			'test',
 			null,
@@ -132,7 +134,7 @@ final class ScannedFactsTest extends PHPStanTestCase
 		$runner = new ForkedRunner(
 			$workers,
 			'auto',
-			self::getContainer()->getByType(CpuCoreCounter::class),
+			self::cores(),
 			$this->directory . '/workers',
 			'test',
 		);
@@ -141,6 +143,11 @@ final class ScannedFactsTest extends PHPStanTestCase
 		}
 
 		return $runner;
+	}
+
+	private static function cores(): CpuCoreCounter
+	{
+		return self::getContainer()->getByType(CpuCoreCounter::class); // @phpstan-ignore phpstanApi.classConstant
 	}
 
 	private function files(): ScannedFiles

@@ -1413,28 +1413,38 @@ trait CallableComposition
 				continue;
 			}
 
-			if ($states !== [] && $this->rebinds($call, $arg, (int) $position, $frame, $states[0])) {
-				$states = $this->rebound($value, $frame, $states);
-
+			if (
+				$states === []
+				|| !(
+					CallableCreation::creates($value)
+					|| $this->holdsCallable($value, $frame, $states)
+				)
+			) {
 				continue;
 			}
 
-			$callable = CallableCreation::creates($value);
-			if (!$callable) {
-				foreach ($states as $state) {
-					foreach (Values::of($value, $frame, $state, $this->hooks) as $id => $_) {
-						$callable = $callable || ValueId::isCallable($id);
-					}
-				}
-			}
-
-			if ($callable) {
-				$states = $this->runCallableValue($value, $call, [], false, $reason, $frame, $states)
-					->states(Flow::NEXT);
-			}
+			$states = $this->rebinds($call, $arg, (int) $position, $frame, $states[0])
+				? $this->rebound($value, $frame, $states)
+				: $this->runCallableValue($value, $call, [], false, $reason, $frame, $states)->states(Flow::NEXT);
 		}
 
 		return $states;
+	}
+
+	/**
+	 * @param list<PathState> $states
+	 */
+	private function holdsCallable(Expr $value, Frame $frame, array $states): bool
+	{
+		foreach ($states as $state) {
+			foreach (Values::of($value, $frame, $state, $this->hooks) as $id => $_) {
+				if (ValueId::isCallable($id)) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 }
