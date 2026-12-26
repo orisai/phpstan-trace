@@ -162,6 +162,10 @@ only, so a syntax tree is freed only when nothing it holds leads back to it.
 - The first failure of a runner is reported once, with the jobs run again, and with the hint to run fewer workers after a
   signal 9: a lower `parallel.maximumNumberOfProcesses` of PHPStan.
 
+- What every worker would build for itself is built before the fork: a runner given the class hierarchy builds it then
+  (`ScannedFactsTest::testTheHierarchyIsBuiltBeforeAWorkerIsForked`). A dependent's runner passes
+  `hierarchy: @orisai.trace.classHierarchy`.
+
 Pinned by `ForkedRunnerTest`.
 
 ## The parallel settings of PHPStan

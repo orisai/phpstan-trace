@@ -261,16 +261,20 @@ A `SpawnedRunner`'s subprocesses get the snapshot as `-d orisai_trace.class_hier
 ([architecture.md](architecture.md#spawned-workers)); a forked worker has the build in memory.
 Pinned by `WorkerSnapshotSpawnTest`.
 The snapshot is named by a digest of its inputs (each scanned file's path, facts-store version and content
-hash, and whether it is test code: `snapshot-<sha1>.ser`); a run whose inputs did not change keeps the file instead of
-writing it again (`stats()['snapshotWritten']`), and a run writing a new one deletes the other snapshots older than
+hash, and whether it is test code: `snapshot-<sha1>.ser`); a run whose inputs did not change opens the file instead of
+reading the facts, assembling the index and writing it again (`stats()['snapshotWritten']`), and a run writing a new one deletes the other snapshots older than
 `ClassHierarchy::SNAPSHOT_KEPT_SECONDS` (an hour), so a run started on the same tmpDir meanwhile still reads its own
 (`ClassHierarchyTest::testARunWithTheSameInputsReusesTheSnapshot`).
 
+The snapshot is the index, then the class-likes, each serialized on its own. A process decodes a class-like when it is
+asked about: a worker reads it from the snapshot at the offset the index has, so what a worker keeps does not grow with
+the project's class bodies. The main process holds the class-likes as one string, as the processes forked from it must
+not share the position of an open file (`ClassHierarchy::build()`).
+
 Cost of building it in an open project (orisai/phpstan-ext-bench, an open project, 8 processes, three runs each,
 without / with the index): first runs 37.2 / 38.0 s wall (+2.1 %), 218 / 219 s user (+0.3 %); cold runs 18.6 / 18.6 s; warm
-runs 2.20 / 2.25 s (+47 ms) and +38 MB peak memory (462 → 500 MB), the same a closed project already paid. The warm
-47 ms: listing the directories ~9 ms, hashing and reading the facts plus assembling the index ~20 ms, writing the
-snapshot (5.7 MB) ~12 ms, which is skipped when the inputs did not change. The cost is accepted: evidence counts in
+runs 2.20 / 2.25 s (+47 ms) and +38 MB peak memory (462 → 500 MB), the same a closed project already paid; measured with
+the index assembled in every run. The cost is accepted: evidence counts in
 every project type.
 
 The answer is a per-class value dependency (`ClassHierarchyValueExtension`, a PHPStan 2.4 `ResultCacheValueExtension`):
@@ -295,10 +299,14 @@ running main process (named by its pid). The digest of each parent moves as for 
 meta does not see (test paths read from composer's `autoload-dev`) still re-analyses the files that asked
 (`ClassHierarchyTest::testAnExclusionChangeMovesTheDigestWithoutTokenising`, a warm build tokenising 0).
 
+Cold cost: `Hierarchy\ScannedFacts` tokenises each scanned file its store lacks once, for the hierarchy facts and the
+token facts (`Support\TokenFactsStore`) together, in forked workers (`ScannedFactsTest`). A `ForkedRunner` given the
+hierarchy builds it before it forks, so no worker builds it again; the runner of `ScannedFacts` has none, as the
+hierarchy waits for it.
+
 Warm cost: the scanned directories are listed and the scanned files hashed (by content, `Support\FileHashes`); no file
-is tokenised. `HierarchyFactsStore` caches each file's facts under its content hash in
-`%tmpDir%/orisai-trace/hierarchy/`, one store file per scanned file; one file for the whole set would be a change of the
-store's format. Counted by `ClassHierarchy::stats()`, never timed:
+is tokenised. `HierarchyFactsStore` keeps the facts of every file under its content hash in one file in
+`%tmpDir%/orisai-trace/hierarchy/`, read only when the inputs changed. Counted by `ClassHierarchy::stats()`, never timed:
 
 | Corpus | Files | Directories | Tokenised cold | Tokenised warm |
 |---|---|---|---|---|

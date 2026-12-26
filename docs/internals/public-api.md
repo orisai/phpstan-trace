@@ -157,6 +157,6 @@ Why each is public where it is not obvious; the signatures are the code's, the s
   extension's.
 - `ScopeFeed` takes an optional `Finality`; `Finality::countsTestDoubles()` and `Support\TestCode::paths()` give the
   dependents the option and the test paths.
-- Internal: `DeclarationScanner`, `ScannedFiles`, `HierarchyFactsStore`, `ClassHierarchyMetaExtension`, and
+- Internal: `DeclarationScanner`, `ScannedFiles`, `HierarchyFactsStore`, `ScannedFacts`, `ClassHierarchyMetaExtension`, and
   `ClassHierarchy::reference()`, `WORKER_SETTING`, `scanDirectories()` (the snapshot named to the workers,
   [architecture.md](architecture.md#no-per-run-value-enters-the-key-of-phpstans-container)).
