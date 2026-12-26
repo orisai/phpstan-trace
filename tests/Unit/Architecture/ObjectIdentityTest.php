@@ -182,7 +182,7 @@ final class ObjectIdentityTest extends TestCase
 				'after' => 'b',
 				'assumed' => 'a',
 				'before' => 'b',
-				'in' => 'b',
+				'in' => 'ba',
 				'indexOf' => 'aa',
 				'knows' => 'b',
 				'operationPositions' => 'aa',

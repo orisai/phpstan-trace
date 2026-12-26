@@ -249,7 +249,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Facts/Assumptions::with`, `withCall`, `withCallEffects`, `callEffectAt`, `tierAt` | operation, call | `$operations`, `$calls` | the value | a |
 | `Facts/ControlFlow::knows`, `before`, `after` | node of the body | `$entries`, `$exits` | body | b: the body (`$node`) |
 | `Facts/ControlFlow::in` | assumptions | `$reaching` key | body | b: `$assumed` (always passed through `assumed()`, dropped only with `$reaching`) |
-| `Facts/ControlFlow::assumed`, `operationPositions` ×2, `indexOf` ×2 | assumptions, operation, effect | `$assumed`, `$operationIndexes`, `$indexes` | body | a |
+| `Facts/ControlFlow::assumed`, `in` (what stays in `$assumed`), `operationPositions` ×2, `indexOf` ×2 | assumptions, operation, effect | `$assumed`, `$operationIndexes`, `$indexes` | body | a |
 | `Facts/ObjectFlow::*` ×10 (`discard` a) | node of the body | build state, `$calls`, `$sites`, `$events`, `$discarded` | one build | b: the body (`$facts`); `discard` a |
 | `Facts/ScopeFacts::*` ×16 | node of the body, assumptions | `$calls`, `$conditions`, `$loops`, `$clones`, `$writeBacks`, `$callsByNode`, `$argumentsByValue`, `$flows`, `$objects` | body | a (`objects()`, `flow()` by the digests of the feeds and the assumptions); `flow()`'s local `$stated` c ×2 |
 | `Facts/ScopePass::stage` ×3 | the owner's facts | local `$staged` | one call | a |
