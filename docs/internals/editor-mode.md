@@ -46,7 +46,9 @@ These are PHPStan's own, seen without any extension:
   that exist from the file. A copy beside its file has none of it.
 - The errors of a trait's body edited in the copy name the copy, `<copy> (in context of class …)`.
 - A run whose errors include one in a trait used by a class of the copy ends with `Errors in traits not yet supported`.
-- A class the copy no longer declares is still reflected from the saved file.
+- `ClassResultCacheValueExtension` hashes the path of the file declaring the class or an ancestor, so the files depending
+  on a class of the copy are analysed again even for an unchanged copy.
+- A class or function the copy no longer declares is still reflected from the saved file.
 
 ## Pro and watching
 
