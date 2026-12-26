@@ -220,6 +220,11 @@ once however many answers read it (`listOf()`), and an answer records into the o
 computed. The type of a script's local depends on every file the script includes, so replaying the files of each answer
 would cost the expressions of a script times its files (`ScriptReadFilesTest`).
 
+The type of a script's local takes a scope walk of the whole script (`ExpressionTypes`), also where the question comes
+from a walk of that script. The walk in progress cannot answer it: the trace asks about calls that walk has not reached,
+and its scope holds what an includer passes, which the typer's does not. Nor does asking later help while a domain
+needs the class every call returns, as phpstan-nette's component tree does.
+
 Resolving a declared class records the file it is declared in (`DeclaredClasses::getReadFiles()`), and a domain may
 judge the same receiver by its type without recording it. So the composer resolves the receiver of a call that hands
 arguments also where nothing it hands is a callable: skipping the lookup as unused drops the file from the read set, and
