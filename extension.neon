@@ -20,11 +20,20 @@ services:
 			config: %orisai.trace%
 		autowired: false
 
+	# The file PHPStan's editor mode analyses a temporary copy of (FileReplacement, docs/internals/editor-mode.md).
+	orisai.trace.fileReplacement:
+		class: OriPhpstan\Trace\Support\FileReplacement
+		arguments:
+			file: %singleReflectionInsteadOfFile%
+			copy: %singleReflectionFile%
+		autowired: false
+
 	# The first-party code of every domain (ProjectPaths).
 	orisai.trace.projectPaths:
 		class: OriPhpstan\Trace\ProjectPaths
 		arguments:
 			paths: %paths%
+			replacement: @orisai.trace.fileReplacement
 		autowired: false
 
 	# parallel.processTimeout for the workers of every build, those of a dependent's runners too (autowired).
@@ -127,6 +136,7 @@ services:
 			limit: %cache.nodesByStringCountMax%
 			analysedFilesParser: @orisai.trace.analysedFilesParser
 			pathRoutingParser: @pathRoutingParser
+			replacement: @orisai.trace.fileReplacement
 		autowired: false
 
 	# The tracing core's method summaries, one per process for every consumer tracing bodies. First-party files come from
@@ -200,6 +210,8 @@ services:
 	# The content hash of each file a kept answer depends on, read once per run (FileHashes).
 	orisai.trace.fileHashes:
 		class: OriPhpstan\Trace\Support\FileHashes
+		arguments:
+			replacement: @orisai.trace.fileReplacement
 		autowired: false
 
 	# The questions the stores of one analysis are computing, shared by them (OpenQuestions).
@@ -224,6 +236,7 @@ services:
 			packageType: @orisai.trace.packageType
 			installed: @orisai.trace.installedVersions
 			currentWorkingDirectory: %currentWorkingDirectory%
+			replacement: @orisai.trace.fileReplacement
 		autowired: false
 
 	# The class hierarchy of the scanned files (Hierarchy\ClassHierarchy), built before analysis in every project type.
@@ -238,6 +251,7 @@ services:
 			tmpDir: %tmpDir%
 			# PHPStan's own scan excluder (excludePaths analyseAndScan, the legacy flat list included), not an @api service.
 			scanExcluder: @fileExcluderScan
+			replacement: @orisai.trace.fileReplacement
 		autowired: false
 
 	orisai.trace.classHierarchy:
@@ -249,6 +263,7 @@ services:
 			questions: @orisai.trace.openQuestions
 			snapshotDirectory: %tmpDir%/orisai-trace/hierarchy
 			facts: @orisai.trace.scannedFacts
+			replacement: @orisai.trace.fileReplacement
 		autowired: false
 
 	orisai.trace.hierarchyFacts:

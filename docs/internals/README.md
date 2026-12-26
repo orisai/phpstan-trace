@@ -8,6 +8,7 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 - [semantics.md](semantics.md): the facts the core owns, their tiers and the control-flow rules, each with its reason
 - [semantics-measurements.md](semantics-measurements.md): the measurements behind the semantics and how to repeat them
 - [class-hierarchy.md](class-hierarchy.md): the class hierarchy of the scanned code and effective finality
+- [editor-mode.md](editor-mode.md): how the core reads the temporary copy PHPStan's editor mode analyses instead of a file
 - [object-identity.md](object-identity.md): when an object id is safe to key by, and the allowed patterns
 - [phpstan-2.4.md](phpstan-2.4.md): what PHPStan 2.4 changes for the core and the internal symbols to check on upgrades
 - [supported-versions.md](supported-versions.md): the PHPStan and php-parser releases checked, and how to check a new one

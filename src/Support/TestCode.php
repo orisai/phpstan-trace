@@ -30,6 +30,8 @@ final class TestCode
 	/** @var array<string, bool> */
 	private array $tests = [];
 
+	private FileReplacement $replacement;
+
 	/**
 	 * @param list<string>|null $testPaths
 	 */
@@ -38,9 +40,11 @@ final class TestCode
 		?array $testPaths,
 		PackageType $packageType,
 		ProjectInstalledVersions $installed,
-		string $currentWorkingDirectory
+		string $currentWorkingDirectory,
+		?FileReplacement $replacement = null
 	)
 	{
+		$this->replacement = $replacement ?? new FileReplacement();
 		$this->excluded = !($counted ?? $packageType->get() !== PackageType::PROJECT);
 		if ($testPaths !== null) {
 			foreach ($testPaths as $path) {
@@ -101,7 +105,7 @@ final class TestCode
 			return $this->tests[$file];
 		}
 
-		$real = realpath($file);
+		$real = realpath($this->replacement->toProject($file));
 		if ($real === false) {
 			return $this->tests[$file] = false;
 		}

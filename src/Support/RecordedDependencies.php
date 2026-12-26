@@ -26,13 +26,20 @@ final class RecordedDependencies
 
 	private FileHashes $hashes;
 
+	private FileReplacement $replacement;
+
 	private InstalledPackages $packages;
 
-	public function __construct(DependencyResolver $resolver, InstalledPackages $packages)
+	public function __construct(
+		DependencyResolver $resolver,
+		InstalledPackages $packages,
+		?FileReplacement $replacement = null
+	)
 	{
+		$this->replacement = $replacement ?? new FileReplacement();
 		$this->resolver = $resolver;
 		$this->packages = $packages;
-		$this->hashes = new FileHashes();
+		$this->hashes = new FileHashes($this->replacement);
 	}
 
 	/**
@@ -43,7 +50,7 @@ final class RecordedDependencies
 	public function reset(array $files): void
 	{
 		$this->analysedFiles = array_fill_keys($files, true);
-		$this->hashes = new FileHashes();
+		$this->hashes = new FileHashes($this->replacement);
 	}
 
 	/**

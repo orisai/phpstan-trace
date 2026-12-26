@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Support for the dependents' stores: configuration salt and its inputs, recorded dependencies, file hashes, token facts,
   open questions, a forked runner and a spawned one where the process cannot fork, both following PHPStan's
   `parallel.maximumNumberOfProcesses`, `parallel.loadLimit` and `parallel.processTimeout`
+- PHPStan's editor mode (`--tmp-file`, `--instead-of`): the temporary copy is read instead of its file, which keeps
+  its name, and no kept answer read from it reaches a run without it (`Support\FileReplacement`)
 - Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `countTestDoubles`; the project
   type is PHPStan's `projectType`
 

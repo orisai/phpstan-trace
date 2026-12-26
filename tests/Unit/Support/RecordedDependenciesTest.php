@@ -2,6 +2,8 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
+use OriPhpstan\Trace\Support\FileHashes;
+use OriPhpstan\Trace\Support\FileReplacement;
 use OriPhpstan\Trace\Support\InstalledPackages;
 use OriPhpstan\Trace\Support\RecordedDependencies;
 use PHPStan\Analyser\NodeScopeResolver;
@@ -61,6 +63,19 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 		}
 	}
 
+	public function testARecordOfTheEditedCopyIsNotCurrentForTheSavedFileNorTheOppositeWay(): void
+	{
+		$file = __DIR__ . '/Recorded/Lib.php';
+		$saved = ['files' => [$file => (string) sha1_file($file)], 'packages' => []];
+		$replacement = new FileReplacement($file, __DIR__ . '/Recorded/Makes.php');
+		$edited = ['files' => [$file => (new FileHashes($replacement))->of($file)], 'packages' => []];
+
+		self::assertTrue($this->dependencies($replacement)->unchanged($edited));
+		self::assertFalse($this->dependencies($replacement)->unchanged($saved));
+		self::assertTrue($this->dependencies()->unchanged($saved));
+		self::assertFalse($this->dependencies()->unchanged($edited));
+	}
+
 	public function testTheUnionHoldsEveryRecord(): void
 	{
 		self::assertSame(
@@ -90,11 +105,12 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 		return $dependencies->resolve($found);
 	}
 
-	private function dependencies(): RecordedDependencies
+	private function dependencies(?FileReplacement $replacement = null): RecordedDependencies
 	{
 		return new RecordedDependencies(
 			self::getContainer()->getByType(DependencyResolver::class),
 			new InstalledPackages(),
+			$replacement,
 		);
 	}
 
