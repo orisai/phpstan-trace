@@ -256,8 +256,8 @@ final class SoundnessTest extends PHPStanTestCase
 		require_once __DIR__ . '/Fixtures/Soundness/SharedGlobalFunctions.php';
 		self::assertSame(
 			[
-				'next' => 'afterBoundOnSomePaths:@unknown,T, afterGlobalsThenLocal:T, afterNested:T, afterNestedOnSomePaths:T,'
-					. ' afterRecursive:T, aliased:T, boundOnSomePaths:T, globalsThenLocal:T, handed:T, localThenGlobals:T,'
+				'next' => 'acrossRuns:T, afterBoundOnSomePaths:@unknown,T, afterGlobalsThenLocal:T, afterNested:T, afterNestedOnSomePaths:T,'
+					. ' afterRecursive:T, afterRuns:T, aliased:T, boundOnSomePaths:T, globalsThenLocal:T, handed:T, localThenGlobals:T,'
 					. ' method:T, nested:T, nestedOnSomePaths:T, rebound:, recursive: (maybe), thrown:T',
 			],
 			$this->traceScript((string) realpath(__DIR__ . '/Fixtures/Soundness/shared-globals.php')),

@@ -359,6 +359,7 @@ final class PathState
 			$this->locals,
 			self::unionLocals($this->heap, $heap),
 			$this->recording,
+			$this->links,
 		);
 	}
 

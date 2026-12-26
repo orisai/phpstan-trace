@@ -93,6 +93,18 @@ function sharedBoundOnSomePaths(): void
 	mark('boundOnSomePaths', $traced);
 }
 
+function sharedAcrossRuns(): void
+{
+	global $traced;
+	$box = new Box(new Traced());
+	do {
+		$traced = new Traced();
+		$box->value = new First(new Traced());
+	} while (rand(0, 1) === 1);
+
+	mark('acrossRuns', $traced);
+}
+
 final class SharedGlobalMethods
 {
 

@@ -37,3 +37,6 @@ mark('rebound', $traced);
 $traced = new Traced();
 sharedBoundOnSomePaths();
 mark('afterBoundOnSomePaths', $traced);
+$traced = null;
+sharedAcrossRuns();
+mark('afterRuns', $traced);

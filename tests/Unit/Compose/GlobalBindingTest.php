@@ -70,4 +70,15 @@ final class GlobalBindingTest extends BaseTestCase
 		self::assertSame([], $state->local('body', 'form'));
 	}
 
+	public function testAWiderHeapKeepsTheBindings(): void
+	{
+		$state = (new PathState([], new PartitionState('')))
+			->withGlobal('body', 'alias', 'script', 'form')
+			->withLocal('body', 'alias', ['@a' => true])
+			->withHeap(['@b' => ['field' => ['@c' => true]]]);
+
+		self::assertSame(['script', 'form'], $state->globalOf('body', 'alias'));
+		self::assertSame(['@a' => true], $state->local('body', 'alias'));
+	}
+
 }
