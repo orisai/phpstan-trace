@@ -34,8 +34,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - A cold run tokenises each scanned file once, in forked workers, for the class hierarchy and the token facts; the
   hierarchy is built before the workers of the pre-analysis are forked, a worker decodes only the class-likes it is
   asked about, and a run whose scanned files did not change opens the kept index
-- The shared parse keeps at most 32 files nobody retains, and the configuration's salt is computed before the workers of
-  the pre-analysis are forked
+- The shared parse keeps 32 files nobody retains, more while they are small, and the configuration's salt is computed
+  before the workers of the pre-analysis are forked
 - `Support\StoreDirectory` creates a store's directory several processes may be creating at once; on PHP 7.4 the store
   or the lock of a process losing that race was silently left out
 - `Support\ComputedOnce` lets the processes of a run compute a value shared on the disk once

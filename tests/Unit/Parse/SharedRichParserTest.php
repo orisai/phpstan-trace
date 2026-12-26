@@ -13,6 +13,7 @@ use Tests\OriPhpstan\Trace\Toolkit\CountingParser;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function realpath;
+use function str_repeat;
 
 final class SharedRichParserTest extends PHPStanTestCase
 {
@@ -54,13 +55,25 @@ final class SharedRichParserTest extends PHPStanTestCase
 		], $counting->counts());
 	}
 
-	public function testAtMostThirtyTwoFilesAreKept(): void
+	/**
+	 * @return iterable<string, array{int, int}>
+	 */
+	public static function provideSizes(): iterable
+	{
+		yield 'small files' => [0, 1];
+		yield 'files of 264 KB together' => [8_192, 2];
+	}
+
+	/**
+	 * @dataProvider provideSizes
+	 */
+	public function testMoreThanThirtyTwoFilesAreKeptWhileTheyAreSmall(int $padding, int $parsesOfTheOldest): void
 	{
 		$dir = TempDirectory::path('shared-rich-parser');
 		$files = [];
 		for ($i = 0; $i < 33; $i++) {
 			$files[] = $file = $dir . '/F' . $i . '.php';
-			FileSystem::write($file, "<?php\n");
+			FileSystem::write($file, "<?php\n" . str_repeat(' ', $padding));
 		}
 
 		try {
@@ -73,7 +86,7 @@ final class SharedRichParserTest extends PHPStanTestCase
 			$parser->parseFile($files[1]);
 			$parser->parseFile($files[0]);
 			self::assertSame(1, $counting->counts()[self::real($files[1])]);
-			self::assertSame(2, $counting->counts()[self::real($files[0])]);
+			self::assertSame($parsesOfTheOldest, $counting->counts()[self::real($files[0])]);
 		} finally {
 			FileSystem::delete($dir);
 		}

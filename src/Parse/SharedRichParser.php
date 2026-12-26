@@ -9,8 +9,10 @@ use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Parser\PathRoutingParser;
 use function array_key_exists;
 use function array_key_first;
+use function array_sum;
 use function count;
-use function min;
+use function filesize;
+use function is_file;
 use function realpath;
 
 /**
@@ -20,8 +22,11 @@ use function realpath;
 final class SharedRichParser implements Parser
 {
 
-	/** The most files kept that nobody retains: a read further back is rare (docs/internals/tracing.md#parses). */
-	private const MAXIMUM = 32;
+	/** Files kept that nobody retains whatever their size: a read further back is rare (docs/internals/tracing.md#parses). */
+	private const FILES = 32;
+
+	/** The source bytes up to which more files are kept. */
+	private const SOURCE_BYTES = 262_144;
 
 	private Parser $richParser;
 
@@ -37,6 +42,9 @@ final class SharedRichParser implements Parser
 	/** @var array<string, array<Stmt>> */
 	private array $recent = [];
 
+	/** @var array<string, int> the source bytes of the recent files */
+	private array $bytes = [];
+
 	public function __construct(
 		Parser $richParser,
 		int $limit,
@@ -45,7 +53,7 @@ final class SharedRichParser implements Parser
 	)
 	{
 		$this->richParser = $richParser;
-		$this->limit = min($limit, self::MAXIMUM);
+		$this->limit = $limit;
 		$this->analysedFilesParser = $analysedFilesParser;
 		$this->pathRoutingParser = $pathRoutingParser;
 	}
@@ -84,7 +92,7 @@ final class SharedRichParser implements Parser
 		}
 
 		$stmts = $this->recent[$key] ?? $this->parse($key);
-		unset($this->recent[$key]);
+		unset($this->recent[$key], $this->bytes[$key]);
 
 		return $this->retained[$key] = $stmts;
 	}
@@ -137,8 +145,15 @@ final class SharedRichParser implements Parser
 	private function keepRecent(string $key, array $stmts): void
 	{
 		$this->recent[$key] = $stmts;
-		while (count($this->recent) > $this->limit) {
-			unset($this->recent[(string) array_key_first($this->recent)]);
+		$this->bytes[$key] = is_file($key) ? (int) filesize($key) : 0;
+		$bytes = array_sum($this->bytes);
+		while (
+			count($this->recent) > $this->limit
+			|| (count($this->recent) > self::FILES && $bytes > self::SOURCE_BYTES)
+		) {
+			$oldest = (string) array_key_first($this->recent);
+			$bytes -= $this->bytes[$oldest];
+			unset($this->recent[$oldest], $this->bytes[$oldest]);
 		}
 	}
 

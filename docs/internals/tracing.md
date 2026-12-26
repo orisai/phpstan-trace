@@ -167,9 +167,11 @@ no memory; a tree partly freed, or of a file changed on disk since, is no longer
 - PHPStan's cache keys a tree by its source, so two files of one source would share nodes, and a fact keyed by node
   identity would be the wrong file's; the second file is parsed on its own, for PHPStan's analysis too.
 
-A file is kept until it is the least recently used of 32 (fewer with a lower `cache.nodesByStringCountMax`), then parsed
-again when asked for. More only costs memory in every worker: the builds read a file again right after its first read, an
-analysis nine times out of ten within the last 32 files, and a file PHPStan analyses stays in its own cache. The summaries keep every file they read until they are released; they read through
+A file is kept while it is one of the 32 used last, or of more when their sources are 256 KB together at most (never more
+than `cache.nodesByStringCountMax`), then parsed again when asked for. More only costs memory in every worker: the builds
+read a file again right after its first read, an analysis nine times out of ten within the last 32 files, and a file
+PHPStan analyses stays in its own cache. A project of hundreds of tiny classes reads each again much later, and their
+trees cost little. The summaries keep every file they read until they are released; they read through
 `RetainingParser`, which keeps the file in the service too, so Forms gets the same nodes for no extra memory. Each
 process — a worker, the coordinator — has its own service; nothing is shared across processes or runs.
 
