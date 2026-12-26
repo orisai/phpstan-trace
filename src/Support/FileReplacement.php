@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Support;
 
+use function array_values;
 use function dirname;
 use function is_file;
 use function realpath;
@@ -82,13 +83,13 @@ final class FileReplacement
 	/**
 	 * The files of the project as PHPStan analyses them: the copy in the place of its file and nowhere else.
 	 *
-	 * @param list<string> $files
+	 * @param array<string> $files
 	 * @return list<string>
 	 */
 	public function analysedFiles(array $files): array
 	{
 		if ($this->copy === null) {
-			return $files;
+			return array_values($files);
 		}
 
 		$analysed = [];
