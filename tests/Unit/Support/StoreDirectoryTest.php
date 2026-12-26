@@ -79,6 +79,63 @@ final class StoreDirectoryTest extends BaseTestCase
 		self::assertSame(0, $later->tokenisedFiles());
 	}
 
+	/**
+	 * @param class-string<TokenFactsStore|HierarchyFactsStore> $class
+	 *
+	 * @dataProvider provideStores
+	 */
+	public function testAStoreKeepsWhatAnotherProcessWroteAfterItWasRead(string $class): void
+	{
+		FileSystem::write($this->root . '/B.php', "<?php\nfinal class B {}\n");
+		$first = new $class($this->root . '/store');
+		self::assertFalse($first->holds($this->root . '/A.php'));
+		$second = new $class($this->root . '/store');
+		self::compute($second, $this->root . '/B.php');
+		$second->flush();
+		self::compute($first, $this->root . '/A.php');
+		$first->flush();
+
+		$later = new $class($this->root . '/store');
+		self::assertTrue($later->holds($this->root . '/A.php'));
+		self::assertTrue($later->holds($this->root . '/B.php'));
+	}
+
+	/**
+	 * @param class-string<TokenFactsStore|HierarchyFactsStore> $class
+	 *
+	 * @dataProvider provideStores
+	 */
+	public function testAStoreIsReadAndWrittenUnderItsLock(string $class): void
+	{
+		$store = new $class($this->rivals . '/store');
+		self::compute($store, $this->root . '/A.php');
+		RivalDirectories::takeOpened();
+		$store->flush();
+
+		self::assertSame([true, true], RivalDirectories::takeOpened(), 'the store read and the store written');
+	}
+
+	/**
+	 * @return iterable<string, array{class-string<TokenFactsStore|HierarchyFactsStore>}>
+	 */
+	public static function provideStores(): iterable
+	{
+		yield 'token facts' => [TokenFactsStore::class];
+		yield 'hierarchy facts' => [HierarchyFactsStore::class];
+	}
+
+	/**
+	 * @param TokenFactsStore|HierarchyFactsStore $store
+	 */
+	private static function compute(object $store, string $file): void
+	{
+		if ($store instanceof TokenFactsStore) {
+			$store->digestOf($file);
+		} else {
+			$store->factsOf($file);
+		}
+	}
+
 	public function testTheFirstValueComputedOnceIsLocked(): void
 	{
 		(new ComputedOnce($this->rivals . '/locks/store'))->get(

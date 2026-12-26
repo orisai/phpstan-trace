@@ -306,7 +306,8 @@ hierarchy waits for it.
 
 Warm cost: the scanned directories are listed and the scanned files hashed (by content, `Support\FileHashes`); no file
 is tokenised. `HierarchyFactsStore` keeps the facts of every file under its content hash in one file in
-`%tmpDir%/orisai-trace/hierarchy/`, read only when the inputs changed. Counted by `ClassHierarchy::stats()`, never timed:
+`%tmpDir%/orisai-trace/hierarchy/`, read only when the inputs changed. Both stores are read again and written under a
+lock (`StoreDirectory::change()`), so a process keeps what another one wrote since it read them. Counted by `ClassHierarchy::stats()`, never timed:
 
 | Corpus | Files | Directories | Tokenised cold | Tokenised warm |
 |---|---|---|---|---|

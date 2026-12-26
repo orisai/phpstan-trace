@@ -20,8 +20,10 @@ use function stat;
 use function stream_wrapper_register;
 use function stream_wrapper_unregister;
 use function strlen;
+use function strpos;
 use function substr;
 use function unlink;
+use const LOCK_UN;
 use const STREAM_MKDIR_RECURSIVE;
 
 /**
@@ -32,6 +34,11 @@ final class RivalDirectories
 {
 
 	private const SCHEME = 'rival-directories';
+
+	/** @var list<bool> of each store opened, whether a lock was held */
+	private static array $opened = [];
+
+	private static int $locks = 0;
 
 	private static string $root = '';
 
@@ -50,6 +57,17 @@ final class RivalDirectories
 		stream_wrapper_register(self::SCHEME, self::class);
 
 		return self::SCHEME . '://root';
+	}
+
+	/**
+	 * @return list<bool> of each store opened since the last call, whether a lock was held
+	 */
+	public static function takeOpened(): array
+	{
+		$opened = self::$opened;
+		self::$opened = [];
+
+		return $opened;
 	}
 
 	public static function unregister(): void
@@ -89,6 +107,10 @@ final class RivalDirectories
 
 	public function stream_open(string $url, string $mode, int $options, ?string &$openedPath): bool
 	{
+		if (strpos($url, '.ser') !== false) {
+			self::$opened[] = self::$locks > 0;
+		}
+
 		$handle = @fopen(self::path($url), $mode);
 		if ($handle === false) {
 			return false;
@@ -128,6 +150,8 @@ final class RivalDirectories
 	 */
 	public function stream_lock(int $operation): bool
 	{
+		self::$locks += ($operation & LOCK_UN) === LOCK_UN ? -1 : 1;
+
 		return flock($this->handle, $operation);
 	}
 

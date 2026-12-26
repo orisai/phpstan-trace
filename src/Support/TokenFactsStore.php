@@ -106,6 +106,14 @@ final class TokenFactsStore
 			return;
 		}
 
+		$directory = $this->directory;
+		StoreDirectory::change($directory, 'token-facts-' . PHP_VERSION_ID, function () use ($directory): void {
+			$this->merge($directory);
+		});
+	}
+
+	private function merge(string $directory): void
+	{
 		$entries = $this->read();
 		foreach ($this->computed as $file => $entry) {
 			$entries[$file] = $entry;
@@ -119,10 +127,6 @@ final class TokenFactsStore
 		}
 
 		$this->stored = $entries;
-		if (!StoreDirectory::create($this->directory)) {
-			return; // @codeCoverageIgnore IO: the store directory cannot be created
-		}
-
 		$path = $this->path();
 		$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
 		if (@file_put_contents($temporary, serialize($entries)) === false || !@rename($temporary, $path)) {
@@ -133,7 +137,7 @@ final class TokenFactsStore
 			// @codeCoverageIgnoreEnd
 		}
 
-		$stores = glob($this->directory . '/token-facts-' . PHP_VERSION_ID . '-*.ser');
+		$stores = glob($directory . '/token-facts-' . PHP_VERSION_ID . '-*.ser');
 		foreach ($stores === false ? [] : $stores as $other) {
 			if ($other !== $path) {
 				@unlink($other);

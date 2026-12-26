@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `Support\StoreDirectory` creates a store's directory several processes may be creating at once; on PHP 7.4 the store
   or the lock of a process losing that race was silently left out
 - `Support\ComputedOnce` lets the processes of a run compute a value shared on the disk once
+- `Support\StoreDirectory::change()` runs the change of a store under its lock: the token and hierarchy facts keep what
+  another process wrote meanwhile
 - Reaching writes are solved over the blocks changing the variable only, so a script of thousands of statements takes
   a second and megabytes instead of a minute and gigabytes
 - Traces of one process share what callees declare, a statement's facts and the keys of a path

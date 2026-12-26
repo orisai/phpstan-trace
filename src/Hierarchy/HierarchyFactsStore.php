@@ -161,13 +161,20 @@ final class HierarchyFactsStore
 	/** Writes what was computed and lets go of the facts, which the index built from them holds; a later read loads them. */
 	public function flush(): void
 	{
-		$stored = $this->stored;
 		$this->stored = null;
 		if ($this->computed === [] || $this->directory === null) {
 			return;
 		}
 
-		$entries = $stored ?? $this->read();
+		$directory = $this->directory;
+		StoreDirectory::change($directory, 'hierarchy-facts-' . PHP_VERSION_ID, function () use ($directory): void {
+			$this->merge($directory);
+		});
+	}
+
+	private function merge(string $directory): void
+	{
+		$entries = $this->read();
 		foreach ($this->computed as $file => $entry) {
 			$entries[$file] = $entry;
 		}
@@ -177,10 +184,6 @@ final class HierarchyFactsStore
 			if (!is_file($file)) {
 				unset($entries[$file]);
 			}
-		}
-
-		if (!StoreDirectory::create($this->directory)) {
-			return; // @codeCoverageIgnore IO: the store directory cannot be created
 		}
 
 		$path = $this->path();
@@ -193,7 +196,7 @@ final class HierarchyFactsStore
 			// @codeCoverageIgnoreEnd
 		}
 
-		$stores = glob($this->directory . '/hierarchy-facts-' . PHP_VERSION_ID . '-*.ser');
+		$stores = glob($directory . '/hierarchy-facts-' . PHP_VERSION_ID . '-*.ser');
 		foreach ($stores === false ? [] : $stores as $other) {
 			if ($other !== $path) {
 				@unlink($other);
