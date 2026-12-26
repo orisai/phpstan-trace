@@ -21,6 +21,7 @@ use function array_slice;
 use function array_values;
 use function in_array;
 use function is_array;
+use function ksort;
 use function ltrim;
 use function spl_object_id;
 use function strtolower;
@@ -113,6 +114,12 @@ final class VariableEffects
 
 	/** @var list<list<VariableEffect>>|null */
 	private ?array $byPoint = null;
+
+	/**
+	 * @var array{array<string, array<int, VariableEffect>>, array<int, VariableEffect>}|null by the variable's name, and
+	 *     those on every variable or on one named at run time
+	 */
+	private ?array $byName = null;
 
 	/**
 	 * @param ClassMethod|Function_|Closure|ArrowFunction|PropertyHook $node
@@ -361,14 +368,29 @@ final class VariableEffects
 	 */
 	public function effectsOn(string $name): array
 	{
-		$effects = [];
-		foreach ($this->effects as $effect) {
-			if ($effect->getName() === $name || $effect->getName() === null) {
-				$effects[] = $effect;
+		if ($this->byName === null) {
+			$this->byName = [[], []];
+			foreach ($this->effects as $index => $effect) {
+				$effectName = $effect->getName();
+				if ($effectName === null) {
+					$this->byName[1][$index] = $effect;
+				} else {
+					$this->byName[0][$effectName][$index] = $effect;
+				}
 			}
 		}
 
-		return $effects;
+		$effects = $this->byName[0][$name] ?? [];
+		if ($effects === []) {
+			return array_values($this->byName[1]);
+		}
+
+		if ($this->byName[1] !== []) {
+			$effects += $this->byName[1];
+			ksort($effects);
+		}
+
+		return array_values($effects);
 	}
 
 	/**

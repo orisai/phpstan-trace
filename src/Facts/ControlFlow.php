@@ -8,9 +8,11 @@ use PhpParser\Node\Expr\CallLike;
 use function array_key_first;
 use function array_keys;
 use function array_pop;
+use function asort;
 use function count;
 use function intdiv;
 use function ksort;
+use function sort;
 use function spl_object_id;
 
 /**
@@ -84,7 +86,23 @@ final class ControlFlow
 	/** @var array<int, int>|null */
 	private ?array $operationIndexes = null;
 
-	/** @var array<string, array<int, array<int, true>>> */
+	/** @var array{array<int, int>, array<int, list<int>>}|null a step => where it is, and a step of a copied block => its other positions */
+	private ?array $positions = null;
+
+	/** @var array{array<string, list<int>>, list<int>}|null the effects that may happen, by the variable's name, and those on any variable */
+	private ?array $changing = null;
+
+	/** The joins of the blocks, those a block's exceptions go through (numbered after the blocks) between them. */
+	private ?BlockJoins $joins = null;
+
+	/**
+	 * @var array<string, array{
+	 *     array<int, array<int, int>>,
+	 *     array{list<int>, list<int>, list<int>},
+	 *     array<int, array<int, true>>,
+	 *     array<int, array<int, true>>
+	 * }>
+	 */
 	private array $reaching = [];
 
 	/** @var array<int, Assumptions> the assumptions asked with, validated and kept so their ids stay theirs */
@@ -445,7 +463,7 @@ final class ControlFlow
 		bool $throughs = false
 	): ReachingWrites
 	{
-		return $this->reachingAt($this->befores($at), $name, $this->assumed($assumptions), $throughs);
+		return $this->reachingAt($this->befores($at), $name, $this->assumedOf($name, $assumptions), $throughs);
 	}
 
 	/** The writes of the variable that may be the last before the effect happens (of its own variable by default). */
@@ -464,7 +482,7 @@ final class ControlFlow
 		return $this->reachingAt(
 			$this->happens[$this->indexOf($effect)] ?? [],
 			$name,
-			$this->assumed($assumptions),
+			$this->assumedOf($name, $assumptions),
 			$throughs,
 		);
 	}
@@ -479,7 +497,7 @@ final class ControlFlow
 		bool $throughs = false
 	): ReachingWrites
 	{
-		return $this->reachingAt([self::EXIT * self::BLOCK], $name, $this->assumed($assumptions), $throughs);
+		return $this->reachingAt([self::EXIT * self::BLOCK], $name, $this->assumedOf($name, $assumptions), $throughs);
 	}
 
 	/**
@@ -504,7 +522,7 @@ final class ControlFlow
 			}
 		}
 
-		return $this->reachingAt($positions, $name, $this->assumed($assumptions), $throughs);
+		return $this->reachingAt($positions, $name, $this->assumedOf($name, $assumptions), $throughs);
 	}
 
 	/**
@@ -588,7 +606,7 @@ final class ControlFlow
 		?Assumptions $assumptions = null
 	): int
 	{
-		$assumptions = $this->assumed($assumptions);
+		$assumptions = $this->assumedOf($name, $assumptions);
 		$after = $this->afters($from);
 		$before = $this->befores($to);
 		if (!$this->reachAny($after, $before)) {
@@ -600,7 +618,8 @@ final class ControlFlow
 		}
 
 		$changes = [];
-		foreach ($this->effects as $index => $effect) {
+		foreach ($this->changing($name) as $index) {
+			$effect = $this->effects[$index];
 			if ($assumptions !== null && $this->replaced($effect, $name, $assumptions)) {
 				continue;
 			}
@@ -829,7 +848,7 @@ final class ControlFlow
 		$reaching = [];
 		if ($this->open) {
 			$reaching[-1] = true;
-			foreach ($this->blocks as $steps) {
+			foreach ($this->steps($name, $assumptions) as $steps) {
 				foreach ($steps as $index) {
 					$state = [];
 					$this->apply($index, $name, $state, $assumptions, $throughs);
@@ -837,16 +856,23 @@ final class ControlFlow
 				}
 			}
 		} else {
-			$in = $this->in($name, $assumptions, $throughs);
+			$reached = $this->in($name, $assumptions, $throughs);
 			foreach ($positions as $position) {
 				$block = intdiv($position, self::BLOCK);
-				if (!isset($in[$block]) || $position % self::BLOCK > ($this->ends[$block] ?? self::BLOCK)) {
+				if (
+					!$this->joins()->isReached($block)
+					|| $position % self::BLOCK > ($this->ends[$block] ?? self::BLOCK)
+				) {
 					continue;
 				}
 
-				$state = $in[$block];
-				for ($offset = 0; $offset < $position % self::BLOCK; $offset++) {
-					$this->apply($this->blocks[$block][$offset], $name, $state, $assumptions, $throughs);
+				$state = $reached[2][$block] ?? $reached[3][$this->joins()->above($reached[1], $block)];
+				foreach ($reached[0][$block] ?? [] as $offset => $index) {
+					if ($offset >= $position % self::BLOCK) {
+						break;
+					}
+
+					$this->apply($index, $name, $state, $assumptions, $throughs);
 				}
 
 				$reaching += $state;
@@ -907,7 +933,15 @@ final class ControlFlow
 	}
 
 	/**
-	 * @return array<int, array<int, true>> the writes reaching each block's start, of the blocks the entry reaches
+	 * The writes reaching the blocks that may change the variable and those where such writes meet: any other block gets
+	 * what the nearest of them above it leaves.
+	 *
+	 * @return array{
+	 *     array<int, array<int, int>>,
+	 *     array{list<int>, list<int>, list<int>},
+	 *     array<int, array<int, true>>,
+	 *     array<int, array<int, true>>
+	 * } steps(), the blocks as BlockJoins::tree(), the writes reaching the start of each and those reaching its end
 	 */
 	private function in(string $name, ?Assumptions $assumptions, bool $throughs): array
 	{
@@ -919,43 +953,185 @@ final class ControlFlow
 		}
 
 		self::$reachingComputed++;
-		$in = [self::ENTRY => [-1 => true]];
-		$work = [self::ENTRY => true];
-		while ($work !== []) {
-			$block = array_key_first($work);
-			unset($work[$block]);
-			$start = $in[$block] ?? [];
-			$state = $start;
-			$end = $this->ends[$block] ?? null;
-			foreach ($this->blocks[$block] as $offset => $index) {
-				if ($end !== null && $offset > $end) {
-					break;
-				}
-
-				$this->apply($index, $name, $state, $assumptions, $throughs);
-			}
-
-			$targets = [];
-			foreach ($end !== null ? $this->endTargets[$block] ?? [self::EXIT] : $this->successors[$block] as $successor) {
-				$targets[] = [$successor, $state];
-			}
-
-			if (isset($this->throws[$block])) {
-				// An exception may leave the block before or after its one position.
-				$targets[] = [$this->throws[$block], isset($this->throwsAtStart[$block]) ? $start : $start + $state];
-			}
-
-			foreach ($targets as [$successor, $out]) {
-				$known = $in[$successor] ?? null;
-				$joined = $known === null ? $out : $known + $out;
-				if ($known === null || count($joined) !== count($known)) {
-					$in[$successor] = $joined;
-					$work[$successor] = true;
+		$joins = $this->joins();
+		$steps = $this->steps($name, $assumptions);
+		$thrown = count($this->blocks);
+		$setting = [];
+		foreach ($steps as $block => $_) {
+			if ($joins->isReached($block)) {
+				$setting[] = $block;
+				if (isset($this->throws[$block])) {
+					$setting[] = $thrown + $block;
 				}
 			}
 		}
 
-		return $this->reaching[$key] = $in;
+		$meeting = $joins->of([BlockJoins::START, ...$setting]);
+		$order = [];
+		foreach ([...$setting, ...array_keys($meeting)] as $block) {
+			$order[$block] = $joins->orderOf($block);
+		}
+
+		asort($order);
+		$order[BlockJoins::START] = -1;
+		$tree = $joins->tree($order);
+		unset($order[BlockJoins::START]);
+		$above = [];
+		foreach ($tree[1] as $index => $block) {
+			$above[$block] = $tree[1][$tree[2][$index]] ?? BlockJoins::START;
+		}
+
+		foreach ($meeting as $block => $sources) {
+			foreach ($sources as $index => $source) {
+				$meeting[$block][$index] = $joins->above($tree, $source);
+			}
+		}
+
+		/** @var array<int, array<int, true>> $in */
+		$in = [];
+		/** @var array<int, array<int, true>> $out */
+		$out = [BlockJoins::START => [-1 => true]];
+		do {
+			$changed = false;
+			foreach ($order as $block => $_) {
+				if ($block >= $thrown) {
+					// An exception may leave the block before or after its one position.
+					$state = isset($this->throwsAtStart[$block - $thrown])
+						? $in[$block - $thrown]
+						: $in[$block - $thrown] + $out[$block - $thrown];
+				} else {
+					$state = isset($meeting[$block]) ? $in[$block] ?? [] : $out[$above[$block]];
+					foreach ($meeting[$block] ?? [] as $source) {
+						$state += $out[$source] ?? [];
+					}
+
+					$in[$block] = $state;
+					$end = $this->ends[$block] ?? self::BLOCK;
+					foreach ($steps[$block] ?? [] as $offset => $index) {
+						if ($offset > $end) {
+							break;
+						}
+
+						$this->apply($index, $name, $state, $assumptions, $throughs);
+					}
+				}
+
+				if (!isset($out[$block]) || count($out[$block]) !== count($state)) {
+					$out[$block] = $state;
+					$changed = true;
+				}
+			}
+		} while ($changed && $meeting !== []);
+
+		return $this->reaching[$key] = [$steps, $tree, $in, $out];
+	}
+
+	private function joins(): BlockJoins
+	{
+		if ($this->joins !== null) {
+			return $this->joins;
+		}
+
+		$edges = [];
+		$thrown = count($this->blocks);
+		foreach ($this->successors as $block => $successors) {
+			$edges[$block] = isset($this->ends[$block]) ? $this->endTargets[$block] ?? [self::EXIT] : $successors;
+			if (isset($this->throws[$block])) {
+				$edges[$block][] = $thrown + $block;
+				$edges[$thrown + $block] = [$this->throws[$block]];
+			}
+		}
+
+		return $this->joins = new BlockJoins(self::ENTRY, $edges);
+	}
+
+	/**
+	 * The effects that may change the variable, in the order of the body.
+	 *
+	 * @return list<int>
+	 */
+	private function changing(string $name): array
+	{
+		if ($this->changing === null) {
+			$this->changing = [[], []];
+			foreach ($this->effects as $index => $effect) {
+				if ($effect->getTier() === Tier::NEVER) {
+					continue;
+				}
+
+				$effectName = $effect->getName();
+				if ($effectName === null) {
+					$this->changing[1][] = $index;
+				} else {
+					$this->changing[0][$effectName][] = $index;
+				}
+			}
+		}
+
+		$indexes = $this->changing[0][$name] ?? [];
+		if ($indexes === [] || $this->changing[1] === []) {
+			return $indexes === [] ? $this->changing[1] : $indexes;
+		}
+
+		$indexes = [...$indexes, ...$this->changing[1]];
+		sort($indexes);
+
+		return $indexes;
+	}
+
+	/**
+	 * The steps of each block that may change the variable.
+	 *
+	 * @return array<int, array<int, int>> block => offset => step, in the order they run
+	 */
+	private function steps(string $name, ?Assumptions $assumptions): array
+	{
+		$at = [];
+		foreach ($this->changing($name) as $index) {
+			foreach ($this->positionsOfStep($index) as $position) {
+				$at[$position] = $index;
+			}
+		}
+
+		if ($assumptions !== null) {
+			foreach ($assumptions->operations() as $operation) {
+				foreach ($this->operationPositions($operation) as $position) {
+					$at[$position] = $this->blocks[intdiv($position, self::BLOCK)][$position % self::BLOCK];
+				}
+			}
+		}
+
+		ksort($at);
+		$steps = [];
+		foreach ($at as $position => $index) {
+			$steps[intdiv($position, self::BLOCK)][$position % self::BLOCK] = $index;
+		}
+
+		return $steps;
+	}
+
+	/**
+	 * @return list<int> the positions of a step, several where its block is copied
+	 */
+	private function positionsOfStep(int $step): array
+	{
+		if ($this->positions === null) {
+			$this->positions = [[], []];
+			foreach ($this->blocks as $block => $steps) {
+				foreach ($steps as $offset => $known) {
+					$position = $block * self::BLOCK + $offset;
+					if (isset($this->positions[0][$known])) {
+						$this->positions[1][$known][] = $position;
+					} else {
+						$this->positions[0][$known] = $position;
+					}
+				}
+			}
+		}
+
+		$position = $this->positions[0][$step] ?? null;
+
+		return $position === null ? [] : [$position, ...$this->positions[1][$step] ?? []];
 	}
 
 	/**
@@ -1154,6 +1330,14 @@ final class ControlFlow
 		return $assumptions->tierAt($effect->getPoint()->getNode(), $name) !== null;
 	}
 
+	/** The assumptions where they say something of the variable: without it they change no answer about it. */
+	private function assumedOf(string $name, ?Assumptions $assumptions): ?Assumptions
+	{
+		$assumptions = $this->assumed($assumptions);
+
+		return $assumptions !== null && $assumptions->names($name) ? $assumptions : null;
+	}
+
 	private function assumed(?Assumptions $assumptions): ?Assumptions
 	{
 		if ($assumptions === null || $assumptions->operations() === []) {
@@ -1191,16 +1375,7 @@ final class ControlFlow
 			return [];
 		}
 
-		$positions = [];
-		foreach ($this->blocks as $block => $steps) {
-			foreach ($steps as $offset => $step) {
-				if ($step === self::OPERATION - $index) {
-					$positions[] = $block * self::BLOCK + $offset;
-				}
-			}
-		}
-
-		return $positions;
+		return $this->positionsOfStep(self::OPERATION - $index);
 	}
 
 	private function indexOf(VariableEffect $effect): int

@@ -123,6 +123,10 @@ final class AnswerMemoPropertiesTest extends TestCase
 				['operations', 'calls', 'fingerprints'],
 				'an immutable value a consumer builds, no memo',
 			),
+			'Facts/BlockJoins.php' => array_fill_keys(
+				['numbers', 'sizes', 'order', 'sources', 'frontier'],
+				self::PER_BODY,
+			),
 			'Facts/CallEffect.php' => array_fill_keys(
 				['arguments', 'callables'],
 				'an immutable value a domain or the scope feed builds, no memo',

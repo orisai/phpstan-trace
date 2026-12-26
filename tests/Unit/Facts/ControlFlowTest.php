@@ -3,12 +3,15 @@
 namespace Tests\OriPhpstan\Trace\Unit\Facts;
 
 use LogicException;
+use OriPhpstan\Trace\Facts\Assumptions;
 use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\ReachingWrites;
 use OriPhpstan\Trace\Facts\StoppingPoint;
+use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Facts\VariableEffectsBuilder;
 use PhpParser\Node;
+use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt\Echo_;
 use PhpParser\NodeFinder;
@@ -363,6 +366,24 @@ final class ControlFlowTest extends TestCase
 		self::assertSame($built, VariableEffectsBuilder::visits() - $visits);
 		self::assertSame($computed + 1, ControlFlow::reachingComputed());
 		self::assertSame($flow, VariableEffects::of($body)->flow());
+	}
+
+	public function testAnAssumptionAboutAnotherVariableComputesNothingAgain(): void
+	{
+		$body = self::bodyOf('<?php function f() { $x = 0; $y = 0; g(); echo $x; }');
+		$call = (new NodeFinder())->findFirstInstanceOf($body->stmts ?? [], FuncCall::class);
+		$echo = (new NodeFinder())->findFirstInstanceOf($body->stmts ?? [], Echo_::class);
+		self::assertNotNull($call);
+		self::assertNotNull($echo);
+		$flow = VariableEffects::of($body)->flow();
+		$writes = $flow->reachingWrites($echo, 'x');
+		$computed = ControlFlow::reachingComputed();
+
+		self::assertEquals(
+			$writes,
+			$flow->reachingWrites($echo, 'x', Assumptions::none()->with($call, 'y', Tier::CERTAIN)),
+		);
+		self::assertSame($computed, ControlFlow::reachingComputed());
 	}
 
 	/**

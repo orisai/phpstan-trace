@@ -196,6 +196,12 @@ Queries take a node (before or after it) or a point:
   catch of the body takes it (`getCaught()`) and whether it runs (`getRuns()`). Consumers drop findings at a stopping
   point the facts prove unreachable (`getRuns()` NEVER).
 
+Reaching writes are solved over the blocks that may change the variable and those where such writes meet
+(`BlockJoins`: the dominator tree of the body and the frontier of each block); any other block gets what the nearest of
+them above it leaves, so neither the time nor the memory of a variable grows with a body that does not name it. A block
+exceptions leave has a second node, which gets the writes before and after its effect. An assumption about other
+variables only changes no answer, so it computes none again (`Assumptions::names()`).
+
 Reaching writes are computed once per variable (`ControlFlow::reachingComputed()`); 450 queries after the build visit
 no syntax (`ControlFlowTest::testTheStructureIsBuiltOnceAndQueriesWalkNoSyntax`). `ControlFlowDifferentialTest` runs
 generated bodies for every input and compares the observed writes and markers with the answers

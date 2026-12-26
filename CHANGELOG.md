@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The shared parse keeps at most 32 files nobody retains, and the configuration's salt is computed before the workers of
   the pre-analysis are forked
 - `Support\ComputedOnce` lets the processes of a run compute a value shared on the disk once
+- Reaching writes are solved over the blocks changing the variable only, so a script of thousands of statements takes
+  a second and megabytes instead of a minute and gigabytes
 - Traces of one process share what callees declare, a statement's facts and the keys of a path
 - A remembered declared class records its read files as one shared list, so a long script whose locals only its scope
   types does not replay every included file for each expression

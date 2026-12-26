@@ -57,18 +57,17 @@ final class ReachingWrites
 	 */
 	public function getUndefined(): int
 	{
-		$undefined = Tier::NEVER;
 		foreach ($this->writes as $write) {
 			$effect = $write->getEffect();
 			if (
 				$write->isUndefined()
 				|| ($effect !== null && $effect->getKind() === VariableEffect::UNSET && $effect->getName() !== null)
 			) {
-				$undefined = count($this->writes) === 1 && $this->partial === [] ? Tier::CERTAIN : Tier::POSSIBLE;
+				return count($this->writes) === 1 && $this->partial === [] ? Tier::CERTAIN : Tier::POSSIBLE;
 			}
 		}
 
-		return $undefined;
+		return Tier::NEVER;
 	}
 
 	/**

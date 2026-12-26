@@ -135,6 +135,18 @@ final class Assumptions
 		return $known !== null && $known[0] === $operation ? $known[1][$name] ?? null : null;
 	}
 
+	/** Whether something is assumed of the variable at any operation. */
+	public function names(string $name): bool
+	{
+		foreach ($this->operations as [, $names]) {
+			if (isset($names[$name])) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	public function isEmpty(): bool
 	{
 		return $this->operations === [] && $this->calls === [] && $this->catches === null;
