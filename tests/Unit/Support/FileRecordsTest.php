@@ -5,7 +5,6 @@ namespace Tests\OriPhpstan\Trace\Unit\Support;
 use OriPhpstan\Trace\Support\FileHashes;
 use OriPhpstan\Trace\Support\FileRecords;
 use OriPhpstan\Trace\Support\InstalledPackages;
-use OriPhpstan\Trace\Support\TokenFactsStore;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
@@ -98,7 +97,6 @@ final class FileRecordsTest extends BaseTestCase
 	{
 		return new FileRecords(
 			new FileHashes(),
-			new TokenFactsStore(),
 			new InstalledPackages(),
 			$constructorsInferred,
 		);

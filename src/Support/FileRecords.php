@@ -3,7 +3,9 @@
 namespace OriPhpstan\Trace\Support;
 
 use function explode;
+use function file_get_contents;
 use function is_string;
+use function sha1;
 
 /**
  * What a kept answer remembers of a file it depends on, to tell later whether it still holds: the content hash, and
@@ -16,24 +18,23 @@ final class FileRecords
 
 	private FileHashes $hashes;
 
-	private TokenFactsStore $tokenFacts;
-
 	private InstalledPackages $packages;
 
 	private bool $constructorsInferred;
+
+	/** @var array<string, string> */
+	private array $digests = [];
 
 	/**
 	 * @param bool $constructorsInferred PHPStan's inferPrivatePropertyTypeFromConstructor, a declaration told by a body
 	 */
 	public function __construct(
 		FileHashes $hashes,
-		TokenFactsStore $tokenFacts,
 		InstalledPackages $packages,
 		bool $constructorsInferred
 	)
 	{
 		$this->hashes = $hashes;
-		$this->tokenFacts = $tokenFacts;
 		$this->packages = $packages;
 		$this->constructorsInferred = $constructorsInferred;
 	}
@@ -53,7 +54,7 @@ final class FileRecords
 		$hash = $this->hashes->of($file);
 		$digest = $this->constructorsInferred || $this->packages->packageOf($file) !== null
 			? DeclarationDigest::NONE
-			: $this->tokenFacts->declarationDigestOf($file, $hash);
+			: $this->digestOf($file, $hash);
 
 		return $digest === DeclarationDigest::NONE ? $hash : $hash . self::Separator . $digest;
 	}
@@ -73,7 +74,7 @@ final class FileRecords
 		return $recorded === $hash || (
 			$digest !== DeclarationDigest::NONE
 			&& !$this->constructorsInferred
-			&& $this->tokenFacts->declarationDigestOf($file, $hash) === $digest
+			&& $this->digestOf($file, $hash) === $digest
 		);
 	}
 
@@ -83,6 +84,20 @@ final class FileRecords
 	public static function join(string $record, string $other): string
 	{
 		return self::split($record)[1] !== DeclarationDigest::NONE ? $other : $record;
+	}
+
+	private function digestOf(string $file, string $hash): string
+	{
+		if (isset($this->digests[$file])) {
+			return $this->digests[$file];
+		}
+
+		$source = $hash === '' ? false : @file_get_contents($file);
+
+		// The file may have changed since it was hashed.
+		return $this->digests[$file] = $source === false || sha1($source) !== $hash
+			? DeclarationDigest::NONE
+			: DeclarationDigest::ofSource($source);
 	}
 
 	/**

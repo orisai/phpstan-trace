@@ -7,9 +7,10 @@ use function implode;
 use function is_array;
 use function ltrim;
 use function sha1;
+use function stripos;
 use function strncmp;
-use function strpos;
 use function strtolower;
+use function token_get_all;
 use const T_CLASS;
 use const T_COMMENT;
 use const T_CURLY_OPEN;
@@ -50,17 +51,16 @@ final class DeclarationDigest
 	{
 	}
 
-	/**
-	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
-	 * @param string $names the lowercased names the tokens spell, without a leading backslash, each between two line ends
-	 */
-	public static function ofTokens(array $tokens, string $names): string
+	public static function ofSource(string $source): string
 	{
 		// Most files name none of them.
 		$told = false;
 		foreach (self::Variadic + self::Declaring as $name => $_) {
-			$told = $told || strpos($names, "\n" . $name . "\n") !== false;
+			$told = $told || stripos($source, $name) !== false;
 		}
+
+		// Silenced: a file written for a newer PHP than the one running the analysis must not print tokeniser notices.
+		$tokens = @token_get_all($source);
 
 		$parts = [];
 		$bodies = [];

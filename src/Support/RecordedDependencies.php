@@ -28,8 +28,6 @@ final class RecordedDependencies
 
 	private InstalledPackages $packages;
 
-	private TokenFactsStore $tokenFacts;
-
 	private ExtensionReads $extensionReads;
 
 	private bool $constructorsInferred;
@@ -40,14 +38,12 @@ final class RecordedDependencies
 	public function __construct(
 		DependencyResolver $resolver,
 		InstalledPackages $packages,
-		TokenFactsStore $tokenFacts,
 		ExtensionReads $extensionReads,
 		bool $constructorsInferred
 	)
 	{
 		$this->resolver = $resolver;
 		$this->packages = $packages;
-		$this->tokenFacts = $tokenFacts;
 		$this->extensionReads = $extensionReads;
 		$this->constructorsInferred = $constructorsInferred;
 		$this->records = $this->freshRecords();
@@ -148,7 +144,7 @@ final class RecordedDependencies
 
 	private function freshRecords(): FileRecords
 	{
-		return new FileRecords(new FileHashes(), $this->tokenFacts, $this->packages, $this->constructorsInferred);
+		return new FileRecords(new FileHashes(), $this->packages, $this->constructorsInferred);
 	}
 
 }

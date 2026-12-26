@@ -48,10 +48,11 @@ extension that declares nothing is seen by nobody: PHPStan's result cache keeps 
 
 ## The digest of the declarations
 
-`Support\DeclarationDigest` is kept with the token facts of a file (`Support\TokenFactsStore`) and computed when a
-record asks for it: most tokenised files are no dependency of a walk. PHPStan's result cache compares the exported nodes of a file for the same purpose. They are
-not enough for a kept walk, which may be within the file's own classes or read a value: they leave out private members,
-the values of properties and what a body tells its callers. So the digest is of every token but whitespace, comments and
+`Support\DeclarationDigest` is computed when a record asks for it, most files being no dependency of a walk, and is kept
+in the record only: a store shared by processes would hold it or not depending on which of them asked. PHPStan's result
+cache compares the exported nodes of a file for the same purpose. They are not enough for a kept walk, which may be
+within the file's own classes or read a value: they leave out private members, the values of properties and what a body
+tells its callers. So the digest is of every token but whitespace, comments and
 the bodies of named functions and methods: all else stays, top-level code, closures outside those bodies, property hooks,
 attributes, default values and PHPDoc comments with their layout. `DeclarationDigestTest` holds it to the exported nodes:
 an edit that keeps the digest keeps them.

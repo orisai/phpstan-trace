@@ -6,7 +6,6 @@ use OriPhpstan\Trace\Support\ExtensionReads;
 use OriPhpstan\Trace\Support\InstalledPackages;
 use OriPhpstan\Trace\Support\RecordedDependencies;
 use OriPhpstan\Trace\Support\RerunValueExtension;
-use OriPhpstan\Trace\Support\TokenFactsStore;
 use PhpParser\Node;
 use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\DependencyTracker;
@@ -276,7 +275,6 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 		return new RecordedDependencies(
 			$container->getByType(DependencyResolver::class),
 			new InstalledPackages(),
-			new TokenFactsStore(),
 			new ExtensionReads($container->getByType(ValueDependencyCollector::class), $compared),
 			$constructorsInferred,
 		);

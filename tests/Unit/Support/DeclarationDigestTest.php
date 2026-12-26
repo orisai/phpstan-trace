@@ -3,7 +3,6 @@
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
 use OriPhpstan\Trace\Support\DeclarationDigest;
-use OriPhpstan\Trace\Support\TokenFactsStore;
 use PHPStan\Dependency\ExportedNodeFetcher;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
@@ -11,7 +10,6 @@ use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function json_encode;
 use function sprintf;
 use function str_replace;
-use function token_get_all;
 use const JSON_THROW_ON_ERROR;
 use const PHP_VERSION_ID;
 
@@ -237,9 +235,7 @@ PHP;
 
 	private static function digest(string $code): string
 	{
-		$tokens = @token_get_all($code);
-
-		return DeclarationDigest::ofTokens($tokens, TokenFactsStore::entryOf('', $tokens)[3]);
+		return DeclarationDigest::ofSource($code);
 	}
 
 	private function exported(string $code): string

@@ -220,7 +220,6 @@ services:
 		class: OriPhpstan\Trace\Support\FileRecords
 		arguments:
 			hashes: @orisai.trace.fileHashes
-			tokenFacts: @orisai.trace.tokenFacts
 			packages: @orisai.trace.installedPackages
 			constructorsInferred: %inferPrivatePropertyTypeFromConstructor%
 		autowired: false
