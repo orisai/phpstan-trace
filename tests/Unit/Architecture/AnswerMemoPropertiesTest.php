@@ -238,6 +238,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 				],
 				self::INPUT_ONLY,
 			),
+			'Support/ComputedOnce.php' => ['held' => 'the locks of the values being computed'],
 			'Support/FileHashes.php' => ['hashes' => self::INPUT_ONLY],
 			'Support/ForkedRunner.php' => [
 				'workerFailures' => 'the failures of the parallel workers of one build',
