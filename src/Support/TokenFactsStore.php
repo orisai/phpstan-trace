@@ -146,7 +146,7 @@ final class TokenFactsStore
 	{
 		$this->stored ??= $this->read();
 
-		return ($this->computed[$file] ?? $this->stored[$file] ?? [''])[0] === $this->fileHashes->of($file);
+		return ($this->computed[$file] ?? $this->stored[$file] ?? [''])[0] === $this->fileHashes->ofContent($file);
 	}
 
 	/**
@@ -182,11 +182,12 @@ final class TokenFactsStore
 	 */
 	private function factsOf(string $file): array
 	{
+		$file = $this->fileHashes->getReplacement()->toAnalysed($file);
 		if (isset($this->memo[$file])) {
 			return $this->memo[$file];
 		}
 
-		if ($this->fileHashes->of($file) === '') {
+		if ($this->fileHashes->ofContent($file) === '') {
 			return $this->memo[$file] = ['', SourceTokenDigest::MISSING, [], "\n"];
 		}
 

@@ -3,6 +3,7 @@
 namespace OriPhpstan\Trace\Hierarchy;
 
 use FilesystemIterator;
+use OriPhpstan\Trace\Support\FileReplacement;
 use PHPStan\File\FileExcluder;
 use SplFileInfo;
 use UnexpectedValueException;
@@ -41,6 +42,8 @@ final class ScannedFiles
 	/** @var list<string> */
 	private array $skipped;
 
+	private FileReplacement $replacement;
+
 	private int $listedDirectories = 0;
 
 	/**
@@ -52,9 +55,11 @@ final class ScannedFiles
 		array $paths,
 		FileExcluder $scanExcluder,
 		array $extensions = ['php'],
-		array $skipped = []
+		array $skipped = [],
+		?FileReplacement $replacement = null
 	)
 	{
+		$this->replacement = $replacement ?? new FileReplacement();
 		$this->paths = $paths;
 		$this->scanExcluder = $scanExcluder;
 		$this->extensions = [];
@@ -85,7 +90,8 @@ final class ScannedFiles
 		array $testPaths,
 		array $fileExtensions,
 		string $tmpDir,
-		FileExcluder $scanExcluder
+		FileExcluder $scanExcluder,
+		?FileReplacement $replacement = null
 	): self
 	{
 		$all = [];
@@ -95,7 +101,7 @@ final class ScannedFiles
 			}
 		}
 
-		return new self($all, $scanExcluder, $fileExtensions, [$tmpDir]);
+		return new self($all, $scanExcluder, $fileExtensions, [$tmpDir], $replacement);
 	}
 
 	/**
@@ -129,7 +135,7 @@ final class ScannedFiles
 
 		ksort($files, SORT_STRING);
 
-		return array_keys($files);
+		return $this->replacement->analysedFiles(array_keys($files));
 	}
 
 	public function listedDirectories(): int

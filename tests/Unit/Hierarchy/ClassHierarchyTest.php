@@ -8,6 +8,7 @@ use OriPhpstan\Trace\Hierarchy\Finality;
 use OriPhpstan\Trace\Hierarchy\HierarchyFactsStore;
 use OriPhpstan\Trace\Hierarchy\ScannedFiles;
 use OriPhpstan\Trace\Support\FileHashes;
+use OriPhpstan\Trace\Support\FileReplacement;
 use OriPhpstan\Trace\Support\PackageType;
 use OriPhpstan\Trace\Support\ProjectInstalledVersions;
 use OriPhpstan\Trace\Support\TestCode;
@@ -743,6 +744,64 @@ final class ClassHierarchyTest extends BaseTestCase
 		return $digests;
 	}
 
+	public function testTheEditedCopyOfAFileIsReadInsteadOfIt(): void
+	{
+		$this->write('editor/copy.php', 'class Child extends Plain { public function helper() {} }');
+		$edited = $this->hierarchy([], [], [], $this->replacement('src/Child.php'));
+
+		self::assertSame([], $edited->answer('App\Base', false)->getSubclasses());
+		self::assertSame(
+			['App\Child', 'App\GrandChild'],
+			array_column($edited->answer('App\Plain', false)->getSubclasses(), 'name'),
+		);
+		self::assertSame(
+			['App\Child', 'App\GrandChild'],
+			array_column($this->hierarchy()->answer('App\Base', false)->getSubclasses(), 'name'),
+			'the store holds the saved file for the run after',
+		);
+	}
+
+	public function testTheDigestsOfAnEditedCopyAreThoseOfTheFileSavedWithIt(): void
+	{
+		$this->write('editor/copy.php', 'class Child extends Plain { public function helper() {} }');
+		$this->write('editor/test.php', 'final class FakeFaked extends Faked { public function kept() {} }');
+		$classes = ['App\Base', 'App\Plain', 'App\Child', 'App\Faked'];
+		$child = $this->hierarchy([], [], [], $this->replacement('src/Child.php'));
+		$childDigests = $this->digestsOf($child, $classes);
+		$test = $this->hierarchy([], [], [], $this->replacement('tests/FakeFaked.php', 'editor/test.php'));
+		$testDigests = $this->digestsOf($test, $classes);
+
+		$saved = (string) file_get_contents($this->dir . '/src/Child.php');
+		FileSystem::write($this->dir . '/src/Child.php', (string) file_get_contents($this->dir . '/editor/copy.php'));
+		self::assertSame($this->digestsOf($this->hierarchy(), $classes), $childDigests);
+
+		FileSystem::write($this->dir . '/src/Child.php', $saved);
+		FileSystem::write(
+			$this->dir . '/tests/FakeFaked.php',
+			(string) file_get_contents($this->dir . '/editor/test.php'),
+		);
+		self::assertSame($this->digestsOf($this->hierarchy(), $classes), $testDigests);
+	}
+
+	/**
+	 * @param list<string> $classes
+	 * @return array<string, string>
+	 */
+	private function digestsOf(ClassHierarchy $hierarchy, array $classes): array
+	{
+		$digests = [];
+		foreach ($classes as $class) {
+			$digests[$class] = $hierarchy->answer($class, true)->getDigest();
+		}
+
+		return $digests;
+	}
+
+	private function replacement(string $file, string $copy = 'editor/copy.php'): FileReplacement
+	{
+		return new FileReplacement($this->dir . '/' . $file, $this->dir . '/' . $copy);
+	}
+
 	/**
 	 * @param array{analyse?: array<int, string>, analyseAndScan?: array<int, string>} $excludePaths
 	 * @param list<string> $scanFiles
@@ -751,13 +810,14 @@ final class ClassHierarchyTest extends BaseTestCase
 	private function hierarchy(
 		array $excludePaths = [],
 		array $scanFiles = [],
-		array $scanDirectories = []
+		array $scanDirectories = [],
+		?FileReplacement $replacement = null
 	): ClassHierarchy
 	{
-		$hashes = new FileHashes();
+		$hashes = new FileHashes($replacement);
 
 		return new ClassHierarchy(
-			$this->scannedFiles($excludePaths, $scanFiles, $scanDirectories),
+			$this->scannedFiles($excludePaths, $scanFiles, $scanDirectories, $replacement),
 			new HierarchyFactsStore($this->dir . '/var/hierarchy', $hashes, 'test'),
 			new TestCode(
 				null,
@@ -765,9 +825,12 @@ final class ClassHierarchyTest extends BaseTestCase
 				new PackageType('closed'),
 				ProjectInstalledVersions::fromRawData([], 'none'),
 				$this->dir,
+				$replacement,
 			),
 			null,
 			$this->dir . '/var/hierarchy',
+			null,
+			$replacement,
 		);
 	}
 
@@ -779,7 +842,8 @@ final class ClassHierarchyTest extends BaseTestCase
 	private function scannedFiles(
 		array $excludePaths = [],
 		array $scanFiles = [],
-		array $scanDirectories = []
+		array $scanDirectories = [],
+		?FileReplacement $replacement = null
 	): ScannedFiles
 	{
 		$scanFiles[] = $this->dir . '/vendor/acme/VendorChild.php';
@@ -792,6 +856,7 @@ final class ClassHierarchyTest extends BaseTestCase
 			['php'],
 			$this->dir . '/tmp',
 			ScanExcluders::of($excludePaths),
+			$replacement,
 		);
 	}
 
