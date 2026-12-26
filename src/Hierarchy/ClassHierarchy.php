@@ -5,13 +5,17 @@ namespace OriPhpstan\Trace\Hierarchy;
 use OriPhpstan\Trace\Support\OpenQuestions;
 use OriPhpstan\Trace\Support\TestCode;
 use function array_key_exists;
+use function array_keys;
 use function array_shift;
 use function bin2hex;
 use function count;
 use function explode;
+use function fgets;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
+use function fopen;
+use function ftell;
 use function function_exists;
 use function get_cfg_var;
 use function getenv;
@@ -35,6 +39,8 @@ use function rmdir;
 use function serialize;
 use function sha1;
 use function sort;
+use function stream_get_contents;
+use function strlen;
 use function strpos;
 use function strtolower;
 use function substr;
@@ -49,8 +55,8 @@ use const SORT_STRING;
  * The class hierarchy of the scanned files (ScannedFiles), built once per run in the main process and read by the
  * workers from a snapshot it names to them: for a class, its subclasses with what they declare, and its test doubles.
  *
- * @phpstan-type Declaration array{file: string, test: bool, class: ClassLike}
- * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, byFile: array<string, array<string, true>>, children: array<string, list<int>>, aliases: array<string, string>, aliasNames: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
+ * @phpstan-type Declaration array{int, bool, int, int}
+ * @phpstan-type Index array{declarations: list<Declaration>, byName: array<string, list<int>>, byFile: array<string, array{int, int}>, children: array<string, list<int>>, aliases: array<string, string>, aliasNames: array<string, string>, doubles: array<string, list<array{string, string, int, bool}>>, unknownDoubles: list<array{string, string, int}>, files: int}
  * @phpstan-type TraitMembers array{methods: array<string, Method>, constants: array<string, Constant>, writes: list<string>, accesses: list<string>, foreign: list<string>}
  * @phpstan-import-type ClassLike from DeclarationScanner
  * @phpstan-import-type Method from DeclarationScanner
@@ -86,8 +92,26 @@ final class ClassHierarchy
 
 	private ?string $snapshotDirectory;
 
-	/** @var Index|null */
+	private ?ScannedFacts $facts;
+
+	/**
+	 * A declaration is its file's position, whether that is test code, and where its class-like starts in the bodies and
+	 * its length; a file has its first declaration and their number.
+	 *
+	 * @var Index|null
+	 */
 	private ?array $index = null;
+
+	/** The class-likes, each serialized, one after another; empty where they are read from the snapshot. */
+	private string $bodies = '';
+
+	/** @var resource|null */
+	private $snapshotBodies = null;
+
+	private int $snapshotOffset = 0;
+
+	/** @var list<string>|null */
+	private ?array $paths = null;
 
 	private bool $fromSnapshot = false;
 
@@ -111,7 +135,8 @@ final class ClassHierarchy
 		HierarchyFactsStore $store,
 		TestCode $testCode,
 		?OpenQuestions $questions = null,
-		?string $snapshotDirectory = null
+		?string $snapshotDirectory = null,
+		?ScannedFacts $facts = null
 	)
 	{
 		$this->files = $files;
@@ -119,6 +144,13 @@ final class ClassHierarchy
 		$this->testCode = $testCode;
 		$this->questions = $questions;
 		$this->snapshotDirectory = $snapshotDirectory;
+		$this->facts = $facts;
+	}
+
+	/** Builds the index in this process, so the processes forked from it have it. */
+	public function build(): void
+	{
+		$this->index();
 	}
 
 	/**
@@ -144,7 +176,9 @@ final class ClassHierarchy
 		$path = $this->snapshotDirectory . '/snapshot-' . $this->inputs . '.ser';
 		if (!is_file($path)) {
 			$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
-			if (@file_put_contents($temporary, serialize($index)) === false || !@rename($temporary, $path)) {
+			$header = serialize($index);
+			$contents = strlen($header) . "\n" . $header . $this->bodies;
+			if (@file_put_contents($temporary, $contents) === false || !@rename($temporary, $path)) {
 				// @codeCoverageIgnoreStart IO: the snapshot cannot be written
 				@unlink($temporary);
 
@@ -308,7 +342,19 @@ final class ClassHierarchy
 		$real = realpath($file);
 		$names = $index['byFile'][$real === false ? $file : $real] ?? null;
 
-		return $names === null ? null : self::keys($names);
+		if ($names === null) {
+			return null;
+		}
+
+		$declared = [];
+		for ($id = $names[0]; $id < $names[0] + $names[1]; $id++) {
+			$name = $this->classLike($id)['name'];
+			if ($name !== null) {
+				$declared[strtolower($name)] = true;
+			}
+		}
+
+		return self::keys($declared);
 	}
 
 	/**
@@ -331,7 +377,7 @@ final class ClassHierarchy
 			return null;
 		}
 
-		return $this->traitMembers[$lower] = $this->members($index['declarations'][$declarations[0]]['class']);
+		return $this->traitMembers[$lower] = $this->members($this->classLike($declarations[0]));
 	}
 
 	/**
@@ -467,6 +513,11 @@ final class ClassHierarchy
 			return $this->index = $snapshot;
 		}
 
+		$files = $this->files->files();
+		if ($this->facts !== null) {
+			$this->facts->read($files);
+		}
+
 		$index = [
 			'declarations' => [],
 			'byName' => [],
@@ -479,35 +530,49 @@ final class ClassHierarchy
 			'files' => 0,
 		];
 		$inputs = [];
-		foreach ($this->files->files() as $file) {
+		$bodies = [];
+		$offset = 0;
+		$children = [];
+		foreach ($files as $file) {
 			$facts = $this->store->factsOf($file);
 			if ($facts === null) {
 				continue; // @codeCoverageIgnore IO: a listed file vanished before it was hashed
 			}
 
-			$index['files']++;
+			[, $classes, $aliases, $doubles, $unknownDoubles] = $facts;
+			$position = $index['files']++;
 			$test = $this->testCode->isTest($file);
 			$inputs[] = [$file, $this->store->versionedHash($file), $test];
-			$index['byFile'][$file] = [];
-			foreach ($facts['classes'] as $class) {
+			$index['byFile'][$file] = [count($index['declarations']), count($classes)];
+			foreach ($classes as [$name, $parent, $supertypes, $body]) {
 				$id = count($index['declarations']);
-				$index['declarations'][] = ['file' => $file, 'test' => $test, 'class' => $class];
-				if ($class['name'] !== null) {
-					$index['byName'][strtolower($class['name'])][] = $id;
-					$index['byFile'][$file][strtolower($class['name'])] = true;
+				$length = strlen($body);
+				$index['declarations'][] = [$position, $test, $offset, $length];
+				$bodies[] = $body;
+				$offset += $length;
+				if ($name !== null) {
+					$index['byName'][strtolower($name)][] = $id;
+				}
+
+				foreach ($supertypes as $supertype) {
+					$children[] = [$supertype, $id];
+				}
+
+				if ($parent !== null) {
+					$children[] = [$parent, $id];
 				}
 			}
 
-			foreach ($facts['aliases'] as [$original, $alias]) {
+			foreach ($aliases as [$original, $alias]) {
 				$index['aliases'][strtolower($alias)] = strtolower($original);
 				$index['aliasNames'][strtolower($alias)] = $original;
 			}
 
-			foreach ($facts['doubles'] as [$class, $api, $line]) {
+			foreach ($doubles as [$class, $api, $line]) {
 				$index['doubles'][strtolower($class)][] = [$file, $api, $line, $test];
 			}
 
-			foreach ($facts['unknownDoubles'] as [$api, $line]) {
+			foreach ($unknownDoubles as [$api, $line]) {
 				$index['unknownDoubles'][] = [$file, $api, $line];
 			}
 		}
@@ -520,17 +585,11 @@ final class ClassHierarchy
 
 		$this->store->flush();
 		$this->inputs = sha1(serialize($inputs));
-		foreach ($index['declarations'] as $id => $declaration) {
-			$class = $declaration['class'];
-			$supertypes = $class['supertypes'];
-			if ($class['parent'] !== null) {
-				$supertypes[] = $class['parent'];
-			}
-
-			foreach ($supertypes as $supertype) {
-				$index['children'][self::canonicalOf(strtolower($supertype), $index['aliases'])][] = $id;
-			}
+		foreach ($children as [$supertype, $id]) {
+			$index['children'][self::canonicalOf(strtolower($supertype), $index['aliases'])][] = $id;
 		}
+
+		$this->bodies = implode('', $bodies);
 
 		return $this->index = $index;
 	}
@@ -561,12 +620,26 @@ final class ClassHierarchy
 			return null;
 		}
 
-		$contents = @file_get_contents(substr($reference, $separator + 1));
-		$index = $contents === false ? false : @unserialize($contents, ['allowed_classes' => false]);
+		$snapshot = @fopen(substr($reference, $separator + 1), 'rb');
+		if ($snapshot === false) {
+			return null;
+		}
 
-		return is_array($index) && isset($index['declarations'], $index['byName'], $index['byFile'], $index['children'])
-			? self::trusted($index)
-			: null;
+		$length = (int) fgets($snapshot);
+		$this->snapshotOffset = (int) ftell($snapshot) + $length;
+		$index = $length > 0
+			? @unserialize((string) stream_get_contents($snapshot, $length), ['allowed_classes' => false])
+			: false;
+		if (
+			!is_array($index)
+			|| !isset($index['declarations'], $index['byName'], $index['byFile'], $index['children'])
+		) {
+			return null;
+		}
+
+		$this->snapshotBodies = $snapshot;
+
+		return self::trusted($index);
 	}
 
 	/**
@@ -652,11 +725,11 @@ final class ClassHierarchy
 		$declarations = $index['byName'][$canonical] ?? [];
 		$files = [];
 		foreach ($declarations as $id) {
-			$files[] = $index['declarations'][$id]['file'];
+			$files[] = $this->path($id);
 		}
 
 		$declaration = count($declarations) === 1
-			? $this->subclass($index['declarations'][$declarations[0]], true)
+			? $this->subclass($this->path($declarations[0]), $this->classLike($declarations[0]), true)
 			: null;
 		$production = [];
 		$tests = [];
@@ -676,17 +749,17 @@ final class ClassHierarchy
 				}
 
 				$seen[$id] = true;
-				$child = $index['declarations'][$id];
-				$parent = $child['class']['parent'];
+				$child = $this->classLike($id);
+				$parent = $child['parent'];
 				$byParent = $parent !== null && self::canonicalOf(strtolower($parent), $index['aliases']) === $name;
-				$subclass = $this->subclass($child, !$byParent || $runs[$name]);
-				if ($child['test']) {
+				$subclass = $this->subclass($this->path($id), $child, !$byParent || $runs[$name]);
+				if ($index['declarations'][$id][1]) {
 					$tests[] = $subclass;
 				} else {
 					$production[] = $subclass;
 				}
 
-				$childName = $child['class']['name'];
+				$childName = $child['name'];
 				if ($childName === null) {
 					continue;
 				}
@@ -745,13 +818,12 @@ final class ClassHierarchy
 	}
 
 	/**
-	 * @param Declaration $declaration
+	 * @param ClassLike $class
 	 * @param bool $runsParent whether constructing the parent runs the asked class's constructor
 	 * @return Subclass
 	 */
-	private function subclass(array $declaration, bool $runsParent): array
+	private function subclass(string $file, array $class, bool $runsParent): array
 	{
-		$class = $declaration['class'];
 		$members = $this->members($class);
 		$constructor = $class['constructor'];
 		$runs = $constructor === null && (isset($members['methods']['__construct']) || $members['foreign'] !== [])
@@ -763,7 +835,7 @@ final class ClassHierarchy
 			'kind' => $class['kind'],
 			'abstract' => $class['abstract'],
 			'parent' => $class['parent'],
-			'file' => $declaration['file'],
+			'file' => $file,
 			'line' => $class['line'],
 			'conditional' => $class['conditional'],
 			'methods' => $members['methods'],
@@ -774,6 +846,26 @@ final class ClassHierarchy
 			'constructor' => $constructor,
 			'runsConstructor' => $runs,
 		];
+	}
+
+	private function path(int $declaration): string
+	{
+		$index = $this->index();
+		$this->paths ??= array_keys($index['byFile']);
+
+		return $this->paths[$index['declarations'][$declaration][0]];
+	}
+
+	/**
+	 * @return ClassLike
+	 */
+	private function classLike(int $declaration): array
+	{
+		[, , $offset, $length] = $this->index()['declarations'][$declaration];
+
+		return HierarchyFactsStore::declaration($this->snapshotBodies === null
+			? substr($this->bodies, $offset, $length)
+			: (string) stream_get_contents($this->snapshotBodies, $length, $this->snapshotOffset + $offset));
 	}
 
 }

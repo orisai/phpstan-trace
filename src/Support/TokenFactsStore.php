@@ -2,7 +2,6 @@
 
 namespace OriPhpstan\Trace\Support;
 
-use function array_key_exists;
 use function array_keys;
 use function bin2hex;
 use function count;
@@ -43,6 +42,8 @@ use const T_STRING;
 /**
  * What a file's tokens say (SourceTokenDigest, ClassLikeDeclarations), kept per file under the hash of the content they
  * were read from; each PHP version keeps its own store, as the token ids differ between versions.
+ *
+ * @phpstan-type Entry array{string, string, list<array{string, bool}>, string}
  */
 final class TokenFactsStore
 {
@@ -54,13 +55,13 @@ final class TokenFactsStore
 
 	private FileHashes $fileHashes;
 
-	/** @var array<string, array{string, string, list<array{string, bool}>, string}>|null */
+	/** @var array<string, Entry>|null */
 	private ?array $stored = null;
 
-	/** @var array<string, array{string, string, list<array{string, bool}>, string}> */
+	/** @var array<string, Entry> */
 	private array $computed = [];
 
-	/** @var array<string, array{string, list<array{string, bool}>, string}> */
+	/** @var array<string, Entry> */
 	private array $memo = [];
 
 	private int $tokenisedFiles = 0;
@@ -76,7 +77,7 @@ final class TokenFactsStore
 
 	public function digestOf(string $file): string
 	{
-		return $this->factsOf($file)[0];
+		return $this->factsOf($file)[1];
 	}
 
 	/**
@@ -84,7 +85,7 @@ final class TokenFactsStore
 	 */
 	public function declarationsIn(string $file): array
 	{
-		return $this->factsOf($file)[1];
+		return $this->factsOf($file)[2];
 	}
 
 	/**
@@ -93,7 +94,7 @@ final class TokenFactsStore
 	 */
 	public function mentions(string $file, string $lowercaseName): bool
 	{
-		return strpos($this->factsOf($file)[2], "\n" . $lowercaseName . "\n") !== false;
+		return strpos($this->factsOf($file)[3], "\n" . $lowercaseName . "\n") !== false;
 	}
 
 	public function tokenisedFiles(): int
@@ -142,43 +143,73 @@ final class TokenFactsStore
 		}
 	}
 
+	/** Whether the facts of the file's content are known without tokenising it. */
+	public function holds(string $file): bool
+	{
+		$this->stored ??= $this->read();
+
+		return ($this->computed[$file] ?? $this->stored[$file] ?? [''])[0] === $this->fileHashes->of($file);
+	}
+
 	/**
-	 * @return array{string, list<array{string, bool}>, string}
+	 * Takes the facts tokenised from the file's content.
+	 *
+	 * @param Entry $entry
+	 *
+	 * @internal
+	 */
+	public function keep(string $file, array $entry): void
+	{
+		$this->tokenisedFiles++;
+		$this->computed[$file] = $entry;
+	}
+
+	/**
+	 * The facts of a content under its hash.
+	 *
+	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
+	 * @return Entry
+	 *
+	 * @internal
+	 */
+	public static function entryOf(string $hash, array $tokens): array
+	{
+		return [$hash, SourceTokenDigest::ofTokens($tokens), ClassLikeDeclarations::ofTokens($tokens), self::names(
+			$tokens,
+		)];
+	}
+
+	/**
+	 * @return Entry
 	 */
 	private function factsOf(string $file): array
 	{
-		if (array_key_exists($file, $this->memo)) {
+		if (isset($this->memo[$file])) {
 			return $this->memo[$file];
 		}
 
-		$hash = $this->fileHashes->of($file);
-		if ($hash === '') {
-			return $this->memo[$file] = [SourceTokenDigest::MISSING, [], "\n"];
+		if ($this->fileHashes->of($file) === '') {
+			return $this->memo[$file] = ['', SourceTokenDigest::MISSING, [], "\n"];
 		}
 
-		$this->stored ??= $this->read();
-		$stored = $this->stored[$file] ?? null;
-		if ($stored !== null && $stored[0] === $hash) {
-			return $this->memo[$file] = [$stored[1], $stored[2], $stored[3]];
+		if ($this->holds($file)) {
+			return $this->memo[$file] = $this->computed[$file] ?? $this->stored[$file];
 		}
 
 		$source = @file_get_contents($file);
 		if ($source === false) {
-			return $this->memo[$file] = [SourceTokenDigest::MISSING, [], "\n"]; // @codeCoverageIgnore IO: unreadable file
+			return $this->memo[$file] = ['', SourceTokenDigest::MISSING, [], "\n"]; // @codeCoverageIgnore IO: unreadable file
 		}
 
-		$this->tokenisedFiles++;
 		// Silenced: a file written for a newer PHP than the one running the analysis must not print tokeniser
 		// notices; it is read as whatever tokens it yields.
-		$tokens = @token_get_all($source);
-		$facts = [SourceTokenDigest::ofTokens($tokens), ClassLikeDeclarations::ofTokens($tokens), self::names($tokens)];
-		$this->computed[$file] = [sha1($source), $facts[0], $facts[1], $facts[2]];
+		$this->keep($file, self::entryOf(sha1($source), @token_get_all($source)));
 
-		return $this->memo[$file] = $facts;
+		return $this->memo[$file] = $this->computed[$file];
 	}
 
 	/**
-	 * @return array<string, array{string, string, list<array{string, bool}>, string}>
+	 * @return array<string, Entry>
 	 */
 	private function read(): array
 	{
@@ -204,7 +235,7 @@ final class TokenFactsStore
 
 	/**
 	 * @param mixed $entry
-	 * @phpstan-assert-if-true array{string, string, list<array{string, bool}>, string} $entry
+	 * @phpstan-assert-if-true Entry $entry
 	 */
 	private static function isEntry($entry): bool
 	{

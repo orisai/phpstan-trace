@@ -20,6 +20,7 @@ use function proc_open;
 use function realpath;
 use function serialize;
 use function stream_get_contents;
+use function strlen;
 use function uniqid;
 use const PHP_BINARY;
 
@@ -46,7 +47,7 @@ final class WorkerSnapshotBindingSpawnTest extends TestCase
 		$this->directory = (string) realpath($this->directory);
 		FileSystem::write($this->directory . '/src/A.php', "<?php\n\nclass A\n{\n\n}\n");
 		$this->snapshot = $this->directory . '/snapshot.ser';
-		FileSystem::write($this->snapshot, serialize([
+		$header = serialize([
 			'declarations' => [],
 			'byName' => [],
 			'byFile' => [],
@@ -56,7 +57,8 @@ final class WorkerSnapshotBindingSpawnTest extends TestCase
 			'doubles' => [],
 			'unknownDoubles' => [],
 			'files' => self::SnapshotFiles,
-		]));
+		]);
+		FileSystem::write($this->snapshot, strlen($header) . "\n" . $header);
 	}
 
 	protected function tearDown(): void

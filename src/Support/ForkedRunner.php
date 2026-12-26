@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Support;
 
+use OriPhpstan\Trace\Hierarchy\ClassHierarchy;
 use PHPStan\Process\CpuCoreCounter;
 use RuntimeException;
 use Throwable;
@@ -78,6 +79,8 @@ final class ForkedRunner
 
 	private ?ProcessTimeout $timeout;
 
+	private ?ClassHierarchy $hierarchy;
+
 	private ?int $resolvedWorkers = null;
 
 	private bool $inWorker = false;
@@ -103,6 +106,7 @@ final class ForkedRunner
 	/**
 	 * @param int|string $maximumProcesses
 	 * @param ProcessTimeout|null $timeout null waits for the workers without a limit
+	 * @param ClassHierarchy|null $hierarchy built before the first fork, so no worker builds it
 	 */
 	public function __construct(
 		?int $workers,
@@ -110,7 +114,8 @@ final class ForkedRunner
 		CpuCoreCounter $cpuCoreCounter,
 		string $directory,
 		string $label,
-		?ProcessTimeout $timeout = null
+		?ProcessTimeout $timeout = null,
+		?ClassHierarchy $hierarchy = null
 	)
 	{
 		$this->workers = $workers;
@@ -119,6 +124,7 @@ final class ForkedRunner
 		$this->directory = $directory;
 		$this->label = $label;
 		$this->timeout = $timeout;
+		$this->hierarchy = $hierarchy;
 	}
 
 	public function getWorkers(): int
@@ -208,6 +214,10 @@ final class ForkedRunner
 			}
 
 			return $results;
+		}
+
+		if ($this->hierarchy !== null) {
+			$this->hierarchy->build();
 		}
 
 		if (!is_dir($this->directory)) {

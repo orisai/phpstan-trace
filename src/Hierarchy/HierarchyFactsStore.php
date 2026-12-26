@@ -4,8 +4,9 @@ namespace OriPhpstan\Trace\Hierarchy;
 
 use OriPhpstan\Trace\Support\FileHashes;
 use OriPhpstan\Trace\Support\SourceTreeDigest;
-use function array_key_exists;
+use function assert;
 use function bin2hex;
+use function count;
 use function file_get_contents;
 use function file_put_contents;
 use function glob;
@@ -28,7 +29,9 @@ use const PHP_VERSION_ID;
  * What DeclarationScanner reads of each file, kept across runs under the hash of the content it was read from; each PHP
  * version keeps its own store, as the token ids differ between versions.
  *
- * @phpstan-import-type Facts from DeclarationScanner
+ * @phpstan-type Declared array{string|null, string|null, list<string>, string}
+ * @phpstan-type Entry array{string, list<Declared>, list<array{string, string}>, list<array{string, string, int}>, list<array{string, int}>}
+ * @phpstan-import-type ClassLike from DeclarationScanner
  *
  * @internal
  */
@@ -36,7 +39,7 @@ final class HierarchyFactsStore
 {
 
 	/** Bumped whenever DeclarationScanner answers differently for the same tokens. */
-	public const FORMAT_VERSION = 7;
+	public const FORMAT_VERSION = 8;
 
 	private ?string $directory;
 
@@ -44,10 +47,10 @@ final class HierarchyFactsStore
 
 	private ?string $codeVersion;
 
-	/** @var array<string, array{string, mixed}>|null */
+	/** @var array<string, Entry>|null */
 	private ?array $stored = null;
 
-	/** @var array<string, array{string, Facts}> */
+	/** @var array<string, Entry> */
 	private array $computed = [];
 
 	private int $hashedFiles = 0;
@@ -62,20 +65,17 @@ final class HierarchyFactsStore
 	}
 
 	/**
-	 * @return Facts|null null for a file that does not exist
+	 * @return Entry|null null for a file that does not exist
 	 */
 	public function factsOf(string $file): ?array
 	{
 		$this->hashedFiles++;
-		$hash = $this->fileHashes->of($file);
-		if ($hash === '') {
+		if ($this->fileHashes->of($file) === '') {
 			return null; // @codeCoverageIgnore IO: a listed file vanished before it was hashed
 		}
 
-		$this->stored ??= $this->read();
-		$stored = $this->stored[$file] ?? null;
-		if ($stored !== null && $stored[0] === $hash && is_array($stored[1])) {
-			return self::trusted($stored[1]);
+		if ($this->holds($file)) {
+			return $this->computed[$file] ?? $this->stored[$file] ?? null;
 		}
 
 		$source = @file_get_contents($file);
@@ -83,22 +83,59 @@ final class HierarchyFactsStore
 			return null; // @codeCoverageIgnore IO: a hashed file cannot be read
 		}
 
-		$this->tokenisedFiles++;
 		// Silenced: a file written for a newer PHP than the one running the analysis must not print tokeniser notices.
-		$facts = DeclarationScanner::ofTokens(@token_get_all($source));
-		$this->computed[$file] = [sha1($source), $facts];
+		$this->keep($file, self::entryOf(sha1($source), @token_get_all($source)));
 
-		return $facts;
+		return $this->computed[$file];
+	}
+
+	/** Whether the facts of the file's content are known without tokenising it. */
+	public function holds(string $file): bool
+	{
+		$this->stored ??= $this->read();
+
+		return ($this->computed[$file] ?? $this->stored[$file] ?? [''])[0] === $this->fileHashes->of($file);
 	}
 
 	/**
-	 * @param array<mixed> $facts
-	 * @return Facts
+	 * Takes the facts tokenised from the file's content.
+	 *
+	 * @param Entry $entry
 	 */
-	private static function trusted(array $facts): array
+	public function keep(string $file, array $entry): void
 	{
-		// @phpstan-ignore return.type (written by this class under the same format and code version)
-		return $facts;
+		$this->tokenisedFiles++;
+		$this->computed[$file] = $entry;
+	}
+
+	/**
+	 * The facts of a content under its hash: its class-likes, each with its name, parent and supertypes and the rest
+	 * serialized (declaration()), its literal aliases and its test doubles.
+	 *
+	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
+	 * @return Entry
+	 */
+	public static function entryOf(string $hash, array $tokens): array
+	{
+		$facts = DeclarationScanner::ofTokens($tokens);
+		$classes = [];
+		foreach ($facts['classes'] as $class) {
+			$classes[] = [$class['name'], $class['parent'], $class['supertypes'], serialize($class)];
+		}
+
+		return [$hash, $classes, $facts['aliases'], $facts['doubles'], $facts['unknownDoubles']];
+	}
+
+	/**
+	 * @return ClassLike
+	 */
+	public static function declaration(string $serialized): array
+	{
+		$class = unserialize($serialized, ['allowed_classes' => false]);
+		assert(is_array($class));
+
+		// @phpstan-ignore return.type (written by entryOf() under the same format and code version)
+		return $class;
 	}
 
 	/** What a build reading the file depends on: its content hash under this store's format, code and PHP version. */
@@ -161,7 +198,7 @@ final class HierarchyFactsStore
 	}
 
 	/**
-	 * @return array<string, array{string, mixed}>
+	 * @return array<string, Entry>
 	 */
 	private function read(): array
 	{
@@ -177,11 +214,12 @@ final class HierarchyFactsStore
 
 		$valid = [];
 		foreach ($entries as $file => $entry) {
-			if (is_string($file) && is_array($entry) && is_string($entry[0] ?? null) && array_key_exists(1, $entry)) {
-				$valid[$file] = [$entry[0], $entry[1]];
+			if (is_string($file) && is_array($entry) && is_string($entry[0] ?? null) && count($entry) === 5) {
+				$valid[$file] = $entry;
 			}
 		}
 
+		// @phpstan-ignore return.type (written by this class under the same format and code version)
 		return $valid;
 	}
 

@@ -39,6 +39,7 @@ services:
 			maximumProcesses: %parallel.maximumNumberOfProcesses%
 			directory: %tmpDir%/orisai-trace/workers
 			label: orisai/phpstan-trace
+			hierarchy: @orisai.trace.classHierarchy
 		autowired: false
 
 	# The subprocesses of the pre-analysis build where it cannot fork (Support\SpawnedRunner), and their entry point.
@@ -237,10 +238,33 @@ services:
 		class: OriPhpstan\Trace\Hierarchy\ClassHierarchy
 		arguments:
 			files: @orisai.trace.scannedFiles
-			store: OriPhpstan\Trace\Hierarchy\HierarchyFactsStore(%tmpDir%/orisai-trace/hierarchy, @orisai.trace.fileHashes)
+			store: @orisai.trace.hierarchyFacts
 			testCode: @orisai.trace.testCode
 			questions: @orisai.trace.openQuestions
 			snapshotDirectory: %tmpDir%/orisai-trace/hierarchy
+			facts: @orisai.trace.scannedFacts
+		autowired: false
+
+	orisai.trace.hierarchyFacts:
+		class: OriPhpstan\Trace\Hierarchy\HierarchyFactsStore(%tmpDir%/orisai-trace/hierarchy, @orisai.trace.fileHashes)
+		autowired: false
+
+	# Reads the scanned files the hierarchy facts lack in forked workers (Hierarchy\ScannedFacts), before the index.
+	orisai.trace.scannedFacts:
+		class: OriPhpstan\Trace\Hierarchy\ScannedFacts
+		arguments:
+			hierarchy: @orisai.trace.hierarchyFacts
+			tokens: @orisai.trace.tokenFacts
+			runner: @orisai.trace.scanRunner
+		autowired: false
+
+	orisai.trace.scanRunner:
+		class: OriPhpstan\Trace\Support\ForkedRunner
+		arguments:
+			workers: null
+			maximumProcesses: %parallel.maximumNumberOfProcesses%
+			directory: %tmpDir%/orisai-trace/workers
+			label: orisai/phpstan-trace
 		autowired: false
 
 	orisai.trace.classHierarchyMeta:
