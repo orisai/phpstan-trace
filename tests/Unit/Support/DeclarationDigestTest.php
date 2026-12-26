@@ -237,7 +237,9 @@ PHP;
 
 	private static function digest(string $code): string
 	{
-		return TokenFactsStore::entryOf('', @token_get_all($code))[4];
+		$tokens = @token_get_all($code);
+
+		return DeclarationDigest::ofTokens($tokens, TokenFactsStore::entryOf('', $tokens)[3]);
 	}
 
 	private function exported(string $code): string

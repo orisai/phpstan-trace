@@ -48,13 +48,21 @@ extension that declares nothing is seen by nobody: PHPStan's result cache keeps 
 
 ## The digest of the declarations
 
-`Support\DeclarationDigest` is a token fact, computed with the others where a file is tokenised anyway
-(`Support\TokenFactsStore`). PHPStan's result cache compares the exported nodes of a file for the same purpose. They are
+`Support\DeclarationDigest` is kept with the token facts of a file (`Support\TokenFactsStore`) and computed when a
+record asks for it: most tokenised files are no dependency of a walk. PHPStan's result cache compares the exported nodes of a file for the same purpose. They are
 not enough for a kept walk, which may be within the file's own classes or read a value: they leave out private members,
 the values of properties and what a body tells its callers. So the digest is of every token but whitespace, comments and
 the bodies of named functions and methods: all else stays, top-level code, closures outside those bodies, property hooks,
 attributes, default values and PHPDoc comments with their layout. `DeclarationDigestTest` holds it to the exported nodes:
 an edit that keeps the digest keeps them.
+
+### Comments
+
+- A PHPDoc outside a left out body is in the digest as it is written, an edit of its layout or text included: a tag is
+  read by PHPStan and its extensions in ways the digest cannot know.
+- A PHPDoc in a left out body (an inline `@var`) types that body only. A walk of the body compares the file by content.
+- Any other comment is in no digest, `@phpstan-ignore` included: PHPStan applies it to the findings of the file it is
+  in, which an edit analyses again, and a kept walk holds no findings.
 
 ### What a body tells its callers
 

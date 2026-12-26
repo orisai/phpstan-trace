@@ -2,15 +2,20 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
+use OriPhpstan\Trace\Support\DeclarationDigest;
 use OriPhpstan\Trace\Support\SourceTokenDigest;
 use OriPhpstan\Trace\Support\TokenFactsStore;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function clearstatcache;
+use function file_get_contents;
 use function filemtime;
 use function filesize;
 use function glob;
+use function sha1;
+use function sha1_file;
+use function token_get_all;
 use function touch;
 use const PHP_VERSION_ID;
 
@@ -70,6 +75,55 @@ final class TokenFactsStoreTest extends BaseTestCase
 		$store->digestOf($this->dir . '/src/A.php');
 
 		self::assertSame(1, $store->tokenisedFiles());
+	}
+
+	public function testTheDigestOfTheDeclarationsIsComputedWhenItIsAskedForAndKept(): void
+	{
+		$file = $this->dir . '/Declaring.php';
+		FileSystem::write($file, '<?php function a() { return func_get_args(); }');
+		$hash = (string) sha1_file($file);
+		$store = new TokenFactsStore($this->dir . '/store');
+		$store->digestOf($file);
+		$store->flush();
+		self::assertStringNotContainsString(self::declared($file), $this->kept());
+
+		$asked = new TokenFactsStore($this->dir . '/store');
+		self::assertSame(self::declared($file), $asked->declarationDigestOf($file, $hash));
+		self::assertSame(1, $asked->tokenisedFiles());
+		$asked->flush();
+
+		$warm = new TokenFactsStore($this->dir . '/store');
+		self::assertSame(self::declared($file), $warm->declarationDigestOf($file, $hash));
+		self::assertSame(DeclarationDigest::NONE, $warm->declarationDigestOf($file, sha1('')), 'another content');
+		self::assertSame(0, $warm->tokenisedFiles());
+	}
+
+	public function testADigestAnotherProcessWroteStays(): void
+	{
+		$file = $this->dir . '/Declaring.php';
+		FileSystem::write($file, '<?php function a() {}');
+		$plain = new TokenFactsStore($this->dir . '/store');
+		$plain->digestOf($file);
+		$asked = new TokenFactsStore($this->dir . '/store');
+		$asked->declarationDigestOf($file, (string) sha1_file($file));
+		$asked->flush();
+		$plain->flush();
+
+		self::assertStringContainsString(self::declared($file), $this->kept());
+	}
+
+	private static function declared(string $file): string
+	{
+		return DeclarationDigest::ofTokens(token_get_all((string) file_get_contents($file)), "\nfunc_get_args\n");
+	}
+
+	private function kept(): string
+	{
+		$stores = glob($this->dir . '/store/*.ser');
+		self::assertNotFalse($stores);
+		self::assertCount(1, $stores);
+
+		return (string) file_get_contents($stores[0]);
 	}
 
 	public function testAFileMentionsTheNamesItsCodeAndItsNameLikeStringsSpell(): void

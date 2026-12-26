@@ -2,13 +2,13 @@
 
 namespace OriPhpstan\Trace\Support;
 
-use function array_intersect_key;
 use function count;
 use function implode;
 use function is_array;
 use function ltrim;
 use function sha1;
 use function strncmp;
+use function strpos;
 use function strtolower;
 use const T_CLASS;
 use const T_COMMENT;
@@ -52,12 +52,16 @@ final class DeclarationDigest
 
 	/**
 	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
-	 * @param array<string, true> $names the lowercased names the tokens spell, without a leading backslash
+	 * @param string $names the lowercased names the tokens spell, without a leading backslash, each between two line ends
 	 */
-	public static function ofTokens(array $tokens, array $names): string
+	public static function ofTokens(array $tokens, string $names): string
 	{
 		// Most files name none of them.
-		$told = array_intersect_key(self::Variadic + self::Declaring, $names) !== [];
+		$told = false;
+		foreach (self::Variadic + self::Declaring as $name => $_) {
+			$told = $told || strpos($names, "\n" . $name . "\n") !== false;
+		}
+
 		$parts = [];
 		$bodies = [];
 		$previous = 0;

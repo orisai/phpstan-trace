@@ -41,7 +41,7 @@ use const T_STRING;
  * What a file's tokens say (SourceTokenDigest, ClassLikeDeclarations, DeclarationDigest), kept per file under the hash
  * of the content they were read from; each PHP version keeps its own store, as the token ids differ between versions.
  *
- * @phpstan-type Entry array{string, string, list<array{string, bool}>, string, string}
+ * @phpstan-type Entry array{string, string, list<array{string, bool}>, string, string|null}
  */
 final class TokenFactsStore
 {
@@ -102,8 +102,22 @@ final class TokenFactsStore
 	public function declarationDigestOf(string $file, string $hash): string
 	{
 		$facts = $this->factsOf($file);
+		if ($facts[0] !== $hash) {
+			return DeclarationDigest::NONE;
+		}
 
-		return $facts[0] === $hash ? $facts[4] : DeclarationDigest::NONE;
+		if ($facts[4] === null) {
+			$source = @file_get_contents($file);
+			if ($source === false || sha1($source) !== $hash) {
+				return DeclarationDigest::NONE; // @codeCoverageIgnore the file changed since its facts were read
+			}
+
+			$facts[4] = DeclarationDigest::ofTokens(@token_get_all($source), $facts[3]);
+			$this->keep($file, $facts);
+			$this->memo[$file] = $facts;
+		}
+
+		return $facts[4];
 	}
 
 	public function tokenisedFiles(): int
@@ -127,6 +141,11 @@ final class TokenFactsStore
 	{
 		$entries = $this->read();
 		foreach ($this->computed as $file => $entry) {
+			$kept = $entries[$file] ?? null;
+			if ($kept !== null && $kept[0] === $entry[0]) {
+				$entry[4] ??= $kept[4];
+			}
+
 			$entries[$file] = $entry;
 		}
 
@@ -178,7 +197,7 @@ final class TokenFactsStore
 	}
 
 	/**
-	 * The facts of a content under its hash.
+	 * The facts of a content under its hash, without the digest of its declarations.
 	 *
 	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
 	 * @return Entry
@@ -187,15 +206,9 @@ final class TokenFactsStore
 	 */
 	public static function entryOf(string $hash, array $tokens): array
 	{
-		$names = self::names($tokens);
-
-		return [
-			$hash,
-			SourceTokenDigest::ofTokens($tokens),
-			ClassLikeDeclarations::ofTokens($tokens),
-			"\n" . implode("\n", array_keys($names)) . "\n",
-			DeclarationDigest::ofTokens($tokens, $names),
-		];
+		return [$hash, SourceTokenDigest::ofTokens($tokens), ClassLikeDeclarations::ofTokens($tokens), self::names(
+			$tokens,
+		), null];
 	}
 
 	/**
@@ -266,7 +279,7 @@ final class TokenFactsStore
 			return false; // @codeCoverageIgnore external input: a corrupt store
 		}
 
-		if (!is_string($entry[3] ?? null) || !is_string($entry[4] ?? null)) {
+		if (!is_string($entry[3] ?? null) || !(($entry[4] ?? null) === null || is_string($entry[4]))) {
 			return false; // @codeCoverageIgnore external input: a corrupt store
 		}
 
@@ -286,9 +299,8 @@ final class TokenFactsStore
 
 	/**
 	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
-	 * @return array<string, true>
 	 */
-	private static function names(array $tokens): array
+	private static function names(array $tokens): string
 	{
 		$kinds = [T_STRING => true];
 		// PHP 7.4 lexes a qualified name as T_STRING pieces.
@@ -336,7 +348,7 @@ final class TokenFactsStore
 
 		ksort($names, SORT_STRING);
 
-		return $names;
+		return "\n" . implode("\n", array_keys($names)) . "\n";
 	}
 
 	private function path(): string
