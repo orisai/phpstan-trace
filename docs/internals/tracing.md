@@ -213,6 +213,11 @@ nothing, and persisted the same caches.
 Forms' `RecordingParser` sits above the service and records every read file, a parse served from memory included, so
 what a shape depends on is recorded whichever parse serves it.
 
+Resolving a declared class records the file it is declared in (`DeclaredClasses::getReadFiles()`), and a domain may
+judge the same receiver by its type without recording it. So the composer resolves the receiver of a call that hands
+arguments also where nothing it hands is a callable: skipping the lookup as unused drops the file from the read set, and
+a kept answer then outlives a change of the class (phpstan-nette's `RenderFactsSnapshotTest`).
+
 The tracing core and Forms read a file outside the first-party paths differently: tracing with `php8Parser` (PHP 8
 grammar, no rich visitors), Forms with the shared rich parse (the configured grammar). Such a file is parsed once per
 parser. One rich PHP 8 parse for both would change what Forms reads on a project analysed below PHP 8, so it is not done.

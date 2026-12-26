@@ -34,8 +34,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - A cold run tokenises each scanned file once, in forked workers, for the class hierarchy and the token facts; the
   hierarchy is built before the workers of the pre-analysis are forked, a worker decodes only the class-likes it is
   asked about, and a run whose scanned files did not change opens the kept index
-- Traces of one process share what callees declare, a statement's facts and the keys of a path; a call's parameters are
-  read for `@param-closure-this` only when an argument holds a callable
+- Traces of one process share what callees declare, a statement's facts and the keys of a path
 - `make tests` loads the turbo extension, where PHPStan ships it, by ini instead of PHPStan's restart
   (`tools/tests/run.php`); a failed run keeps its complete output in `var/tests/failed`
 - `make coverage` records every PHP process of the tests, the workers `ForkedRunner` forks included; the weekly
