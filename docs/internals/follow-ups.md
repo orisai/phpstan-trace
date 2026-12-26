@@ -19,7 +19,6 @@ orisai/phpstan-spaghetti).
 - [Class hierarchy](#class-hierarchy)
 - [Deduplication with the dependents](#deduplication-with-the-dependents)
 - [Memory of a build at one process](#memory-of-a-build-at-one-process)
-- [Per-process reuse of traces](#per-process-reuse-of-traces)
 - [Later features](#later-features)
 - [Blocked on upstream](#blocked-on-upstream)
 
@@ -280,18 +279,6 @@ Work in the dependents for which the core's API is ready.
   `ForkedRunner::drain()`, `posix_getppid()` before each job; a subprocess has its share only.
 - **A second round of subprocesses.** What: the jobs of a killed subprocess run once more in fewer subprocesses, as those
   of a forked worker do. Why: now the main process runs them all. Where to start: `SpawnedRunner::run()`.
-
-## Per-process reuse of traces
-
-What: two designs, both core changes in `Composer` ([measured](tracing.md#per-process-reuse-of-traces): about
-2–2.5 % of a first run, the constructor prefix about 0.3 %). Why: they are the only way to fewer body walks of a first
-run. Where to start: after the facts work above; both together:
-
-1. reuse a provisional answer in a later generation where every question it consulted is cut as it was (a tree path
-   computed 7 times in one first run with the same answer, each time with the same forms question cut; 10 % of the
-   tree's body entries on the generated application);
-2. a `Composer` forked after the constructor (`Composer::fork()` with the domain hooks' own copy), so the traces of one
-   class share the constructor prefix (≈7 % of tree and forms entries).
 
 ## Later features
 

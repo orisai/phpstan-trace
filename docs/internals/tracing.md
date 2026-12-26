@@ -1309,36 +1309,17 @@ pays none of it for an unchanged class.
 
 ### Per-process reuse of traces
 
-Not built; the two reuse designs are in [follow-ups.md](follow-ups.md). Counts of a first run of the generated application `30 50 15 30 300` in one process (instrumented snapshot: every body entry with
-its hooks, entry class, body, depth, state digest with and without the path variables, and the body entries below it;
-every tree and forms root trace with its post-constructor state):
+Two ways to walk fewer bodies in a first run are not built, since what they would save is too small. Counted for the
+component tree's traces in one process on two generated applications (the benchmark's `tools/generate.php`,
+`30 50 15 30 300` and its default size):
 
-- 34,088 body entries (paths entering a body); 3,650 root body entries (depth 0, bodies a trace's program calls).
-- A root body entered again with the same hooks, body, entry class and exact state (locals of the activation, heap,
-  domain state):
-  - without the path variables: 1,557 of 3,650 roots, 7,105 entries below them (21 %);
-  - with them: 885 roots, 5,763 entries (17 %).
-  - Per domain (without / with variables): tree 720 roots, 2,493 of 8,427 entries (30 %; no difference by
-    variables); forms 367 roots, 4,112 of 21,134 entries (19 %) / 165 roots, 3,270 (15 %); Latte 470 roots, 500 of
-    2,548 (20 %) / none; attachment none of 1,979.
-- Where it comes from:
-  - **Tree answers computed again with an identical result**: 607 tree traces for fewer keys; 113 traces repeat a
-    (class, path) key with the same tree, 853 entries (10 % of the tree). Example: `P19Presenter` path `grid` traced 7
-    times, identical every time. These are provisional answers (computed while a question of their cycle was cut,
-    `grid`'s `onReload` closure asks forms) dropped at the end of their generation by rule ("kept only within one
-    generation of the open questions, where the same ones are cut"); reusing them across generations would change
-    that rule.
-  - **The same constructor prefix per path**: `AppForm` traced 253 times by the tree (253 paths), each trace only
-    its constructor (3 entries, 759 in all) with one post-constructor state; presenters 12–13 traces each with one
-    post-constructor state. Over all tree and forms root traces: 746 traces, 169 distinct post-constructor states,
-    1,390 constructor entries of 16,261; reusing the prefix per class would save about 1,080 entries (7 %).
-  - **Vendor and helper bodies at depth**: Kdyby's `attached`/`createDefault`/`loadHttpData` (228 repeats of 392),
-    `Container::getForm`/`createOne` (730 of 1,256), `Form::__construct` (323 of 634), `SharedMethods::addSubmit`
-    (87 of 550), `BaseGrid::addColumn` (565 of 779), `BaseForm4Control`'s closure (273 of 355).
-- What it would save: 7,105 entries at 0.18–0.25 s per 1,000 entries (a profile of a first run) is 1.3–1.8 s of a ≈70 s first
-  run (2–2.5 %), the constructor prefix ≈0.2–0.3 s; a cold run traces nothing (answers stored). A root-body memo must
-  replay everything a body records into its `Composer` besides the returned states (the read files, entered and
-  called bodies, callbacks and callback calls, environments, tries, iterated, scope accesses, include reaches, magic
-  accesses, hook calls, the observers' positions, the vendor and body budgets), and the prefix reuse needs a
-  `Composer` (and its hooks) forked after the constructor; both are core changes in `Composer.php` worth about 2 % of
-  a first run.
+- **A provisional answer kept beyond its generation.** Nothing to save: of 568 and 2,261 answers computed, none was
+  computed twice. It would also need the questions a value consulted in every frame beneath it, those not cut included,
+  since a cycle that grew cuts more of them later.
+- **The constructor traced once per class.** A path of a class traces its constructor again, 452 of 563 and 1,822 of
+  2,256 times, in 0.14 s of 49 s and 0.50 s of 249 s. It would need a `Composer` and its hooks copied with everything
+  the constructor recorded.
+
+A memo of a root body would have to replay everything a body records into its `Composer` besides the returned states:
+the read files, the entered and called bodies, callbacks and callback calls, environments, tries, iterated values, scope
+accesses, include reaches, magic accesses, hook calls, the observers' positions, the vendor and body budgets.
