@@ -202,6 +202,9 @@ them above it leaves, so neither the time nor the memory of a variable grows wit
 exceptions leave has a second node, which gets the writes before and after its effect. An assumption about other
 variables only changes no answer, so it computes none again (`Assumptions::names()`).
 
+An answer does not name the variable, so variables the same writes reach share one (in a script with many includes, most
+of those it does not write). A flow keeps a bounded number of states and answers and computes a dropped one again.
+
 Reaching writes are computed once per variable (`ControlFlow::reachingComputed()`); 450 queries after the build visit
 no syntax (`ControlFlowTest::testTheStructureIsBuiltOnceAndQueriesWalkNoSyntax`). `ControlFlowDifferentialTest` runs
 generated bodies for every input and compares the observed writes and markers with the answers

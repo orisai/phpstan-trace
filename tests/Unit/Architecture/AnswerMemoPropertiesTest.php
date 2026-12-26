@@ -134,6 +134,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			'Facts/ControlFlow.php' => array_fill_keys(
 				[
 					'reaching',
+					'answers',
 					'assumed',
 					'ends',
 					'endTargets',

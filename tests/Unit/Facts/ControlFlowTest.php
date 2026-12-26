@@ -12,11 +12,13 @@ use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Facts\VariableEffectsBuilder;
 use PhpParser\Node;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt\Echo_;
 use PhpParser\NodeFinder;
 use PHPUnit\Framework\TestCase;
 use function array_map;
+use function count;
 use function implode;
 use function is_string;
 
@@ -384,6 +386,55 @@ final class ControlFlowTest extends TestCase
 			$flow->reachingWrites($echo, 'x', Assumptions::none()->with($call, 'y', Tier::CERTAIN)),
 		);
 		self::assertSame($computed, ControlFlow::reachingComputed());
+	}
+
+	public function testVariablesTheSameWritesReachShareTheAnswer(): void
+	{
+		$body = self::bodyOf('<?php function f() { include "a.php"; echo 1; static $s; $z = 1; echo 2; }');
+		[$first, $second] = (new NodeFinder())->findInstanceOf($body->stmts ?? [], Echo_::class);
+		$flow = VariableEffects::of($body)->flow();
+
+		$writes = $flow->reachingWrites($first, 'x');
+		self::assertSame('undefined|mayWrite@0 possible', self::render($writes, $body->getStartLine()));
+		self::assertSame($writes, $flow->reachingWrites($first, 'y'));
+		self::assertSame($writes, $flow->reachingWrites($first, 'z'), 'nothing wrote it yet');
+		self::assertNotSame($writes, $flow->reachingWrites($second, 'z'));
+		self::assertNotSame($writes, $flow->reachingWrites($first, 's'), 'bound by reference');
+		self::assertNotSame([], $flow->reachingWrites($first, 's')->getPartial());
+		self::assertSame([], $writes->getPartial());
+	}
+
+	/**
+	 * A script of many blocks and variables is asked about each variable twice: the answers a flow drops to stay small
+	 * are computed again the same.
+	 */
+	public function testAFlowOfALargeBodyKeepsNotEveryAnswer(): void
+	{
+		$code = '';
+		for ($i = 0; $i < 200; $i++) {
+			$code .= "if (g($i)) { include 'part$i.php'; \$v$i = $i; }\n";
+		}
+
+		$body = self::bodyOf("<?php function f() {\n" . $code . 'echo 1; }');
+		$echo = (new NodeFinder())->findFirstInstanceOf($body->stmts ?? [], Echo_::class);
+		self::assertNotNull($echo);
+		$includes = (new NodeFinder())->findInstanceOf($body->stmts ?? [], Include_::class);
+		$flow = VariableEffects::of($body)->flow();
+		$computed = ControlFlow::reachingComputed();
+		$answers = [];
+		for ($pass = 0; $pass < 2; $pass++) {
+			for ($i = 0; $i < 200; $i++) {
+				$answers[$pass][] = self::render($flow->reachingWrites($echo, "v$i"), $body->getStartLine());
+				$answers[$pass][] = self::render(
+					$flow->reachingWrites($includes[$i], "v$i"),
+					$body->getStartLine(),
+				);
+			}
+		}
+
+		self::assertSame($answers[0], $answers[1]);
+		self::assertGreaterThan($computed + 200, ControlFlow::reachingComputed(), 'some were dropped');
+		self::assertGreaterThan(200, count($flow->reachingWrites($echo, 'v199')->getWrites()));
 	}
 
 	/**

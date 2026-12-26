@@ -42,7 +42,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `Support\StoreDirectory::change()` runs the change of a store under its lock: the token and hierarchy facts keep what
   another process wrote meanwhile
 - Reaching writes are solved over the blocks changing the variable only, so a script of thousands of statements takes
-  a second and megabytes instead of a minute and gigabytes
+  a second and megabytes instead of a minute and gigabytes; variables the same writes reach share one answer, and a
+  flow keeps a bounded number of them
 - Traces of one process share what callees declare, a statement's facts and the keys of a path
 - A remembered declared class records its read files as one shared list, so a long script whose locals only its scope
   types does not replay every included file for each expression

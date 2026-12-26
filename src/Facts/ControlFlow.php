@@ -10,6 +10,7 @@ use function array_keys;
 use function array_pop;
 use function asort;
 use function count;
+use function implode;
 use function intdiv;
 use function ksort;
 use function sort;
@@ -38,6 +39,12 @@ final class ControlFlow
 
 	/** A reaching write's key for a write through that defined the variable: the effect's index and this. */
 	private const DEFINED = 1 << 40;
+
+	/** The answers kept for the next variable the same writes reach. */
+	private const KEPT_ANSWERS = 1_024;
+
+	/** The writes and blocks kept of the variables asked about, some megabytes. */
+	private const KEPT_WRITES = 1 << 17;
 
 	private const REBINDING = [
 		VariableEffect::WRITE => true,
@@ -104,6 +111,11 @@ final class ControlFlow
 	 * }>
 	 */
 	private array $reaching = [];
+
+	private int $keptWrites = 0;
+
+	/** @var array<string, ReachingWrites> by whether throughs are listed, the number of partial reasons and the writes */
+	private array $answers = [];
 
 	/** @var array<int, Assumptions> the assumptions asked with, validated and kept so their ids stay theirs */
 	private array $assumed = [];
@@ -879,6 +891,26 @@ final class ControlFlow
 			}
 		}
 
+		// Nothing below reads the name, so variables the same writes reach share one answer.
+		$key = ($throughs ? 't' : '') . count($partial) . ':' . implode(',', array_keys($reaching));
+		$known = $this->answers[$key] ?? null;
+		if ($known !== null) {
+			return $known;
+		}
+
+		if (count($this->answers) === self::KEPT_ANSWERS) {
+			$this->answers = [];
+		}
+
+		return $this->answers[$key] = $this->answer($reaching, $partial, $throughs);
+	}
+
+	/**
+	 * @param array<int, true> $reaching
+	 * @param list<Reason> $partial
+	 */
+	private function answer(array $reaching, array $partial, bool $throughs): ReachingWrites
+	{
 		// A write through that defined the variable is a base write, one that modified a defined value is not; with
 		// throughs, the only base write reaching is CERTAIN (on every path the value starts from it).
 		$bases = [];
@@ -1022,6 +1054,20 @@ final class ControlFlow
 				}
 			}
 		} while ($changed && $meeting !== []);
+
+		$kept = 4 * (count($steps) + count($order) + ($assumptions !== null ? count($assumptions->operations()) : 0));
+		foreach ([$in, $out] as $states) {
+			foreach ($states as $state) {
+				$kept += count($state);
+			}
+		}
+
+		$this->keptWrites += $kept;
+		if ($this->keptWrites > self::KEPT_WRITES) {
+			$this->reaching = [];
+			$this->assumed = $assumptions !== null ? [spl_object_id($assumptions) => $assumptions] : [];
+			$this->keptWrites = $kept;
+		}
 
 		return $this->reaching[$key] = [$steps, $tree, $in, $out];
 	}
