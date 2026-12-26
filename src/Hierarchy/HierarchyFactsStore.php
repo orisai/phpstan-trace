@@ -69,7 +69,6 @@ final class HierarchyFactsStore
 	 */
 	public function factsOf(string $file): ?array
 	{
-		$this->hashedFiles++;
 		if ($this->fileHashes->of($file) === '') {
 			return null; // @codeCoverageIgnore IO: a listed file vanished before it was hashed
 		}
@@ -138,10 +137,16 @@ final class HierarchyFactsStore
 		return $class;
 	}
 
-	/** What a build reading the file depends on: its content hash under this store's format, code and PHP version. */
-	public function versionedHash(string $file): string
+	/**
+	 * What a build reading the file depends on: its content hash under this store's format, code and PHP version; null
+	 * for a file that does not exist.
+	 */
+	public function versionedHash(string $file): ?string
 	{
-		return $this->path() . "\0" . $this->fileHashes->of($file);
+		$this->hashedFiles++;
+		$hash = $this->fileHashes->of($file);
+
+		return $hash === '' ? null : $this->path() . "\0" . $hash;
 	}
 
 	public function hashedFiles(): int

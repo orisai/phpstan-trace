@@ -19,6 +19,7 @@ use function array_column;
 use function file_get_contents;
 use function getenv;
 use function getmypid;
+use function glob;
 use function ksort;
 use function putenv;
 use function realpath;
@@ -693,8 +694,15 @@ final class ClassHierarchyTest extends BaseTestCase
 		$path = (string) $first->reference();
 		self::assertTrue($first->stats()['snapshotWritten']);
 
+		$digest = $first->answer('App\Base', true)->getDigest();
+		foreach ((array) glob($this->dir . '/var/hierarchy/hierarchy-facts-*.ser') as $facts) {
+			FileSystem::delete((string) $facts);
+		}
+
 		$second = $this->hierarchy();
 		$second->prepare();
+		self::assertSame(0, $second->stats()['tokenised']);
+		self::assertSame($digest, $second->answer('App\Base', true)->getDigest());
 		self::assertFalse($second->stats()['snapshotWritten']);
 		self::assertSame($path, (string) $second->reference());
 

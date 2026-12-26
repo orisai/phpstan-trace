@@ -147,10 +147,14 @@ final class ClassHierarchy
 		$this->facts = $facts;
 	}
 
-	/** Builds the index in this process, so the processes forked from it have it. */
+	/** Builds the index in this process, so the processes forked from it have it and share no open file. */
 	public function build(): void
 	{
 		$this->index();
+		if ($this->snapshotBodies !== null) {
+			$this->bodies = (string) stream_get_contents($this->snapshotBodies, -1, $this->snapshotOffset);
+			$this->snapshotBodies = null;
+		}
 	}
 
 	/**
@@ -165,15 +169,15 @@ final class ClassHierarchy
 		}
 
 		putenv(self::scanDirectories(getenv('PHP_INI_SCAN_DIR'), null));
+		$path = $this->snapshotPath();
 		if (
 			$this->snapshotDirectory === null
-			|| $this->inputs === null
+			|| $path === null
 			|| (!is_dir($this->snapshotDirectory) && !@mkdir($this->snapshotDirectory, 0777, true))
 		) {
 			return; // @codeCoverageIgnore IO: the snapshot directory cannot be created
 		}
 
-		$path = $this->snapshotDirectory . '/snapshot-' . $this->inputs . '.ser';
 		if (!is_file($path)) {
 			$temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
 			$header = serialize($index);
@@ -513,9 +517,26 @@ final class ClassHierarchy
 			return $this->index = $snapshot;
 		}
 
-		$files = $this->files->files();
+		$inputs = [];
+		foreach ($this->files->files() as $file) {
+			$hash = $this->store->versionedHash($file);
+			if ($hash !== null) {
+				$inputs[$file] = [$hash, $this->testCode->isTest($file)];
+			}
+		}
+
+		$this->inputs = sha1(serialize($inputs));
+		$path = $this->snapshotPath();
+		$kept = $inputs === [] || $path === null ? null : $this->opened($path);
+		if ($kept !== null) {
+			$this->index = $kept;
+			$this->build();
+
+			return $kept;
+		}
+
 		if ($this->facts !== null) {
-			$this->facts->read($files);
+			$this->facts->read(array_keys($inputs));
 		}
 
 		$index = [
@@ -529,20 +550,17 @@ final class ClassHierarchy
 			'unknownDoubles' => [],
 			'files' => 0,
 		];
-		$inputs = [];
 		$bodies = [];
 		$offset = 0;
 		$children = [];
-		foreach ($files as $file) {
+		foreach ($inputs as $file => [, $test]) {
 			$facts = $this->store->factsOf($file);
 			if ($facts === null) {
-				continue; // @codeCoverageIgnore IO: a listed file vanished before it was hashed
+				continue; // @codeCoverageIgnore IO: a hashed file cannot be read
 			}
 
 			[, $classes, $aliases, $doubles, $unknownDoubles] = $facts;
 			$position = $index['files']++;
-			$test = $this->testCode->isTest($file);
-			$inputs[] = [$file, $this->store->versionedHash($file), $test];
 			$index['byFile'][$file] = [count($index['declarations']), count($classes)];
 			foreach ($classes as [$name, $parent, $supertypes, $body]) {
 				$id = count($index['declarations']);
@@ -584,7 +602,6 @@ final class ClassHierarchy
 		}
 
 		$this->store->flush();
-		$this->inputs = sha1(serialize($inputs));
 		foreach ($children as [$supertype, $id]) {
 			$index['children'][self::canonicalOf(strtolower($supertype), $index['aliases'])][] = $id;
 		}
@@ -620,7 +637,22 @@ final class ClassHierarchy
 			return null;
 		}
 
-		$snapshot = @fopen(substr($reference, $separator + 1), 'rb');
+		return $this->opened(substr($reference, $separator + 1));
+	}
+
+	private function snapshotPath(): ?string
+	{
+		return $this->snapshotDirectory === null
+			? null
+			: $this->snapshotDirectory . '/snapshot-' . $this->inputs . '.ser';
+	}
+
+	/**
+	 * @return Index|null the index of the snapshot, its class-likes left in the file
+	 */
+	private function opened(string $path): ?array
+	{
+		$snapshot = @fopen($path, 'rb');
 		if ($snapshot === false) {
 			return null;
 		}
