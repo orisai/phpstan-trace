@@ -13,7 +13,6 @@ use Tests\OriPhpstan\Trace\Toolkit\CountingParser;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function realpath;
-use function str_repeat;
 
 final class SharedRichParserTest extends PHPStanTestCase
 {
@@ -55,42 +54,26 @@ final class SharedRichParserTest extends PHPStanTestCase
 		], $counting->counts());
 	}
 
-	public function testTheLeastRecentlyUsedFilesAreParsedAgainPastTheSourceBytesLimitNeverBelowThirtyTwo(): void
+	public function testAtMostThirtyTwoFilesAreKept(): void
 	{
 		$dir = TempDirectory::path('shared-rich-parser');
 		$files = [];
-		for ($i = 0; $i < 34; $i++) {
+		for ($i = 0; $i < 33; $i++) {
 			$files[] = $file = $dir . '/F' . $i . '.php';
-			FileSystem::write($file, '<?php ' . str_repeat(' ', 94) . "\n");
+			FileSystem::write($file, "<?php\n");
 		}
 
 		try {
 			$counting = $this->counting();
-			$parser = new SharedRichParser($counting, 256, 3_000);
+			$parser = new SharedRichParser($counting, 256);
 			foreach ($files as $file) {
 				$parser->parseFile($file);
 			}
 
-			foreach ($files as $file) {
-				$parser->parseFile($file);
-			}
-
-			self::assertSame(2, $counting->counts()[self::real($files[0])]);
-			self::assertSame(2, $counting->counts()[self::real($files[1])]);
-			self::assertSame(2, $counting->counts()[self::real($files[33])]);
-
-			$floor = new CountingParser($this->counting());
-			$parser = new SharedRichParser($floor, 256, 1);
-			foreach ($files as $file) {
-				$parser->parseFile($file);
-			}
-
-			$parser->parseFile($files[33]);
-			$parser->parseFile($files[2]);
 			$parser->parseFile($files[1]);
-			self::assertSame(1, $floor->counts()[self::real($files[33])]);
-			self::assertSame(1, $floor->counts()[self::real($files[2])]);
-			self::assertSame(2, $floor->counts()[self::real($files[1])]);
+			$parser->parseFile($files[0]);
+			self::assertSame(1, $counting->counts()[self::real($files[1])]);
+			self::assertSame(2, $counting->counts()[self::real($files[0])]);
 		} finally {
 			FileSystem::delete($dir);
 		}
@@ -144,7 +127,7 @@ final class SharedRichParserTest extends PHPStanTestCase
 	{
 		$counting = $this->counting();
 		$cached = $this->cachedParser($counting);
-		$parser = new SharedRichParser($counting, 8, 0, $cached, $this->routing([self::First]));
+		$parser = new SharedRichParser($counting, 8, $cached, $this->routing([self::First]));
 
 		$analysed = $cached->parseFile(self::First);
 

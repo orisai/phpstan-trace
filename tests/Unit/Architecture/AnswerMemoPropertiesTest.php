@@ -220,7 +220,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			'Includes/IncludeResolvers.php' => ['answers' => self::INPUT_ONLY],
 			'Parse/LivingTrees.php' => array_fill_keys(['trees', 'owners'], self::INPUT_ONLY),
 			'Parse/SharedRichParser.php' => array_fill_keys(
-				['retained', 'recent', 'sourceBytes'],
+				['retained', 'recent'],
 				self::INPUT_ONLY,
 			),
 			'Summary/MethodSummaries.php' => array_fill_keys(

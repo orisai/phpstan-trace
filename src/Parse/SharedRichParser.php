@@ -10,8 +10,7 @@ use PHPStan\Parser\PathRoutingParser;
 use function array_key_exists;
 use function array_key_first;
 use function count;
-use function filesize;
-use function is_file;
+use function min;
 use function realpath;
 
 /**
@@ -21,13 +20,12 @@ use function realpath;
 final class SharedRichParser implements Parser
 {
 
-	private const SOURCE_BYTES_EVICTION_FLOOR = 32;
+	/** The most files kept that nobody retains: a read further back is rare (docs/internals/tracing.md#parses). */
+	private const MAXIMUM = 32;
 
 	private Parser $richParser;
 
 	private int $limit;
-
-	private int $sourceBytesLimit;
 
 	private ?Parser $analysedFilesParser;
 
@@ -39,22 +37,15 @@ final class SharedRichParser implements Parser
 	/** @var array<string, array<Stmt>> */
 	private array $recent = [];
 
-	/** @var array<string, int> */
-	private array $sourceBytes = [];
-
-	private int $recentSourceBytes = 0;
-
 	public function __construct(
 		Parser $richParser,
 		int $limit,
-		int $sourceBytesLimit = 0,
 		?Parser $analysedFilesParser = null,
 		?PathRoutingParser $pathRoutingParser = null
 	)
 	{
 		$this->richParser = $richParser;
-		$this->limit = $limit;
-		$this->sourceBytesLimit = $sourceBytesLimit;
+		$this->limit = min($limit, self::MAXIMUM);
 		$this->analysedFilesParser = $analysedFilesParser;
 		$this->pathRoutingParser = $pathRoutingParser;
 	}
@@ -93,7 +84,7 @@ final class SharedRichParser implements Parser
 		}
 
 		$stmts = $this->recent[$key] ?? $this->parse($key);
-		$this->forget($key);
+		unset($this->recent[$key]);
 
 		return $this->retained[$key] = $stmts;
 	}
@@ -139,34 +130,16 @@ final class SharedRichParser implements Parser
 	}
 
 	/**
-	 * Keeps the parse until it is the least recently used past the limits of PHPStan's own AST cache (a count, and the
-	 * source bytes cached, never below SOURCE_BYTES_EVICTION_FLOOR files).
+	 * Keeps the parse until it is the least recently used past the limit.
 	 *
 	 * @param array<Stmt> $stmts
 	 */
 	private function keepRecent(string $key, array $stmts): void
 	{
 		$this->recent[$key] = $stmts;
-		$size = is_file($key) ? filesize($key) : false;
-		$this->sourceBytes[$key] = $size === false ? 0 : $size;
-		$this->recentSourceBytes += $this->sourceBytes[$key];
-		while (
-			count($this->recent) > $this->limit
-			|| (
-				$this->sourceBytesLimit > 0
-				&& $this->recentSourceBytes > $this->sourceBytesLimit
-				&& count($this->recent) > self::SOURCE_BYTES_EVICTION_FLOOR
-			)
-		) {
-			$this->forget((string) array_key_first($this->recent));
+		while (count($this->recent) > $this->limit) {
+			unset($this->recent[(string) array_key_first($this->recent)]);
 		}
-	}
-
-	private function forget(string $key): void
-	{
-		unset($this->recent[$key]);
-		$this->recentSourceBytes -= $this->sourceBytes[$key] ?? 0;
-		unset($this->sourceBytes[$key]);
 	}
 
 	private static function key(string $file): string
