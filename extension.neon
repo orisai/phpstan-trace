@@ -40,6 +40,7 @@ services:
 			directory: %tmpDir%/orisai-trace/workers
 			label: orisai/phpstan-trace
 			hierarchy: @orisai.trace.classHierarchy
+			salt: @orisai.trace.phpstanConfigSalt
 		autowired: false
 
 	# The subprocesses of the pre-analysis build where it cannot fork (Support\SpawnedRunner), and their entry point.
@@ -118,7 +119,6 @@ services:
 				@currentPhpVersionRichParser
 			)
 			limit: %cache.nodesByStringCountMax%
-			sourceBytesLimit: %cache.nodesByStringSourceBytesMax%
 			analysedFilesParser: @orisai.trace.analysedFilesParser
 			pathRoutingParser: @pathRoutingParser
 		autowired: false

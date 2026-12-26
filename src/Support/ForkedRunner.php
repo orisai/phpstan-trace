@@ -81,6 +81,8 @@ final class ForkedRunner
 
 	private ?ClassHierarchy $hierarchy;
 
+	private ?PhpstanConfigSalt $salt;
+
 	private ?int $resolvedWorkers = null;
 
 	private bool $inWorker = false;
@@ -107,6 +109,7 @@ final class ForkedRunner
 	 * @param int|string $maximumProcesses
 	 * @param ProcessTimeout|null $timeout null waits for the workers without a limit
 	 * @param ClassHierarchy|null $hierarchy built before the first fork, so no worker builds it
+	 * @param PhpstanConfigSalt|null $salt computed before the first fork, so no worker reads every file for it
 	 */
 	public function __construct(
 		?int $workers,
@@ -115,7 +118,8 @@ final class ForkedRunner
 		string $directory,
 		string $label,
 		?ProcessTimeout $timeout = null,
-		?ClassHierarchy $hierarchy = null
+		?ClassHierarchy $hierarchy = null,
+		?PhpstanConfigSalt $salt = null
 	)
 	{
 		$this->workers = $workers;
@@ -125,6 +129,7 @@ final class ForkedRunner
 		$this->label = $label;
 		$this->timeout = $timeout;
 		$this->hierarchy = $hierarchy;
+		$this->salt = $salt;
 	}
 
 	public function getWorkers(): int
@@ -218,6 +223,10 @@ final class ForkedRunner
 
 		if ($this->hierarchy !== null) {
 			$this->hierarchy->build();
+		}
+
+		if ($this->salt !== null) {
+			$this->salt->get();
 		}
 
 		if (!is_dir($this->directory)) {
