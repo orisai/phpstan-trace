@@ -2,11 +2,13 @@
 
 namespace OriPhpstan\Trace\Hierarchy;
 
+use OriPhpstan\Trace\Support\FileReplacement;
 use OriPhpstan\Trace\Support\OpenQuestions;
 use OriPhpstan\Trace\Support\StoreDirectory;
 use OriPhpstan\Trace\Support\TestCode;
 use function array_key_exists;
 use function array_keys;
+use function array_map;
 use function array_shift;
 use function bin2hex;
 use function count;
@@ -93,6 +95,8 @@ final class ClassHierarchy
 
 	private ?ScannedFacts $facts;
 
+	private FileReplacement $replacement;
+
 	/**
 	 * A declaration is its file's position, whether that is test code, and where its class-like starts in the bodies and
 	 * its length; a file has its first declaration and their number.
@@ -135,9 +139,11 @@ final class ClassHierarchy
 		TestCode $testCode,
 		?OpenQuestions $questions = null,
 		?string $snapshotDirectory = null,
-		?ScannedFacts $facts = null
+		?ScannedFacts $facts = null,
+		?FileReplacement $replacement = null
 	)
 	{
+		$this->replacement = $replacement ?? new FileReplacement();
 		$this->files = $files;
 		$this->store = $store;
 		$this->testCode = $testCode;
@@ -805,12 +811,12 @@ final class ClassHierarchy
 
 		$unknownDoubles = $index['unknownDoubles'];
 		$parts = [
-			$files,
-			self::withoutWrites($declaration === null ? [] : [$declaration]),
-			self::withoutWrites($production),
-			$withTests ? self::withoutWrites($tests) : [],
-			$withTests ? $doubled : [],
-			$withTests ? $unknownDoubles : [],
+			array_map([$this->replacement, 'toProject'], $files),
+			$this->digested($declaration === null ? [] : [$declaration]),
+			$this->digested($production),
+			$withTests ? $this->digested($tests) : [],
+			$withTests ? $this->doublesByProject($doubled) : [],
+			$withTests ? $this->doublesByProject($unknownDoubles) : [],
 		];
 		$writes = [];
 		foreach ($withTests ? [$production, $tests] : [$production] as $subclasses) {
@@ -833,19 +839,35 @@ final class ClassHierarchy
 	}
 
 	/**
+	 * The subclasses under the project's names of their files, without the properties they write.
+	 *
 	 * @param list<Subclass> $subclasses
 	 * @return list<Subclass>
 	 */
-	private static function withoutWrites(array $subclasses): array
+	private function digested(array $subclasses): array
 	{
-		$without = [];
+		$digested = [];
 		foreach ($subclasses as $subclass) {
 			$subclass['writes'] = [];
 			$subclass['accesses'] = [];
-			$without[] = $subclass;
+			$subclass['file'] = $this->replacement->toProject($subclass['file']);
+			$digested[] = $subclass;
 		}
 
-		return $without;
+		return $digested;
+	}
+
+	/**
+	 * @param list<array{string, 1: string, 2: int, 3?: bool}> $doubles
+	 * @return list<array{string, 1: string, 2: int, 3?: bool}>
+	 */
+	private function doublesByProject(array $doubles): array
+	{
+		foreach ($doubles as $index => $double) {
+			$doubles[$index][0] = $this->replacement->toProject($double[0]);
+		}
+
+		return $doubles;
 	}
 
 	/**

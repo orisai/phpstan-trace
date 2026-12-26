@@ -35,6 +35,7 @@ final class ExtensionTest extends PHPStanTestCase
 			'orisai.trace.bootstrapFilesLoader',
 			'orisai.trace.configuration',
 			'orisai.trace.fileHashes',
+			'orisai.trace.fileReplacement',
 			'orisai.trace.forkedRunner',
 			'orisai.trace.includeResolvers',
 			'orisai.trace.includeResolversMeta',

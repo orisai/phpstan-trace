@@ -68,7 +68,7 @@ final class HierarchyFactsStore
 	 */
 	public function factsOf(string $file): ?array
 	{
-		if ($this->fileHashes->of($file) === '') {
+		if ($this->fileHashes->ofContent($file) === '') {
 			return null; // @codeCoverageIgnore IO: a listed file vanished before it was hashed
 		}
 
@@ -92,7 +92,7 @@ final class HierarchyFactsStore
 	{
 		$this->stored ??= $this->read();
 
-		return ($this->computed[$file] ?? $this->stored[$file] ?? [''])[0] === $this->fileHashes->of($file);
+		return ($this->computed[$file] ?? $this->stored[$file] ?? [''])[0] === $this->fileHashes->ofContent($file);
 	}
 
 	/**
@@ -143,7 +143,7 @@ final class HierarchyFactsStore
 	public function versionedHash(string $file): ?string
 	{
 		$this->hashedFiles++;
-		$hash = $this->fileHashes->of($file);
+		$hash = $this->fileHashes->ofContent($file);
 
 		return $hash === '' ? null : $this->path() . "\0" . $hash;
 	}

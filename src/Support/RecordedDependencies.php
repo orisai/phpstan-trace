@@ -26,6 +26,8 @@ final class RecordedDependencies
 
 	private FileRecords $records;
 
+	private FileReplacement $replacement;
+
 	private InstalledPackages $packages;
 
 	private ExtensionReads $extensionReads;
@@ -39,9 +41,11 @@ final class RecordedDependencies
 		DependencyResolver $resolver,
 		InstalledPackages $packages,
 		ExtensionReads $extensionReads,
-		bool $constructorsInferred
+		bool $constructorsInferred,
+		?FileReplacement $replacement = null
 	)
 	{
+		$this->replacement = $replacement ?? new FileReplacement();
 		$this->resolver = $resolver;
 		$this->packages = $packages;
 		$this->extensionReads = $extensionReads;
@@ -144,7 +148,7 @@ final class RecordedDependencies
 
 	private function freshRecords(): FileRecords
 	{
-		return new FileRecords(new FileHashes(), $this->packages, $this->constructorsInferred);
+		return new FileRecords(new FileHashes($this->replacement), $this->packages, $this->constructorsInferred);
 	}
 
 }

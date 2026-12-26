@@ -52,9 +52,12 @@ final class FileRecords
 	public function ofDeclarations(string $file): string
 	{
 		$hash = $this->hashes->of($file);
-		$digest = $this->constructorsInferred || $this->packages->packageOf($file) !== null
-			? DeclarationDigest::NONE
-			: $this->digestOf($file, $hash);
+		// The values the copy of the editor mode declares by __DIR__ are not the ones of its file.
+		$digest = $this->constructorsInferred
+			|| $this->packages->packageOf($file) !== null
+			|| $this->hashes->getReplacement()->identityOf($file) !== null
+				? DeclarationDigest::NONE
+				: $this->digestOf($file);
 
 		return $digest === DeclarationDigest::NONE ? $hash : $hash . self::Separator . $digest;
 	}
@@ -74,7 +77,7 @@ final class FileRecords
 		return $recorded === $hash || (
 			$digest !== DeclarationDigest::NONE
 			&& !$this->constructorsInferred
-			&& $this->digestOf($file, $hash) === $digest
+			&& $this->digestOf($file) === $digest
 		);
 	}
 
@@ -86,13 +89,14 @@ final class FileRecords
 		return self::split($record)[1] !== DeclarationDigest::NONE ? $other : $record;
 	}
 
-	private function digestOf(string $file, string $hash): string
+	private function digestOf(string $file): string
 	{
 		if (isset($this->digests[$file])) {
 			return $this->digests[$file];
 		}
 
-		$source = $hash === '' ? false : @file_get_contents($file);
+		$hash = $this->hashes->ofContent($file);
+		$source = $hash === '' ? false : @file_get_contents($this->hashes->getReplacement()->toAnalysed($file));
 
 		// The file may have changed since it was hashed.
 		return $this->digests[$file] = $source === false || sha1($source) !== $hash

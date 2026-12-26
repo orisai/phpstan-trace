@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Trace\Unit\Parse;
 
 use OriPhpstan\Trace\Parse\RetainingParser;
 use OriPhpstan\Trace\Parse\SharedRichParser;
+use OriPhpstan\Trace\Support\FileReplacement;
 use PHPStan\File\FileHelper;
 use PHPStan\Parser\CachedParser;
 use PHPStan\Parser\Parser;
@@ -34,6 +35,16 @@ final class SharedRichParserTest extends PHPStanTestCase
 		self::assertSame($first, $parser->parseFile(self::First));
 		self::assertSame($first, $parser->parseFile(__DIR__ . '/../Fixtures/Parse/../Parse/First.php'));
 		self::assertSame([self::real(self::First) => 1], $counting->counts());
+	}
+
+	public function testTheEditedCopyOfAFileIsParsedInsteadOfItOnceForBothNames(): void
+	{
+		$counting = $this->counting();
+		$parser = new SharedRichParser($counting, 8, null, null, new FileReplacement(self::First, self::Second));
+
+		$edited = $parser->parseFile(self::First);
+		self::assertSame($edited, $parser->parseFile(self::Second));
+		self::assertSame([self::real(self::Second) => 1], $counting->counts());
 	}
 
 	public function testTheLeastRecentlyUsedFileIsParsedAgainPastTheLimit(): void

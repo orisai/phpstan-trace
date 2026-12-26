@@ -3,6 +3,7 @@
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
 use OriPhpstan\Trace\Support\ExtensionReads;
+use OriPhpstan\Trace\Support\FileReplacement;
 use OriPhpstan\Trace\Support\InstalledPackages;
 use OriPhpstan\Trace\Support\RecordedDependencies;
 use OriPhpstan\Trace\Support\RerunValueExtension;
@@ -95,6 +96,25 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 
 		FileSystem::delete($file);
 		self::assertFalse($this->dependencies()->unchanged($record), 'a deleted file');
+	}
+
+	public function testARecordOfTheEditedCopyIsNotCurrentForTheSavedFileNorTheOppositeWay(): void
+	{
+		$file = $this->file("<?php\nfunction %s(): int\n{\n\treturn 1;\n}\n");
+		$script = $this->directory . '/script.php';
+		$call = '<?php ' . $this->function . '();';
+		$saved = $this->walkOf($script, $call);
+		$copy = $this->directory . '/copy.php';
+		FileSystem::write($copy, sprintf("<?php\nfunction %s(): string\n{\n\treturn '';\n}\n", $this->function));
+		$replacement = new FileReplacement($file, $copy);
+		$edited = $this->walkOf($script, $call, $this->dependencies([], false, $replacement));
+
+		self::assertSame([$file], array_keys($edited['files']));
+		self::assertSame([], self::declared($edited));
+		self::assertTrue($this->dependencies([], false, $replacement)->unchanged($edited));
+		self::assertFalse($this->dependencies([], false, $replacement)->unchanged($saved));
+		self::assertTrue($this->dependencies()->unchanged($saved));
+		self::assertFalse($this->dependencies()->unchanged($edited));
 	}
 
 	public function testAFileIsComparedWholeWhereAnExtensionMayHaveReadABody(): void
@@ -268,7 +288,11 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 	/**
 	 * @param list<class-string<ResultCacheValueExtension>> $compared
 	 */
-	private function dependencies(array $compared = [], bool $constructorsInferred = false): RecordedDependencies
+	private function dependencies(
+		array $compared = [],
+		bool $constructorsInferred = false,
+		?FileReplacement $replacement = null
+	): RecordedDependencies
 	{
 		$container = self::getContainer();
 
@@ -277,6 +301,7 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 			new InstalledPackages(),
 			new ExtensionReads($container->getByType(ValueDependencyCollector::class), $compared),
 			$constructorsInferred,
+			$replacement,
 		);
 	}
 

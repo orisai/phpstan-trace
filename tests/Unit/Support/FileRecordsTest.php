@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Trace\Unit\Support;
 
 use OriPhpstan\Trace\Support\FileHashes;
 use OriPhpstan\Trace\Support\FileRecords;
+use OriPhpstan\Trace\Support\FileReplacement;
 use OriPhpstan\Trace\Support\InstalledPackages;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -83,6 +84,29 @@ final class FileRecordsTest extends BaseTestCase
 		self::assertSame(sha1_file($file), $this->records()->ofDeclarations($file));
 	}
 
+	public function testWhatTheEditedCopyDeclaresIsComparedAndNeverRecorded(): void
+	{
+		$saved = $this->records()->ofDeclarations($this->file);
+		$copy = TempDirectory::path('file-records') . '/Copy.php';
+		foreach ([self::EditedBody => true, self::EditedDeclaration => false] as $code => $current) {
+			FileSystem::write($copy, $code);
+			$replacement = new FileReplacement($this->file, $copy);
+			foreach ([$this->file, $copy] as $file) {
+				$edited = $this->records(false, $replacement)->ofDeclarations($file);
+				self::assertSame($replacement->identityOf($file), $edited, 'the copy has its own __DIR__');
+				self::assertTrue($this->records(false, $replacement)->isCurrent($file, $edited));
+				self::assertFalse($this->records()->isCurrent($file, $edited));
+			}
+
+			self::assertSame($current, $this->records(false, $replacement)->isCurrent($this->file, $saved));
+			self::assertFalse(
+				$this->records(false, $replacement)->isCurrent($this->file, (string) sha1_file($this->file)),
+			);
+		}
+
+		FileSystem::delete($copy);
+	}
+
 	public function testTheContentWinsOverTheDeclarations(): void
 	{
 		$content = $this->records()->ofContent($this->file);
@@ -93,10 +117,10 @@ final class FileRecordsTest extends BaseTestCase
 		self::assertSame($declarations, FileRecords::join($declarations, $declarations));
 	}
 
-	private function records(bool $constructorsInferred = false): FileRecords
+	private function records(bool $constructorsInferred = false, ?FileReplacement $replacement = null): FileRecords
 	{
 		return new FileRecords(
-			new FileHashes(),
+			new FileHashes($replacement),
 			new InstalledPackages(),
 			$constructorsInferred,
 		);

@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Parse;
 
+use OriPhpstan\Trace\Support\FileReplacement;
 use PhpParser\Node\Stmt;
 use PHPStan\File\CouldNotReadFileException;
 use PHPStan\Parser\Parser;
@@ -36,6 +37,8 @@ final class SharedRichParser implements Parser
 
 	private ?PathRoutingParser $pathRoutingParser;
 
+	private FileReplacement $replacement;
+
 	/** @var array<string, array<Stmt>> */
 	private array $retained = [];
 
@@ -49,9 +52,11 @@ final class SharedRichParser implements Parser
 		Parser $richParser,
 		int $limit,
 		?Parser $analysedFilesParser = null,
-		?PathRoutingParser $pathRoutingParser = null
+		?PathRoutingParser $pathRoutingParser = null,
+		?FileReplacement $replacement = null
 	)
 	{
+		$this->replacement = $replacement ?? new FileReplacement();
 		$this->richParser = $richParser;
 		$this->limit = $limit;
 		$this->analysedFilesParser = $analysedFilesParser;
@@ -63,7 +68,7 @@ final class SharedRichParser implements Parser
 	 */
 	public function parseFile(string $file): array
 	{
-		$key = self::key($file);
+		$key = $this->key($file);
 		if (array_key_exists($key, $this->retained)) {
 			return $this->retained[$key];
 		}
@@ -86,7 +91,7 @@ final class SharedRichParser implements Parser
 	 */
 	public function retain(string $file): array
 	{
-		$key = self::key($file);
+		$key = $this->key($file);
 		if (array_key_exists($key, $this->retained)) {
 			return $this->retained[$key];
 		}
@@ -157,8 +162,9 @@ final class SharedRichParser implements Parser
 		}
 	}
 
-	private static function key(string $file): string
+	private function key(string $file): string
 	{
+		$file = $this->replacement->toAnalysed($file);
 		$real = realpath($file);
 
 		return $real === false ? $file : $real;
