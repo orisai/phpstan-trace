@@ -83,7 +83,6 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'entered',
 					'called',
 					'readFiles',
-					'never',
 					'live',
 					'callbacks',
 					'callbackCalls',
@@ -92,8 +91,6 @@ final class AnswerMemoPropertiesTest extends TestCase
 					'catching',
 					'hookCalls',
 					'iterated',
-					'scopeAccess',
-					'terminable',
 					'includeReaches',
 					'magicAccesses',
 					'hookMethods',
@@ -116,9 +113,10 @@ final class AnswerMemoPropertiesTest extends TestCase
 				['events', 'origins', 'ownIds', 'resolutions', 'refusals', 'targetMethods', 'ownTargets', 'entered', 'isTarget', 'dumps'],
 				self::PER_TRACE,
 			),
+			'Dispatch/CalleeDeclarations.php' => array_fill_keys(['functions', 'never', 'boundThis'], self::INPUT_ONLY),
 			'Dispatch/DeclarationMemo.php' => ['entries' => self::INPUT_ONLY],
 			'Dispatch/DeclaredClasses.php' => array_fill_keys(
-				['readFiles', 'assigned', 'recordings'],
+				['readFiles', 'assigned'],
 				self::PER_TRACE,
 			),
 			'Facts/Assumptions.php' => array_fill_keys(

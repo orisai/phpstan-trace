@@ -27,39 +27,41 @@ final class BodyNodes
 	public static function find(array $nodes, callable $filter, bool $ownBody = false): array
 	{
 		$found = [];
-		self::collect($nodes, $filter, $found, $ownBody);
+		foreach ($nodes as $node) {
+			self::collect($node, $filter, $found, $ownBody);
+		}
 
 		return $found;
 	}
 
 	/**
-	 * @param array<mixed> $nodes
 	 * @param callable(Node): bool $filter
 	 * @param list<Node> $found
 	 */
-	private static function collect(array $nodes, callable $filter, array &$found, bool $ownBody): void
+	private static function collect(Node $node, callable $filter, array &$found, bool $ownBody): void
 	{
-		foreach ($nodes as $node) {
-			if (
-				!$node instanceof Node
-				|| $node instanceof Function_
-				|| $node instanceof ClassLike
-				|| ($ownBody && ($node instanceof Closure || $node instanceof ArrowFunction))
-			) {
-				continue;
-			}
+		if (
+			$node instanceof Function_
+			|| $node instanceof ClassLike
+			|| ($ownBody && ($node instanceof Closure || $node instanceof ArrowFunction))
+		) {
+			return;
+		}
 
-			if ($filter($node)) {
-				$found[] = $node;
-			}
+		if ($filter($node)) {
+			$found[] = $node;
+		}
 
-			foreach ($node->getSubNodeNames() as $name) {
-				// @phpstan-ignore property.dynamicName
-				$sub = $node->$name;
-				if ($sub instanceof Node) {
-					self::collect([$sub], $filter, $found, $ownBody);
-				} elseif (is_array($sub)) {
-					self::collect($sub, $filter, $found, $ownBody);
+		foreach ($node->getSubNodeNames() as $name) {
+			// @phpstan-ignore property.dynamicName
+			$sub = $node->$name;
+			if ($sub instanceof Node) {
+				self::collect($sub, $filter, $found, $ownBody);
+			} elseif (is_array($sub)) {
+				foreach ($sub as $item) {
+					if ($item instanceof Node) {
+						self::collect($item, $filter, $found, $ownBody);
+					}
 				}
 			}
 		}

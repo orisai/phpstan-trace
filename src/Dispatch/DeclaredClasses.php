@@ -31,7 +31,6 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
-use function array_keys;
 use function count;
 use function is_string;
 use function spl_object_id;
@@ -51,11 +50,11 @@ final class DeclaredClasses
 	/** @var array<string, true> */
 	private array $readFiles = [];
 
-	/** @var array<string, array{ClassMethod|Function_|Closure|ArrowFunction, Expr|false|null, list<string>}> */
+	/** @var array<string, array{ClassMethod|Function_|Closure|ArrowFunction, Expr|false|null, array<string, true>}> */
 	private array $assigned = [];
 
-	/** @var array<int, array<string, true>> */
-	private array $recordings = [];
+	/** @var array<string, true>|null the files the answer being computed read; null while none is */
+	private ?array $recorded = null;
 
 	private DeclarationMemo $memo;
 
@@ -84,6 +83,10 @@ final class DeclaredClasses
 	 */
 	public function classOf(Expr $expr, Frame $frame, int $depth = 0): ?ClassReflection
 	{
+		if ($expr instanceof Variable && $expr->name === 'this') {
+			return $frame->isFree() ? null : $frame->getEntryClass();
+		}
+
 		return self::classIn(
 			$this->remembered(
 				'class' . "\0" . $depth,
@@ -123,13 +126,11 @@ final class DeclaredClasses
 	 */
 	private function remembered(string $kind, Node $node, Frame $frame, callable $compute)
 	{
-		$body = $frame->getNode();
-		$key = $kind . "\0" . ($frame->isFree()
-			? ''
-			: $frame->getEntryClass()->getName() . "\0" . $frame->getLexicalClass()->getName())
-			. "\0" . spl_object_id($body) . "\0" . spl_object_id($node);
-
-		return $this->memoized($key, [$node, $body], $compute);
+		return $this->memoized(
+			$kind . "\0" . spl_object_id($node) . "\0" . $frame->declarationKey(),
+			[$node, $frame->getNode()],
+			$compute,
+		);
 	}
 
 	/**
@@ -141,20 +142,18 @@ final class DeclaredClasses
 	{
 		$known = $this->memo->get($key, $nodes);
 		if ($known !== null) {
-			foreach ($known[1] as $file) {
-				$this->readFile($file);
-			}
+			$this->readFiles($known[1]);
 
 			return $known[0];
 		}
 
-		$recording = count($this->recordings);
-		$this->recordings[$recording] = [];
+		$outer = $this->recorded;
+		$this->recorded = [];
 		try {
 			$value = $compute();
-			$files = array_keys($this->recordings[$recording]);
+			$files = $this->recorded;
 		} finally {
-			unset($this->recordings[$recording]);
+			$this->recorded = $outer === null ? null : $outer + $this->recorded;
 		}
 
 		$this->memo->set($key, $nodes, $value, $files);
@@ -164,10 +163,6 @@ final class DeclaredClasses
 
 	private function resolved(Expr $expr, Frame $frame, int $depth): ?ClassReflection
 	{
-		if ($expr instanceof Variable && $expr->name === 'this') {
-			return $frame->isFree() ? null : $frame->getEntryClass();
-		}
-
 		if ($depth > self::MAX_DEPTH) {
 			return null;
 		}
@@ -310,20 +305,17 @@ final class DeclaredClasses
 	 */
 	private function assignedOnce($node, string $name, Frame $frame, int $depth)
 	{
-		$key = ($frame->isFree() ? '' : $frame->getEntryClass()->getName() . "\0" . $frame->getLexicalClass()->getName())
-			. "\0" . spl_object_id($node) . "\0" . $name . "\0" . $depth;
+		$key = $name . "\0" . $depth . "\0" . $frame->declarationKey();
 		$known = $this->assigned[$key] ?? null;
 		if ($known !== null && $known[0] === $node) {
-			foreach ($known[2] as $file) {
-				$this->readFile($file);
-			}
+			$this->readFiles($known[2]);
 
 			return $known[1];
 		}
 
 		$effects = VariableEffects::of($node);
-		$recording = count($this->recordings);
-		$this->recordings[$recording] = [];
+		$outer = $this->recorded;
+		$this->recorded = [];
 		try {
 			$assigned = Selection::assignedOnceAsDeclaredClasses(
 				$effects,
@@ -339,9 +331,9 @@ final class DeclaredClasses
 					},
 				),
 			);
-			$files = array_keys($this->recordings[$recording]);
+			$files = $this->recorded;
 		} finally {
-			unset($this->recordings[$recording]);
+			$this->recorded = $outer === null ? null : $outer + $this->recorded;
 		}
 
 		$this->assigned[$key] = [$node, $assigned, $files];
@@ -449,8 +441,23 @@ final class DeclaredClasses
 	private function readFile(string $file): void
 	{
 		$this->readFiles[$file] = true;
-		foreach ($this->recordings as $index => $_) {
-			$this->recordings[$index][$file] = true;
+		if ($this->recorded !== null) {
+			$this->recorded[$file] = true;
+		}
+	}
+
+	/**
+	 * @param array<string, true> $files
+	 */
+	private function readFiles(array $files): void
+	{
+		if ($files === []) {
+			return;
+		}
+
+		$this->readFiles += $files;
+		if ($this->recorded !== null) {
+			$this->recorded = $this->recorded === [] ? $files : $this->recorded + $files;
 		}
 	}
 

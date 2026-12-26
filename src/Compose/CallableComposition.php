@@ -533,7 +533,7 @@ trait CallableComposition
 			return $this->classMethodTarget(substr($name, 0, $separator), substr($name, $separator + 2), $frame);
 		}
 
-		$function = $this->resolveFunction(new FuncCall(new Name($name)));
+		$function = $this->callees->functionOf(new FuncCall(new Name($name)));
 
 		return $function === null ? null : CallableTarget::function($function->getName());
 	}
@@ -576,18 +576,9 @@ trait CallableComposition
 				&& !($bound instanceof Variable && $bound->name === 'this' && !$frame->isForeign() && !$frame->isFree());
 		}
 
-		$parameters = $this->calleeParameters($call, $frame, $state);
-		foreach ($parameters ?? [] as $index => $parameter) {
-			if (
-				($arg->name === null ? $index === $position : $parameter->getName() === $arg->name->toString())
-				&& $parameter instanceof ExtendedParameterReflection
-				&& $parameter->getClosureThisType() !== null
-			) {
-				return true;
-			}
-		}
+		[$positions, $names] = $this->boundThis($call, $frame, $state);
 
-		return false;
+		return $arg->name === null ? isset($positions[$position]) : isset($names[$arg->name->toString()]);
 	}
 
 	/**
@@ -618,14 +609,16 @@ trait CallableComposition
 	}
 
 	/**
-	 * @return list<ParameterReflection>|null
+	 * The callee's parameters binding the `$this` of the closure they take.
+	 *
+	 * @return array{array<int, true>, array<string, true>} by position and by name, none where the callee is not known
 	 */
-	private function calleeParameters(CallLike $call, Frame $frame, PathState $state): ?array
+	private function boundThis(CallLike $call, Frame $frame, PathState $state): array
 	{
 		if ($call instanceof FuncCall) {
-			$function = $this->resolveFunction($call);
+			$function = $this->callees->functionOf($call);
 
-			return $function === null ? null : $function->getVariants()[0]->getParameters();
+			return $function === null ? [[], []] : $this->callees->boundThisOfFunction($function);
 		}
 
 		if ($call instanceof New_) {
@@ -644,9 +637,9 @@ trait CallableComposition
 			$name = $call->name instanceof Identifier ? $call->name->toString() : null;
 		}
 
-		return $class !== null && $name !== null && $class->hasNativeMethod($name)
-			? $class->getNativeMethod($name)->getVariants()[0]->getParameters()
-			: null;
+		return $class !== null && $name !== null
+			? $this->callees->boundThisOfMethod($class, $name)
+			: [[], []];
 	}
 
 	private function namedClass(string $name, Frame $frame): ?ClassReflection
@@ -869,7 +862,7 @@ trait CallableComposition
 			return false;
 		}
 
-		$function = $this->resolveFunction(new FuncCall(new FullyQualified($target->getName())));
+		$function = $this->callees->functionOf(new FuncCall(new FullyQualified($target->getName())));
 		$file = $function === null ? null : $function->getFileName();
 
 		return $file !== null && $this->boundary->isFirstParty($file);
@@ -1028,7 +1021,7 @@ trait CallableComposition
 		}
 
 		if ($created instanceof FuncCall) {
-			$function = $this->resolveFunction($created);
+			$function = $this->callees->functionOf($created);
 
 			return $function === null ? null : CallableTarget::function($function->getName());
 		}

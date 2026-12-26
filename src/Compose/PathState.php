@@ -37,6 +37,8 @@ final class PathState
 
 	private ?string $key = null;
 
+	private ?string $varsKey = null;
+
 	private ?string $heapKey = null;
 
 	/** @var array<string, string> */
@@ -75,7 +77,7 @@ final class PathState
 	/** The path variables alone, without the domain's partition. */
 	public function varsKey(): string
 	{
-		return serialize($this->vars);
+		return $this->varsKey ??= serialize($this->vars);
 	}
 
 	public function hasVar(string $name): bool
@@ -90,10 +92,12 @@ final class PathState
 
 	public function withVar(string $name, ?string $value): self
 	{
-		$vars = $this->vars;
-		$vars[$name] = $value;
+		$state = clone $this;
+		$state->vars[$name] = $value;
+		$state->key = null;
+		$state->varsKey = null;
 
-		return new self($vars, $this->domain, $this->locals, $this->heap, $this->recording, $this->links);
+		return $state;
 	}
 
 	public function withoutVar(string $name): self
@@ -102,10 +106,12 @@ final class PathState
 			return $this;
 		}
 
-		$vars = $this->vars;
-		unset($vars[$name]);
+		$state = clone $this;
+		unset($state->vars[$name]);
+		$state->key = null;
+		$state->varsKey = null;
 
-		return new self($vars, $this->domain, $this->locals, $this->heap, $this->recording, $this->links);
+		return $state;
 	}
 
 	public function getDomain(): DomainState
@@ -124,12 +130,19 @@ final class PathState
 
 	public function withRecording(DomainState $recording): self
 	{
-		return new self($this->vars, $this->domain, $this->locals, $this->heap, $recording, $this->links);
+		$state = clone $this;
+		$state->recording = $recording;
+
+		return $state;
 	}
 
 	public function withDomain(DomainState $domain): self
 	{
-		return new self($this->vars, $domain, $this->locals, $this->heap, $this->recording, $this->links);
+		$state = clone $this;
+		$state->domain = $domain;
+		$state->key = null;
+
+		return $state;
 	}
 
 	/**
@@ -178,10 +191,10 @@ final class PathState
 			return $this;
 		}
 
-		$links = $this->links;
-		$links[$activation][$variable] = [$global, $name];
+		$state = clone $this;
+		$state->links[$activation][$variable] = [$global, $name];
 
-		return new self($this->vars, $this->domain, $this->locals, $this->heap, $this->recording, $links);
+		return $state;
 	}
 
 	public function withoutGlobal(string $activation, string $variable): self
@@ -196,7 +209,10 @@ final class PathState
 			unset($links[$activation]);
 		}
 
-		return new self($this->vars, $this->domain, $this->locals, $this->heap, $this->recording, $links);
+		$state = clone $this;
+		$state->links = $links;
+
+		return $state;
 	}
 
 	/**
@@ -230,7 +246,11 @@ final class PathState
 			$locals[$activation][$name] = $ids;
 		}
 
-		return new self($this->vars, $this->domain, $locals, $this->heap, $this->recording, $this->links);
+		$state = clone $this;
+		$state->locals = $locals;
+		$state->localsKeys = [];
+
+		return $state;
 	}
 
 	public function withoutActivation(string $activation): self
@@ -239,11 +259,11 @@ final class PathState
 			return $this;
 		}
 
-		$locals = $this->locals;
-		$links = $this->links;
-		unset($locals[$activation], $links[$activation]);
+		$state = clone $this;
+		unset($state->locals[$activation], $state->links[$activation]);
+		$state->localsKeys = [];
 
-		return new self($this->vars, $this->domain, $locals, $this->heap, $this->recording, $links);
+		return $state;
 	}
 
 	public function localsKey(string $activation): string
@@ -290,10 +310,12 @@ final class PathState
 			return $this;
 		}
 
-		$heap = $this->heap;
-		$heap[$object][$name] = $joined;
+		$state = clone $this;
+		$state->heap[$object][$name] = $joined;
+		$state->heapKey = null;
+		$state->localsKeys = [];
 
-		return new self($this->vars, $this->domain, $this->locals, $heap, $this->recording, $this->links);
+		return $state;
 	}
 
 	/**
@@ -318,7 +340,12 @@ final class PathState
 			$heap[$object][$name] = $ids;
 		}
 
-		return new self($this->vars, $this->domain, $this->locals, $heap, $this->recording, $this->links);
+		$state = clone $this;
+		$state->heap = $heap;
+		$state->heapKey = null;
+		$state->localsKeys = [];
+
+		return $state;
 	}
 
 	/**
@@ -339,7 +366,7 @@ final class PathState
 	{
 		[$locals, $links] = $this->joinedLocals($other);
 
-		return new self(
+		$joined = new self(
 			$this->vars,
 			$this->domain->joinedWith($other->domain, $reason),
 			$locals,
@@ -349,6 +376,9 @@ final class PathState
 				: $this->recording->joinedWith($other->recording, $reason),
 			$links,
 		);
+		$joined->varsKey = $this->varsKey;
+
+		return $joined;
 	}
 
 	/** Two paths of different partitions joined past the bound (PartitionedState::joinedApart()). */

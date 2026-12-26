@@ -3,6 +3,7 @@
 namespace OriPhpstan\Trace\Compose;
 
 use OriPhpstan\Trace\Dispatch\ArgumentPassing;
+use OriPhpstan\Trace\Dispatch\CalleeDeclarations;
 use OriPhpstan\Trace\Dispatch\CallResolver;
 use OriPhpstan\Trace\Facts\PhpstanCatchResolver;
 use OriPhpstan\Trace\Facts\Selection;
@@ -163,6 +164,8 @@ final class Composer
 
 	private ArgumentPassing $arguments;
 
+	private CalleeDeclarations $callees;
+
 	private PhpstanCatchResolver $catchResolver;
 
 	private MethodSummaries $summaries;
@@ -205,9 +208,6 @@ final class Composer
 	/** @var array<string, true> */
 	private array $readFiles = [];
 
-	/** @var array<string, bool> */
-	private array $never = [];
-
 	/** @var array<string, int> */
 	private array $live = [];
 
@@ -238,12 +238,6 @@ final class Composer
 
 	/** @var array<int, true> */
 	private array $iterated = [];
-
-	/** @var array<int, int> */
-	private array $scopeAccess = [];
-
-	/** @var array<int, list<Expr>> */
-	private array $terminable = [];
 
 	/** @var array<int, IncludeReach> */
 	private array $includeReaches = [];
@@ -298,6 +292,7 @@ final class Composer
 		$this->positions = $hooks instanceof PositionEffects ? $hooks : null;
 		$this->entryClass = $entryClass;
 		$this->arguments = new ArgumentPassing($reflectionProvider);
+		$this->callees = $summaries->callees($reflectionProvider);
 	}
 
 	public function observe(?PathObserver $observer): void
@@ -687,9 +682,9 @@ final class Composer
 				$next = [];
 				$stmt = $node->getStmt();
 				$created = $node->getCreated();
-				$access = $this->scopeAccess[spl_object_id($stmt)] ??= ScopeAccess::of($stmt);
+				$access = $node->getScopeAccess();
 				$terminable = $this->domain instanceof TerminatingOperations && !$node->isSplit()
-					? $this->terminable[spl_object_id($stmt)] ??= self::terminable($stmt)
+					? $node->getOperations()
 					: [];
 				foreach ($states as $state) {
 					$thrown = $terminable !== [] ? $this->thrownAt($terminable, $frame, $state) : null;
@@ -2199,47 +2194,6 @@ final class Composer
 	}
 
 	/**
-	 * The clones and includes of a statement, outside the function-likes it declares.
-	 *
-	 * @return list<Expr>
-	 */
-	private static function terminable(Stmt $stmt): array
-	{
-		$found = [];
-		$visit = static function (AstNode $node) use (&$visit, &$found): void {
-			if (
-				$node instanceof Expr\Closure
-				|| $node instanceof Expr\ArrowFunction
-				|| $node instanceof Function_
-				|| $node instanceof Stmt\ClassLike
-			) {
-				return;
-			}
-
-			if (
-				$node instanceof Expr\Clone_
-				|| $node instanceof Expr\Include_
-				|| ($node instanceof FuncCall && $node->name instanceof Name && $node->name->toLowerString() === 'clone')
-			) {
-				$found[] = $node;
-			}
-
-			foreach ($node->getSubNodeNames() as $name) {
-				// @phpstan-ignore property.dynamicName
-				$sub = $node->$name;
-				foreach (is_array($sub) ? $sub : [$sub] as $item) {
-					if ($item instanceof AstNode) {
-						$visit($item);
-					}
-				}
-			}
-		};
-		$visit($stmt);
-
-		return $found;
-	}
-
-	/**
 	 * @param list<Expr> $operations
 	 * @return non-empty-list<string|ThrownClass>|null
 	 */
@@ -3373,7 +3327,7 @@ final class Composer
 			);
 		}
 
-		$function = $this->resolveFunction($call);
+		$function = $this->callees->functionOf($call);
 		if (in_array(
 			strtolower($function === null ? $call->name->toString() : $function->getName()),
 			self::ANALYSIS_ONLY_FUNCTIONS,
@@ -3555,29 +3509,6 @@ final class Composer
 		}
 
 		return $arguments;
-	}
-
-	private function resolveFunction(FuncCall $call): ?FunctionReflection
-	{
-		$name = $call->name;
-		if (!$name instanceof Name) {
-			return null;
-		}
-
-		$candidates = [];
-		$namespaced = $name->getAttribute('namespacedName');
-		if ($namespaced instanceof Name) {
-			$candidates[] = new FullyQualified($namespaced->toString());
-		}
-
-		$candidates[] = new FullyQualified($name->toString());
-		foreach ($candidates as $candidate) {
-			if ($this->reflectionProvider->hasFunction($candidate, null)) {
-				return $this->reflectionProvider->getFunction($candidate, null);
-			}
-		}
-
-		return null;
 	}
 
 	/**
@@ -4346,24 +4277,7 @@ final class Composer
 
 	private function declaresNever(ReflectionMethod $target): bool
 	{
-		$declaringName = $target->getDeclaringClass()->getName();
-		$key = self::methodKey($declaringName, $target->getName());
-		if (isset($this->never[$key])) {
-			return $this->never[$key];
-		}
-
-		if (!$this->reflectionProvider->hasClass($declaringName)) {
-			return $this->never[$key] = false; // @codeCoverageIgnore PHPStan internals: unknown declaring class
-		}
-
-		$class = $this->reflectionProvider->getClass($declaringName);
-		if (!$class->hasNativeMethod($target->getName())) {
-			return $this->never[$key] = false;
-		}
-
-		$returnType = $class->getNativeMethod($target->getName())->getVariants()[0]->getReturnType();
-
-		return $this->never[$key] = $returnType instanceof NeverType && $returnType->isExplicit();
+		return $this->callees->returnsNever($target->getDeclaringClass()->getName(), $target->getName());
 	}
 
 }

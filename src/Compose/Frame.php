@@ -54,6 +54,8 @@ final class Frame
 
 	private ?string $context = null;
 
+	private ?string $declarationKey = null;
+
 	/** @var array<string, Expr> */
 	private array $boundLocals = [];
 
@@ -296,6 +298,13 @@ final class Frame
 	public function activation(): string
 	{
 		return $this->activation ??= $this->callSite . '>' . $this->key;
+	}
+
+	/** The body with the classes its declarations are read for, whichever path reaches it. */
+	public function declarationKey(): string
+	{
+		return $this->declarationKey ??= spl_object_id($this->node)
+			. ($this->isFree() ? '' : "\0" . $this->entryClass->getName() . "\0" . $this->lexicalClass->getName());
 	}
 
 	/** Whether the body is a function or a script's top level: no class, and no $this. */

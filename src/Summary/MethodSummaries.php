@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Summary;
 
+use OriPhpstan\Trace\Dispatch\CalleeDeclarations;
 use OriPhpstan\Trace\Dispatch\CallResolver;
 use OriPhpstan\Trace\Includes\IncludeAnswer;
 use OriPhpstan\Trace\Includes\IncludeResolvers;
@@ -38,6 +39,7 @@ use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\FunctionReflection;
+use PHPStan\Reflection\ReflectionProvider;
 use ReflectionMethod;
 use function array_key_exists;
 use function count;
@@ -109,6 +111,8 @@ final class MethodSummaries
 	private array $modelOf = [];
 
 	private IncludeResolvers $includes;
+
+	private ?CalleeDeclarations $callees = null;
 
 	/**
 	 * @param list<string> $analysedPaths
@@ -221,6 +225,16 @@ final class MethodSummaries
 			['params' => $params, 'stmts' => $body, 'byRef' => $hook->byRef],
 			$hook->getAttributes(),
 		);
+	}
+
+	/** What the declarations of callees say, read once for every trace over these summaries. */
+	public function callees(ReflectionProvider $reflectionProvider): CalleeDeclarations
+	{
+		if ($this->callees === null || !$this->callees->reads($reflectionProvider)) {
+			$this->callees = new CalleeDeclarations($reflectionProvider);
+		}
+
+		return $this->callees;
 	}
 
 	/** What an include site may reach of the including scope (IncludeResolver). */
@@ -401,9 +415,13 @@ final class MethodSummaries
 	public function of($node): MethodSummary
 	{
 		$id = spl_object_id($node);
+		if (isset($this->summaries[$id])) {
+			return $this->summaries[$id];
+		}
+
 		$this->summarised[$id] = $node;
 
-		return $this->summaries[$id] ??= SummaryBuilder::build($node);
+		return $this->summaries[$id] = SummaryBuilder::build($node);
 	}
 
 	/**

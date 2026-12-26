@@ -13,12 +13,12 @@ use WeakReference;
 final class DeclarationMemo
 {
 
-	/** @var array<string, array{array{WeakReference<Node>, WeakReference<Node>}|null, ClassReflection|string|null, list<string>}> */
+	/** @var array<string, array{array{WeakReference<Node>, WeakReference<Node>}|null, ClassReflection|string|null, array<string, true>}> */
 	private array $entries = [];
 
 	/**
 	 * @param array{Node, Node}|null $nodes the node and its body
-	 * @return array{ClassReflection|string|null, list<string>}|null
+	 * @return array{ClassReflection|string|null, array<string, true>}|null
 	 */
 	public function get(string $key, ?array $nodes): ?array
 	{
@@ -38,7 +38,7 @@ final class DeclarationMemo
 	/**
 	 * @param array{Node, Node}|null $nodes the node and its body
 	 * @param ClassReflection|string|null $value
-	 * @param list<string> $files
+	 * @param array<string, true> $files
 	 */
 	public function set(string $key, ?array $nodes, $value, array $files): void
 	{

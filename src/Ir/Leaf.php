@@ -3,6 +3,8 @@
 namespace OriPhpstan\Trace\Ir;
 
 use OriPhpstan\Trace\Facts\VariableEffectsBuilder;
+use OriPhpstan\Trace\Summary\BodyNodes;
+use OriPhpstan\Trace\Summary\ScopeAccess;
 use PhpParser\Node as AstNode;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
@@ -10,13 +12,16 @@ use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
+use PhpParser\Node\Expr\Clone_;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Return_;
+use function assert;
 use function is_array;
 
 /**
@@ -37,6 +42,11 @@ final class Leaf implements Node
 	private ?array $created = null;
 
 	private ?bool $mayThrow = null;
+
+	private ?int $scopeAccess = null;
+
+	/** @var list<Expr>|null */
+	private ?array $operations = null;
 
 	private ?Expr $asserted = null;
 
@@ -79,6 +89,34 @@ final class Leaf implements Node
 	public function mayThrow(): bool
 	{
 		return $this->mayThrow ??= !VariableEffectsBuilder::cannotThrow($this->stmt);
+	}
+
+	/** How the statement reaches the locals of its body by other means than their names (ScopeAccess). */
+	public function getScopeAccess(): int
+	{
+		return $this->scopeAccess ??= ScopeAccess::of($this->stmt);
+	}
+
+	/**
+	 * The clones and includes of the statement, outside the function-likes it declares.
+	 *
+	 * @return list<Expr>
+	 */
+	public function getOperations(): array
+	{
+		if ($this->operations !== null) {
+			return $this->operations;
+		}
+
+		$operations = [];
+		foreach (BodyNodes::find([$this->stmt], static fn (AstNode $node): bool => $node instanceof Clone_
+			|| $node instanceof Include_
+			|| ($node instanceof FuncCall && $node->name instanceof Name && $node->name->toLowerString() === 'clone'), true) as $node) {
+			assert($node instanceof Expr);
+			$operations[] = $node;
+		}
+
+		return $this->operations = $operations;
 	}
 
 	/** The condition of an `assert()` the statement is, which the paths after it hold. */

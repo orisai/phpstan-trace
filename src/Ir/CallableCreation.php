@@ -111,7 +111,11 @@ final class CallableCreation
 			foreach ($node->getSubNodeNames() as $name) {
 				// @phpstan-ignore property.dynamicName
 				$sub = $node->$name;
-				self::collect(is_array($sub) ? $sub : [$sub], $found);
+				if (is_array($sub)) {
+					self::collect($sub, $found);
+				} elseif ($sub instanceof AstNode) {
+					self::collect([$sub], $found);
+				}
 			}
 		}
 	}

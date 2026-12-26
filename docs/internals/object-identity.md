@@ -218,8 +218,8 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Summary/MethodSummaries::of` | body node | `$summaries` | process, until `release()` | b: `$summarised` |
 | `Summary/MethodSummaries::collected` | body node | `$collected` | process, until `release()` | b: `$summarised` (`of()` first) |
 | `Parse/LivingTrees::add` | first statement of a file | `$owners` | process | a: `WeakReference`, `===` |
-| `Dispatch/DeclaredClasses::remembered` ×2 | expression, its body | `DeclarationMemo::$entries` | process (the consumer's memo) | a: both as `WeakReference`, `===` |
-| `Dispatch/DeclaredClasses::assignedOnce` | body | `$assigned` | the hooks' (a trace) | a: entry keeps the body |
+| `Dispatch/DeclaredClasses::remembered` | expression | `DeclarationMemo::$entries` | process (the consumer's memo) | a: with the body as `WeakReference`, `===` |
+| `Compose/Frame::declarationKey` | frame's body | `DeclarationMemo::$entries`, `DeclaredClasses::$assigned` | process (the consumer's memo), the hooks' (a trace) | a: `WeakReference` or the entry's body, `===` |
 | `Compose/CallableComposition::isAssignedOnce` | frame's body | `$assignedOnce` | trace | a: entry keeps the body |
 | `Compose/CallableComposition::capturesByValue` | body | `$capturedByValue` | trace | b: summaries |
 | `Compose/CallableComposition::createdBefore` | assignment | `$createdBefore` | trace | b: summaries |
@@ -236,7 +236,7 @@ The dependents keep their own tables: orisai/phpstan-nette and orisai/phpstan-sp
 | `Compose/Composer::escapingArguments` | argument value | local `$calledBack` | one call | c: looked up by the call's arguments, alive throughout |
 | `Compose/Composer::handedToModel` ×4 | call, callback receiver, made call | `$callbacks` key, `$callbackCalls`, local `$calledBack` | trace / one call | b, b, b: `$callbacks`; c |
 | `Compose/Composer::implemented`, `joinedAll` | call | `$joinedCalls` key | trace | b: summaries / composer memos / `$driven` |
-| `Compose/Composer::includeReach`, `program` ×2 | statement | `$includeReaches`, `$scopeAccess`, `$terminable` | trace | b: summaries (a summary's program) |
+| `Compose/Composer::includeReach` | statement | `$includeReaches` | trace | b: summaries (a summary's program) |
 | `Compose/Composer::invokeClosure` | closure from the driver | frame key `closure:<id>` | trace | b: `MethodSummaries::$summarised` (`of()` before the body runs) |
 | `Compose/Composer::magicAccess` ×2, `propertyAccess` | property fetch | `$magicAccesses`, `$hookCalls` | trace | b: summaries |
 | `Compose/Composer::neverReturns` | call | `$neverReturning` key | trace | b: summaries / composer memos |
