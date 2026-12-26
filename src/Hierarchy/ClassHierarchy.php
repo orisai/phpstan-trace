@@ -3,6 +3,7 @@
 namespace OriPhpstan\Trace\Hierarchy;
 
 use OriPhpstan\Trace\Support\OpenQuestions;
+use OriPhpstan\Trace\Support\StoreDirectory;
 use OriPhpstan\Trace\Support\TestCode;
 use function array_key_exists;
 use function array_keys;
@@ -23,11 +24,9 @@ use function getmypid;
 use function glob;
 use function implode;
 use function is_array;
-use function is_dir;
 use function is_file;
 use function is_string;
 use function ksort;
-use function mkdir;
 use function posix_getppid;
 use function preg_match;
 use function putenv;
@@ -173,7 +172,7 @@ final class ClassHierarchy
 		if (
 			$this->snapshotDirectory === null
 			|| $path === null
-			|| (!is_dir($this->snapshotDirectory) && !@mkdir($this->snapshotDirectory, 0777, true))
+			|| !StoreDirectory::create($this->snapshotDirectory)
 		) {
 			return; // @codeCoverageIgnore IO: the snapshot directory cannot be created
 		}
@@ -245,7 +244,7 @@ final class ClassHierarchy
 		if (
 			strpos($directory, PATH_SEPARATOR) !== false
 			|| strpos($reference, "'") !== false
-			|| (!is_dir($directory) && !@mkdir($directory, 0777, true))
+			|| !StoreDirectory::create($directory)
 			|| @file_put_contents(
 				$directory . '/' . self::INI_FILE,
 				self::WORKER_SETTING . " = '" . $reference . "'\n",

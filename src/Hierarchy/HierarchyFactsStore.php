@@ -4,6 +4,7 @@ namespace OriPhpstan\Trace\Hierarchy;
 
 use OriPhpstan\Trace\Support\FileHashes;
 use OriPhpstan\Trace\Support\SourceTreeDigest;
+use OriPhpstan\Trace\Support\StoreDirectory;
 use function assert;
 use function bin2hex;
 use function count;
@@ -11,10 +12,8 @@ use function file_get_contents;
 use function file_put_contents;
 use function glob;
 use function is_array;
-use function is_dir;
 use function is_file;
 use function is_string;
-use function mkdir;
 use function random_bytes;
 use function rename;
 use function serialize;
@@ -180,7 +179,7 @@ final class HierarchyFactsStore
 			}
 		}
 
-		if (!is_dir($this->directory) && !@mkdir($this->directory, 0777, true) && !is_dir($this->directory)) {
+		if (!StoreDirectory::create($this->directory)) {
 			return; // @codeCoverageIgnore IO: the store directory cannot be created
 		}
 

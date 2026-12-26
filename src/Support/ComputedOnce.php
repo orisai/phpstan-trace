@@ -6,8 +6,6 @@ use function count;
 use function fclose;
 use function flock;
 use function fopen;
-use function is_dir;
-use function mkdir;
 use function sha1;
 use function substr;
 use const LOCK_EX;
@@ -115,9 +113,7 @@ final class ComputedOnce
 	 */
 	private function open(string $key)
 	{
-		if (!is_dir($this->directory)) {
-			@mkdir($this->directory, 0777, true);
-		}
+		StoreDirectory::create($this->directory);
 
 		$lock = @fopen($this->directory . '/' . substr(sha1($key), 0, 3) . '.lock', 'c');
 

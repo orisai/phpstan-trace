@@ -33,12 +33,10 @@ use function getmypid;
 use function implode;
 use function ini_get;
 use function is_array;
-use function is_dir;
 use function is_file;
 use function is_resource;
 use function is_string;
 use function min;
-use function mkdir;
 use function php_ini_loaded_file;
 use function proc_close;
 use function proc_get_status;
@@ -259,9 +257,7 @@ final class SpawnedRunner
 			return $results;
 		}
 
-		if (!is_dir($this->directory)) {
-			@mkdir($this->directory, 0777, true);
-		}
+		StoreDirectory::create($this->directory);
 
 		// Names the snapshot of the class hierarchy to PHPStan's spawned workers and on the command line of the
 		// subprocesses, so none of them builds it.

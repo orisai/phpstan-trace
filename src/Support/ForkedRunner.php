@@ -28,13 +28,11 @@ use function ini_get;
 use function ini_set;
 use function intdiv;
 use function is_array;
-use function is_dir;
 use function is_file;
 use function is_int;
 use function is_string;
 use function max;
 use function min;
-use function mkdir;
 use function pcntl_fork;
 use function pcntl_get_last_error;
 use function pcntl_waitpid;
@@ -229,9 +227,7 @@ final class ForkedRunner
 			$this->salt->get();
 		}
 
-		if (!is_dir($this->directory)) {
-			@mkdir($this->directory, 0777, true);
-		}
+		StoreDirectory::create($this->directory);
 
 		[$found, $died, $failures] = $this->round($jobs, $work, $workers, $meanwhile, 0);
 		$retried = count($died);
