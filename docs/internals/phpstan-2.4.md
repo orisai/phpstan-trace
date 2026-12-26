@@ -24,7 +24,11 @@ These are not `@api`; on a new PHPStan version check each still exists with the 
   `DependencyResolver::resolveFileDependencies()` and its `ResolvedDependencies` (`getClassReflections()`,
   `getFileDependencies()`, `getUsedTraitFileDependencies()`);
 - in `Support\RecordedDependencies`: `DependencyResolver::resolveFileDependencies()` and its `ResolvedDependencies`
-  (`getFileDependencies()`, `getUsedTraitFileDependencies()`, `getPackageDependencies()`);
+  (`getFileDependencies()`, `getUsedTraitFileDependencies()`, `getPackageDependencies()`, `getClassReflections()`);
+- in `Support\ExtensionReads`: `ValueDependencyCollector`, its private properties `collectedDataRuleValues` and
+  `classDeclarations` and its private static `$context`, and the value extensions `ClassResultCacheValueExtension`,
+  `ConstantResultCacheValueExtension`, `FunctionResultCacheValueExtension` and `FileResultCacheValueExtension`;
+- `ExportedNodeFetcher` (`DeclarationDigestTest` only);
 - `NeonAdapter` (`Support\InferenceInputs`);
 - `BootstrapFilesRunner::mergeNewAutoloadFunctions()`;
 - `PathRoutingParser`; its service `pathRoutingParser` with the argument `currentPhpVersionRichParser`, and the services

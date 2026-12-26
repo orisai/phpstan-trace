@@ -26,7 +26,7 @@ parameters:
 	ignoreErrors:
 		# The core's own tests read its @internal classes, which the extensions built on it must not.
 		-
-			message: '#internal (class|interface|trait|method) OriPhpstan\\Trace\\#'
+			message: '#internal (class|interface|trait|method|static method) OriPhpstan\\Trace\\#'
 			path: ../tests/*
 		# The PHP 8.5 fixtures do not parse as the PHP the analysis is fixed to; their test parses them as PHP 8.5.
 		-
@@ -58,6 +58,14 @@ parameters:
 		-
 			identifiers: [phpstanApi.classConstant, phpstanApi.method]
 			path: ../tests/Unit/Support/RecordedDependenciesTest.php
+		# What extensions read is in the values they declare to PHPStan's collector.
+		-
+			identifier: phpstanApi.classConstant
+			path: ../src/Support/ExtensionReads.php
+		# The digest of the declarations is held to what PHPStan's result cache compares of a file.
+		-
+			identifiers: [phpstanApi.classConstant, phpstanApi.method]
+			path: ../tests/Unit/Support/DeclarationDigestTest.php
 		# A configuration file is read as PHPStan reads it (InferenceInputs).
 		-
 			identifiers: [phpstanApi.constructor, phpstanApi.method]

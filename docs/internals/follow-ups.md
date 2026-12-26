@@ -266,6 +266,12 @@ Work in the dependents for which the core's API is ready.
   one definition of when a kept answer is current; it saves no measurable time. Where to start: each store in its own
   commit with phpstan-nette's spawn tests.
 
+- **Symbols a kept walk looked up by name.** What: `RecordedDependencies::record()` records the files of the classes,
+  functions and constants an extension or a PHPDoc made PHPStan look up, found or missing, as `FileAnalyser` does. Why:
+  a declaration read only that way does not invalidate the walk today; the lookups are already in the values
+  `ExtensionReads` collects. Where to start: `FileAnalyser::resolveDependenciesWithFoundSymbols()` of PHPStan, and the
+  time of a cold build, as a walk then records more files.
+
 ## Memory of a build at one process
 
 - **A serial build in one forked worker.** What: with one process and `pcntl`, `ForkedRunner` runs the jobs in one fork
