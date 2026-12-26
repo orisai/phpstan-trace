@@ -68,9 +68,10 @@ Why each is public where it is not obvious; the signatures are the code's, the s
 - The whole of `Support` (`OpenQuestions`, `QuestionMemo`, `ForkedRunner`, the salts, stores and file readers the
   dependents share) but its classes marked `@internal`.
 - `Support\InferenceInputs` (`parameters()`, `files()`, `definitions()`, `extensions()`, `classFiles()`,
-  `classesTagged()`), `Support\RecordedDependencies` (`resolve()`, `unchanged()`, `union()`, `reset()`) and
-  `Support\InstalledPackages`: what a dependent's salt and kept walks depend on; services
-  `orisai.trace.inferenceInputs` and `orisai.trace.installedPackages`.
+  `classesTagged()`), `Support\RecordedDependencies` (`record()`, `unchanged()`, `union()`, `reset()`),
+  `Support\ExtensionReads`, `Support\FileRecords` and `Support\InstalledPackages`: what a dependent's salt and kept
+  walks depend on ([declaration-dependencies.md](declaration-dependencies.md)); services `orisai.trace.inferenceInputs`,
+  `orisai.trace.fileRecords` and `orisai.trace.installedPackages`.
 - `Support\SpawnedRunner`, `Support\SpawnedJob`: `ForkedRunner`'s sibling where the process cannot fork, subprocesses
   booting the configuration that run a job service of the dependent's (phpstan-nette's `PreAnalysisFactsJob`,
   [architecture.md](architecture.md#spawned-workers)). `SpawnedJobs`, their entry point, `SpawnedContainer`, the main

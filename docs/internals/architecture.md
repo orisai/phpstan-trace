@@ -108,7 +108,8 @@ default the root package's `autoload-dev` paths.
   is parsed only where its lines do not tell the sections: parsing every file of an analysis costs more than the rest of
   the salt.
 - **A kept walk is valid while what it reflected is** (`Support\RecordedDependencies`): the files and packages PHPStan's
-  own result cache would track for the walked file, by content hash and version.
+  own result cache would track for the walked file, a package by its version and a file by its content or by what it
+  declares ([declaration-dependencies.md](declaration-dependencies.md)).
 
 ## PHPStan internals
 

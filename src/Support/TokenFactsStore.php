@@ -38,16 +38,16 @@ use const T_NAME_RELATIVE;
 use const T_STRING;
 
 /**
- * What a file's tokens say (SourceTokenDigest, ClassLikeDeclarations), kept per file under the hash of the content they
- * were read from; each PHP version keeps its own store, as the token ids differ between versions.
+ * What a file's tokens say (SourceTokenDigest, ClassLikeDeclarations, DeclarationDigest), kept per file under the hash
+ * of the content they were read from; each PHP version keeps its own store, as the token ids differ between versions.
  *
- * @phpstan-type Entry array{string, string, list<array{string, bool}>, string}
+ * @phpstan-type Entry array{string, string, list<array{string, bool}>, string, string}
  */
 final class TokenFactsStore
 {
 
-	/** Bumped whenever SourceTokenDigest or ClassLikeDeclarations answer differently for the same tokens. */
-	public const FORMAT_VERSION = 1;
+	/** Bumped whenever one of the facts answers differently for the same tokens. */
+	public const FORMAT_VERSION = 2;
 
 	private ?string $directory;
 
@@ -93,6 +93,17 @@ final class TokenFactsStore
 	public function mentions(string $file, string $lowercaseName): bool
 	{
 		return strpos($this->factsOf($file)[3], "\n" . $lowercaseName . "\n") !== false;
+	}
+
+	/**
+	 * What the file declares, of the content with the hash (DeclarationDigest); DeclarationDigest::NONE where it cannot
+	 * tell a change of a body from a change of a declaration, or where the file has another content by now.
+	 */
+	public function declarationDigestOf(string $file, string $hash): string
+	{
+		$facts = $this->factsOf($file);
+
+		return $facts[0] === $hash ? $facts[4] : DeclarationDigest::NONE;
 	}
 
 	public function tokenisedFiles(): int
@@ -176,9 +187,15 @@ final class TokenFactsStore
 	 */
 	public static function entryOf(string $hash, array $tokens): array
 	{
-		return [$hash, SourceTokenDigest::ofTokens($tokens), ClassLikeDeclarations::ofTokens($tokens), self::names(
-			$tokens,
-		)];
+		$names = self::names($tokens);
+
+		return [
+			$hash,
+			SourceTokenDigest::ofTokens($tokens),
+			ClassLikeDeclarations::ofTokens($tokens),
+			"\n" . implode("\n", array_keys($names)) . "\n",
+			DeclarationDigest::ofTokens($tokens, $names),
+		];
 	}
 
 	/**
@@ -191,7 +208,7 @@ final class TokenFactsStore
 		}
 
 		if ($this->fileHashes->of($file) === '') {
-			return $this->memo[$file] = ['', SourceTokenDigest::MISSING, [], "\n"];
+			return $this->memo[$file] = ['', SourceTokenDigest::MISSING, [], "\n", DeclarationDigest::NONE];
 		}
 
 		if ($this->holds($file)) {
@@ -200,7 +217,7 @@ final class TokenFactsStore
 
 		$source = @file_get_contents($file);
 		if ($source === false) {
-			return $this->memo[$file] = ['', SourceTokenDigest::MISSING, [], "\n"]; // @codeCoverageIgnore IO: unreadable file
+			return $this->memo[$file] = ['', SourceTokenDigest::MISSING, [], "\n", DeclarationDigest::NONE]; // @codeCoverageIgnore IO: unreadable file
 		}
 
 		// Silenced: a file written for a newer PHP than the one running the analysis must not print tokeniser
@@ -241,7 +258,7 @@ final class TokenFactsStore
 	 */
 	private static function isEntry($entry): bool
 	{
-		if (!is_array($entry) || count($entry) !== 4) {
+		if (!is_array($entry) || count($entry) !== 5) {
 			return false; // @codeCoverageIgnore external input: a corrupt store
 		}
 
@@ -249,7 +266,7 @@ final class TokenFactsStore
 			return false; // @codeCoverageIgnore external input: a corrupt store
 		}
 
-		if (!is_string($entry[3] ?? null)) {
+		if (!is_string($entry[3] ?? null) || !is_string($entry[4] ?? null)) {
 			return false; // @codeCoverageIgnore external input: a corrupt store
 		}
 
@@ -269,8 +286,9 @@ final class TokenFactsStore
 
 	/**
 	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
+	 * @return array<string, true>
 	 */
-	private static function names(array $tokens): string
+	private static function names(array $tokens): array
 	{
 		$kinds = [T_STRING => true];
 		// PHP 7.4 lexes a qualified name as T_STRING pieces.
@@ -318,7 +336,7 @@ final class TokenFactsStore
 
 		ksort($names, SORT_STRING);
 
-		return "\n" . implode("\n", array_keys($names)) . "\n";
+		return $names;
 	}
 
 	private function path(): string

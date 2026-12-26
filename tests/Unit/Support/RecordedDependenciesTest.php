@@ -2,35 +2,68 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
+use OriPhpstan\Trace\Support\ExtensionReads;
 use OriPhpstan\Trace\Support\InstalledPackages;
 use OriPhpstan\Trace\Support\RecordedDependencies;
+use OriPhpstan\Trace\Support\RerunValueExtension;
+use OriPhpstan\Trace\Support\TokenFactsStore;
+use PhpParser\Node;
+use PhpParser\Node\Expr\FuncCall;
+use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\NodeScopeResolver;
+use PHPStan\Analyser\ResultCache\DirectoryResultCacheValueExtension;
+use PHPStan\Analyser\ResultCache\FileResultCacheValueExtension;
+use PHPStan\Analyser\ResultCache\ResultCacheValueExtension;
+use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
+use PHPStan\Analyser\ValueDependencyCollector;
 use PHPStan\Dependency\DependencyResolver;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
+use function array_keys;
+use function assert;
+use function bin2hex;
+use function random_bytes;
 use function sha1_file;
+use function sprintf;
+use function strpos;
 
 /** What a walk depended on is recorded as PHPStan's result cache resolves it and stays current while nothing of it changes. */
 final class RecordedDependenciesTest extends PHPStanTestCase
 {
+
+	private string $directory;
+
+	/** A function of a file cannot be declared again by the file of another test. */
+	private string $function;
+
+	protected function setUp(): void
+	{
+		parent::setUp();
+
+		$this->directory = TempDirectory::path('recorded-dependencies');
+		$this->function = 'made_' . bin2hex(random_bytes(8));
+	}
+
+	protected function tearDown(): void
+	{
+		FileSystem::delete($this->directory);
+
+		parent::tearDown();
+	}
 
 	public function testTheFilesDeclaringWhatTheWalkReflectedAreRecordedWithTheTraitsTheyUse(): void
 	{
 		$recorded = $this->walkOf(__DIR__ . '/Recorded/script.php');
 
 		self::assertSame(
-			[
-				'files' => [
-					__DIR__ . '/Recorded/Lib.php' => sha1_file(__DIR__ . '/Recorded/Lib.php'),
-					__DIR__ . '/Recorded/Makes.php' => sha1_file(__DIR__ . '/Recorded/Makes.php'),
-				],
-				'packages' => [],
-			],
-			$recorded,
+			[__DIR__ . '/Recorded/Lib.php', __DIR__ . '/Recorded/Makes.php'],
+			array_keys($recorded['files']),
 		);
+		self::assertSame([], $recorded['packages']);
+		self::assertSame([__DIR__ . '/Recorded/Lib.php'], self::declared($recorded), 'a trait is compared whole');
 	}
 
 	public function testTheTraitsOfAWalkedClassAreRecorded(): void
@@ -38,63 +71,214 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 		self::assertArrayHasKey(__DIR__ . '/Recorded/Makes.php', $this->walkOf(__DIR__ . '/Recorded/Lib.php')['files']);
 	}
 
-	public function testARecordIsCurrentWhileItsFilesAndPackagesAreAsRecorded(): void
+	public function testARecordIsCurrentWhileItsFilesDeclareTheSameAndItsPackagesAreAsRecorded(): void
 	{
-		$file = TempDirectory::path('recorded-dependencies') . '/Lib.php';
-		FileSystem::write($file, '<?php // one');
-		try {
-			$dependencies = $this->dependencies();
-			$packages = new InstalledPackages();
-			$record = [
-				'files' => [$file => (string) sha1_file($file)],
-				'packages' => ['phpunit/phpunit' => $packages->versionOf('phpunit/phpunit')],
-			];
-			self::assertTrue($dependencies->unchanged($record));
-			self::assertFalse($dependencies->unchanged(['packages' => ['phpunit/phpunit' => 'old']] + $record));
+		$file = $this->file("<?php\nfunction %s(): int\n{\n\treturn 1;\n}\n");
+		$dependencies = $this->dependencies();
+		$packages = new InstalledPackages();
+		$record = $this->walkOf($this->directory . '/script.php', '<?php ' . $this->function . '();', $dependencies);
+		$record['packages'] = ['phpunit/phpunit' => $packages->versionOf('phpunit/phpunit')];
+		self::assertSame([$file], self::declared($record));
+		$whole = ['files' => [$file => sha1_file($file)]] + $record;
+		self::assertTrue($dependencies->unchanged($record));
+		self::assertTrue($dependencies->unchanged($whole));
+		self::assertFalse($dependencies->unchanged(['packages' => ['phpunit/phpunit' => 'old']] + $record));
 
-			FileSystem::write($file, '<?php // two');
-			self::assertTrue($dependencies->unchanged($record), 'a file is hashed once per build');
-			$dependencies->reset([$file]);
-			self::assertFalse($dependencies->unchanged($record));
-		} finally {
-			FileSystem::delete(TempDirectory::path('recorded-dependencies'));
-		}
+		$this->write("<?php\nfunction %s(): string\n{\n\treturn 1;\n}\n");
+		self::assertTrue($dependencies->unchanged($record), 'a file is hashed once per build');
+		$dependencies->reset([$file]);
+		self::assertFalse($dependencies->unchanged($record), 'its facts are of another content');
+		self::assertFalse($this->dependencies()->unchanged($record), 'a declaration');
+
+		$this->write("<?php\n// a body\nfunction %s(): int\n{\n\treturn 2;\n}\n");
+		self::assertTrue($this->dependencies()->unchanged($record), 'a body');
+		self::assertFalse($this->dependencies()->unchanged($whole), 'a file compared whole');
+
+		FileSystem::delete($file);
+		self::assertFalse($this->dependencies()->unchanged($record), 'a deleted file');
 	}
 
-	public function testTheUnionHoldsEveryRecord(): void
+	public function testAFileIsComparedWholeWhereAnExtensionMayHaveReadABody(): void
+	{
+		$file = $this->file("<?php\nfunction %s(): int\n{\n\treturn 1;\n}\n");
+		$script = $this->directory . '/script.php';
+		$other = $this->directory . '/Other.php';
+		$tracks = static fn (callable $track): callable => static function (Node $node, Scope $scope) use ($track): void {
+			assert($scope instanceof DependencyTracker);
+			if ($node instanceof FuncCall) {
+				$track($scope);
+			}
+		};
+		$declarations = function (?callable $track, array $compared = [], bool $inferred = false) use ($script, $tracks): array {
+			$record = $this->walkOf(
+				$script,
+				'<?php ' . $this->function . '();',
+				$this->dependencies($compared, $inferred),
+				$track !== null ? $tracks($track) : null,
+			);
+
+			return [array_keys($record['files']), self::declared($record)];
+		};
+
+		self::assertSame([[$file], [$file]], $declarations(null));
+		self::assertSame([[$file], [$file]], $declarations(static function (DependencyTracker $scope): void {
+			$scope->trackClassDependency(self::class);
+		}));
+		self::assertSame([[$file], []], $declarations(static function (DependencyTracker $scope) use ($file): void {
+			$scope->trackFileDependency($file);
+		}));
+		self::assertSame([[$other, $file], [$file]], $declarations(
+			static function (DependencyTracker $scope) use ($other): void {
+				$scope->trackFileDependency($other);
+			},
+		));
+		self::assertSame([[$file], []], $declarations(static function (DependencyTracker $scope): void {
+			$scope->trackDirectoryDependency(__DIR__, '*');
+		}));
+		$value = static function (DependencyTracker $scope): void {
+			$scope->trackValueDependency(RerunValueExtension::class, 'body');
+		};
+		self::assertSame([[$file], []], $declarations($value));
+		self::assertSame([[$file], [$file]], $declarations($value, [RerunValueExtension::class]));
+		self::assertSame(
+			[[$file], []],
+			$declarations(null, [], true),
+			'a private property may be inferred from a constructor',
+		);
+	}
+
+	public function testAWalkWithinAWalkIsRecordedOnItsOwn(): void
+	{
+		$this->file("<?php\nfunction %s(): int\n{\n\treturn 1;\n}\n");
+		$script = $this->directory . '/script.php';
+		$inner = null;
+		$outer = $this->walkOf(
+			$script,
+			'<?php ' . $this->function . '();',
+			$this->dependencies(),
+			function (Node $node) use ($script, &$inner): void {
+				if ($node instanceof FuncCall) {
+					$inner = $this->walkOf(
+						$script,
+						'<?php ' . $this->function . '();',
+						$this->dependencies(),
+						static function (Node $node, Scope $scope): void {
+							assert($scope instanceof DependencyTracker);
+							$scope->trackDirectoryDependency(__DIR__, '*');
+						},
+					);
+				}
+			},
+		);
+		self::assertNotNull($inner);
+		self::assertSame([], self::declared($inner));
+		self::assertCount(1, self::declared($outer));
+	}
+
+	public function testTheValuesOfWhatDescribesAClassAreOfEveryWalkDependingOnIt(): void
+	{
+		$collector = self::getContainer()->getByType(ValueDependencyCollector::class);
+		$classes = [self::createReflectionProvider()->getClass(self::class)];
+		$reads = new ExtensionReads($collector);
+		self::assertSame([], $reads->files([], $classes));
+
+		$collector->recordForClass(PHPStanTestCase::class, FileResultCacheValueExtension::class, __FILE__);
+		self::assertSame([__FILE__], $reads->files([], $classes));
+
+		$collector->recordForClass(PHPStanTestCase::class, DirectoryResultCacheValueExtension::class, __DIR__ . "\0*");
+		self::assertNull($reads->files([], $classes));
+		self::assertSame([], $reads->files([], []));
+	}
+
+	public function testTheUnionHoldsEveryRecordAndComparesWholeWhatOneOfThemDoes(): void
 	{
 		self::assertSame(
-			['files' => ['/a' => '1', '/b' => '2'], 'packages' => ['acme/a' => '1']],
+			[
+				'files' => ['/a' => '1', '/b' => '2', '/c' => 'now c', '/d' => 'now', '/e' => 'now'],
+				'packages' => ['acme/a' => '1'],
+			],
 			RecordedDependencies::union([
-				['files' => ['/b' => '2'], 'packages' => []],
-				['files' => ['/a' => '1', '/b' => '2'], 'packages' => ['acme/a' => '1']],
+				['files' => ['/b' => '2', '/c' => 'old c', '/d' => 'old d', '/e' => 'now'], 'packages' => []],
+				[
+					'files' => ['/a' => '1', '/b' => '2', '/c' => 'now c', '/d' => 'now', '/e' => 'old e'],
+					'packages' => ['acme/a' => '1'],
+				],
 			]),
 		);
 	}
 
-	/**
-	 * @return array{files: array<string, string>, packages: array<string, string>}
-	 */
-	private function walkOf(string $file): array
+	private function file(string $code): string
 	{
-		$container = self::getContainer();
-		$found = $container->getByType(NodeScopeResolver::class)->processFileNodes(
-			self::getParser()->parseFile($file),
-			$container->getByType(ScopeFactory::class)->create(ScopeContext::create($file)),
-			static function (): void {
-			},
-		);
-		$dependencies = $this->dependencies();
-		$dependencies->reset([$file]);
+		$file = $this->write($code);
+		require_once $file;
 
-		return $dependencies->resolve($found);
+		return $file;
 	}
 
-	private function dependencies(): RecordedDependencies
+	private function write(string $code): string
 	{
+		$file = $this->directory . '/functions.php';
+		FileSystem::write($file, sprintf($code, $this->function));
+
+		return $file;
+	}
+
+	/**
+	 * @param array{files: array<string, string>, packages: array<string, string>} $recorded
+	 * @return list<string> the files compared by what they declare
+	 */
+	private static function declared(array $recorded): array
+	{
+		$files = [];
+		foreach ($recorded['files'] as $file => $record) {
+			if (strpos($record, ' ') !== false) {
+				$files[] = $file;
+			}
+		}
+
+		return $files;
+	}
+
+	/**
+	 * @param (callable(Node, Scope): void)|null $callback
+	 * @return array{files: array<string, string>, packages: array<string, string>}
+	 */
+	private function walkOf(
+		string $file,
+		?string $code = null,
+		?RecordedDependencies $dependencies = null,
+		?callable $callback = null
+	): array
+	{
+		$container = self::getContainer();
+		$parser = self::getParser();
+		$dependencies ??= $this->dependencies();
+		$dependencies->reset([$file]);
+
+		return $dependencies->record(static fn (): array => [
+			null,
+			$container->getByType(NodeScopeResolver::class)->processFileNodes(
+				$code === null ? $parser->parseFile($file) : $parser->parseString($code),
+				$container->getByType(ScopeFactory::class)->create(ScopeContext::create($file)),
+				$callback ?? static function (): void {
+				},
+			),
+		])[1];
+	}
+
+	/**
+	 * @param list<class-string<ResultCacheValueExtension>> $compared
+	 */
+	private function dependencies(array $compared = [], bool $constructorsInferred = false): RecordedDependencies
+	{
+		$container = self::getContainer();
+
 		return new RecordedDependencies(
-			self::getContainer()->getByType(DependencyResolver::class),
+			$container->getByType(DependencyResolver::class),
 			new InstalledPackages(),
+			new TokenFactsStore(),
+			new ExtensionReads($container->getByType(ValueDependencyCollector::class), $compared),
+			$constructorsInferred,
 		);
 	}
 

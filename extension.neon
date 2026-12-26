@@ -215,6 +215,15 @@ services:
 			fileHashes: @orisai.trace.fileHashes
 		autowired: false
 
+	# How an answer kept by a dependent remembers a file it depends on (FileRecords).
+	orisai.trace.fileRecords:
+		class: OriPhpstan\Trace\Support\FileRecords
+		arguments:
+			hashes: @orisai.trace.fileHashes
+			tokenFacts: @orisai.trace.tokenFacts
+			constructorsInferred: %inferPrivatePropertyTypeFromConstructor%
+		autowired: false
+
 	# Which files are test code for the class hierarchy index: its subclasses and generated doubles are test doubles.
 	orisai.trace.testCode:
 		class: OriPhpstan\Trace\Support\TestCode
