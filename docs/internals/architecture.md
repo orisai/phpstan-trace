@@ -54,6 +54,10 @@ there is no option for it, and a test overrides the service's argument. It is no
 - `excludePaths` stay inside it: a vendored library excluded from the analysis is first-party code all the same, and
   subtracting it would change answers.
 
+Every package asks `VendorBoundary` over these paths whether a file is first-party. phpstan-spaghetti's set of files whose
+includes it follows (`FileUniverse`) is another question, the files PHPStan analyses: a file `excludePaths` leaves out is
+reported as not seen where something includes it, never followed for lying in the paths.
+
 ### A project or a library is PHPStan's `projectType`
 
 PHPStan's `parameters.projectType`, `closed` a project and `open` (its default) a library, is the one setting;
