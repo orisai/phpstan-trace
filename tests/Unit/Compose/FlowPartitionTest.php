@@ -40,4 +40,15 @@ final class FlowPartitionTest extends BaseTestCase
 		}, $states));
 	}
 
+	public function testAPathJoinedWithItselfHoldsTheSame(): void
+	{
+		$state = new PathState(['v' => 'x'], new PartitionState('1'), ['body' => ['a' => ['one' => true]]]);
+		$joined = $state->joinedWith($state, 'on no other path');
+
+		self::assertSame($state->getDomain(), $joined->getDomain());
+		self::assertTrue($joined->holdsTheSameAs($state));
+		self::assertFalse($joined->holdsTheSameAs($state->withLocal('body', 'a', ['two' => true])));
+		self::assertFalse($joined->holdsTheSameAs($state->withDomain(new PartitionState('1'))));
+	}
+
 }

@@ -347,16 +347,21 @@ A callable whose body the trace reads is kept for later (`keptLater()`) where it
   callee that is not known keep it (`laterHanded()`);
 - stored where the trace does not follow it, or in a property, one of the traced object included (`storedCallables()`).
 
+A callable that reaches nothing but what it is handed then (`reachesOutside()`) is not kept, as it changes nothing the
+path made: a closure without captures, or a method of the traced object no subclass overrides, whose body calls no
+function, static method or constructor and names `$this` only to create such a callable (a row factory).
+
 It may run at any later point, more than once and after another one kept. So besides the arm at the hand-over, every way
 out of a body the driver entered (a return, a throw, an exit) runs the callables its path kept, as arms the path may
-skip, twice (`laterRun()`): what they do to what the path made after the hand-over is possible at its end, never certain.
+skip, a second time where the first run changed the path (`laterRun()`): what they do to what the path made after the
+hand-over is possible at its end, never certain.
 A path keeps them for the bodies the driver enters after it too. What stays exact:
 
 - a callable invoked in place or handed to a parameter known to invoke it runs at the call only;
 - one handed to a body the trace enters runs, or is kept, by what that body does with it;
 - one whose `$this` may be bound to another object does not run;
-- a handler appended to an event (`$object->onChange[] = …`) is not kept: it runs where the event fires, which the class or
-  the domain knows, and an event nothing fires runs no handler.
+- a handler appended to an event (`$object->onChange[] = …`) of an object the trace follows is not kept: it runs where the
+  event fires, which the class or the domain knows, and an event nothing fires runs no handler.
 
 A method of the traced object runs as its own call would (`own`: entered, late-bound, its `never` and the model's
 effects applied); a method of another object runs on what the callable is bound to, followed when it is handed a

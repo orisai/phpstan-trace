@@ -74,6 +74,17 @@ final class PathState
 			: '');
 	}
 
+	/** Whether both hold the same; a domain's state is the same only as one instance. */
+	public function holdsTheSameAs(self $other): bool
+	{
+		return $this->domain === $other->domain
+			&& $this->recording === $other->recording
+			&& $this->vars === $other->vars
+			&& $this->locals === $other->locals
+			&& $this->heap === $other->heap
+			&& $this->links === $other->links;
+	}
+
 	/** The path variables alone, without the domain's partition. */
 	public function varsKey(): string
 	{
@@ -369,7 +380,7 @@ final class PathState
 
 		$joined = new self(
 			$this->vars,
-			$this->domain->joinedWith($other->domain, $reason),
+			$this->domain === $other->domain ? $this->domain : $this->domain->joinedWith($other->domain, $reason),
 			$locals,
 			self::unionLocals($this->heap, $other->heap),
 			$this->recording === null || $other->recording === null
