@@ -6,6 +6,7 @@ if (!is_string($vendorDirectory) || $vendorDirectory === '') {
 }
 
 require __DIR__ . '/../' . $vendorDirectory . '/autoload.php';
+require __DIR__ . '/Unit/mark.php';
 
 // PHP 7.4's recursive mkdir() fails when a parallel worker creates a parent at the same time.
 foreach ([__DIR__ . '/../var', __DIR__ . '/../var/tests'] as $directory) {
