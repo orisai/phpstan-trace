@@ -90,10 +90,6 @@ orisai/phpstan-spaghetti).
   holds, call-time `&` on no place, clone-with's may-write, `compact()`'s read of every variable with literal names)
   and `SelectionDifferentialTest`. Why: they exist only so the old checks reproduce. Where to start: once no consumer
   needs a selection's old answer.
-- **A by-reference argument of a callee the trace does not know.** What: a local handed to a call whose callee is not
-  resolved (a dynamic name, a method of a receiver of unknown class) may hold any object after it. Why: the composer
-  widens a local only for a callee declaring the parameter by reference (`Composer::passedByReference()`), so
-  `$unknown->m($x)` keeps what `$x` held. Where to start: measure the findings it opens before deciding.
 - **The locals of a script are globals, beyond the bodies the composer enters.** What: a call the trace does not
   follow (an unresolved dynamic callable, vendor code) may write a script's locals through `global`/`$GLOBALS`; the
   facts and the selections see no such write, nor one of a function the composer enters; a method handed no traced

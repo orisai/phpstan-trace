@@ -20,4 +20,9 @@ final class ComposerProduct
 		return $next;
 	}
 
+	public function replaces(?object &$handed): void
+	{
+		$handed = null;
+	}
+
 }

@@ -10,6 +10,7 @@ use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
@@ -95,6 +96,66 @@ final class ArgumentPassingTest extends PHPStanTestCase
 			],
 			$files,
 		);
+	}
+
+	/**
+	 * @param list<bool|null> $expected
+	 *
+	 * @dataProvider provideAnonymousClasses
+	 */
+	public function testAnAnonymousClassTakesItsArgumentsAsTheConstructorItRunsDeclares(
+		string $new,
+		array $expected
+	): void
+	{
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		assert($parser instanceof Parser);
+		$node = (new NodeFinder())->findFirstInstanceOf(
+			$parser->parseString('<?php function free() { ' . $new . '; }'),
+			Function_::class,
+		);
+		assert($node instanceof Function_);
+		$call = (new NodeFinder())->findFirstInstanceOf([$node], New_::class);
+		assert($call instanceof New_);
+		$passing = new ArgumentPassing(self::createReflectionProvider());
+		$answers = [];
+		foreach ($expected as $position => $ignored) {
+			$answers[] = $passing->declared(
+				$call,
+				$position,
+				VariableEffects::of($node),
+				null,
+				static fn () => null,
+				static function (): void {
+				},
+			);
+		}
+
+		self::assertSame($expected, $answers);
+	}
+
+	/**
+	 * @return iterable<string, array{string, list<bool|null>}>
+	 */
+	public static function provideAnonymousClasses(): iterable
+	{
+		$cases = '\\' . PassingCases::class;
+
+		yield 'its own, the third argument not passed' => [
+			'new class ($a, $b) { function __construct($x, &$y) {} }',
+			[false, true, null],
+		];
+
+		yield 'a variadic one' => [
+			'new class ($a, $b, $c) { function __construct($x, &...$y) {} }',
+			[false, true, true],
+		];
+
+		yield 'unpacked' => ['new class (...$a) { function __construct($x, &$y) {} }', [true]];
+		yield 'inherited by reference' => ["new class (\$a) extends $cases {}", [true]];
+		yield 'inherited by value' => ['new class ($a) extends \\Exception {}', [false]];
+		yield 'none' => ['new class ($a) {}', [false]];
+		yield 'of a trait' => ['new class ($a) { use Missing; }', [null]];
 	}
 
 	public function testANamedArgumentTakesItsParameterOrTheVariadicOne(): void

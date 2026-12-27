@@ -185,6 +185,30 @@ final class ComposerTest extends PHPStanTestCase
 		);
 	}
 
+	/** A callee the trace does not know leaves the local as it is, one it knows rewrites what it takes by reference. */
+	public function testACalleeTheTraceDoesNotKnowLeavesTheLocalAsItIs(): void
+	{
+		self::assertSame(
+			[
+				'anonymous:new:ComposerProduct' => 'always',
+				'anonymousReference:@unknown,new:ComposerProduct' => 'always',
+				'counted:new:ComposerProduct' => 'always',
+				'dynamic:new:ComposerProduct' => 'always',
+				'dynamicClass:new:ComposerProduct' => 'always',
+				'dynamicMethod:new:ComposerProduct' => 'always',
+				'held:new:ComposerProduct' => 'always',
+				'heldReference:@unknown,new:ComposerProduct' => 'always',
+				'missing:new:ComposerProduct' => 'always',
+				'named:new:ComposerProduct' => 'always',
+				'offset:new:ComposerProduct' => 'always',
+				'other:new:ComposerProduct' => 'always',
+				'productConstructed' => 'always',
+				'receiver:new:ComposerProduct' => 'always',
+			],
+			$this->marks('passedToUnknownCallees'),
+		);
+	}
+
 	public function testAnObjectTheTraceDoesNotKnowSurvivesAJoin(): void
 	{
 		self::assertSame(

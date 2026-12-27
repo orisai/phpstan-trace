@@ -11,20 +11,23 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
 use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
+use PhpParser\Node\Stmt\Class_;
+use PhpParser\Node\Stmt\ClassMethod;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\FunctionReflection;
-use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ReflectionProvider;
 use function array_slice;
 use function count;
+use function is_string;
 use function strtolower;
 
 /**
  * Whether a call may take an argument by reference, by the callee's declaration: a function by its name, a method of
- * the receiver's class, a constructor of the class `new` names.
+ * the receiver's class, a constructor of the class `new` names or writes.
  */
 final class ArgumentPassing
 {
@@ -73,29 +76,21 @@ final class ArgumentPassing
 		callable $read
 	): ?bool
 	{
-		$args = [];
-		foreach ($call->getRawArgs() as $arg) {
-			if ($arg instanceof Arg) {
-				$args[] = $arg;
-			}
-		}
-
-		$arg = $args[$position] ?? null;
-		$variants = $arg === null ? null : $this->calleeVariants($call, $effects, $lexicalClass, $receiverOf, $read);
-		if ($arg === null || $variants === null) {
+		$arg = self::argument($call, $position);
+		$signatures = $arg === null ? null : $this->signatures($call, $effects, $lexicalClass, $receiverOf, $read);
+		if ($arg === null || $signatures === null) {
 			return null;
 		}
 
-		foreach ($variants as $variant) {
-			$parameters = $variant->getParameters();
+		foreach ($signatures as $parameters) {
 			$last = $parameters === [] ? null : $parameters[count($parameters) - 1];
-			$variadic = $last !== null && $last->isVariadic() ? $last : null;
+			$variadic = $last !== null && $last[2] ? $last : null;
 			if ($arg->unpack) {
 				$taken = array_slice($parameters, $position);
 			} elseif ($arg->name !== null) {
 				$taken = [$variadic];
 				foreach ($parameters as $parameter) {
-					if ($parameter->getName() === $arg->name->toString()) {
+					if ($parameter[0] === $arg->name->toString()) {
 						$taken = [$parameter];
 					}
 				}
@@ -104,7 +99,7 @@ final class ArgumentPassing
 			}
 
 			foreach ($taken as $parameter) {
-				if ($parameter !== null && !$parameter->passedByReference()->no()) {
+				if ($parameter !== null && $parameter[1]) {
 					return true;
 				}
 			}
@@ -132,14 +127,7 @@ final class ArgumentPassing
 		callable $read
 	): ?array
 	{
-		$args = [];
-		foreach ($call->getRawArgs() as $arg) {
-			if ($arg instanceof Arg) {
-				$args[] = $arg;
-			}
-		}
-
-		$arg = $args[$position] ?? null;
+		$arg = self::argument($call, $position);
 		$callee = $arg === null || $arg->unpack
 			? null
 			: $this->callee($call, $effects, $lexicalClass, $receiverOf, $read);
@@ -166,12 +154,26 @@ final class ArgumentPassing
 		return $taken === null || $taken->isVariadic() ? null : [$callee, $taken->getName()];
 	}
 
+	private static function argument(CallLike $call, int $position): ?Arg
+	{
+		$args = [];
+		foreach ($call->getRawArgs() as $arg) {
+			if ($arg instanceof Arg) {
+				$args[] = $arg;
+			}
+		}
+
+		return $args[$position] ?? null;
+	}
+
 	/**
+	 * The parameters of each variant of the callee: the name, whether taken by reference, whether variadic.
+	 *
 	 * @param callable(Expr): (ClassReflection|null) $receiverOf
 	 * @param callable(string): void $read
-	 * @return list<ParametersAcceptor>|null null where the callee is not known
+	 * @return list<list<array{string, bool, bool}>>|null null where the callee is not known
 	 */
-	private function calleeVariants(
+	private function signatures(
 		CallLike $call,
 		VariableEffects $effects,
 		?ClassReflection $lexicalClass,
@@ -179,12 +181,57 @@ final class ArgumentPassing
 		callable $read
 	): ?array
 	{
+		if ($call instanceof New_ && $call->class instanceof Class_) {
+			$constructor = $call->class->getMethod('__construct');
+			if ($constructor !== null) {
+				return [self::written($constructor)];
+			}
+
+			if ($call->class->getTraitUses() !== []) {
+				return null;
+			}
+
+			if ($call->class->extends === null) {
+				return [];
+			}
+
+			$call = new New_($call->class->extends, $call->args);
+		}
+
 		$callee = $this->callee($call, $effects, $lexicalClass, $receiverOf, $read);
 		if ($callee === null) {
 			return null;
 		}
 
-		return $callee === false ? [] : $callee->getVariants();
+		$signatures = [];
+		foreach ($callee === false ? [] : $callee->getVariants() as $variant) {
+			$parameters = [];
+			foreach ($variant->getParameters() as $parameter) {
+				$parameters[] = [
+					$parameter->getName(),
+					!$parameter->passedByReference()->no(),
+					$parameter->isVariadic(),
+				];
+			}
+
+			$signatures[] = $parameters;
+		}
+
+		return $signatures;
+	}
+
+	/**
+	 * @return list<array{string, bool, bool}>
+	 */
+	private static function written(ClassMethod $constructor): array
+	{
+		$parameters = [];
+		foreach ($constructor->params as $param) {
+			$name = $param->var instanceof Variable && is_string($param->var->name) ? $param->var->name : '';
+			$parameters[] = [$name, $param->byRef, $param->variadic];
+		}
+
+		return $parameters;
 	}
 
 	/**

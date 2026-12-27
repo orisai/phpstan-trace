@@ -2508,7 +2508,7 @@ final class Composer
 
 	/**
 	 * A local a call whose body is not read takes by reference, by the callee's declaration, may hold any object after
-	 * the call.
+	 * the call; a callee the trace does not know leaves the local as it is.
 	 *
 	 * @param list<PathState> $states
 	 * @return list<PathState>
@@ -2528,21 +2528,29 @@ final class Composer
 			}
 
 			$effects ??= VariableEffects::of($frame->getNode());
-			$declared = $this->arguments->declared(
+			$declared = $this->declaredPassing(
 				$call,
 				$position,
 				$effects,
-				$frame->isFree() ? null : $frame->getLexicalClass(),
+				$frame,
 				fn (Expr $receiver): ?ClassReflection => $this->receiverClassOf($receiver, $frame),
-				function (string $file): void {
-					$this->readFiles[$file] = true;
-				},
 			);
-			if ($declared !== true) {
+			if ($declared === false) {
 				continue;
 			}
 
 			foreach ($states as $index => $state) {
+				$taken = $declared ?? $this->declaredPassing(
+					$call,
+					$position,
+					$effects,
+					$frame,
+					fn (Expr $receiver): ?ClassReflection => $this->receiverClass($receiver, $frame, $state),
+				);
+				if ($taken !== true) {
+					continue;
+				}
+
 				$states[$index] = $state->withLocal(
 					$activation,
 					$value->name,
@@ -2552,6 +2560,30 @@ final class Composer
 		}
 
 		return $states;
+	}
+
+	/**
+	 * @param callable(Expr): (ClassReflection|null) $receiverOf
+	 * @return bool|null null where the callee is not known
+	 */
+	private function declaredPassing(
+		CallLike $call,
+		int $position,
+		VariableEffects $effects,
+		Frame $frame,
+		callable $receiverOf
+	): ?bool
+	{
+		return $this->arguments->declared(
+			$call,
+			$position,
+			$effects,
+			$frame->isFree() ? null : $frame->getLexicalClass(),
+			$receiverOf,
+			function (string $file): void {
+				$this->readFiles[$file] = true;
+			},
+		);
 	}
 
 	/** The class of a receiver, `$this` by the entry class. */

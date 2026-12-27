@@ -372,7 +372,9 @@ set of them stays finite:
 - an object the trace has no identity for, `ValueId::UNKNOWN` — what a local or a return holds where the value may be
   an object and the trace knows none (`Values::stored()`: an untraced call's result, a foreach value of an iterable
   the trace does not read, a property it does not keep, a local a catch binds, a local a call whose body the trace
-  does not enter takes by reference by the callee's declaration (`Dispatch\ArgumentPassing`), a local a statement may
+  does not enter takes by reference by the callee's declaration (`Dispatch\ArgumentPassing`: the constructor written in
+  an anonymous class and a method of an object the path holds included; [a callee the trace does not
+  know](#a-callee-the-trace-does-not-know) leaves the local as it is), a local a statement may
   write without naming it: an include whose files may write it (`IncludeReach::writes()`: a write, a reference, a
   by-reference argument or a write through an offset in a file the resolver names; any local the answer reaches when
   it names no files or a file writes a variable variable, includes or evaluates), `eval()`, `extract()`, `parse_str()`
@@ -575,6 +577,14 @@ time. A stored closure capturing only the renderer is read where it runs (a sign
 report `possibly…` instead of a certain finding: a variable is possibly undefined, a filter possibly unknown, with the
 tip `hands the template to code the trace does not read` or `stores the template where the trace does not follow it`,
 and `hands itself …` or `stores itself …` (`CallableFact::OPEN_RENDERER_*`) when it is the renderer that is handed or stored.
+
+### A callee the trace does not know
+
+What the trace does not see it says it does not see (the opaque call above), and otherwise it behaves as if it were not
+there, as PHPStan does. A callee it does not know — a dynamic name, a receiver of unknown class, a method the class does
+not declare, a function not found — is therefore taken to leave the caller's local as it is: PHP lets such a callee take
+the argument by reference and replace what the local holds, but a trace assuming so doubts everything read from the
+local after an ordinary call. Only a callee known to take the argument by reference widens it.
 
 ## Vendor bodies
 

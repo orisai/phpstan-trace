@@ -333,6 +333,67 @@ abstract class ComposerBase
 		mark('counted', $counted);
 	}
 
+	/**
+	 * @param mixed $service
+	 * @param class-string $class
+	 */
+	public function passedToUnknownCallees($service, string $function, string $method, string $class): void
+	{
+		$receiver = new ComposerProduct();
+		$service->run($receiver);
+		mark('receiver', $receiver);
+		$named = new ComposerProduct();
+		$service->run(value: $named);
+		mark('named', $named);
+		$dynamic = new ComposerProduct();
+		$function($dynamic);
+		mark('dynamic', $dynamic);
+		$dynamicMethod = new ComposerProduct();
+		$this->$method($dynamicMethod);
+		mark('dynamicMethod', $dynamicMethod);
+		$dynamicClass = new ComposerProduct();
+		new $class($dynamicClass);
+		mark('dynamicClass', $dynamicClass);
+		$missing = new ComposerProduct();
+		undeclaredFunction($missing);
+		mark('missing', $missing);
+		$anonymous = new ComposerProduct();
+		new class ($anonymous) {
+
+			public function __construct(ComposerProduct $product)
+			{
+			}
+
+		};
+		mark('anonymous', $anonymous);
+		$anonymousReference = new ComposerProduct();
+		new class ($anonymousReference) {
+
+			public function __construct(?object &$product)
+			{
+				$product = null;
+			}
+
+		};
+		mark('anonymousReference', $anonymousReference);
+		$held = new ComposerProduct();
+		$holder = new ComposerProduct();
+		$holder->next($held);
+		mark('held', $held);
+		$heldReference = new ComposerProduct();
+		$holder->replaces($heldReference);
+		mark('heldReference', $heldReference);
+		$offset = new ComposerProduct();
+		$service->run([$offset]);
+		mark('offset', $offset);
+		$other = new ComposerProduct();
+		$service->run($receiver);
+		mark('other', $other);
+		$counted = new ComposerProduct();
+		is_object($counted);
+		mark('counted', $counted);
+	}
+
 	private function replace(object &$replaced): void
 	{
 		$replaced = new stdClass();
