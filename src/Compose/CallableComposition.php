@@ -1186,6 +1186,7 @@ trait CallableComposition
 
 	/**
 	 * @phpstan-impure as a run between two calls enters bodies
+	 *
 	 * @phpstan-ignore impureMethod.pure (it reads what changes between the calls)
 	 */
 	private function withinLaterEntries(): bool
