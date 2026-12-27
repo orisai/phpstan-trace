@@ -138,12 +138,10 @@ orisai/phpstan-spaghetti).
   calls: phpstan-nette's Latte domain reads `$this->seen($this->template->setFile($f), $this->template->render())` as
   a render without `$f`. Where to start: the cost is a hook call per call per path for a domain implementing the
   interface; it moves when such a domain needs it (phpstan-nette's follow-ups).
-- **Callables invoked later.** What: a callable handed to a call or stored where the trace does not follow it runs
-  "at any later point": before every later observation of the path, or as a deferred arm the domains join where the
-  path ends. Why: it runs there once, as an arm, today; the same deferred arm would run a closure escaping into a
-  property or an array element (today it runs nowhere unless the class calls it) and a component factory where the
-  component is requested. Where to start: `isImmediatelyInvokedCallable()` and `keptCallables()` already tell the two
-  apart.
+- **Callables invoked later, between the hand-over and the end of the path.** What: run the callables a path keeps
+  before every later observation too, not only where the path ends. Why: a statement between the two does not see what
+  such a callable may have done to what the path made after the hand-over. Where to start: `CallableComposition::laterRun()`,
+  run before each later opaque call too; the cost is one more run of every kept callable at each of them.
 - **A project-wide call index.** What: the call sites of the whole project. Why: in a `closed` project an uncalled
   public method still runs as a way in (`Lifecycle::external()`), and no body can name its callers. Askers:
   phpstan-nette's attachment rule (a body judged for every caller passing a detached component), its outside adds,

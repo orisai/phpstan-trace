@@ -334,7 +334,29 @@ hold what it captures by value and the object it is bound to when that is not th
   (`Values::HELD`): such a store lets out only what it captures by reference. A store into a property of the traced
   object runs nothing there: its class runs what it keeps there (its events, its signals), and the Latte domain keeps
   opening a template a closure stored there captures. A callable whose body is not read is reached whole;
+- at the end of the path, when it is kept for later ([below](#callables-invoked-later));
 - as a handler of an event the class appends it to (`$this->onChange[] = $this->m(...)`).
+
+#### Callables invoked later
+
+A callable whose body the trace reads is kept for later (`keptLater()`) where it is
+
+- handed to a call whose body the trace does not enter, unless PHPStan knows the parameter's callable is invoked before
+  the call returns: `@param-immediately-invoked-callable`, and any callable parameter of a function not declared
+  otherwise (`array_map()`). A method's parameter without the annotation, `@param-later-invoked-callable` and a
+  callee that is not known keep it (`laterHanded()`);
+- stored where the trace does not follow it, or in a property, one of the traced object included (`storedCallables()`).
+
+It may run at any later point, more than once and after another one kept. So besides the arm at the hand-over, every way
+out of a body the driver entered (a return, a throw, an exit) runs the callables its path kept, as arms the path may
+skip, twice (`laterRun()`): what they do to what the path made after the hand-over is possible at its end, never certain.
+A path keeps them for the bodies the driver enters after it too. What stays exact:
+
+- a callable invoked in place or handed to a parameter known to invoke it runs at the call only;
+- one handed to a body the trace enters runs, or is kept, by what that body does with it;
+- one whose `$this` may be bound to another object does not run;
+- a handler appended to an event (`$object->onChange[] = …`) is not kept: it runs where the event fires, which the class or
+  the domain knows, and an event nothing fires runs no handler.
 
 A method of the traced object runs as its own call would (`own`: entered, late-bound, its `never` and the model's
 effects applied); a method of another object runs on what the callable is bound to, followed when it is handed a
@@ -1278,8 +1300,8 @@ classes; `Fleet`, 70) the source was asked 242 times and answered one handler; n
   the signal step, as an arm (above), wherever it is appended: not after the statement appending it, not in another
   step (a render). An event handler appended from another class runs where the firing class fires it
   ([below](#handlers-other-classes-append)), at every fire, as a maybe arm.
-  A callable handed to unread code runs there once, as an arm the path may skip, never at a later point: an effect it
-  makes after a later statement of the caller is seen before that statement.
+- A callable kept for later runs at the hand-over and at the end of the path, not in between: a statement between the two
+  does not see what the callable may have done to what the path made after the hand-over.
 - A template object passed as a `string` parameter is not taken as converted to a string there.
 - A response a presenter sends is run only through `sendResponse()`; one handed to the application another way, or
   whose `send()` is not read, opens the template it keeps.

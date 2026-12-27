@@ -148,6 +148,11 @@ final class Composer
 	/** The class a path leaving by a throw throws, when it is known (ThrownClass::key()). */
 	private const THROWN = "\0thrown";
 
+	/** The local of no body holding the callables a path keeps to its end, and the body running them there. */
+	private const LATER = "\0later";
+
+	private const LATER_RUNS = 2;
+
 	/** The magic method a property access runs where the class does not declare the property. */
 	private const MAGIC_ACCESSES = [
 		PropertyAccess::READ => '__get',
@@ -1247,7 +1252,7 @@ final class Composer
 			}
 		}
 
-		return [$handing, $this->passedByReference($call, $frame, $passing)];
+		return [$handing, $this->laterHanded($call, $frame, $this->passedByReference($call, $frame, $passing))];
 	}
 
 	private function holdsReadHandler(CallLike $call, Frame $frame, PathState $state): bool
@@ -2475,7 +2480,7 @@ final class Composer
 		array $states
 	): Flow
 	{
-		$states = $this->passedByReference($call, $frame, $states);
+		$states = $this->laterHanded($call, $frame, $this->passedByReference($call, $frame, $states));
 		if ($handed === []) {
 			return Flow::of($states);
 		}
@@ -3011,7 +3016,18 @@ final class Composer
 			}
 		}
 
-		return $out;
+		if ($this->stack !== []) {
+			return $out;
+		}
+
+		$this->stack[] = self::LATER;
+		$this->vendorStack[] = false;
+		try {
+			return $this->laterRun($out, $frame);
+		} finally {
+			array_pop($this->stack);
+			array_pop($this->vendorStack);
+		}
 	}
 
 	/**

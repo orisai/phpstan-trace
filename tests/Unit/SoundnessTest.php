@@ -21,6 +21,7 @@ use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Handlers;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\HandlerWrites;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\HookedFields;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\Jumps;
+use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\LaterCallables;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\LoopConditions;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PresenceTests;
 use Tests\OriPhpstan\Trace\Unit\Fixtures\Soundness\PropertyHooks;
@@ -838,7 +839,65 @@ final class SoundnessTest extends PHPStanTestCase
 		self::assertSame(['next' => 'static:T (maybe)'], $this->trace($class, 'intoAStatic'));
 		self::assertSame(['next' => 'byReference:T (maybe)'], $this->trace($class, 'byReference'));
 		self::assertSame(['next' => ''], $this->trace($class, 'unreadable'));
-		self::assertSame(['next' => ''], $this->trace($class, 'ownProperty'));
+		self::assertSame(
+			['next' => 'own:T (maybe)'],
+			$this->trace($class, 'ownProperty'),
+			'at the end of the path, not where it is stored',
+		);
+	}
+
+	public function testACallableKeptForLaterRunsAtTheEndOfThePathToo(): void
+	{
+		$class = LaterCallables::class;
+		self::assertSame(
+			['next' => 'later: (maybe), later:T (maybe), opaque:unreadable:register_shutdown_function():'],
+			$this->trace($class, 'handedToAnInternalFunction'),
+		);
+		self::assertSame(
+			['next' => 'later: (maybe), later:T (maybe), opaque:unresolved:?:@unknown'],
+			$this->trace($class, 'handedToAnUnknownMethod'),
+		);
+		self::assertSame(
+			['next' => 'later: (maybe), later:T (maybe), opaque:unresolved:?:@unknown'],
+			$this->trace($class, 'heldInALocal'),
+		);
+		self::assertSame(
+			['next' => 'later: (maybe), later:T (maybe)'],
+			$this->trace($class, 'handedToAMethodThatStoresIt'),
+		);
+		self::assertSame(['next' => 'later: (maybe), later:T (maybe)'], $this->trace($class, 'stored'));
+		self::assertSame(['next' => 'later:T (maybe)'], $this->trace($class, 'storedInAnOwnProperty'));
+		self::assertSame(['next' => 'later:T (maybe)'], $this->trace($class, 'storedInAnElement'));
+		self::assertSame(
+			['throw' => 'later: (maybe), later:T (maybe), opaque:unresolved:?:@unknown'],
+			$this->trace($class, 'handedOnAPathThatThrows'),
+		);
+		self::assertSame(
+			['next' => 'later: (maybe), later:T (maybe), opaque:unresolved:?:@unknown (maybe)'],
+			$this->trace($class, 'handedOnSomePaths'),
+		);
+		self::assertSame(
+			['next' => 'first: (maybe), first:@unknown (maybe), first:@unknown,T (maybe), opaque:unresolved:?:@unknown'],
+			$this->trace($class, 'eachMayRunAfterTheOther'),
+			'the first one may run again after the second one',
+		);
+	}
+
+	public function testACallableNotKeptForLaterDoesNotRunAtTheEndOfThePath(): void
+	{
+		$class = LaterCallables::class;
+		self::assertSame(['next' => ''], $this->trace($class, 'anEventsHandler'));
+		self::assertSame(['next' => 'later: (maybe)'], $this->trace($class, 'handedToAMethodOfAHeldObjectKeepingIt'));
+		self::assertSame(
+			['next' => 'immediately: (maybe), opaque:unreadable:array_map():'],
+			$this->trace($class, 'handedToAFunctionInvokingIt'),
+		);
+		self::assertSame(['next' => 'immediately:'], $this->trace($class, 'handedToAMethodInvokingIt'));
+		self::assertSame(['next' => 'immediately:'], $this->trace($class, 'handedToAMethodOfAHeldObjectInvokingIt'));
+		self::assertSame(
+			['next' => 'opaque:unreadable:Closure::bind():@unknown'],
+			$this->trace($class, 'reboundToAnotherObject'),
+		);
 	}
 
 	public function testTheEffectsOfAStatementRunInPhpsOrder(): void

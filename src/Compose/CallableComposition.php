@@ -44,6 +44,7 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Type\TypeCombinator;
 use function array_key_first;
 use function array_slice;
+use function array_values;
 use function assert;
 use function count;
 use function in_array;
@@ -907,6 +908,16 @@ trait CallableComposition
 			}
 
 			if (
+				$target instanceof PropertyFetch
+				&& !$assignment instanceof AssignOp
+				&& !self::isEventAppend($assignment->var, $target)
+			) {
+				foreach ($states as $index => $state) {
+					$states[$index] = self::keptLater($this->readCallables($assignment->expr, $frame, $state), $state);
+				}
+			}
+
+			if (
 				!$target instanceof Variable
 				&& !$target instanceof List_
 				&& !$target instanceof Array_
@@ -932,11 +943,7 @@ trait CallableComposition
 		foreach ($states as $state) {
 			$ids = [];
 			foreach ($stored as $expr) {
-				foreach ($this->held($expr, $frame, $state) as $id => $_) {
-					if (ValueId::isCallable($id) && $state->field($id, Values::READABLE) !== []) {
-						$ids[$id] = true;
-					}
-				}
+				$ids += $this->readCallables($expr, $frame, $state);
 			}
 
 			if ($ids === []) {
@@ -945,6 +952,7 @@ trait CallableComposition
 				continue;
 			}
 
+			$state = self::keptLater($ids, $state);
 			$flow = $this->runCallableValue(
 				new Variable($hidden),
 				$site,
@@ -956,6 +964,147 @@ trait CallableComposition
 			);
 			foreach ($flow->states(Flow::NEXT) as $ran) {
 				$out[] = $ran->withLocal($frame->activation(), $hidden, []);
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The callables whose body the trace reads the stored value may be or hold.
+	 *
+	 * @return array<string, true>
+	 */
+	private function readCallables(Expr $stored, Frame $frame, PathState $state): array
+	{
+		$ids = [];
+		foreach ($this->held($stored, $frame, $state) as $id => $_) {
+			if (ValueId::isCallable($id) && $state->field($id, Values::READABLE) !== []) {
+				$ids[$id] = true;
+			}
+		}
+
+		return $ids;
+	}
+
+	/** `$object->onChange[] = …`: the handler runs where the event fires. */
+	private static function isEventAppend(Expr $target, PropertyFetch $property): bool
+	{
+		return $target instanceof ArrayDimFetch
+			&& $property->name instanceof Identifier
+			&& preg_match('~^on[A-Z]~', $property->name->toString()) === 1;
+	}
+
+	/**
+	 * @param array<string, true> $ids
+	 */
+	private static function keptLater(array $ids, PathState $state): PathState
+	{
+		return $ids === [] ? $state : $state->withLocal(
+			self::LATER,
+			self::LATER,
+			$state->local(self::LATER, self::LATER) + $ids,
+		);
+	}
+
+	/**
+	 * The callables handed to a call whose body is not entered, but for one PHPStan knows it invokes before it returns:
+	 * the path keeps them to its end (laterRun()).
+	 *
+	 * @param list<PathState> $states
+	 * @return list<PathState>
+	 */
+	private function laterHanded(CallLike $call, Frame $frame, array $states): array
+	{
+		if ($states === [] || $call->isPartialFunctionApplication()) {
+			return $states;
+		}
+
+		foreach (array_values($call->getArgs()) as $position => $arg) {
+			$rebinds = null;
+			foreach ($states as $index => $state) {
+				$ids = [];
+				foreach (Values::of($arg->value, $frame, $state, $this->hooks) as $id => $_) {
+					if (ValueId::isCallable($id) && $state->field($id, Values::READABLE) !== []) {
+						$ids[$id] = true;
+					}
+				}
+
+				if ($ids === []) {
+					continue;
+				}
+
+				$rebinds ??= $this->rebinds($call, $arg, $position, $frame, $state);
+				if (!$rebinds && !$this->invokesBeforeReturning($call, $position, $frame, $state)) {
+					$states[$index] = self::keptLater($ids, $state);
+				}
+			}
+		}
+
+		return $states;
+	}
+
+	/** As PHPStan takes it: a function's callable parameter unless declared otherwise, a method's only when declared so. */
+	private function invokesBeforeReturning(CallLike $call, int $position, Frame $frame, PathState $state): bool
+	{
+		$taking = $this->arguments->parameter(
+			$call,
+			$position,
+			VariableEffects::of($frame->getNode()),
+			$frame->isFree() ? null : $frame->getLexicalClass(),
+			fn (Expr $receiver): ?ClassReflection => $this->receiverClassOf($receiver, $frame)
+				?? $this->receiverClass($receiver, $frame, $state),
+			function (string $file): void {
+				$this->readFiles[$file] = true;
+			},
+		);
+		if ($taking === null) {
+			return false;
+		}
+
+		[$callee, $name] = $taking;
+		foreach ($callee->getVariants()[0]->getParameters() as $parameter) {
+			if ($parameter->getName() === $name) {
+				$invoked = $parameter->isImmediatelyInvokedCallable();
+
+				return $invoked->yes() || ($invoked->maybe() && $callee instanceof FunctionReflection);
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The ways out of a body the driver entered, the callables each path kept run there as arms it may skip: a second
+	 * time too, as each may run again and after another one.
+	 */
+	private function laterRun(Flow $flow, Frame $frame): Flow
+	{
+		$reason = sprintf('in a callback %s hands over or stores, which may run later', $frame->label());
+		$activation = $frame->activation();
+		$callee = new Variable(self::LATER);
+		$site = $this->storeSites[self::LATER] ??= new FuncCall($callee);
+		$out = new Flow();
+		foreach ($flow->buckets() as $bucket) {
+			foreach ($flow->states($bucket) as $state) {
+				$ran = [$state];
+				for ($run = 0; $run < self::LATER_RUNS && $state->local(self::LATER, self::LATER) !== []; $run++) {
+					$running = [];
+					foreach ($ran as $before) {
+						$running[] = $before->withLocal(
+							$activation,
+							self::LATER,
+							$before->local(self::LATER, self::LATER),
+						);
+					}
+
+					$ran = $this->runCallableValue($callee, $site, [], false, $reason, $frame, $running)
+						->states(Flow::NEXT);
+				}
+
+				foreach ($ran as $after) {
+					$out->add($bucket, $after->withLocal($activation, self::LATER, []), $reason);
+				}
 			}
 		}
 
