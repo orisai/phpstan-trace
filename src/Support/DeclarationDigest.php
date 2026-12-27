@@ -80,7 +80,7 @@ final class DeclarationDigest
 			}
 
 			[$id, $text, $line] = $token;
-			if ($id === T_COMMENT && self::hidesCode($text)) {
+			if ($id === T_COMMENT && (self::hidesCode($text) || !CodeDigest::isClosed($text))) {
 				return self::NONE;
 			}
 

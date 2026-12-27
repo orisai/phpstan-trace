@@ -491,12 +491,15 @@ statement and trace):
   resolver names `this` where a target mentions `$this` (or `self::`/`static::`/`parent::` calling an instance method,
   or a closure binding `$this`);
 - the dependencies join the trace's read files (`getReadFiles()`), so every stored answer of every domain records
-  them with their content hashes and is recomputed when one changes, and a reader in another file depends on them
+  them (`Support\FileRecords`) and is recomputed when one changes, and a reader in another file depends on them
   as on any traced body. A dependency PHPStan does not analyse (a `.html` target, a file outside the paths) is not
   seen by PHPStan's result cache: the resolver's `fingerprint()` must cover its content. The registry's digest
   (class and fingerprint of every resolver) salts the stores (`PhpstanConfigSalt`'s `saltDigests`, `FormShapeCache`'s
   code version) and the result cache (`IncludeResolversMetaExtension`); a warm run asks no resolver, it reads
-  persisted answers.
+  persisted answers;
+- an answer rests on the code and the PHPDoc comments of the including file and of its targets, not on a plain comment
+  or a line: an answer compared by the code of a file ([declaration-dependencies.md](declaration-dependencies.md#the-digest-of-the-code))
+  outlives an edit of those.
 
 The exposure is in the core, so every domain follows it: the forms trace (a local form, a `createComponent<Name>()`
 form), the component tree (`$this` exposed in a constructor opens the tree), the Latte domain (`$this` reaches the

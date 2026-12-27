@@ -9,6 +9,10 @@ namespace OriPhpstan\Trace\Includes;
 interface IncludeResolver
 {
 
+	/**
+	 * Must not rest on a plain comment or a line number, of the including file or a target: a kept answer outlives an
+	 * edit of those.
+	 */
 	public function resolve(IncludeSite $site): ?IncludeAnswer;
 
 	/**

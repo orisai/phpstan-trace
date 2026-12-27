@@ -233,6 +233,7 @@ services:
 		arguments:
 			hashes: @orisai.trace.fileHashes
 			packages: @orisai.trace.installedPackages
+			parser: @currentPhpVersionPhpParser
 			constructorsInferred: %inferPrivatePropertyTypeFromConstructor%
 		autowired: false
 

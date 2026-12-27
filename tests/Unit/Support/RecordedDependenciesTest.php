@@ -9,6 +9,7 @@ use OriPhpstan\Trace\Support\RecordedDependencies;
 use OriPhpstan\Trace\Support\RerunValueExtension;
 use PhpParser\Node;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\ParserFactory;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\ResultCache\DirectoryResultCacheValueExtension;
@@ -300,6 +301,7 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 			$container->getByType(DependencyResolver::class),
 			new InstalledPackages(),
 			new ExtensionReads($container->getByType(ValueDependencyCollector::class), $compared),
+			(new ParserFactory())->createForHostVersion(),
 			$constructorsInferred,
 			$replacement,
 		);

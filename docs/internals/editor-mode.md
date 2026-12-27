@@ -30,9 +30,9 @@ Maintainer documentation; the user-facing guide is ../../README.md.
   marker no content hash equals (`identityOf()`), so an answer read from the copy is found by editor runs of the same
   copy only, and one read from the saved file is not found for the copy. Every store validating its answers by file
   hashes takes them from there.
-- **A record of the file or its copy holds no digest of declarations** (`FileRecords`): `__DIR__` gives the copy other
-  values than its file. A record of the saved file is compared with the digest of what the copy declares, so an edited
-  body keeps the walks which only reflected the file, as the saved edit does.
+- **A record of the file or its copy holds no digest** (`FileRecords`): `__DIR__` gives the copy other values than its
+  file. A record of the saved file is compared with the digest of what the copy declares, or of its code, so an edited
+  body keeps the walks which only reflected the file, and a comment the facts that name no line, as the saved edit does.
 - **Facts read from nothing but a file's text** (tokens, declarations) are keyed by the content
   (`FileHashes::ofContent()`), right in either mode.
 - **A store a run converges on or commits is not written from a copy**: its content belongs to the saved files.

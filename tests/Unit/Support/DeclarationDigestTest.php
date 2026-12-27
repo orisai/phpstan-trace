@@ -186,6 +186,7 @@ PHP;
 		yield 'a trait' => ['<?php trait T { public function a() { return 1; } }'];
 		yield 'an alias a body may use' => ['<?php use function func_get_args as all; function a() { return 1; }'];
 		yield 'data after the code' => ["<?php function a() { return 1; }\n__halt_compiler();data"];
+		yield 'a comment that never ends' => ['<?php function a() { return 1; } /* comment'];
 		yield 'a body without an end' => ['<?php function a() { return 1;'];
 	}
 

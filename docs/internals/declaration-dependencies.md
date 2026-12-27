@@ -7,14 +7,20 @@ nothing for a walk that only reflected the file, so such a file is compared by w
 
 ## The record of a file
 
-`Support\FileRecords` gives a file one of two records:
+`Support\FileRecords` gives a file one of three records:
 
 - `ofContent()`: the hash of its content;
+- `ofCode()`: the same hash and the digest of its code, for an answer that read the bodies of the file and names no
+  position in it ([below](#the-digest-of-the-code));
 - `ofDeclarations()`: the same hash and the digest of its declarations. The digest is asked for only where the hash
   differs. A file without a digest gets the record of its content, and so does a file of an installed package: an update
   replaces it, a digest of it would only cost the first run.
 
-`FileRecords::join()` makes one record of two: the content wins, as one of the answers rests on it.
+`FileRecords::join()` makes one record of two: the content wins over the code and the code over the declarations, as
+one of the answers rests on it.
+
+A file whose declarations are the same is parsed before the answer is reused: the edited body may hold a syntax error,
+and PHPStan reflects nothing of such a file.
 
 ## Which read is which
 
@@ -98,3 +104,23 @@ the places calling `Parser::parseFile()` outside the rules, and `ReflectionFunct
 
 PHP 7.4 reads an attribute as a comment that hides the rest of its line, a brace or a `trait` too. A file with one has no
 digest there.
+
+## The digest of the code
+
+`Support\CodeDigest` is of every token but whitespace and plain comments. Two contents of one digest are parsed into the
+same statements in the same order, at other lines and offsets. What else an edit of the layout may tell is in it:
+
+| Fact | In the digest |
+| --- | --- |
+| two parts of the code share a line, which decides an answer looking for the code of a line | whether they do |
+| a plain comment ends a block or a case, where the parser makes a statement (`Nop`) of it | that it does; not at the end of the file, where no statement follows |
+| a PHPDoc comment | the comment as it is written |
+| the line of `__LINE__` and of an anonymous class, a part of its name | the line |
+| an attribute before PHP 8, a comment never closed, the data behind `__halt_compiler()`, a lone `\r` as a line end | the file has no digest |
+
+**The answer must not depend on a position in the file**, which nothing here can check:
+
+- it names no line or offset of it, also not as a number whose file it does not tell;
+- it is in no order made of offsets compared as texts: `9` and `10` change places when the code moves by one.
+
+A dependent that cannot tell this of an answer records the file by content.

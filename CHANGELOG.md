@@ -24,7 +24,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The class hierarchy of the scanned code (`Hierarchy\ClassHierarchy`) and effective finality in closed projects
   (`Hierarchy\Finality`), tracked as per-class value dependencies
 - Support for the dependents' stores: configuration salt and its inputs, recorded dependencies (by what a file
-  declares where nothing read a body of it), file hashes, token facts, open questions, a forked runner and a spawned one where the process cannot fork, both following PHPStan's
+  declares where nothing read a body of it, by its code without its layout where the answer names no line of it), file
+  hashes, token facts, open questions, a forked runner and a spawned one where the process cannot fork, both following
+  PHPStan's
   `parallel.maximumNumberOfProcesses`, `parallel.loadLimit` and `parallel.processTimeout`
 - PHPStan's editor mode (`--tmp-file`, `--instead-of`): the temporary copy is read instead of its file, which keeps
   its name, and no kept answer read from it reaches a run without it (`Support\FileReplacement`)

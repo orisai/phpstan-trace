@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Support;
 
+use PhpParser\Parser;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\Dependency\DependencyResolver;
 use function array_fill_keys;
@@ -32,19 +33,24 @@ final class RecordedDependencies
 
 	private ExtensionReads $extensionReads;
 
+	private Parser $parser;
+
 	private bool $constructorsInferred;
 
 	/**
+	 * @param Parser $parser the one PHPStan reads the analysed files by
 	 * @param bool $constructorsInferred PHPStan's inferPrivatePropertyTypeFromConstructor
 	 */
 	public function __construct(
 		DependencyResolver $resolver,
 		InstalledPackages $packages,
 		ExtensionReads $extensionReads,
+		Parser $parser,
 		bool $constructorsInferred,
 		?FileReplacement $replacement = null
 	)
 	{
+		$this->parser = $parser;
 		$this->replacement = $replacement ?? new FileReplacement();
 		$this->resolver = $resolver;
 		$this->packages = $packages;
@@ -148,7 +154,12 @@ final class RecordedDependencies
 
 	private function freshRecords(): FileRecords
 	{
-		return new FileRecords(new FileHashes($this->replacement), $this->packages, $this->constructorsInferred);
+		return new FileRecords(
+			new FileHashes($this->replacement),
+			$this->packages,
+			$this->parser,
+			$this->constructorsInferred,
+		);
 	}
 
 }
