@@ -6,6 +6,7 @@ use function array_diff_key;
 use function array_keys;
 use function array_pop;
 use function count;
+use function serialize;
 
 /**
  * The questions the stores of one analysis are computing, shared by them: a question asked again while it is open, or
@@ -58,6 +59,8 @@ final class OpenQuestions
 	private int $cuts = 0;
 
 	private int $generation = 0;
+
+	private int $cyclesGrown = 0;
 
 	/** @var array<string, int> */
 	private array $computations = [];
@@ -419,6 +422,22 @@ final class OpenQuestions
 		return $this->generation;
 	}
 
+	/**
+	 * What decides which questions are cut here: the questions and guards open, in their order, and the cycles known. A
+	 * value computed where it was the same, within its generation, is the value computed here.
+	 */
+	public function context(): string
+	{
+		$open = [];
+		foreach ($this->keys as $at => $key) {
+			if ($this->questions[$at] || $this->guards[$at]) {
+				$open[] = [$key, $this->guards[$at]];
+			}
+		}
+
+		return serialize([$this->cyclesGrown, $open]);
+	}
+
 	private function guardCutAt(string $key): ?int
 	{
 		$open = $this->guardOpen[$key] ?? [];
@@ -491,6 +510,8 @@ final class OpenQuestions
 				unset($this->cycles[$cycle]);
 			}
 		}
+
+		$this->cyclesGrown += $grew ? 1 : 0;
 
 		return $grew;
 	}

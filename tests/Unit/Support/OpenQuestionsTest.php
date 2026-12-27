@@ -256,6 +256,34 @@ final class OpenQuestionsTest extends BaseTestCase
 		self::assertTrue($questions->isIdle());
 	}
 
+	public function testTheContextIsTheSameWhereTheSameQuestionsAreCut(): void
+	{
+		$questions = new OpenQuestions();
+		$idle = $questions->context();
+		$questions->enter('a');
+		$within = $questions->context();
+		self::assertNotSame($idle, $within);
+
+		$questions->enter('pass', false);
+		self::assertSame($within, $questions->context(), 'a frame that is no question cuts nothing');
+		$questions->enterGuard('guard');
+		self::assertNotSame($within, $questions->context());
+		$questions->leave();
+		$questions->leave();
+		self::assertSame($within, $questions->context());
+
+		$questions->enter('b');
+		$questions->ask('a');
+		$questions->leave();
+		self::assertNotSame($within, $questions->context(), 'a cycle got known: b is cut here now');
+
+		$known = $questions->context();
+		$questions->enter('b');
+		$questions->ask('a');
+		$questions->leave();
+		self::assertSame($known, $questions->context());
+	}
+
 	public function testTheComputationsAreCountedByKind(): void
 	{
 		$questions = new OpenQuestions();
