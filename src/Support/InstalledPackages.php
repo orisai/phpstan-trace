@@ -3,6 +3,7 @@
 namespace OriPhpstan\Trace\Support;
 
 use Composer\InstalledVersions;
+use function array_key_exists;
 use function phpversion;
 use function realpath;
 use function strlen;
@@ -20,6 +21,9 @@ final class InstalledPackages
 	/** @var array<string, string>|null */
 	private ?array $installPaths = null;
 
+	/** @var array<string, string|null> */
+	private array $ofFile = [];
+
 	public function versionOf(string $package): string
 	{
 		if (strpos($package, 'ext-') === 0) {
@@ -32,6 +36,17 @@ final class InstalledPackages
 	}
 
 	public function packageOf(string $file): ?string
+	{
+		if (!array_key_exists($file, $this->ofFile)) {
+			// Composer's autoloader names files through its own directory: vendor/composer/../foo/bar.
+			$real = realpath($file);
+			$this->ofFile[$file] = $this->find($real === false ? $file : $real);
+		}
+
+		return $this->ofFile[$file];
+	}
+
+	private function find(string $file): ?string
 	{
 		$this->load();
 		foreach ($this->installPaths ?? [] as $path => $package) {

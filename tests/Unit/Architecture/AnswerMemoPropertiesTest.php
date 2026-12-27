@@ -243,7 +243,10 @@ final class AnswerMemoPropertiesTest extends TestCase
 				],
 				self::INPUT_ONLY,
 			),
-			'Support/AbsentSymbols.php' => array_fill_keys(['ofFile', 'ofAncestors'], self::INPUT_ONLY),
+			'Support/AbsentSymbols.php' => array_fill_keys(
+				['ofFile', 'ofDeclarations', 'ofAncestors'],
+				self::INPUT_ONLY,
+			),
 			'Support/ComputedOnce.php' => ['held' => 'the locks of the values being computed'],
 			'Support/FileHashes.php' => ['hashes' => self::INPUT_ONLY, 'contents' => self::INPUT_ONLY],
 			'Support/FileRecords.php' => ['digests' => self::INPUT_ONLY, 'valid' => self::INPUT_ONLY],
@@ -253,6 +256,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 				'rounds' => 'the forked rounds of one build, a debug count',
 			],
 			'Support/DeclarationReads.php' => ['ofFile' => self::INPUT_ONLY],
+			'Support/InstalledPackages.php' => ['ofFile' => self::INPUT_ONLY],
 			'Support/NamedSymbols.php' => array_fill_keys(['uses', 'symbols'], self::PER_BODY),
 			'Support/OpenQuestions.php' => array_fill_keys(
 				[

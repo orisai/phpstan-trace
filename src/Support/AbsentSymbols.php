@@ -12,6 +12,7 @@ use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Reflection\ReflectionProvider;
 use function array_keys;
 use function array_map;
+use function strncmp;
 
 /**
  * The symbols code names that do not exist, absent ancestors of its classes included, as values of PHPStan's result cache:
@@ -28,6 +29,9 @@ final class AbsentSymbols
 
 	/** @var array<string, array<string, array{class-string, string, string}>> */
 	private array $ofFile = [];
+
+	/** @var array<string, array<string, array{class-string, string, string}>> */
+	private array $ofDeclarations = [];
 
 	/** @var array<string, array<string, array{class-string, string, string}>> */
 	private array $ofAncestors = [];
@@ -47,7 +51,23 @@ final class AbsentSymbols
 	{
 		$absent = [];
 		foreach ($files as $file) {
-			$absent += $this->ofFile[$file] ??= $this->absentIn($file);
+			$absent += $this->ofFile[$file] ??= $this->absentIn($file, true);
+		}
+
+		return $absent;
+	}
+
+	/**
+	 * For an answer that read no body of the files.
+	 *
+	 * @param list<string> $files those of an installed package change with it only
+	 * @return array<string, array{class-string, string, string}> as namedIn()
+	 */
+	public function namedInDeclarationsOf(array $files): array
+	{
+		$absent = [];
+		foreach ($files as $file) {
+			$absent += $this->ofDeclarations[$file] ??= $this->absentIn($file, false);
 		}
 
 		return $absent;
@@ -132,14 +152,17 @@ final class AbsentSymbols
 	/**
 	 * @return array<string, array{class-string, string, string}>
 	 */
-	private function absentIn(string $file): array
+	private function absentIn(string $file, bool $withBodies): array
 	{
-		if ($this->packages->packageOf($file) !== null) {
+		// PHPStan's stubs of the symbols PHP has are in its phar.
+		if (strncmp($file, 'phar://', 7) === 0 || $this->packages->packageOf($file) !== null) {
 			return [];
 		}
 
 		try {
-			return $this->among(array_keys(NamedSymbols::in($this->parser->parseFile($file))));
+			$ast = $this->parser->parseFile($file);
+
+			return $this->among(array_keys($withBodies ? NamedSymbols::in($ast) : NamedSymbols::inDeclarations($ast)));
 		} catch (ParserErrorsException $e) {
 			return [];
 		}

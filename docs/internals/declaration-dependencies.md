@@ -80,7 +80,7 @@ walk sees the lookups made for it. What a later one depends on is derived from t
 
 - `Support\AbsentSymbols` gives what a file names (`Support\NamedSymbols`) and does not exist, as the values PHPStan's
   result cache keeps of it, for any store that already compares such values. An answer read from the code of files adds
-  `namedIn()` of them.
+  `namedIn()` of them, one that read no body `namedInDeclarationsOf()`.
 - `Support\DeclarationReads` gives the files a declaration reads a value of (`const A = Foo::B`), which PHPStan names
   the first reader of only.
 - `RecordedDependencies` does both for a kept walk (`Support\SymbolLookups`), the file of a found symbol included where a

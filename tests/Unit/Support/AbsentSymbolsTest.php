@@ -14,6 +14,7 @@ use ReflectionClass;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
 use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function array_keys;
+use function dirname;
 
 final class AbsentSymbolsTest extends PHPStanTestCase
 {
@@ -65,6 +66,26 @@ final class AbsentSymbolsTest extends PHPStanTestCase
 		self::assertNotFalse($file);
 
 		self::assertSame([], $this->absent()->namedIn([$file]));
+		self::assertSame(
+			[],
+			$this->absent()->namedIn([dirname($file, 5) . '/composer/../phpunit/phpunit/src/Framework/TestCase.php']),
+		);
+	}
+
+	public function testTheBodiesAreLeftOutWhereOnlyTheDeclarationsWereRead(): void
+	{
+		$directory = TempDirectory::path('absent-symbols-bodies');
+		FileSystem::write($directory . '/bodies.php', '<?php function f(AbsentTyped $a) { new AbsentUsed(); }');
+
+		self::assertSame(
+			['class AbsentTyped', 'class AbsentUsed'],
+			array_keys($this->absent()->namedIn([$directory . '/bodies.php'])),
+		);
+		self::assertSame(
+			['class AbsentTyped'],
+			array_keys($this->absent()->namedInDeclarationsOf([$directory . '/bodies.php'])),
+		);
+		FileSystem::delete($directory);
 	}
 
 	public function testAFileThatDoesNotParseNamesNothing(): void

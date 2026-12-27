@@ -57,6 +57,9 @@ final class PhpDocNames extends AbstractNodeVisitor
 		. '|[\w-]+\s'
 		. ')\s*([^\s@][^@]*)~';
 
+	/** A type of names alone, `Foo|null`, `?Foo`, `Foo[]`, which needs no parser. */
+	private const Plain = '~^\??[a-zA-Z_\\\\][\w\\\\]*(?:\[\])*(?:\|[a-zA-Z_\\\\][\w\\\\]*(?:\[\])*)*(?=\s+[$A-Z]|\s*$)~D';
+
 	private static ?Lexer $lexer = null;
 
 	private static ?TypeParser $parser = null;
@@ -87,6 +90,15 @@ final class PhpDocNames extends AbstractNodeVisitor
 				'~^@(?:[\w-]*-)?(?:mixin|extends|implements|use|import-type)\s~',
 				$tags[0][$index],
 			) === 1;
+			if (preg_match(self::Plain, $stated, $plain) === 1) {
+				preg_match_all('~[\w\\\\]+~', $plain[0], $names);
+				foreach ($names[0] as $name) {
+					$visitor->name($name);
+				}
+
+				continue;
+			}
+
 			try {
 				$type = self::parser()->parse(new TokenIterator(self::lexer()->tokenize($stated)));
 			} catch (ParserException $e) {
@@ -107,12 +119,18 @@ final class PhpDocNames extends AbstractNodeVisitor
 			$node instanceof IdentifierTypeNode
 			&& $node !== $this->key
 			&& strpos($node->name, '-') === false
-			&& !isset(self::Keywords[strtolower($node->name)])
 		) {
-			$this->names[$node->name] = $this->giving || ($this->names[$node->name] ?? false);
+			$this->name($node->name);
 		}
 
 		return null;
+	}
+
+	private function name(string $name): void
+	{
+		if (!isset(self::Keywords[strtolower($name)])) {
+			$this->names[$name] = $this->giving || ($this->names[$name] ?? false);
+		}
 	}
 
 	private static function lexer(): Lexer
