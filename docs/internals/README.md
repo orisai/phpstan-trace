@@ -8,7 +8,7 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 - [semantics.md](semantics.md): the facts the core owns, their tiers and the control-flow rules, each with its reason
 - [semantics-measurements.md](semantics-measurements.md): the measurements behind the semantics and how to repeat them
 - [declaration-dependencies.md](declaration-dependencies.md): what a kept walk is compared by, a file's content or its
-  declarations, and the facts a body tells its callers
+  declarations, what an answer depends on outside its file, and the facts a body tells its callers
 - [class-hierarchy.md](class-hierarchy.md): the class hierarchy of the scanned code and effective finality
 - [editor-mode.md](editor-mode.md): how the core reads the temporary copy PHPStan's editor mode analyses instead of a file
 - [object-identity.md](object-identity.md): when an object id is safe to key by, and the allowed patterns

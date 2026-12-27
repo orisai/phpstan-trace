@@ -24,7 +24,13 @@ These are not `@api`; on a new PHPStan version check each still exists with the 
   `DependencyResolver::resolveFileDependencies()` and its `ResolvedDependencies` (`getClassReflections()`,
   `getFileDependencies()`, `getUsedTraitFileDependencies()`);
 - in `Support\RecordedDependencies`: `DependencyResolver::resolveFileDependencies()` and its `ResolvedDependencies`
-  (`getFileDependencies()`, `getUsedTraitFileDependencies()`, `getPackageDependencies()`, `getClassReflections()`);
+  (`getFileDependencies()`, `getUsedTraitFileDependencies()`, `getPackageDependencies()`, `getClassReflections()`), and
+  `createFoundSymbolDependencies()`;
+- in `Support\AbsentSymbols`, `Support\NamedSymbols` and `Support\SymbolLookups`: `createKey()` of
+  `ClassResultCacheValueExtension`, `ConstantResultCacheValueExtension` and `FunctionResultCacheValueExtension`, and
+  `getParentClassName()`, `getInterfaceClassNames()` and `getTraitClassNames()` of BetterReflection's `ReflectionClass`;
+- in `Support\AbsentDeclarationsRule`: `ValueDependencyCollector::enterDeclaration()`, `recordMissingSymbol()` and
+  `leaveDeclaration()`;
 - in `Support\ExtensionReads`: `ValueDependencyCollector`, its private properties `collectedDataRuleValues` and
   `classDeclarations` and its private static `$context`, and the value extensions `ClassResultCacheValueExtension`,
   `ConstantResultCacheValueExtension`, `FunctionResultCacheValueExtension` and `FileResultCacheValueExtension`;

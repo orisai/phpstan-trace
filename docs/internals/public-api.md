@@ -72,6 +72,10 @@ Why each is public where it is not obvious; the signatures are the code's, the s
   `Support\ExtensionReads`, `Support\FileRecords` and `Support\InstalledPackages`: what a dependent's salt and kept
   walks depend on ([declaration-dependencies.md](declaration-dependencies.md)); services `orisai.trace.inferenceInputs`,
   `orisai.trace.fileRecords` and `orisai.trace.installedPackages`.
+- `Support\AbsentSymbols`, `Support\NamedSymbols`, `Support\DeclarationReads`: what code names and does not exist and the
+  files its declarations read a value of, dependencies of every answer read from it
+  ([declaration-dependencies.md](declaration-dependencies.md#what-is-outside-the-file)); services
+  `orisai.trace.absentSymbols` and `orisai.trace.declarationReads`.
 - `Support\SpawnedRunner`, `Support\SpawnedJob`: `ForkedRunner`'s sibling where the process cannot fork, subprocesses
   booting the configuration that run a job service of the dependent's (phpstan-nette's `PreAnalysisFactsJob`,
   [architecture.md](architecture.md#spawned-workers)). `SpawnedJobs`, their entry point, `SpawnedContainer`, the main

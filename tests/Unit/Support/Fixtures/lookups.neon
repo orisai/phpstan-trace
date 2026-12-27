@@ -1,0 +1,6 @@
+services:
+	# PHPStan's test container leaves out the provider that records the lookups.
+	reflectionProvider:
+		factory: @reflectionProviderFactory::create
+		autowired:
+			- PHPStan\Reflection\ReflectionProvider

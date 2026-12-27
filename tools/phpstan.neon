@@ -55,6 +55,24 @@ parameters:
 		-
 			identifier: phpstanApi.method
 			path: ../src/Support/RecordedDependencies.php
+		# An absent symbol is told as PHPStan's collector and its result cache name it.
+		-
+			identifiers: [phpstanApi.classConstant, phpstanApi.method]
+			path: ../src/Support/AbsentSymbols.php
+		-
+			identifier: phpstanApi.classConstant
+			path: ../src/Support/SymbolLookups.php
+		-
+			identifier: phpstanApi.method
+			paths:
+				- ../src/Support/AbsentDeclarationsRule.php
+				- ../src/Support/NamedSymbols.php
+		-
+			identifiers: [phpstanApi.classConstant, phpstanApi.constructor, phpstanApi.method]
+			path: ../tests/Unit/Support/AbsentDeclarationsRuleTest.php
+		-
+			identifier: phpstanApi.classConstant
+			path: ../tests/Unit/Support/AbsentSymbolsTest.php
 		-
 			identifiers: [phpstanApi.classConstant, phpstanApi.method]
 			path: ../tests/Unit/Support/RecordedDependenciesTest.php

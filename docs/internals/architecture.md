@@ -113,7 +113,7 @@ default the root package's `autoload-dev` paths.
   the salt.
 - **A kept walk is valid while what it reflected is** (`Support\RecordedDependencies`): the files and packages PHPStan's
   own result cache would track for the walked file, a package by its version and a file by its content or by what it
-  declares ([declaration-dependencies.md](declaration-dependencies.md)).
+  declares, and the symbols it did not find ([declaration-dependencies.md](declaration-dependencies.md#what-is-outside-the-file)).
 
 ## PHPStan internals
 

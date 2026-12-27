@@ -2,12 +2,14 @@
 
 namespace Tests\OriPhpstan\Trace\Unit\Support;
 
+use OriPhpstan\Trace\Support\AbsentSymbols;
 use OriPhpstan\Trace\Support\ExtensionReads;
 use OriPhpstan\Trace\Support\FileReplacement;
 use OriPhpstan\Trace\Support\InstalledPackages;
 use OriPhpstan\Trace\Support\RecordedDependencies;
 use OriPhpstan\Trace\Support\RerunValueExtension;
 use PhpParser\Node;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\ParserFactory;
 use PHPStan\Analyser\DependencyTracker;
@@ -39,6 +41,14 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 
 	/** A function of a file cannot be declared again by the file of another test. */
 	private string $function;
+
+	/**
+	 * @return list<string>
+	 */
+	public static function getAdditionalConfigFiles(): array
+	{
+		return [__DIR__ . '/Fixtures/lookups.neon'];
+	}
 
 	protected function setUp(): void
 	{
@@ -141,9 +151,13 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 		};
 
 		self::assertSame([[$file], [$file]], $declarations(null));
-		self::assertSame([[$file], [$file]], $declarations(static function (DependencyTracker $scope): void {
-			$scope->trackClassDependency(self::class);
-		}));
+		$held = __DIR__ . '/Fixtures/Held.php';
+		self::assertSame(
+			[[$held, $file], [$held, $file]],
+			$declarations(static function (DependencyTracker $scope): void {
+				$scope->trackClassDependency(Fixtures\Held::class);
+			}),
+		);
 		self::assertSame([[$file], []], $declarations(static function (DependencyTracker $scope) use ($file): void {
 			$scope->trackFileDependency($file);
 		}));
@@ -165,6 +179,52 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 			$declarations(null, [], true),
 			'a private property may be inferred from a constructor',
 		);
+	}
+
+	public function testWhatAWalkDidNotFindIsRecordedWhileAbsent(): void
+	{
+		$record = $this->walkOf(
+			$this->directory . '/script.php',
+			'<?php namespace Acme; new Absent(); absent(); echo ABSENT, \strlen(""), strlen("");',
+			null,
+			self::typing(),
+		);
+		self::assertSame([
+			'class Acme\Absent',
+			'constant ABSENT',
+			'constant acme\ABSENT',
+			'function absent',
+			'function acme\absent',
+			'function acme\strlen',
+		], $record['absent']);
+
+		$dependencies = $this->dependencies();
+		self::assertTrue($dependencies->unchanged($record));
+		foreach (['class ' . self::class, 'function strlen', 'constant PHP_EOL'] as $present) {
+			self::assertFalse($dependencies->unchanged(['absent' => [$present]] + $record), $present);
+		}
+	}
+
+	public function testWhatADeclarationNamesIsOfEveryWalkDependingOnIt(): void
+	{
+		$holder = Fixtures\Holder::class;
+		$dependencies = $this->dependencies();
+		$code = "<?php echo \\$holder::Value, \\$holder::Absent, \\$holder::Constant;";
+		$names = 'Tests\OriPhpstan\Trace\Unit\Support\Fixtures\\';
+		foreach (['first', 'second'] as $walk) {
+			$record = $this->walkOf($this->directory . "/$walk.php", $code, $dependencies, self::typing());
+			self::assertSame(
+				[__DIR__ . '/Fixtures/Held.php', __DIR__ . '/Fixtures/Holder.php'],
+				array_keys($record['files']),
+				$walk,
+			);
+			self::assertSame([
+				'class ' . $names . 'AbsentHeld',
+				'class ' . $names . 'AbsentParent',
+				'constant ABSENT_CONSTANT',
+				'constant tests\oriphpstan\trace\unit\support\fixtures\ABSENT_CONSTANT',
+			], $record['absent'], $walk);
+		}
 	}
 
 	public function testAWalkWithinAWalkIsRecordedOnItsOwn(): void
@@ -216,15 +276,33 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 			[
 				'files' => ['/a' => '1', '/b' => '2', '/c' => 'now c', '/d' => 'now', '/e' => 'now'],
 				'packages' => ['acme/a' => '1'],
+				'absent' => ['class A', 'class B'],
 			],
 			RecordedDependencies::union([
-				['files' => ['/b' => '2', '/c' => 'old c', '/d' => 'old d', '/e' => 'now'], 'packages' => []],
+				[
+					'files' => ['/b' => '2', '/c' => 'old c', '/d' => 'old d', '/e' => 'now'],
+					'packages' => [],
+					'absent' => ['class B'],
+				],
 				[
 					'files' => ['/a' => '1', '/b' => '2', '/c' => 'now c', '/d' => 'now', '/e' => 'old e'],
 					'packages' => ['acme/a' => '1'],
+					'absent' => ['class A', 'class B'],
 				],
 			]),
 		);
+	}
+
+	/**
+	 * @return callable(Node, Scope): void
+	 */
+	private static function typing(): callable
+	{
+		return static function (Node $node, Scope $scope): void {
+			if ($node instanceof Expr) {
+				$scope->getType($node);
+			}
+		};
 	}
 
 	private function file(string $code): string
@@ -244,7 +322,7 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 	}
 
 	/**
-	 * @param array{files: array<string, string>, packages: array<string, string>} $recorded
+	 * @param array{files: array<string, string>, packages: array<string, string>, absent: list<string>} $recorded
 	 * @return list<string> the files compared by what they declare
 	 */
 	private static function declared(array $recorded): array
@@ -261,7 +339,7 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 
 	/**
 	 * @param (callable(Node, Scope): void)|null $callback
-	 * @return array{files: array<string, string>, packages: array<string, string>}
+	 * @return array{files: array<string, string>, packages: array<string, string>, absent: list<string>}
 	 */
 	private function walkOf(
 		string $file,
@@ -301,6 +379,7 @@ final class RecordedDependenciesTest extends PHPStanTestCase
 			$container->getByType(DependencyResolver::class),
 			new InstalledPackages(),
 			new ExtensionReads($container->getByType(ValueDependencyCollector::class), $compared),
+			new AbsentSymbols(self::createReflectionProvider(), self::getParser(), new InstalledPackages()),
 			(new ParserFactory())->createForHostVersion(),
 			$constructorsInferred,
 			$replacement,

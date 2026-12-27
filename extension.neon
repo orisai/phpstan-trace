@@ -227,6 +227,31 @@ services:
 			fileHashes: @orisai.trace.fileHashes
 		autowired: false
 
+	# What an answer read from code depends on staying absent (docs/internals/declaration-dependencies.md).
+	orisai.trace.absentSymbols:
+		class: OriPhpstan\Trace\Support\AbsentSymbols
+		arguments:
+			parser: @orisai.trace.sharedRichParser
+			packages: @orisai.trace.installedPackages
+		autowired: false
+
+	# The files whose values the declarations of others read.
+	orisai.trace.declarationReads:
+		class: OriPhpstan\Trace\Support\DeclarationReads
+		arguments:
+			parser: @orisai.trace.sharedRichParser
+			packages: @orisai.trace.installedPackages
+		autowired: false
+
+	# Tells PHPStan's result cache what the declarations of an analysed file name that does not exist.
+	orisai.trace.absentDeclarationsRule:
+		class: OriPhpstan\Trace\Support\AbsentDeclarationsRule
+		arguments:
+			absent: @orisai.trace.absentSymbols
+		tags:
+			- phpstan.rules.rule
+		autowired: false
+
 	# How an answer kept by a dependent remembers a file it depends on (FileRecords).
 	orisai.trace.fileRecords:
 		class: OriPhpstan\Trace\Support\FileRecords

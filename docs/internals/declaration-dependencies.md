@@ -36,7 +36,8 @@ too long is a defect, an answer computed again is not.
 | a trait used by a class of the walked file: PHPStan walks its bodies | content |
 | a file that declares a trait, however it was reached | content (no digest) |
 | a file an extension declared by `trackFileDependency()` | content |
-| an extension declared a class, or PHPStan looked up a class, function or constant by name | declarations; it adds no file PHPStan's dependencies do not name |
+| a class, function or constant PHPStan or an extension looked up by name and found | declarations of its file |
+| one that was not found | its name: the walk holds while it stays absent |
 | an extension declared a value of a `ResultCacheValueExtension` or a directory: it does not tell which files were read | content of every file of the walk |
 | the same, for a value the dependent compares itself (`ExtensionReads`, `$compared`) | declarations |
 | an extension describing a class declared any of the above for the class or an ancestor (`DeclarationDependencyTracker`) | as above, for every walk depending on the class |
@@ -51,6 +52,42 @@ took of its answer.
 
 An extension that reads a body has to declare it, as PHPStan requires for its own result cache. A body read by an
 extension that declares nothing is seen by nobody: PHPStan's result cache keeps the errors of such a file too.
+
+## What is outside the file
+
+**The rule: when something outside a file is added, removed or changed and an answer about the file depends on it, the
+answer is made again.** A lookup that found nothing is a dependency as much as one that found something. The answer
+after an edit equals the answer of a run without any cache, for the edit and for its reverse.
+
+Every kept answer and every finding is checked against each kind:
+
+| Kind | Depends on |
+| --- | --- |
+| absent class, function or constant | its name staying absent, in every namespace PHP looks it up in |
+| absent ancestor (parent, interface, trait) of a class, or a class, constant or type its declaration names | the same, for everything that depends on the declaration, not only for what resolved it first |
+| absent file, template or include target | the path not existing, each path tried before the one found too |
+| found symbol or file | what is read of it ([above](#which-read-is-which)); its removal or its move to another file |
+| file that does not parse | its content: the edit that repairs it |
+| file excluded from the analysis | the configuration: nothing it holds is read |
+| directory listing, pattern, the set of scanned files | the list: a file that joins or leaves it |
+| subclass, override or trait user | the class hierarchy (`Hierarchy\Finality`, [class-hierarchy.md](class-hierarchy.md)) |
+| method, property or constant added to a class or its ancestors | their declarations: it may hide the one found |
+| configuration, installed package, PHP version, PHP extension | the salt, or the package's version |
+
+A new kind of read comes with a test that adds, changes and removes what is read and compares each step with a run
+without caches. The test reads it from two files: **PHPStan resolves a declaration once per process**, so only the first
+walk sees the lookups made for it. What a later one depends on is derived from the names in the declaration:
+
+- `Support\AbsentSymbols` gives what a file names (`Support\NamedSymbols`) and does not exist, as the values PHPStan's
+  result cache keeps of it, for any store that already compares such values. An answer read from the code of files adds
+  `namedIn()` of them.
+- `Support\DeclarationReads` gives the files a declaration reads a value of (`const A = Foo::B`), which PHPStan names
+  the first reader of only.
+- `RecordedDependencies` does both for a kept walk (`Support\SymbolLookups`), the file of a found symbol included where a
+  declaration reads what the symbol declares: `Foo::BAR`, `@mixin Foo`, `@phpstan-import-type … from Foo`.
+- `Support\AbsentDeclarationsRule` tells PHPStan's result cache the same of every analysed file. PHPStan records what a
+  declaration misses only while a file is analysed; a declaration resolved before the analysis would keep the results
+  of the files depending on it.
 
 ## The digest of the declarations
 

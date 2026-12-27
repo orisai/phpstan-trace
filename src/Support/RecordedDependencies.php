@@ -5,7 +5,10 @@ namespace OriPhpstan\Trace\Support;
 use PhpParser\Parser;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\Dependency\DependencyResolver;
+use function array_diff_key;
 use function array_fill_keys;
+use function array_keys;
+use function array_values;
 use function is_array;
 use function is_string;
 use function ksort;
@@ -13,9 +16,10 @@ use const SORT_STRING;
 
 /**
  * What a walk of PHPStan depended on: the files with their records (FileRecords), the installed packages with their
- * versions.
+ * versions, the classes, functions and constants it did not find.
  *
- * @phpstan-type Recorded array{files: array<string, string>, packages: array<string, string>}
+ * @phpstan-type Recorded array{files: array<string, string>, packages: array<string, string>, absent: list<string>}
+ * @phpstan-import-type Values from ExtensionReads
  */
 final class RecordedDependencies
 {
@@ -33,6 +37,10 @@ final class RecordedDependencies
 
 	private ExtensionReads $extensionReads;
 
+	private AbsentSymbols $absentSymbols;
+
+	private SymbolLookups $lookups;
+
 	private Parser $parser;
 
 	private bool $constructorsInferred;
@@ -45,6 +53,7 @@ final class RecordedDependencies
 		DependencyResolver $resolver,
 		InstalledPackages $packages,
 		ExtensionReads $extensionReads,
+		AbsentSymbols $absentSymbols,
 		Parser $parser,
 		bool $constructorsInferred,
 		?FileReplacement $replacement = null
@@ -57,6 +66,8 @@ final class RecordedDependencies
 		$this->extensionReads = $extensionReads;
 		$this->constructorsInferred = $constructorsInferred;
 		$this->records = $this->freshRecords();
+		$this->absentSymbols = $absentSymbols;
+		$this->lookups = new SymbolLookups($absentSymbols, $parser, $this->replacement);
 	}
 
 	/**
@@ -68,6 +79,7 @@ final class RecordedDependencies
 	{
 		$this->analysedFiles = array_fill_keys($files, true);
 		$this->records = $this->freshRecords();
+		$this->lookups->reset();
 	}
 
 	/**
@@ -76,34 +88,87 @@ final class RecordedDependencies
 	 *
 	 * @template T
 	 * @param callable(): array{T, Dependencies|null} $walk
+	 * @param string $file the walked file, never a dependency for what it declares itself
 	 * @return array{T, Recorded}
 	 */
-	public function record(callable $walk): array
+	public function record(callable $walk, string $file = ''): array
 	{
 		[[$result, $dependencies], $values] = $this->extensionReads->during($walk);
-		$resolved = $this->resolver->resolveFileDependencies($dependencies, $this->analysedFiles);
-		$bodies = $this->extensionReads->files($values, $resolved->getClassReflections());
+		// What is looked up to resolve them is of no walk.
+		[$recorded] = $this->extensionReads->during(fn (): array => $this->resolve($dependencies, $values, $file));
+
+		return [$result, $recorded];
+	}
+
+	/**
+	 * @param Values $values
+	 * @return Recorded
+	 */
+	private function resolve(?Dependencies $dependencies, array $values, string $walkedFile): array
+	{
+		$classes = [];
+		$traitFiles = [];
+		$declaringFiles = [];
+		$packages = [];
+		$read = [];
+		$absent = [];
+		$symbols = [];
+		$found = $this->lookups->ofWalk($values);
+		do {
+			$resolved = $this->resolver->resolveFileDependencies($dependencies, $this->analysedFiles);
+			$traitFiles += array_fill_keys($resolved->getUsedTraitFileDependencies(), true);
+			$declaringFiles += array_fill_keys($resolved->getFileDependencies(), true);
+			$packages += array_fill_keys($resolved->getPackageDependencies(), true);
+			$naming = $traitFiles + $declaringFiles;
+			foreach ($resolved->getClassReflections() as $class) {
+				$classes[$class->getName()] = $class;
+				$file = $class->getFileName();
+				if ($file !== null) {
+					$naming[$file] = true;
+				}
+			}
+
+			foreach (array_diff_key($naming, $read) as $file => $_) {
+				$found += $this->lookups->ofDeclarations($file);
+			}
+
+			$read += $naming;
+			$byKind = [];
+			foreach (array_diff_key($found, $symbols) as $symbol => $_) {
+				if ($this->absentSymbols->isPresent($symbol)) {
+					[$kind, $name] = NamedSymbols::split($symbol);
+					$byKind[$kind][] = $name;
+				} else {
+					$absent[$symbol] = true;
+				}
+			}
+
+			$symbols = $found;
+			$dependencies = $this->resolver->createFoundSymbolDependencies($walkedFile, $byKind);
+		} while ($dependencies !== null);
+
+		$bodies = $this->extensionReads->files($values, array_values($classes));
+		$files = [];
 		// The bodies of a trait are walked with the class using it.
-		$files = array_fill_keys([...$resolved->getUsedTraitFileDependencies(), ...($bodies ?? [])], '');
-		foreach ($files as $file => $_) {
+		foreach ($traitFiles + array_fill_keys($bodies ?? [], true) as $file => $_) {
 			$files[$file] = $this->records->ofContent($file);
 		}
 
-		foreach ($resolved->getFileDependencies() as $file) {
+		foreach ($declaringFiles as $file => $_) {
 			$files[$file] ??= $bodies === null
 				? $this->records->ofContent($file)
 				: $this->records->ofDeclarations($file);
 		}
 
-		$packages = [];
-		foreach ($resolved->getPackageDependencies() as $package) {
+		foreach ($packages as $package => $_) {
 			$packages[$package] = $this->packages->versionOf($package);
 		}
 
 		ksort($files, SORT_STRING);
 		ksort($packages, SORT_STRING);
+		ksort($absent, SORT_STRING);
 
-		return [$result, ['files' => $files, 'packages' => $packages]];
+		return ['files' => $files, 'packages' => $packages, 'absent' => array_keys($absent)];
 	}
 
 	/**
@@ -111,7 +176,12 @@ final class RecordedDependencies
 	 */
 	public function unchanged($recorded): bool
 	{
-		if (!is_array($recorded) || !is_array($recorded['files'] ?? null) || !is_array($recorded['packages'] ?? null)) {
+		if (
+			!is_array($recorded)
+			|| !is_array($recorded['files'] ?? null)
+			|| !is_array($recorded['packages'] ?? null)
+			|| !is_array($recorded['absent'] ?? null)
+		) {
 			return false; // @codeCoverageIgnore malformed dependencies in a cache file
 		}
 
@@ -127,6 +197,20 @@ final class RecordedDependencies
 			}
 		}
 
+		return $this->extensionReads->during(fn (): bool => $this->areAbsent($recorded['absent']))[0];
+	}
+
+	/**
+	 * @param array<mixed> $symbols
+	 */
+	private function areAbsent(array $symbols): bool
+	{
+		foreach ($symbols as $symbol) {
+			if (!is_string($symbol) || $this->absentSymbols->isPresent($symbol)) {
+				return false;
+			}
+		}
+
 		return true;
 	}
 
@@ -138,18 +222,21 @@ final class RecordedDependencies
 	{
 		$files = [];
 		$packages = [];
+		$absent = [];
 		foreach ($all as $recorded) {
 			foreach ($recorded['files'] as $file => $record) {
 				$files[$file] = isset($files[$file]) ? FileRecords::join($files[$file], $record) : $record;
 			}
 
 			$packages += $recorded['packages'];
+			$absent += array_fill_keys($recorded['absent'], true);
 		}
 
 		ksort($files, SORT_STRING);
 		ksort($packages, SORT_STRING);
+		ksort($absent, SORT_STRING);
 
-		return ['files' => $files, 'packages' => $packages];
+		return ['files' => $files, 'packages' => $packages, 'absent' => array_keys($absent)];
 	}
 
 	private function freshRecords(): FileRecords
