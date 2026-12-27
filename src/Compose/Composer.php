@@ -153,6 +153,9 @@ final class Composer
 
 	private const LATER_RUNS = 2;
 
+	/** The bodies the callables kept for later enter at the ends of the paths of one trace, apart from its own budget. */
+	private const MAX_LATER_ENTRIES = 512;
+
 	/** The magic method a property access runs where the class does not declare the property. */
 	private const MAGIC_ACCESSES = [
 		PropertyAccess::READ => '__get',
@@ -201,6 +204,8 @@ final class Composer
 	private int $bodiesEntered = 0;
 
 	private int $bodyEntries = 0;
+
+	private int $laterEntries = 0;
 
 	private ?string $spent = null;
 
@@ -3247,10 +3252,16 @@ final class Composer
 		$this->stack[] = $key;
 		$this->vendorStack[] = $vendor;
 		$this->bodiesEntered += count($states);
-		$this->bodyEntries++;
+		$later = $this->stack[0] === self::LATER;
+		if ($later) {
+			$this->laterEntries++;
+		} else {
+			$this->bodyEntries++;
+		}
+
 		$activation = $frame->activation();
 		$this->live[$activation] = ($this->live[$activation] ?? 0) + 1;
-		if ($vendor) {
+		if ($vendor && !$later) {
 			$this->vendorEntries++;
 		}
 
@@ -3281,11 +3292,16 @@ final class Composer
 			$depth += $isVendor ? 1 : 0;
 		}
 
-		return $depth < self::MAX_VENDOR_DEPTH && $this->vendorEntries < self::MAX_VENDOR_ENTRIES;
+		return $depth < self::MAX_VENDOR_DEPTH
+			&& (($this->stack[0] ?? null) === self::LATER || $this->vendorEntries < self::MAX_VENDOR_ENTRIES);
 	}
 
 	private function withinEntries(): bool
 	{
+		if (($this->stack[0] ?? null) === self::LATER) {
+			return $this->withinLaterEntries();
+		}
+
 		if ($this->bodyEntries < self::MAX_BODY_ENTRIES) {
 			return true;
 		}

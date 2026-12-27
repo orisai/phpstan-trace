@@ -3,6 +3,7 @@
 namespace Tests\OriPhpstan\Trace\Unit\Compose;
 
 use OriPhpstan\Trace\Compose\Composer;
+use OriPhpstan\Trace\Compose\Flow;
 use OriPhpstan\Trace\Compose\Frame;
 use OriPhpstan\Trace\Compose\PathObserver;
 use OriPhpstan\Trace\Compose\PathState;
@@ -24,28 +25,41 @@ use function substr;
 final class LaterRunsTest extends PHPStanTestCase
 {
 
-	public function testACallableReachingOnlyWhatItIsHandedIsNotKept(): void
+	public function testACallableHoldingNoObjectOfThePathRunsAtTheHandOverOnly(): void
 	{
-		$atTheHandOver = $this->bodies('onlyWhatItIsHanded');
-
-		self::assertSame(['{closure}()' => 2], $atTheHandOver, 'itself and the one it hands on');
-		self::assertSame(['row()' => 1], $this->bodies('finalMethod'));
-		self::assertSame(['row()' => 1], $this->bodies('firstClassMethod'));
-	}
-
-	public function testACallableThatMayReachMoreIsKept(): void
-	{
-		foreach (['writingACapture', 'ownObject', 'creating', 'callingAFunction', 'variableVariable'] as $method) {
-			self::assertSame(['{closure}()' => 2], $this->bodies($method), $method);
+		foreach (['capturingAScalar', 'capturingAnUnknownObject', 'ownObject'] as $method) {
+			self::assertSame(['{closure}()' => 1], $this->bodies($method), $method);
 		}
 
-		self::assertSame(['overridable()' => 2], $this->bodies('overridableMethod'));
-		self::assertSame(3, $this->bodies('finalMethodUsingTheObject')['usingTheObject()']);
+		self::assertSame(['row()' => 1], $this->bodies('ownMethod'));
+	}
+
+	public function testACallableHoldingAnObjectOfThePathRunsAtItsEndToo(): void
+	{
+		self::assertSame(['{closure}()' => 2], $this->bodies('writingACapture'));
 	}
 
 	public function testItRunsAgainOnlyWhereTheFirstRunChangedThePath(): void
 	{
 		self::assertSame(['{closure}()' => 3], $this->bodies('callingACapture'));
+		self::assertSame(['{closure}()' => 6], $this->bodies('callingACapturedCallable'), 'each runs the captured one');
+	}
+
+	/** Runs of large callables at the ends of the paths take nothing from what the trace itself may still enter. */
+	public function testTheRunsAtTheEndDoNotSpendTheTrace(): void
+	{
+		$composer = $this->composer();
+		$states = [new PathState([], new MarkState([]))];
+		for ($entered = 0; $entered < 2; $entered++) {
+			$states = $composer->invokeNamed('handsOverLargeCallables', $states)->states(Flow::NEXT);
+		}
+
+		$states = $composer->invokeNamed('certain', $states)->states(Flow::NEXT);
+		self::assertCount(1, $states);
+		$domain = $states[0]->getDomain();
+		self::assertInstanceOf(MarkState::class, $domain);
+		self::assertNull($composer->getSpent());
+		self::assertSame('always', $domain->getMarks()['certain:T'] ?? null);
 	}
 
 	/**
@@ -53,20 +67,7 @@ final class LaterRunsTest extends PHPStanTestCase
 	 */
 	private function bodies(string $method): array
 	{
-		$reflectionProvider = self::createReflectionProvider();
-		$root = realpath(__DIR__ . '/../Fixtures');
-		self::assertNotFalse($root);
-
-		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
-		assert($parser instanceof Parser);
-		$composer = new Composer(
-			$reflectionProvider,
-			new MethodSummaries($parser),
-			new CallResolver(),
-			new VendorBoundary(static fn (string $file): bool => strncmp($file, $root, strlen($root)) === 0),
-			new TracedValueHooks(),
-			$reflectionProvider->getClass(LaterRuns::class),
-		);
+		$composer = $this->composer();
 		$observer = new class implements PathObserver {
 
 			/** @var array<string, int> */
@@ -95,6 +96,25 @@ final class LaterRunsTest extends PHPStanTestCase
 		}
 
 		return $bodies;
+	}
+
+	private function composer(): Composer
+	{
+		$reflectionProvider = self::createReflectionProvider();
+		$root = realpath(__DIR__ . '/../Fixtures');
+		self::assertNotFalse($root);
+
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		assert($parser instanceof Parser);
+
+		return new Composer(
+			$reflectionProvider,
+			new MethodSummaries($parser),
+			new CallResolver(),
+			new VendorBoundary(static fn (string $file): bool => strncmp($file, $root, strlen($root)) === 0),
+			new TracedValueHooks(),
+			$reflectionProvider->getClass(LaterRuns::class),
+		);
 	}
 
 }

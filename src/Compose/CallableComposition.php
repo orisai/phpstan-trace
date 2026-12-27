@@ -9,7 +9,6 @@ use OriPhpstan\Trace\Ir\CallableCreation;
 use OriPhpstan\Trace\Ir\CallSite;
 use OriPhpstan\Trace\Ir\Leaf;
 use OriPhpstan\Trace\Ir\Node as IrNode;
-use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
@@ -20,16 +19,13 @@ use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\ConstFetch;
-use PhpParser\Node\Expr\Eval_;
 use PhpParser\Node\Expr\FuncCall;
-use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\List_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\StaticCall;
-use PhpParser\Node\Expr\StaticPropertyFetch;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Identifier;
@@ -40,7 +36,6 @@ use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
-use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\NodeFinder;
 use PHPStan\Reflection\ClassReflection;
@@ -49,14 +44,12 @@ use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParameterReflection;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\TypeCombinator;
-use function array_filter;
 use function array_key_first;
 use function array_slice;
 use function array_values;
 use function assert;
 use function count;
 use function in_array;
-use function is_array;
 use function is_string;
 use function ltrim;
 use function preg_match;
@@ -89,9 +82,6 @@ trait CallableComposition
 
 	/** @var array<string, FuncCall> */
 	private array $storeSites = [];
-
-	/** @var array<string, bool> by the callable's id: whether it reaches anything but what it is handed */
-	private array $reachingOutside = [];
 
 	/** @var array<int, list<Closure|ArrowFunction>> */
 	private array $createdBefore = [];
@@ -926,7 +916,7 @@ trait CallableComposition
 				&& !self::isEventAppend($assignment->var, $target)
 			) {
 				foreach ($states as $index => $state) {
-					$states[$index] = $this->keptLater($this->readCallables($assignment->expr, $frame, $state), $state);
+					$states[$index] = self::keptLater($this->readCallables($assignment->expr, $frame, $state), $state);
 				}
 			}
 
@@ -965,7 +955,7 @@ trait CallableComposition
 				continue;
 			}
 
-			$state = $this->keptLater($ids, $state);
+			$state = self::keptLater($ids, $state);
 			$flow = $this->runCallableValue(
 				new Variable($hidden),
 				$site,
@@ -1009,85 +999,21 @@ trait CallableComposition
 	}
 
 	/**
-	 * Whether a callable run later may reach anything but what it is handed then.
+	 * Whether the callable holds an object the path made, captured or bound, itself or in a callable it captures: another
+	 * one changes only the traced object, which the arm at the hand-over covers.
 	 *
-	 * @param array<string, true> $asked the methods asked about already
-	 */
-	private function reachesOutside(Expr $callable, Frame $creation, PathState $state, array $asked = []): bool
-	{
-		if ($callable instanceof Closure || $callable instanceof ArrowFunction) {
-			return self::captures($callable) !== []
-				|| $this->bodyReachesOutside($callable->getStmts(), $creation, $state, $asked);
-		}
-
-		$target = $this->creationTarget($callable, $creation, $state, null);
-		$method = $target === null ? null : $target->getMethod();
-		if (
-			$method === null
-			|| !(
-				$method->isFinal()
-				|| $method->isPrivate()
-				|| $this->entryClass->isFinalByKeyword()
-			)
-		) {
-			return true;
-		}
-
-		$key = self::methodLabel($method);
-		if (isset($asked[$key])) {
-			return false;
-		}
-
-		$body = $this->summaries->methodNode(
-			(string) $method->getFileName(),
-			(int) $method->getStartLine(),
-			$method->getName(),
-			$method->getDeclaringClass()->getName(),
-		);
-
-		return $body === null
-			|| $this->bodyReachesOutside($body->getStmts() ?? [], $creation, $state, $asked + [$key => true]);
-	}
-
-	/**
-	 * @param array<Node> $nodes
 	 * @param array<string, true> $asked
 	 */
-	private function bodyReachesOutside(array $nodes, Frame $creation, PathState $state, array $asked): bool
+	private function holdsAnObject(string $id, PathState $state, array $asked = []): bool
 	{
-		foreach ($nodes as $node) {
-			if (
-				($node instanceof FuncCall && !$node->isFirstClassCallable())
-				|| $node instanceof StaticCall
-				|| $node instanceof New_
-				|| $node instanceof StaticPropertyFetch
-				|| $node instanceof Global_
-				|| $node instanceof Include_
-				|| $node instanceof Eval_
-				|| ($node instanceof Variable
-					&& ($node->name instanceof Expr || $node->name === 'this' || $node->name === 'GLOBALS'))
-			) {
-				return true;
-			}
-
-			if ($node instanceof Array_ || $node instanceof MethodCall) {
-				$own = $node instanceof Array_ ? (CallableCreation::methodArray($node)[0] ?? null) : $node->var;
-				if (
-					$own instanceof Variable
-					&& $own->name === 'this'
-					&& CallableCreation::creates($node)
-					&& !$this->reachesOutside($node, $creation, $state, $asked)
-				) {
+		$asked[$id] = true;
+		foreach ($state->fields($id) as $name => $held) {
+			foreach ($name === Values::READABLE ? [] : $held as $value => $_) {
+				if ($value === ValueId::ENTRY || $value === ValueId::UNKNOWN || isset($asked[$value])) {
 					continue;
 				}
-			}
 
-			foreach ($node->getSubNodeNames() as $name) {
-				// @phpstan-ignore property.dynamicName
-				$children = $node->$name;
-				$children = is_array($children) ? $children : [$children];
-				$children = array_filter($children, static fn ($child): bool => $child instanceof Node);
-				if ($children !== [] && $this->bodyReachesOutside($children, $creation, $state, $asked)) {
+				if (!ValueId::isCallable($value) || $this->holdsAnObject($value, $state, $asked)) {
 					return true;
 				}
 			}
@@ -1099,16 +1025,8 @@ trait CallableComposition
 	/**
 	 * @param array<string, true> $ids
 	 */
-	private function keptLater(array $ids, PathState $state): PathState
+	private static function keptLater(array $ids, PathState $state): PathState
 	{
-		foreach ($ids as $id => $_) {
-			[$callable, $creation] = $this->callables[$id];
-			$this->reachingOutside[$id] ??= $this->reachesOutside($callable, $creation, $state);
-			if (!$this->reachingOutside[$id]) {
-				unset($ids[$id]);
-			}
-		}
-
 		return $ids === [] ? $state : $state->withLocal(
 			self::LATER,
 			self::LATER,
@@ -1149,7 +1067,7 @@ trait CallableComposition
 
 				$rebinds ??= $this->rebinds($call, $arg, $position, $frame, $state);
 				if (!$rebinds && !$this->invokesBeforeReturning($call, $position, $frame, $state)) {
-					$states[$index] = $this->keptLater($ids, $state);
+					$states[$index] = self::keptLater($ids, $state);
 				}
 			}
 		}
@@ -1188,60 +1106,91 @@ trait CallableComposition
 	}
 
 	/**
-	 * The ways out of a body the driver entered, the callables each path kept run there as arms it may skip: a second
-	 * time where the first run changed the path, as each may run again and after another one.
+	 * The ways out of a body the driver entered, the callables each path kept run there as arms it may skip, a second
+	 * time where the first run changed the path, as each may run again and after another one; the path keeps none after.
 	 */
 	private function laterRun(Flow $flow, Frame $frame): Flow
 	{
-		$keeping = false;
-		foreach ($this->callables === [] ? [] : $flow->buckets() as $bucket) {
-			foreach ($flow->states($bucket) as $state) {
-				$keeping = $keeping || $state->local(self::LATER, self::LATER) !== [];
-			}
-		}
-
-		if (!$keeping) {
-			return $flow;
-		}
-
-		$reason = sprintf('in a callback %s hands over or stores, which may run later', $frame->label());
-		$activation = $frame->activation();
-		$callee = new Variable(self::LATER);
-		$site = $this->storeSites[self::LATER] ??= new FuncCall($callee);
 		$out = new Flow();
+		$reason = null;
 		foreach ($flow->buckets() as $bucket) {
 			foreach ($flow->states($bucket) as $state) {
-				if ($state->local(self::LATER, self::LATER) === []) {
-					$out->add($bucket, $state, $reason);
+				$kept = $state->local(self::LATER, self::LATER);
+				if ($kept === []) {
+					$out->add($bucket, $state, '');
 
 					continue;
 				}
 
+				$reason ??= sprintf('in a callback %s hands over or stores, which may run later', $frame->label());
 				$ran = [$state];
-				for ($run = 0; $run < self::LATER_RUNS; $run++) {
-					$running = [];
-					foreach ($ran as $before) {
-						$running[] = $before->withLocal(
-							$activation,
-							self::LATER,
-							$before->local(self::LATER, self::LATER),
-						);
-					}
-
-					$ran = $this->runCallableValue($callee, $site, [], false, $reason, $frame, $running)
-						->states(Flow::NEXT);
-					if (count($ran) === 1 && count($running) === 1 && $ran[0]->holdsTheSameAs($running[0])) {
-						break;
+				$running = null;
+				for ($run = 0; $run < self::LATER_RUNS && $ran !== $running; $run++) {
+					$running = $ran;
+					$ran = [];
+					foreach ($running as $before) {
+						foreach ($this->laterRound($before, $frame, $reason) as $after) {
+							$ran[] = $after;
+						}
 					}
 				}
 
 				foreach ($ran as $after) {
-					$out->add($bucket, $after->withLocal($activation, self::LATER, []), $reason);
+					$out->add($bucket, $after->withLocal(self::LATER, self::LATER, []), $reason);
 				}
 			}
 		}
 
 		return $out;
+	}
+
+	/**
+	 * One run of each callable the path kept that holds an object the path made. What a callable that exits did is on no
+	 * path after it, and one past the bound on what such runs enter leaves the path as it is.
+	 *
+	 * @return list<PathState> the state itself where the runs changed nothing
+	 */
+	private function laterRound(PathState $state, Frame $frame, string $reason): array
+	{
+		$callee = new Variable(self::LATER);
+		$site = $this->storeSites[self::LATER] ??= new FuncCall($callee);
+		$joined = Flow::of([$state]);
+		foreach ($state->local(self::LATER, self::LATER) as $id => $_) {
+			[$created, $creation] = $this->callables[$id];
+			$target = $this->holdsAnObject($id, $state) ? $this->creationTarget(
+				$created,
+				$creation,
+				$state,
+				$id,
+			) : null;
+			if ($target === null || !$this->withinLaterEntries()) {
+				continue;
+			}
+
+			$flow = $this->runTarget($target, $site, [], $frame, [$state]);
+			if (!$this->withinLaterEntries()) {
+				continue;
+			}
+
+			foreach ($flow->buckets() as $bucket) {
+				if ($bucket !== Flow::EXIT && strpos($bucket, Flow::ABORT_PREFIX) !== 0) {
+					$joined->addAll(Flow::NEXT, self::runningOn($flow->states($bucket)), $reason);
+				}
+			}
+		}
+
+		$ran = $joined->states(Flow::NEXT);
+
+		return count($ran) === 1 && $ran[0]->holdsTheSameAs($state) ? [$state] : $ran;
+	}
+
+	/**
+	 * @phpstan-impure as a run between two calls enters bodies
+	 * @phpstan-ignore impureMethod.pure (it reads what changes between the calls)
+	 */
+	private function withinLaterEntries(): bool
+	{
+		return $this->laterEntries < self::MAX_LATER_ENTRIES;
 	}
 
 	/**

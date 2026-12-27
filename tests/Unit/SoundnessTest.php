@@ -877,7 +877,7 @@ final class SoundnessTest extends PHPStanTestCase
 			$this->trace($class, 'handedOnSomePaths'),
 		);
 		self::assertSame(
-			['next' => 'first: (maybe), first:@unknown (maybe), first:@unknown,T (maybe), opaque:unresolved:?:@unknown'],
+			['next' => 'first: (maybe), first:@unknown,T (maybe), opaque:unresolved:?:@unknown'],
 			$this->trace($class, 'eachMayRunAfterTheOther'),
 			'the first one may run again after the second one',
 		);
@@ -886,6 +886,11 @@ final class SoundnessTest extends PHPStanTestCase
 	public function testACallableNotKeptForLaterDoesNotRunAtTheEndOfThePath(): void
 	{
 		$class = LaterCallables::class;
+		self::assertSame(
+			['next' => 'later: (maybe), opaque:unresolved:?:@unknown'],
+			$this->trace($class, 'oneThatExits'),
+			'no path goes on after it exits',
+		);
 		self::assertSame(['next' => ''], $this->trace($class, 'anEventsHandler'));
 		self::assertSame(['next' => 'later: (maybe)'], $this->trace($class, 'handedToAMethodOfAHeldObjectKeepingIt'));
 		self::assertSame(

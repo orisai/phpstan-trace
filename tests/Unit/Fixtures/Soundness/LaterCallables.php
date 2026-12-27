@@ -126,6 +126,16 @@ final class LaterCallables
 		mark('read', $traced);
 	}
 
+	public function oneThatExits(object $unknown): void
+	{
+		$traced = null;
+		$unknown->later(static function () use (&$traced): void {
+			mark('later', $traced);
+			exit;
+		});
+		$traced = new Traced();
+	}
+
 	public function anEventsHandler(): void
 	{
 		$traced = null;

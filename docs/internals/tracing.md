@@ -347,15 +347,21 @@ A callable whose body the trace reads is kept for later (`keptLater()`) where it
   callee that is not known keep it (`laterHanded()`);
 - stored where the trace does not follow it, or in a property, one of the traced object included (`storedCallables()`).
 
-A callable that reaches nothing but what it is handed then (`reachesOutside()`) is not kept, as it changes nothing the
-path made: a closure without captures, or a method of the traced object no subclass overrides, whose body calls no
-function, static method or constructor and names `$this` only to create such a callable (a row factory).
-
-It may run at any later point, more than once and after another one kept. So besides the arm at the hand-over, every way
-out of a body the driver entered (a return, a throw, an exit) runs the callables its path kept, as arms the path may
+It may run at any later point, more than once and after another one kept. So besides the arm at the hand-over, the ways
+out of the body the driver entered (a return, a throw, an exit) run the callables their path kept, as arms the path may
 skip, a second time where the first run changed the path (`laterRun()`): what they do to what the path made after the
-hand-over is possible at its end, never certain.
-A path keeps them for the bodies the driver enters after it too. What stays exact:
+hand-over is possible at its end, never certain, and what the path did itself stays as it is where they did not run.
+
+- Only a callable holding an object the path made, captured or bound, itself or in a callable it captures
+  (`holdsAnObject()`), runs there. One holding only the traced object (a presenter's handler that redirects), a scalar or
+  an object the trace does not follow runs at the hand-over only.
+- The path keeps none past the body the driver entered: a lifecycle enters many bodies for each action, and running
+  every handler at the end of each costs more than the lifecycle.
+- What a callable that exits did is on no path after it, as the script does not go on.
+- The runs have a bound of their own (`Composer::MAX_LATER_ENTRIES`) and take nothing from the budget of the trace: a
+  spent trace would open what the path itself made certain. A run past the bound is dropped whole.
+
+What stays exact:
 
 - a callable invoked in place or handed to a parameter known to invoke it runs at the call only;
 - one handed to a body the trace enters runs, or is kept, by what that body does with it;
@@ -1307,6 +1313,8 @@ classes; `Fleet`, 70) the source was asked 242 times and answered one handler; n
   ([below](#handlers-other-classes-append)), at every fire, as a maybe arm.
 - A callable kept for later runs at the hand-over and at the end of the path, not in between: a statement between the two
   does not see what the callable may have done to what the path made after the hand-over.
+  One holding only the traced object runs at the hand-over alone, and one kept in a body the driver entered is not run in
+  a body it enters after that.
 - A template object passed as a `string` parameter is not taken as converted to a string there.
 - A response a presenter sends is run only through `sendResponse()`; one handed to the application another way, or
   whose `send()` is not read, opens the template it keeps.
