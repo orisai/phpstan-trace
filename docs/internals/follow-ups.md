@@ -231,10 +231,11 @@ Work in the dependents for which the core's API is ready.
 
   Arrays are values, `$count = $count + 1` reads first, `[$rows[$i]] = [1]` reads `$i`: answered by every package.
   Where to start: each package's variable-effects inventory.
-- **One first-party definition.** What: the core's `ProjectPaths` + `VendorBoundary` (realpaths, excluded paths inside)
-  for every package, phpstan-spaghetti's "not analysed" finding staying its own rule. Why: phpstan-spaghetti's
-  `FileUniverse` (lexical, excluded paths outside) disagrees, and phpstan-nette duplicates `VendorBoundary::ofPaths()`
-  (`FirstPartyPaths`, `ComponentAdds::isFirstParty()`). Open: whether to adopt it.
+- **One first-party definition.** What: every package takes the core's `ProjectPaths` + `VendorBoundary` (realpaths,
+  excluded paths inside), phpstan-spaghetti's "not analysed" finding staying its own rule. Why: a package's own
+  definition may disagree. Still on their own: phpstan-spaghetti's `FileUniverse` (lexical, excluded paths outside) and
+  phpstan-nette's `Latte\Includes\FirstPartyPaths` and `ComponentAdds::isFirstParty()`/`under()`, which repeat
+  `VendorBoundary::ofPaths()`.
 - **A shared per-file pass for the domains' indexes.** What: each index registers the node kinds it recognises in one
   pass and reads the facts for aliases and origins. Why: 10.2 of 24.5 first-run passes are domain indexes walking
   every file ([measured](semantics-measurements.md#syntax-walks-of-a-first-run)).
