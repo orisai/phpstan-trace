@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   with the hooks through which an extension says what matters for its domain (`Compose\TraceHooks`,
   `Compose\ConditionOutcomes`, `Compose\PositionEffects`)
 - Method summaries (`Summary\MethodSummaries`), one shared rich parse per file (`Parse\SharedRichParser`), body models
-  (`Model\BodyModels`; `@orisai-trace-model-overrides` makes a model run for an overriding method too), include
+  (`Model\BodyModels`; `@orisai-trace-model-overrides` makes a model run for an overriding method too, reported where no model reads it or
+  nothing overrides the method, as is an unknown `@orisai-trace-*` tag: `orisai.trace.misplacedTag`,
+  `orisai.trace.unknownTag`), include
   resolvers (`Includes\IncludeResolver`) and the debugging function `OriPhpstan\Trace\Testing\dumpTrace()`, which
   reads a domain's own trace where the domain runs one for it (`Debug\TraceDomain`, tag `orisai.trace.traceDomain`)
 - Facts of a body: variable effects (`Facts\VariableEffects`), control flow (`Facts\ControlFlow`), statement structure

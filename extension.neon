@@ -177,6 +177,15 @@ services:
 			traceInFull: @orisai.trace.configuration::traceModelledBodies()
 		autowired: false
 
+	orisai.trace.modelTagRule:
+		class: OriPhpstan\Trace\Model\ModelTagRule
+		arguments:
+			models: @orisai.trace.bodyModels
+			replacement: @orisai.trace.fileReplacement
+		tags:
+			- phpstan.rules.rule
+		autowired: false
+
 	orisai.trace.bodyModelsMeta:
 		class: OriPhpstan\Trace\Model\BodyModelsMetaExtension
 		arguments:

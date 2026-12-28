@@ -34,7 +34,8 @@ or a behaviour is removed or renamed outright, without an alias or a deprecated 
   (`orisai.nette.*`, `orisai.spaghetti.*`).
 - **A package's PHPDoc tags are prefixed `orisai-<package>-`** like its keys (the core's
   `@orisai-trace-model-overrides`), each with one spelling: PHPStan reports a `@phpstan-*` tag outside its own list as
-  unknown, and a prefix of the package's own collides neither with a future standard tag nor with another package's.
+  unknown, and a prefix of the package's own collides neither with a future standard tag nor with another package's. Every tag is checked where it is written: its
+  name, its place and its operands.
 - **The model words and `dumpTrace()`** live in `OriPhpstan\Trace\Model` and `OriPhpstan\Trace\Testing`.
 - **The core validates its own options** (`TraceConfiguration`), never through a dependent's configuration class.
 - **The first-party code and the project type** are no options of the core: the configured `paths` and PHPStan's
@@ -81,6 +82,8 @@ Why each is public where it is not obvious; the signatures are the code's, the s
   [architecture.md](architecture.md#spawned-workers)). `SpawnedJobs`, their entry point, `SpawnedContainer`, the main
   process's container a subprocess builds again, `BuildProcesses`, the process count both runners share, and
   `WorkerWatch`, how both wait for their workers, are internal.
+- `Support\WrittenTags`, `Support\WrittenTag`: the PHPDoc tags of a package's prefix as written, each opening a line of
+  a doc comment, with the declaration whose docblock it is in, for the rules checking a tag where it is written.
 - `Support\ProcessTimeout`, `Support\WorkerTimedOut`: PHPStan's `parallel.processTimeout` for both runners, autowired
   into a dependent's, and the error of a worker exceeding it
   ([architecture.md](architecture.md#the-parallel-settings-of-phpstan)).

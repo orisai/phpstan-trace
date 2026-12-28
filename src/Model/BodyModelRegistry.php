@@ -6,6 +6,7 @@ use function array_values;
 use function is_file;
 use function ksort;
 use function ltrim;
+use function realpath;
 use function serialize;
 use function sha1;
 use function sha1_file;
@@ -58,6 +59,26 @@ final class BodyModelRegistry
 	public function files(): array
 	{
 		return array_values($this->modelled());
+	}
+
+	/**
+	 * The classes a file holds the models of, also where the models are switched off.
+	 *
+	 * @return list<string>
+	 */
+	public function describedIn(string $file): array
+	{
+		$path = realpath($file);
+		$classes = [];
+		foreach ($this->sources as $source) {
+			foreach ($source->modelFiles() as $class => $modelFile) {
+				if ($path !== false && realpath($modelFile) === $path) {
+					$classes[] = ltrim($class, '\\');
+				}
+			}
+		}
+
+		return $classes;
 	}
 
 	/** What the stores and the result cache depend on: every model's class and file content, and the switch. */

@@ -8,6 +8,7 @@ use OriPhpstan\Trace\Includes\IncludeAnswer;
 use OriPhpstan\Trace\Includes\IncludeResolvers;
 use OriPhpstan\Trace\Includes\IncludeSite;
 use OriPhpstan\Trace\Model\BodyModelRegistry;
+use OriPhpstan\Trace\Model\ModelTag;
 use OriPhpstan\Trace\Parse\RetainingParser;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
@@ -50,7 +51,6 @@ use function realpath;
 use function spl_object_id;
 use function strlen;
 use function strncmp;
-use function strpos;
 use function strtolower;
 use const DIRECTORY_SEPARATOR;
 
@@ -285,10 +285,7 @@ final class MethodSummaries
 				if (
 					$node->name->toLowerString() === strtolower($methodName)
 					&& $node->stmts !== null
-					&& (!$override || strpos(
-						(string) $node->getDocComment(),
-						'@orisai-trace-model-overrides',
-					) !== false)
+					&& (!$override || ModelTag::isWrittenIn((string) $node->getDocComment()))
 				) {
 					return [$file, $node];
 				}

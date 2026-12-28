@@ -42,6 +42,7 @@ final class ExtensionTest extends PHPStanTestCase
 			'orisai.trace.installedVersions',
 			'orisai.trace.livingTrees',
 			'orisai.trace.methodSummaries',
+			'orisai.trace.modelTagRule',
 			'orisai.trace.openQuestions',
 			'orisai.trace.packageType',
 			'orisai.trace.inferenceInputs',
