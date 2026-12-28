@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Trace\Unit\Support;
 use ArrayObject;
 use OriPhpstan\Trace\Support\OpenQuestions;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
+use function sort;
 
 final class OpenQuestionsTest extends BaseTestCase
 {
@@ -254,6 +255,127 @@ final class OpenQuestionsTest extends BaseTestCase
 		self::assertTrue($questions->ask('a'));
 		$questions->leave();
 		self::assertTrue($questions->isIdle());
+	}
+
+	public function testTheContextIsTheSameWhereTheSameQuestionsAreCut(): void
+	{
+		$questions = new OpenQuestions();
+		$idle = $questions->context();
+		$questions->enter('a');
+		$within = $questions->context();
+		self::assertNotSame($idle, $within);
+
+		$questions->enter('pass', false);
+		self::assertSame($within, $questions->context(), 'a frame that is no question cuts nothing');
+		$questions->enterGuard('guard');
+		self::assertNotSame($within, $questions->context());
+		$questions->leave();
+		$questions->leave();
+		self::assertSame($within, $questions->context());
+
+		$questions->enter('b');
+		$questions->ask('a');
+		$questions->leave();
+		self::assertNotSame($within, $questions->context(), 'a cycle got known: b is cut here now');
+
+		$known = $questions->context();
+		$questions->enter('b');
+		$questions->ask('a');
+		$questions->leave();
+		self::assertSame($known, $questions->context());
+	}
+
+	/**
+	 * Every graph of three questions and guards, each asking the others twice: a value taken where the
+	 * context is the one it was computed in is what computing it there gives, with the same cuts, and no cycle grows.
+	 */
+	public function testAValueOfTheSameContextIsTheValueComputedThere(): void
+	{
+		$taken = 0;
+		for ($edges = 0; $edges < 512; $edges++) {
+			for ($guards = 0; $guards < 8; $guards++) {
+				$questions = new OpenQuestions();
+				$kept = [];
+				for ($node = 0; $node < 6; $node++) {
+					self::answer($questions, $node % 3, $edges, $guards, $kept, $taken);
+				}
+			}
+		}
+
+		self::assertGreaterThan(1_000, $taken);
+	}
+
+	/**
+	 * @param array<int, array<string, array{int, array{string, list<string>, list<string>}}>>|null $kept null to take no kept value
+	 */
+	private static function answer(
+		OpenQuestions $questions,
+		int $node,
+		int $edges,
+		int $guards,
+		?array &$kept,
+		int &$taken
+	): string
+	{
+		$guard = ($guards >> $node & 1) === 1;
+		if ($guard ? $questions->guard('q' . $node) : $questions->ask('q' . $node)) {
+			return '!' . $node;
+		}
+
+		if ($guard) {
+			$questions->enterGuard('q' . $node);
+		} else {
+			$questions->enter('q' . $node);
+		}
+
+		$context = $questions->context();
+		[$generation, $value] = $kept[$node][$context] ?? [null, null];
+		if ($value !== null && $generation === $questions->generation()) {
+			$taken++;
+			$none = null;
+			self::assertSame($value, self::pass($questions, $node, $edges, $guards, $none, $taken));
+			self::assertSame($context, $questions->context());
+		} else {
+			$generation = $questions->generation();
+			$value = self::pass($questions, $node, $edges, $guards, $kept, $taken);
+			if ($kept !== null) {
+				$kept[$node][$context] = [$generation, $value];
+			}
+		}
+
+		$questions->leave();
+
+		return $value[0];
+	}
+
+	/**
+	 * @param array<int, array<string, array{int, array{string, list<string>, list<string>}}>>|null $kept
+	 * @return array{string, list<string>, list<string>} the value, the questions cut and why it is provisional
+	 */
+	private static function pass(
+		OpenQuestions $questions,
+		int $node,
+		int $edges,
+		int $guards,
+		?array &$kept,
+		int &$taken
+	): array
+	{
+		$questions->enter('pass' . $node, false);
+		$value = '';
+		for ($read = 0; $read < 6; $read++) {
+			if (($edges >> $node * 3 + $read % 3 & 1) === 1) {
+				$value .= self::answer($questions, $read % 3, $edges, $guards, $kept, $taken);
+			}
+		}
+
+		$questions->leave();
+		$cut = $questions->lastCut();
+		$taint = $questions->lastTaint();
+		sort($cut);
+		sort($taint);
+
+		return [$node . '(' . $value . ')', $cut, $taint];
 	}
 
 	public function testTheComputationsAreCountedByKind(): void

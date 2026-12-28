@@ -805,6 +805,15 @@ A domain answering a question about another body or class (a trace asking for an
   so the second computation cuts the members at their first ask and its value is the answer. A computation runs at
   most twice; a provisional value is kept only within its generation, which ends as the computation leaves the
   outermost frame.
+- `context()` names what decides every cut: the questions and guards open, in their order, and the cycles known. A store
+  may take a provisional value where the context is the one it was computed in, within its generation, whatever its own
+  recorded cuts say now (one of a cycle entered beneath the value is not cut where the value is asked again). It is what
+  computing it there gives: `ask()` and `guard()` read nothing else, a frame that is no question changes no cut, and an
+  answer asked beneath it is either the same for every asker or decided by the same cuts. The context is taken before
+  the computation and the count of grown cycles never returns to an earlier value, so a value during which a cycle grew
+  is not taken by it: it is computed again with the cycle known. So the order of the questions decides what is computed
+  again, not its value (`OpenQuestionsTest` compares every taken value with the computed one over every graph of three
+  questions and guards), and as the context is known to one process only, each process takes only its own values.
 - `Support\QuestionMemo` keeps a value for the process only when it was computed with no question cut beneath it, not
   provisional, and consulting no question cut where it ran; any other only within its generation and where the
   questions it consulted are cut as they were. Taking a value records into the open frame what computing it recorded:
