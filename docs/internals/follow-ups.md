@@ -168,12 +168,6 @@ orisai/phpstan-spaghetti).
     a comparison with null, a domain predicate narrow a field to `present` on the true arm; an early return or throw
     keeps the narrowing, joins meet it;
   - a judge at read sites: `missing` certain, `maybe` possible, with the producer's cause.
-- **`QuestionMemo` takes a provisional value by its context.** What: `Support\QuestionMemo::take()` also takes a value
-  where `OpenQuestions::context()` is the one it was computed in, with an entry per context. Why: it compares only
-  whether the consulted questions are cut as they were, so a value beneath which a cycle was entered is computed again
-  for every asker. Where to start: count the `memo` computations of a large project's first run
-  (`OpenQuestions::computations()`) before and after; phpstan-nette's scope passes take theirs so
-  ([questions](tracing.md#questions-cycles-and-provisional-answers)).
 
 ## Includes
 

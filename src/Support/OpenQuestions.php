@@ -3,10 +3,10 @@
 namespace OriPhpstan\Trace\Support;
 
 use function array_diff_key;
+use function array_fill_keys;
 use function array_keys;
 use function array_pop;
 use function count;
-use function serialize;
 
 /**
  * The questions the stores of one analysis are computing, shared by them: a question asked again while it is open, or
@@ -62,6 +62,26 @@ final class OpenQuestions
 
 	private int $cyclesGrown = 0;
 
+	/** @var array<int, array<string, bool>> every key a frame and those beneath it read, true for a question asked */
+	private array $reached = [];
+
+	/** @var array<int, array<string, true>> every guard a frame and those beneath it read with no question in between */
+	private array $reachedGuards = [];
+
+	/** @var array<int, int> */
+	private array $grownAt = [];
+
+	/** @var array<string, array<string, false>> the keys read by the answers of this generation something was cut beneath */
+	private array $reachedBy = [];
+
+	/** @var array<string, bool>|null */
+	private ?array $lastReached = null;
+
+	/** @var array<string, true> */
+	private array $lastReachedGuards = [];
+
+	private ?int $lastGeneration = null;
+
 	/** @var array<string, int> */
 	private array $computations = [];
 
@@ -86,9 +106,14 @@ final class OpenQuestions
 		$top = count($this->keys) - 1;
 		if ($top >= 0) {
 			$this->consulted[$top][$key] = $at !== null;
+			$this->reached[$top][$key] = true;
 		}
 
 		if ($at === null) {
+			if ($top >= 0 && isset($this->reachedBy[$key])) {
+				$this->reached[$top] += $this->reachedBy[$key];
+			}
+
 			return false;
 		}
 
@@ -97,6 +122,14 @@ final class OpenQuestions
 			$this->cutBeneath[$top][$key] = true;
 		}
 
+		$this->close($key, $at, $top);
+
+		return true;
+	}
+
+	/** The questions open from the position on are one cycle with the question cut beneath them. */
+	private function close(string $key, int $at, int $top): void
+	{
 		$members = [$key => true];
 		for ($i = $at; $i <= $top; $i++) {
 			if ($this->questions[$i]) {
@@ -109,8 +142,6 @@ final class OpenQuestions
 				$this->tainted[$i][self::CYCLE] = true;
 			}
 		}
-
-		return true;
 	}
 
 	/**
@@ -120,11 +151,14 @@ final class OpenQuestions
 	public function guard(string $key): bool
 	{
 		$at = $this->guardCutAt($key);
+		$top = count($this->keys) - 1;
+		if ($top >= 0) {
+			$this->reachedGuards[$top][$key] = true;
+		}
+
 		if ($at === null) {
 			return false;
 		}
-
-		$top = count($this->keys) - 1;
 
 		$this->cuts++;
 		$this->cutBeneath[$top][$key] = true;
@@ -143,10 +177,33 @@ final class OpenQuestions
 		$this->guards[$at] = true;
 	}
 
-	/** Whether the question would be cut here; records nothing. */
+	/** Whether the question would be cut here; records no cut. */
 	public function isCut(string $key): bool
 	{
+		$top = count($this->keys) - 1;
+		if ($top >= 0) {
+			$this->reached[$top][$key] ??= false;
+			$this->reachedGuards[$top][$key] = true;
+		}
+
 		return $this->cutAt($key) !== null || $this->guardCutAt($key) !== null;
+	}
+
+	/**
+	 * Whether each question and guard is cut here as given, for a store asking whether it may give what it keeps: records
+	 * nothing.
+	 *
+	 * @param array<string, bool> $cut
+	 */
+	public function areCutAs(array $cut): bool
+	{
+		foreach ($cut as $key => $isCut) {
+			if (($this->cutAt($key) !== null || $this->guardCutAt($key) !== null) !== $isCut) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	public function enter(string $key, bool $question = true): void
@@ -162,6 +219,9 @@ final class OpenQuestions
 		$this->tainted[$at] = [];
 		$this->consulted[$at] = [];
 		$this->cutBeneath[$at] = [];
+		$this->reached[$at] = [];
+		$this->reachedGuards[$at] = [];
+		$this->grownAt[$at] = $this->cyclesGrown;
 	}
 
 	/**
@@ -177,8 +237,13 @@ final class OpenQuestions
 			return [true, []];
 		}
 
+		$key = $this->keys[$top];
+		$reached = $this->reached[$top];
+		$reachedGuards = $this->reachedGuards[$top];
+		$grew = $this->grownAt[$top] !== $this->cyclesGrown;
 		$tainted = $this->tainted[$top];
-		$own = $this->questions[$top] || $this->guards[$top];
+		$question = $this->questions[$top];
+		$own = $question || $this->guards[$top];
 		if ($this->guards[$top]) {
 			unset($tainted[$this->keys[$top]]);
 		}
@@ -213,11 +278,29 @@ final class OpenQuestions
 			$this->guards[$top],
 			$this->tainted[$top],
 			$this->consulted[$top],
+			$this->reached[$top],
+			$this->reachedGuards[$top],
+			$this->grownAt[$top],
 		);
+		$this->lastReached = $grew ? null : $reached;
+		$this->lastReachedGuards = $reachedGuards;
+		$this->lastGeneration = isset($tainted[self::CYCLE]) ? $this->generation : null;
 		if ($top === 0) {
 			$this->generation++;
-		} elseif ($tainted !== []) {
-			$this->tainted[$top - 1] += $tainted;
+			$this->reachedBy = [];
+		} else {
+			$this->reached[$top - 1] = self::joined($this->reached[$top - 1], $reached);
+			if (!$question) {
+				$this->reachedGuards[$top - 1] += $reachedGuards;
+			}
+
+			if ($tainted !== []) {
+				$this->tainted[$top - 1] += $tainted;
+			}
+
+			if ($question && ($tainted !== [] || $this->lastCut !== [])) {
+				$this->reachedBy[$key] = array_fill_keys(array_keys($reached), false);
+			}
 		}
 
 		return [$tainted === [], $consulted];
@@ -296,9 +379,13 @@ final class OpenQuestions
 			$this->consulted,
 			$this->open,
 			$this->cutBeneath,
+			$this->reached,
+			$this->reachedGuards,
+			$this->grownAt,
 		];
 		$this->keys = $this->questions = $this->guards = $this->guardOpen = [];
 		$this->tainted = $this->consulted = $this->open = $this->cutBeneath = [];
+		$this->reached = $this->reachedGuards = $this->grownAt = [];
 		try {
 			return $compute();
 		} finally {
@@ -311,8 +398,13 @@ final class OpenQuestions
 				$this->consulted,
 				$this->open,
 				$this->cutBeneath,
+				$this->reached,
+				$this->reachedGuards,
+				$this->grownAt,
 			] = $saved;
 			$this->lastCut = $this->lastTaint = $this->lastRaised = [];
+			$this->lastReached = null;
+			$this->reachedBy = [];
 			$this->generation++;
 		}
 	}
@@ -332,6 +424,8 @@ final class OpenQuestions
 
 		foreach ($cut as $key) {
 			$this->cutBeneath[$top][$key] = true;
+			$this->reached[$top][$key] ??= false;
+			$this->reachedGuards[$top][$key] = true;
 		}
 	}
 
@@ -423,19 +517,113 @@ final class OpenQuestions
 	}
 
 	/**
-	 * What decides which questions are cut here: the questions and guards open, in their order, and the cycles known. A
-	 * value computed where it was the same, within its generation, is the value computed here.
+	 * What decided the cuts in the frame left last: the questions and guards asked for in it and the frames beneath, with
+	 * whether each is cut around it, and how many cycles they form. Null where a cycle grew in it.
 	 */
-	public function context(): string
+	public function lastConditions(): ?QuestionConditions
 	{
-		$open = [];
-		foreach ($this->keys as $at => $key) {
-			if ($this->questions[$at] || $this->guards[$at]) {
-				$open[] = [$key, $this->guards[$at]];
+		if ($this->lastReached === null) {
+			return null;
+		}
+
+		$cut = [];
+		foreach ($this->lastReached as $key => $_) {
+			$cut[$key] = $this->cutAt($key) !== null;
+		}
+
+		$guards = [];
+		foreach ($this->lastReachedGuards as $key => $_) {
+			$guards[$key] = $this->guardCutAt($key) !== null;
+		}
+
+		return new QuestionConditions(
+			$cut,
+			$guards,
+			$this->lastReached,
+			$this->cyclesAmong($cut),
+			$this->lastGeneration,
+		);
+	}
+
+	/** Whether a value computed under the conditions is the value computed here. */
+	public function holds(QuestionConditions $conditions): bool
+	{
+		if ($conditions->getGeneration() !== null && $conditions->getGeneration() !== $this->generation) {
+			return false;
+		}
+
+		$cut = $conditions->getCut();
+		foreach ($cut as $key => $isCut) {
+			if (($this->cutAt($key) !== null) !== $isCut) {
+				return false;
 			}
 		}
 
-		return serialize([$this->cyclesGrown, $open]);
+		foreach ($conditions->getGuards() as $key => $isCut) {
+			if (($this->guardCutAt($key) !== null) !== $isCut) {
+				return false;
+			}
+		}
+
+		return $this->cyclesAmong($cut) === $conditions->getCycles();
+	}
+
+	/**
+	 * Records in the open frame what computing the value there would: what it asked for, and the cycle each question cut
+	 * around it closes.
+	 */
+	public function assume(QuestionConditions $conditions): void
+	{
+		$top = count($this->keys) - 1;
+		if ($top < 0) {
+			return;
+		}
+
+		foreach ($conditions->getGuards() as $key => $_) {
+			$this->reachedGuards[$top][$key] = true;
+		}
+
+		foreach ($conditions->getCut() as $key => $isCut) {
+			$asked = $conditions->isAsked($key);
+			$this->reached[$top][$key] = $asked || ($this->reached[$top][$key] ?? false);
+			$at = $isCut && $asked ? $this->cutAt($key) : null;
+			if ($at !== null) {
+				$this->close($key, $at, $top);
+			}
+		}
+	}
+
+	/**
+	 * @param array<string, bool> $reached
+	 * @param array<string, bool> $beneath
+	 * @return array<string, bool>
+	 */
+	private static function joined(array $reached, array $beneath): array
+	{
+		foreach ($beneath as $key => $asked) {
+			if ($asked || !isset($reached[$key])) {
+				$reached[$key] = $asked;
+			}
+		}
+
+		return $reached;
+	}
+
+	/**
+	 * @param array<string, bool> $keys
+	 */
+	private function cyclesAmong(array $keys): int
+	{
+		$cycles = [];
+		foreach ($keys as $key => $_) {
+			if (isset($this->cycleOf[$key])) {
+				$cycles[$this->cycleOf[$key]] = true;
+			} else {
+				$cycles["\0" . $key] = true;
+			}
+		}
+
+		return count($cycles);
 	}
 
 	private function guardCutAt(string $key): ?int

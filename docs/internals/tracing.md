@@ -806,20 +806,30 @@ A domain answering a question about another body or class (a trace asking for an
   so the second computation cuts the members at their first ask and its value is the answer. A computation runs at
   most twice; a provisional value is kept only within its generation, which ends as the computation leaves the
   outermost frame.
-- `context()` names what decides every cut: the questions and guards open, in their order, and the cycles known. A store
-  may take a provisional value where the context is the one it was computed in, within its generation, whatever its own
-  recorded cuts say now (one of a cycle entered beneath the value is not cut where the value is asked again). It is what
-  computing it there gives: `ask()` and `guard()` read nothing else, a frame that is no question changes no cut, and an
-  answer asked beneath it is either the same for every asker or decided by the same cuts. The context is taken before
-  the computation and the count of grown cycles never returns to an earlier value, so a value during which a cycle grew
-  is not taken by it: it is computed again with the cycle known. So the order of the questions decides what is computed
-  again, not its value (`OpenQuestionsTest` compares every taken value with the computed one over every graph of three
-  questions and guards), and as the context is known to one process only, each process takes only its own values.
-- `Support\QuestionMemo` keeps a value for the process only when it was computed with no question cut beneath it, not
-  provisional, and consulting no question cut where it ran; any other only within its generation and where the
-  questions it consulted are cut as they were. Taking a value records into the open frame what computing it recorded:
-  the questions it consulted are asked again (a cut one joins its cycle as a fresh ask would), and a provisional value
-  makes the frame provisional.
+- `lastConditions()` names what decided the cuts of the frame left last (`Support\QuestionConditions`): each question and
+  guard read in it and the frames beneath, whether it is cut around the frame, and how many cycles those questions form.
+  Where they hold (`holds()`), the value is the one computing it there gives. `ask()`, `guard()` and `isCut()` read
+  nothing but the open questions, the open guards and the cycles; the first read has the outcome it had, so what follows
+  it is the same up to the second, and so on to the end: a read is decided by the frames opened within the value, which
+  are the same, by what is open around it, which the conditions compare, and by the cycles among the questions read,
+  which only ever join, so an equal count is an equal partition. What else is open around the value was never asked for.
+  - A value during which a cycle grew has no conditions: it is computed again with the cycle known.
+  - A value provisional for a cycle was given an answer valid in its generation only, and so is it. Any other holds in
+    every generation.
+  - A provisional answer, or one something was cut beneath, passes on what it read, as it is given without asking again.
+  - A guard is cut only with no question asked since it was entered, so one read beneath a question is no condition.
+  - Taking the value (`assume()`) closes the cycles computing it would have closed with what is open now; a question only
+    looked at (`isCut()`) closes none.
+  - A store looks whether it may give a value with `areCutAs()` and `holds()`, which are no read of the open frame.
+
+  So the order of the questions decides what is computed again, not its value. `OpenQuestionsTest` runs every graph of
+  three questions and guards taking every value whose conditions hold and computing every value, and compares the values,
+  the cuts and the reasons they are provisional. Open questions are known to one process only, so each process takes only
+  its own values.
+- `Support\QuestionMemo` keeps a value computed with no question cut beneath it, not provisional, and consulting no
+  question cut where it ran for wherever none of them is cut; any other for wherever its conditions hold. Taking a value
+  records into the open frame what computing it recorded: the questions it consulted are asked again (a cut one joins its
+  cycle as a fresh ask would), and a provisional value makes the frame provisional.
 
 ### Recording a trace
 

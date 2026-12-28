@@ -2,8 +2,8 @@
 
 namespace OriPhpstan\Trace\Support;
 
-use function array_key_exists;
 use function explode;
+use function in_array;
 
 /**
  * The in-process memo of values computed in frames of the open questions, holding no value that depends on which
@@ -14,7 +14,11 @@ final class QuestionMemo
 
 	private OpenQuestions $questions;
 
-	/** @var array<string, array{mixed, int|null, array<string, bool>, list<string>}> */
+	/**
+	 * The value, the questions consulted, why it is provisional and its conditions, null where no question was cut beneath.
+	 *
+	 * @var array<string, list<array{mixed, array<string, bool>, list<string>, QuestionConditions|null}>>
+	 */
 	private array $entries = [];
 
 	public function __construct(OpenQuestions $questions)
@@ -27,55 +31,27 @@ final class QuestionMemo
 	 */
 	public function take(string $key): array
 	{
-		if (!array_key_exists($key, $this->entries)) {
-			return [false, null];
-		}
-
-		[$value, $generation, $consulted, $taint] = $this->entries[$key];
-		if ($generation !== null) {
-			if ($generation !== $this->questions->generation() || !$this->questions->valid($taint)) {
-				unset($this->entries[$key]);
-
-				return [false, null];
+		foreach ($this->entries[$key] ?? [] as [$value, $consulted, $taint, $conditions]) {
+			if ($conditions === null ? !$this->questions->areCutAs($consulted) : !$this->questions->holds(
+				$conditions,
+			)) {
+				continue;
 			}
 
-			foreach ($consulted as $question => $cut) {
-				if ($this->questions->isCut($question) !== $cut) {
-					return [false, null];
-				}
+			if ($conditions !== null) {
+				$this->questions->assume($conditions);
 			}
-		} else {
+
 			foreach ($consulted as $question => $_) {
-				if ($this->questions->isCut($question)) {
-					return [false, null];
-				}
+				$this->questions->ask($question);
 			}
-		}
 
-		foreach ($consulted as $question => $_) {
-			$this->questions->ask($question);
-		}
-
-		if ($taint !== []) {
 			$this->questions->taint($taint);
+
+			return [true, $value];
 		}
 
-		return [true, $value];
-	}
-
-	/**
-	 * @param mixed $value
-	 * @param array<string, bool> $consulted the questions the value depends on, true for each cut where it ran
-	 * @param list<string> $taint
-	 */
-	private function keep(string $key, $value, int $generation, array $consulted, array $taint): void
-	{
-		$cut = false;
-		foreach ($consulted as $isCut) {
-			$cut = $cut || $isCut;
-		}
-
-		$this->entries[$key] = [$value, $taint === [] && !$cut ? null : $generation, $consulted, $taint];
+		return [false, null];
 	}
 
 	/**
@@ -100,7 +76,6 @@ final class QuestionMemo
 			return [$value, false];
 		}
 
-		$generation = $this->questions->generation();
 		$this->questions->enter("\0memo\0" . $key, false);
 		$this->questions->computing('memo ' . explode("\0", $key . "\0\0")[1]);
 		try {
@@ -114,7 +89,12 @@ final class QuestionMemo
 			$consulted[$question] = true;
 		}
 
-		$this->keep($key, $value, $generation, $consulted, $taint);
+		$conditions = $this->questions->lastConditions();
+		if ($taint === [] && !in_array(true, $consulted, true)) {
+			$this->entries[$key][] = [$value, $consulted, [], null];
+		} elseif ($conditions !== null) {
+			$this->entries[$key][] = [$value, $consulted, $taint, $conditions];
+		}
 
 		return [$value, !$settled];
 	}

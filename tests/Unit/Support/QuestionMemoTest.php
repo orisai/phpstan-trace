@@ -78,7 +78,7 @@ final class QuestionMemoTest extends BaseTestCase
 		$memo = new QuestionMemo($questions);
 		$questions->enter('outer');
 		$compute = static function () use ($questions): string {
-			self::findCycle($questions);
+			$questions->taint();
 
 			return 'provisional';
 		};
@@ -87,6 +87,46 @@ final class QuestionMemoTest extends BaseTestCase
 		self::assertSame('provisional', $memo->remember('cycle', static fn (): string => self::other()));
 		self::assertFalse($questions->leave()[0]);
 		self::assertFalse($questions->leave()[0]);
+	}
+
+	public function testAValueDuringWhichACycleGrewIsComputedAgainWithTheCycleKnown(): void
+	{
+		$questions = new OpenQuestions();
+		$memo = new QuestionMemo($questions);
+		$computed = 0;
+		$compute = static function () use ($questions, &$computed): int {
+			self::findCycle($questions);
+
+			return ++$computed;
+		};
+		$questions->enter('outer');
+		self::assertSame(1, $memo->remember('v', $compute));
+		self::assertSame(2, $memo->remember('v', $compute));
+		self::assertSame(2, $memo->remember('v', $compute));
+		$questions->leave();
+	}
+
+	/**
+	 * A value computed with a question cut is kept beside the one computed with it not cut, for every later asker.
+	 */
+	public function testAValueIsKeptForEachWayItsQuestionsAreCut(): void
+	{
+		$questions = new OpenQuestions();
+		$memo = new QuestionMemo($questions);
+		$computed = 0;
+		$compute = static function () use ($questions, &$computed): string {
+			$computed++;
+
+			return $questions->ask('a') ? 'cut' : 'answered';
+		};
+		for ($i = 0; $i < 2; $i++) {
+			$questions->enter('a');
+			self::assertSame('cut', $memo->remember('v', $compute));
+			$questions->leave();
+			self::assertSame('answered', $memo->remember('v', $compute));
+		}
+
+		self::assertSame(2, $computed);
 	}
 
 	/**
