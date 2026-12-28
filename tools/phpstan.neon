@@ -74,12 +74,29 @@ parameters:
 			identifier: phpstanApi.classConstant
 			path: ../tests/Unit/Support/AbsentSymbolsTest.php
 		-
+			identifiers: [phpstanApi.classConstant, phpstanApi.constructor, phpstanApi.method]
+			path: ../tests/Unit/Support/UnrecordedFindsTest.php
+		# What a file names is kept in PHPStan's cache.
+		-
+			identifier: phpstanApi.method
+			paths:
+				- ../src/Support/ClassAncestors.php
+				- ../src/Support/FileNames.php
+		# A cache of the test's own.
+		-
+			identifier: phpstanApi.constructor
+			paths:
+				- ../tests/Unit/Support/ClassAncestorsTest.php
+				- ../tests/Unit/Support/FileNamesTest.php
+		-
 			identifiers: [phpstanApi.classConstant, phpstanApi.method]
 			path: ../tests/Unit/Support/RecordedDependenciesTest.php
 		# What extensions read is in the values they declare to PHPStan's collector.
 		-
 			identifier: phpstanApi.classConstant
-			path: ../src/Support/ExtensionReads.php
+			paths:
+				- ../src/Support/ExtensionReads.php
+				- ../src/Support/UnrecordedFinds.php
 		# The digest of the declarations is held to what PHPStan's result cache compares of a file.
 		-
 			identifiers: [phpstanApi.classConstant, phpstanApi.method]

@@ -2,13 +2,13 @@
 
 namespace OriPhpstan\Trace\Support;
 
+use PhpParser\Node;
 use PhpParser\Node\Name\FullyQualified;
 use PHPStan\Analyser\ResultCache\ClassResultCacheValueExtension;
 use PHPStan\Analyser\ResultCache\ConstantResultCacheValueExtension;
 use PHPStan\Analyser\ResultCache\FunctionResultCacheValueExtension;
 use PHPStan\Analyser\ValueDependencyCollector;
 use PHPStan\Parser\Parser;
-use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Reflection\ReflectionProvider;
 use function array_keys;
 use function array_map;
@@ -23,9 +23,16 @@ final class AbsentSymbols
 
 	private ReflectionProvider $reflectionProvider;
 
-	private Parser $parser;
-
 	private InstalledPackages $packages;
+
+	private ?UnrecordedFinds $finds;
+
+	private FileNames $names;
+
+	private ?ClassAncestors $ancestors;
+
+	/** @var array<string, true> */
+	private array $present = [];
 
 	/** @var array<string, array<string, array{class-string, string, string}>> */
 	private array $ofFile = [];
@@ -36,11 +43,20 @@ final class AbsentSymbols
 	/** @var array<string, array<string, array{class-string, string, string}>> */
 	private array $ofAncestors = [];
 
-	public function __construct(ReflectionProvider $reflectionProvider, Parser $parser, InstalledPackages $packages)
+	public function __construct(
+		ReflectionProvider $reflectionProvider,
+		Parser $parser,
+		InstalledPackages $packages,
+		?UnrecordedFinds $finds = null,
+		?FileNames $names = null,
+		?ClassAncestors $ancestors = null
+	)
 	{
+		$this->names = $names ?? new FileNames($parser, new FileHashes());
+		$this->ancestors = $ancestors;
+		$this->finds = $finds;
 		$this->packages = $packages;
 		$this->reflectionProvider = $reflectionProvider;
-		$this->parser = $parser;
 	}
 
 	/**
@@ -79,13 +95,26 @@ final class AbsentSymbols
 	 */
 	public function among(array $symbols): array
 	{
+		return $this->finds === null
+			? $this->absentOf($symbols)
+			: $this->finds->during(fn (): array => $this->absentOf($symbols));
+	}
+
+	/**
+	 * @param list<string> $symbols
+	 * @return array<string, array{class-string, string, string}>
+	 */
+	private function absentOf(array $symbols): array
+	{
 		$absent = [];
 		foreach ($symbols as $symbol) {
-			if (!$this->isPresent($symbol)) {
+			if (!isset($this->present[$symbol]) && !$this->isPresent($symbol)) {
 				$absent[$symbol] = self::dependencyOn($symbol);
 
 				continue;
 			}
+
+			$this->present[$symbol] = true;
 
 			[$kind, $name] = NamedSymbols::split($symbol);
 			if ($kind === NamedSymbols::Class_) {
@@ -101,6 +130,23 @@ final class AbsentSymbols
 	 */
 	private function absentAncestorsOf(string $className): array
 	{
+		$ancestors = $this->ancestors === null ? null : $this->ancestors->ancestorsOf($className);
+		$ancestors ??= $this->reflectedAncestorsOf($className);
+
+		// Guards against a class extending itself through others.
+		$this->ofAncestors[$className] = [];
+
+		return $this->absentOf(array_map(
+			static fn (string $name): string => NamedSymbols::Class_ . ' ' . $name,
+			$ancestors,
+		));
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function reflectedAncestorsOf(string $className): array
+	{
 		$native = $this->reflectionProvider->getClass($className)->getNativeReflection()->getBetterReflection();
 		$ancestors = [...$native->getInterfaceClassNames(), ...$native->getTraitClassNames()];
 		$parent = $native->getParentClassName();
@@ -108,13 +154,18 @@ final class AbsentSymbols
 			$ancestors[] = $parent;
 		}
 
-		// Guards against a class extending itself through others.
-		$this->ofAncestors[$className] = [];
+		return $ancestors;
+	}
 
-		return $this->among(array_map(
-			static fn (string $name): string => NamedSymbols::Class_ . ' ' . $name,
-			$ancestors,
-		));
+	/**
+	 * @param array<Node>|null $ast that of the file where the caller has it
+	 * @return array<string, bool> as NamedSymbols::inDeclarations()
+	 *
+	 * @internal
+	 */
+	public function namesInDeclarationsOf(string $file, ?array $ast = null): array
+	{
+		return $this->names->inDeclarationsOf($file, $ast);
 	}
 
 	public function isPresent(string $symbol): bool
@@ -125,7 +176,8 @@ final class AbsentSymbols
 		}
 
 		if ($kind === NamedSymbols::Class_) {
-			return $this->reflectionProvider->hasClass($name);
+			return ($this->ancestors !== null && $this->ancestors->ancestorsOf($name) !== null)
+				|| $this->reflectionProvider->hasClass($name);
 		}
 
 		return $kind === NamedSymbols::Function_
@@ -159,13 +211,7 @@ final class AbsentSymbols
 			return [];
 		}
 
-		try {
-			$ast = $this->parser->parseFile($file);
-
-			return $this->among(array_keys($withBodies ? NamedSymbols::in($ast) : NamedSymbols::inDeclarations($ast)));
-		} catch (ParserErrorsException $e) {
-			return [];
-		}
+		return $this->among(array_keys($withBodies ? $this->names->in($file) : $this->names->inDeclarationsOf($file)));
 	}
 
 }

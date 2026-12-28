@@ -2,14 +2,9 @@
 
 namespace OriPhpstan\Trace\Support;
 
-use PhpParser\Error;
-use PhpParser\NodeTraverser;
-use PhpParser\NodeVisitor\NameResolver;
-use PhpParser\Parser;
 use PHPStan\Analyser\ResultCache\ClassResultCacheValueExtension;
 use PHPStan\Analyser\ResultCache\ConstantResultCacheValueExtension;
 use PHPStan\Analyser\ResultCache\FunctionResultCacheValueExtension;
-use function file_get_contents;
 use function strncmp;
 
 /**
@@ -31,18 +26,15 @@ final class SymbolLookups
 
 	private AbsentSymbols $absent;
 
-	private Parser $parser;
-
-	private FileReplacement $replacement;
-
 	/** @var array<string, array<string, true>> */
 	private array $declared = [];
 
-	public function __construct(AbsentSymbols $absent, Parser $parser, ?FileReplacement $replacement = null)
+	/** @var array<string, bool> */
+	private array $present = [];
+
+	public function __construct(AbsentSymbols $absent)
 	{
 		$this->absent = $absent;
-		$this->parser = $parser;
-		$this->replacement = $replacement ?? new FileReplacement();
 	}
 
 	/**
@@ -51,6 +43,12 @@ final class SymbolLookups
 	public function reset(): void
 	{
 		$this->declared = [];
+		$this->present = [];
+	}
+
+	public function isPresent(string $symbol): bool
+	{
+		return $this->present[$symbol] ??= $this->absent->isPresent($symbol);
 	}
 
 	/**
@@ -90,16 +88,9 @@ final class SymbolLookups
 			return [];
 		}
 
-		try {
-			$ast = $this->parser->parse((string) @file_get_contents($this->replacement->toAnalysed($file)));
-		} catch (Error $e) {
-			return [];
-		}
-
 		$symbols = [];
-		$named = NamedSymbols::inDeclarations((new NodeTraverser(new NameResolver()))->traverse($ast ?? []));
-		foreach ($named as $symbol => $isRead) {
-			if ($isRead || !$this->absent->isPresent($symbol)) {
+		foreach ($this->absent->namesInDeclarationsOf($file) as $symbol => $isRead) {
+			if ($isRead || !$this->isPresent($symbol)) {
 				$symbols[$symbol] = true;
 			}
 		}

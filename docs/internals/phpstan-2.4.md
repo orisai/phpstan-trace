@@ -34,6 +34,9 @@ These are not `@api`; on a new PHPStan version check each still exists with the 
 - in `Support\ExtensionReads`: `ValueDependencyCollector`, its private properties `collectedDataRuleValues` and
   `classDeclarations` and its private static `$context`, and the value extensions `ClassResultCacheValueExtension`,
   `ConstantResultCacheValueExtension`, `FunctionResultCacheValueExtension` and `FileResultCacheValueExtension`;
+- in `Support\UnrecordedFinds`: `ValueDependencyCollector`, its private properties `analysisFoundSymbols` and
+  `collectedDataRuleValues`, where the value of a symbol found is null until asked for, and its private static `$context`;
+- `Cache` (`Support\FileNames`, `Support\ClassAncestors`);
 - `ExportedNodeFetcher` (`DeclarationDigestTest` only);
 - `NeonAdapter` (`Support\InferenceInputs`);
 - `BootstrapFilesRunner::mergeNewAutoloadFunctions()`;

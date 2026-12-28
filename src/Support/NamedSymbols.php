@@ -13,7 +13,6 @@ use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\GroupUse;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Use_;
-use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor;
 use PhpParser\NodeVisitorAbstract;
@@ -40,8 +39,6 @@ final class NamedSymbols extends NodeVisitorAbstract
 
 	private const Literals = ['true' => true, 'false' => true, 'null' => true];
 
-	private bool $bodies;
-
 	private ?Name $counted = null;
 
 	private string $namespace = '';
@@ -52,9 +49,14 @@ final class NamedSymbols extends NodeVisitorAbstract
 	/** @var array<string, bool> */
 	private array $symbols = [];
 
-	private function __construct(bool $bodies)
+	/** @var array<string, bool> those of the bodies declaring nothing */
+	private array $ofBodies = [];
+
+	/** Whether the body declares something. */
+	private bool $isDeclaring = false;
+
+	private function __construct()
 	{
-		$this->bodies = $bodies;
 	}
 
 	/**
@@ -63,7 +65,9 @@ final class NamedSymbols extends NodeVisitorAbstract
 	 */
 	public static function in(array $ast): array
 	{
-		return self::collect($ast, true);
+		[$declarations, $bodies] = self::apart($ast);
+
+		return self::joined($declarations, $bodies);
 	}
 
 	/**
@@ -74,7 +78,33 @@ final class NamedSymbols extends NodeVisitorAbstract
 	 */
 	public static function inDeclarations(array $ast): array
 	{
-		return self::collect($ast, false);
+		return self::apart($ast)[0];
+	}
+
+	/**
+	 * @param array<Node> $ast with its names resolved
+	 * @return array{array<string, bool>, array<string, bool>} inDeclarations(), and what the other bodies name
+	 */
+	public static function apart(array $ast): array
+	{
+		$visitor = new self();
+		(new NodeTraverser($visitor))->traverse($ast);
+
+		return [$visitor->symbols, $visitor->ofBodies];
+	}
+
+	/**
+	 * @param array<string, bool> $symbols
+	 * @param array<string, bool> $others
+	 * @return array<string, bool>
+	 */
+	public static function joined(array $symbols, array $others): array
+	{
+		foreach ($others as $symbol => $isRead) {
+			$symbols[$symbol] = $isRead || ($symbols[$symbol] ?? false);
+		}
+
+		return $symbols;
 	}
 
 	/**
@@ -86,18 +116,6 @@ final class NamedSymbols extends NodeVisitorAbstract
 		$parts = explode(' ', $symbol, 2);
 
 		return $parts;
-	}
-
-	/**
-	 * @param array<Node> $ast
-	 * @return array<string, bool>
-	 */
-	private static function collect(array $ast, bool $bodies): array
-	{
-		$visitor = new self($bodies);
-		(new NodeTraverser($visitor))->traverse($ast);
-
-		return $visitor->symbols;
 	}
 
 	public function enterNode(Node $node): ?int
@@ -133,16 +151,18 @@ final class NamedSymbols extends NodeVisitorAbstract
 				$this->count(self::Class_, $node->class);
 			}
 		} elseif ($node instanceof ClassMethod || $node instanceof Function_) {
-			if (!$this->bodies && !self::isDeclaring($node->stmts ?? [])) {
-				$signature = [...$node->attrGroups, ...$node->params];
-				if ($node->returnType !== null) {
-					$signature[] = $node->returnType;
-				}
-
-				(new NodeTraverser($this))->traverse($signature);
-
-				return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+			$this->isDeclaring = $this->isDeclaring || $node instanceof Function_;
+			$signature = [...$node->attrGroups, ...$node->params];
+			if ($node->returnType !== null) {
+				$signature[] = $node->returnType;
 			}
+
+			(new NodeTraverser($this))->traverse($signature);
+			$this->body($node->stmts ?? []);
+
+			return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+		} elseif ($node instanceof ClassLike) {
+			$this->isDeclaring = true;
 		} elseif ($node instanceof Name) {
 			if ($node !== $this->counted && !$node->isSpecialClassName()) {
 				$this->symbols[self::Class_ . ' ' . $node->toString()] ??= false;
@@ -153,14 +173,26 @@ final class NamedSymbols extends NodeVisitorAbstract
 	}
 
 	/**
-	 * @param array<Node> $body
+	 * @param array<Node> $stmts
 	 */
-	private static function isDeclaring(array $body): bool
+	private function body(array $stmts): void
 	{
-		return (new NodeFinder())->findFirst(
-			$body,
-			static fn (Node $node): bool => $node instanceof ClassLike || $node instanceof Function_,
-		) !== null;
+		$body = clone $this;
+		$body->symbols = [];
+		$body->ofBodies = [];
+		$body->isDeclaring = false;
+		(new NodeTraverser($body))->traverse($stmts);
+		if ($body->declares()) {
+			$this->symbols = self::joined($this->symbols, $body->symbols);
+			$this->ofBodies = self::joined($this->ofBodies, $body->ofBodies);
+		} else {
+			$this->ofBodies = self::joined($this->ofBodies, $body->symbols);
+		}
+	}
+
+	private function declares(): bool
+	{
+		return $this->isDeclaring;
 	}
 
 	private function count(string $kind, Name $name): void

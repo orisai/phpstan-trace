@@ -4,7 +4,6 @@ namespace OriPhpstan\Trace\Support;
 
 use PhpParser\Node\Name\FullyQualified;
 use PHPStan\Parser\Parser;
-use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Reflection\ReflectionProvider;
 use function array_keys;
 use function array_pop;
@@ -19,18 +18,27 @@ final class DeclarationReads
 
 	private ReflectionProvider $reflectionProvider;
 
-	private Parser $parser;
+	private FileNames $names;
 
 	private InstalledPackages $packages;
+
+	private ?UnrecordedFinds $finds;
 
 	/** @var array<string, array<string, true>> */
 	private array $ofFile = [];
 
-	public function __construct(ReflectionProvider $reflectionProvider, Parser $parser, InstalledPackages $packages)
+	public function __construct(
+		ReflectionProvider $reflectionProvider,
+		Parser $parser,
+		InstalledPackages $packages,
+		?UnrecordedFinds $finds = null,
+		?FileNames $names = null
+	)
 	{
+		$this->names = $names ?? new FileNames($parser, new FileHashes());
+		$this->finds = $finds;
 		$this->packages = $packages;
 		$this->reflectionProvider = $reflectionProvider;
-		$this->parser = $parser;
 	}
 
 	/**
@@ -62,12 +70,19 @@ final class DeclarationReads
 			return [];
 		}
 
-		try {
-			$named = NamedSymbols::inDeclarations($this->parser->parseFile($file));
-		} catch (ParserErrorsException $e) {
-			return [];
-		}
+		$named = $this->names->inDeclarationsOf($file);
 
+		return $this->finds === null
+			? $this->declaring($named, $file)
+			: $this->finds->during(fn (): array => $this->declaring($named, $file));
+	}
+
+	/**
+	 * @param array<string, bool> $named
+	 * @return array<string, true>
+	 */
+	private function declaring(array $named, string $file): array
+	{
 		$files = [];
 		foreach ($named as $symbol => $isRead) {
 			$declaring = $isRead ? $this->declaringFile($symbol) : null;

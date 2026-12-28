@@ -244,11 +244,13 @@ final class AnswerMemoPropertiesTest extends TestCase
 				self::INPUT_ONLY,
 			),
 			'Support/AbsentSymbols.php' => array_fill_keys(
-				['ofFile', 'ofDeclarations', 'ofAncestors'],
+				['present', 'ofFile', 'ofDeclarations', 'ofAncestors'],
 				self::INPUT_ONLY,
 			),
+			'Support/ClassAncestors.php' => ['ofFile' => self::INPUT_ONLY],
 			'Support/ComputedOnce.php' => ['held' => 'the locks of the values being computed'],
 			'Support/FileHashes.php' => ['hashes' => self::INPUT_ONLY, 'contents' => self::INPUT_ONLY],
+			'Support/FileNames.php' => ['ofFile' => self::INPUT_ONLY],
 			'Support/FileRecords.php' => ['digests' => self::INPUT_ONLY, 'valid' => self::INPUT_ONLY],
 			'Support/FileReplacement.php' => ['filePaths' => self::INPUT_ONLY, 'copyPaths' => self::INPUT_ONLY],
 			'Support/ForkedRunner.php' => [
@@ -257,7 +259,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			],
 			'Support/DeclarationReads.php' => ['ofFile' => self::INPUT_ONLY],
 			'Support/InstalledPackages.php' => ['ofFile' => self::INPUT_ONLY],
-			'Support/NamedSymbols.php' => array_fill_keys(['uses', 'symbols'], self::PER_BODY),
+			'Support/NamedSymbols.php' => array_fill_keys(['uses', 'symbols', 'ofBodies'], self::PER_BODY),
 			'Support/OpenQuestions.php' => array_fill_keys(
 				[
 					'keys',
@@ -281,7 +283,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			'Support/QuestionMemo.php' => ['entries' => self::BOOKKEEPING],
 			'Support/RecordedDependencies.php' => ['analysedFiles' => self::INPUT_ONLY],
 			'Support/SpawnedRunner.php' => ['workerFailures' => 'the failures of the spawned workers of one build'],
-			'Support/SymbolLookups.php' => ['declared' => self::INPUT_ONLY],
+			'Support/SymbolLookups.php' => ['declared' => self::INPUT_ONLY, 'present' => self::INPUT_ONLY],
 			'Support/TestCode.php' => array_fill_keys(['paths', 'tests'], self::INPUT_ONLY),
 			'Support/TokenFactsStore.php' => array_fill_keys(['computed', 'memo'], self::INPUT_ONLY),
 			'VendorBoundary.php' => array_fill_keys(['firstParty', 'readable'], self::INPUT_ONLY),

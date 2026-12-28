@@ -37,8 +37,6 @@ final class RecordedDependencies
 
 	private ExtensionReads $extensionReads;
 
-	private AbsentSymbols $absentSymbols;
-
 	private SymbolLookups $lookups;
 
 	private Parser $parser;
@@ -66,8 +64,7 @@ final class RecordedDependencies
 		$this->extensionReads = $extensionReads;
 		$this->constructorsInferred = $constructorsInferred;
 		$this->records = $this->freshRecords();
-		$this->absentSymbols = $absentSymbols;
-		$this->lookups = new SymbolLookups($absentSymbols, $parser, $this->replacement);
+		$this->lookups = new SymbolLookups($absentSymbols);
 	}
 
 	/**
@@ -135,7 +132,7 @@ final class RecordedDependencies
 			$read += $naming;
 			$byKind = [];
 			foreach (array_diff_key($found, $symbols) as $symbol => $_) {
-				if ($this->absentSymbols->isPresent($symbol)) {
+				if ($this->lookups->isPresent($symbol)) {
 					[$kind, $name] = NamedSymbols::split($symbol);
 					$byKind[$kind][] = $name;
 				} else {
@@ -206,7 +203,7 @@ final class RecordedDependencies
 	private function areAbsent(array $symbols): bool
 	{
 		foreach ($symbols as $symbol) {
-			if (!is_string($symbol) || $this->absentSymbols->isPresent($symbol)) {
+			if (!is_string($symbol) || $this->lookups->isPresent($symbol)) {
 				return false;
 			}
 		}

@@ -80,7 +80,12 @@ walk sees the lookups made for it. What a later one depends on is derived from t
 
 - `Support\AbsentSymbols` gives what a file names (`Support\NamedSymbols`) and does not exist, as the values PHPStan's
   result cache keeps of it, for any store that already compares such values. An answer read from the code of files adds
-  `namedIn()` of them, one that read no body `namedInDeclarationsOf()`.
+  `namedIn()` of them, one that read no body `namedInDeclarationsOf()`. Whether a name exists is asked within
+  `Support\UnrecordedFinds`: PHPStan records every symbol it is asked for and finds, so the file or the rule asking would
+  depend on every symbol the read files name, and a rule on collected data computes a value of each. PHPStan also parses
+  the file of every class it is asked for, in each process, so a class is told by the tokens of its file first
+  (`Support\ClassAncestors`: the hierarchy index, then Composer's autoloader); PHPStan answers for the rest. What a file
+  names is kept by its content (`Support\FileNames`).
 - `Support\DeclarationReads` gives the files a declaration reads a value of (`const A = Foo::B`), which PHPStan names
   the first reader of only.
 - `RecordedDependencies` does both for a kept walk (`Support\SymbolLookups`), the file of a found symbol included where a

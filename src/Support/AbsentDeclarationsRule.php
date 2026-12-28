@@ -35,7 +35,8 @@ final class AbsentDeclarationsRule implements Rule
 
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$absent = $this->absent->among(array_keys(NamedSymbols::inDeclarations($node->getNodes())));
+		$named = $this->absent->namesInDeclarationsOf($scope->getFile(), $node->getNodes());
+		$absent = $this->absent->among(array_keys($named));
 		if ($absent === []) {
 			return [];
 		}

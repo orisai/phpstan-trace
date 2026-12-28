@@ -227,12 +227,35 @@ services:
 			fileHashes: @orisai.trace.fileHashes
 		autowired: false
 
+	# Finding a symbol while looking for the absent ones is no dependency on it.
+	orisai.trace.unrecordedFinds:
+		class: OriPhpstan\Trace\Support\UnrecordedFinds
+		autowired: false
+
+	# What the code of a file names, and the ancestors a class names, kept by the content.
+	orisai.trace.fileNames:
+		class: OriPhpstan\Trace\Support\FileNames
+		arguments:
+			parser: @orisai.trace.sharedRichParser
+			hashes: @orisai.trace.fileHashes
+		autowired: false
+
+	orisai.trace.classAncestors:
+		class: OriPhpstan\Trace\Support\ClassAncestors
+		arguments:
+			hierarchy: @orisai.trace.classHierarchy
+			hashes: @orisai.trace.fileHashes
+		autowired: false
+
 	# What an answer read from code depends on staying absent (docs/internals/declaration-dependencies.md).
 	orisai.trace.absentSymbols:
 		class: OriPhpstan\Trace\Support\AbsentSymbols
 		arguments:
 			parser: @orisai.trace.sharedRichParser
 			packages: @orisai.trace.installedPackages
+			finds: @orisai.trace.unrecordedFinds
+			names: @orisai.trace.fileNames
+			ancestors: @orisai.trace.classAncestors
 		autowired: false
 
 	# The files whose values the declarations of others read.
@@ -241,6 +264,8 @@ services:
 		arguments:
 			parser: @orisai.trace.sharedRichParser
 			packages: @orisai.trace.installedPackages
+			finds: @orisai.trace.unrecordedFinds
+			names: @orisai.trace.fileNames
 		autowired: false
 
 	# Tells PHPStan's result cache what the declarations of an analysed file name that does not exist.

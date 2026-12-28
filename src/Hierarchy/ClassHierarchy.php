@@ -367,6 +367,24 @@ final class ClassHierarchy
 	}
 
 	/**
+	 * The parent, interfaces and traits a class-like declared in the scanned files names.
+	 *
+	 * @return list<string>|null null when it is not declared exactly once, or in test code, which PHPStan may not scan
+	 *
+	 * @internal
+	 */
+	public function ancestorsOf(string $class): ?array
+	{
+		$index = $this->index();
+		$declarations = $index['byName'][strtolower($class)] ?? [];
+		if (count($declarations) !== 1 || $index['declarations'][$declarations[0]][1]) {
+			return null;
+		}
+
+		return DeclarationScanner::ancestorsOf($this->classLike($declarations[0]));
+	}
+
+	/**
 	 * The members a trait declared in the scanned files provides (its own methods, aliases and constants, the properties
 	 * its body writes, and those of the traits it uses), and the traits it uses the index does not know.
 	 *

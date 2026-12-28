@@ -124,6 +124,18 @@ final class ClassHierarchyTest extends BaseTestCase
 		self::assertSame([], $hierarchy->answer('App\Unknown', false)->getFiles());
 	}
 
+	public function testTheAncestorsOfAClassDeclaredOnceOutsideTestCode(): void
+	{
+		$hierarchy = $this->hierarchy();
+
+		self::assertSame(['Vendor\SomeTrait', 'App\ForeignBase'], $hierarchy->ancestorsOf('App\foreignuser'));
+		self::assertSame(['App\Contract'], $hierarchy->ancestorsOf('App\Implementer'));
+		self::assertSame([], $hierarchy->ancestorsOf('App\Base'));
+		foreach (['App\Twice', 'App\FakeFaked', 'App\AliasName', 'App\VendorChild', 'App\Missing'] as $unknown) {
+			self::assertNull($hierarchy->ancestorsOf($unknown), $unknown);
+		}
+	}
+
 	public function testAnUnknownTraitMayDeclareAnyMethod(): void
 	{
 		$foreign = $this->hierarchy()->answer('App\ForeignBase', false);

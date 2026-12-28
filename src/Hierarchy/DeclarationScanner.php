@@ -172,6 +172,8 @@ final class DeclarationScanner
 
 	private int $count;
 
+	private bool $members;
+
 	private string $namespace = '';
 
 	/** @var array<string, string> */
@@ -198,8 +200,9 @@ final class DeclarationScanner
 	/**
 	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
 	 */
-	private function __construct(array $tokens)
+	private function __construct(array $tokens, bool $members)
 	{
+		$this->members = $members;
 		$this->tokens = $tokens;
 		$this->count = count($tokens);
 	}
@@ -210,7 +213,7 @@ final class DeclarationScanner
 	 */
 	public static function ofTokens(array $tokens): array
 	{
-		$scanner = new self($tokens);
+		$scanner = new self($tokens, true);
 		$scanner->scan();
 
 		return [
@@ -219,6 +222,41 @@ final class DeclarationScanner
 			'doubles' => $scanner->doubles,
 			'unknownDoubles' => $scanner->unknownDoubles,
 		];
+	}
+
+	/**
+	 * The named class-likes without what they declare, for a fraction of the price.
+	 *
+	 * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
+	 * @return array<string, list<string>|null> the parent, interfaces and traits by the name in lower case, null of a name declared more than once
+	 */
+	public static function ancestorsIn(array $tokens): array
+	{
+		$scanner = new self($tokens, false);
+		$scanner->scan();
+		$ancestors = [];
+		foreach ($scanner->classes as $class) {
+			if ($class['name'] !== null) {
+				$name = strtolower($class['name']);
+				$ancestors[$name] = array_key_exists($name, $ancestors) ? null : self::ancestorsOf($class);
+			}
+		}
+
+		return $ancestors;
+	}
+
+	/**
+	 * @param ClassLike $class
+	 * @return list<string>
+	 */
+	public static function ancestorsOf(array $class): array
+	{
+		$ancestors = [...$class['supertypes'], ...$class['traits']];
+		if ($class['parent'] !== null) {
+			$ancestors[] = $class['parent'];
+		}
+
+		return $ancestors;
 	}
 
 	private function scan(): void
@@ -290,6 +328,10 @@ final class DeclarationScanner
 				continue;
 			}
 
+			if (!$this->members && !self::isClassLike($id)) {
+				continue;
+			}
+
 			if ($id === T_FUNCTION && $inClassBody) {
 				$this->method($i, $class[0]);
 
@@ -302,7 +344,7 @@ final class DeclarationScanner
 				continue;
 			}
 
-			if ($id === T_CLASS || $id === T_INTERFACE || $id === T_TRAIT || (defined('T_ENUM') && $id === T_ENUM)) {
+			if (self::isClassLike($id)) {
 				$this->classLike($i, $depth !== $namespaceDepth);
 
 				continue;
@@ -322,6 +364,14 @@ final class DeclarationScanner
 				$this->double($i, $lower, 1, $token[2]);
 			}
 		}
+	}
+
+	private static function isClassLike(int $token): bool
+	{
+		return $token === T_CLASS
+			|| $token === T_INTERFACE
+			|| $token === T_TRAIT
+			|| (defined('T_ENUM') && $token === T_ENUM);
 	}
 
 	private function classLike(int $i, bool $conditional): void
@@ -412,7 +462,7 @@ final class DeclarationScanner
 		}
 
 		$this->bodies[$j] = count($this->classes);
-		[$writes, $accesses] = $this->propertyAccesses($j, $this->closing($j));
+		[$writes, $accesses] = $this->members ? $this->propertyAccesses($j, $this->closing($j)) : [[], []];
 		$this->classes[] = [
 			'kind' => $kind,
 			'name' => $name,
