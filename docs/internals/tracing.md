@@ -803,9 +803,13 @@ A domain answering a question about another body or class (a trace asking for an
 - `detached()` computes as if no question were open, the cycles known: a member asked to complete its cycle is answered
   as where it is asked first.
 - `settling()`: a value that came out provisional with no question open is computed once more, its cycle known by then,
-  so the second computation cuts the members at their first ask and its value is the answer. A computation runs at
-  most twice; a provisional value is kept only within its generation, which ends as the computation leaves the
-  outermost frame.
+  so the second computation cuts the members at their first ask and its value is the answer. The same holds beneath
+  open frames for a question whose cycle has no other open member (`settling()` given the question): it is settled
+  there, so the frames around it (a scope pass, a trace) are not provisional and are not computed twice. They record
+  nothing of the first computation. A computation runs at most twice; a provisional value is kept only within its
+  generation, which ends as the computation leaves the outermost frame or a question is settled beneath it.
+  `OpenQuestionsTest::testAnAnswerIsTheSameWhereverItIsSettled()` compares the answers of every graph of three
+  questions settled in place and only at the outermost frame.
 - `lastConditions()` names what decided the cuts of the frame left last (`Support\QuestionConditions`): each question and
   guard read in it and the frames beneath, whether it is cut around the frame, and how many cycles those questions form.
   Where they hold (`holds()`), the value is the one computing it there gives. `ask()`, `guard()` and `isCut()` read

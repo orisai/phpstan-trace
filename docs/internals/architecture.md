@@ -186,7 +186,8 @@ process needing a value takes its lock, the others wait and read what it stored.
   of its own before them, one job per value.
 - **A store with a lock of its own computes under it without waiting here** (`withoutWaiting()`): a process holding that
   lock and waiting for a value would otherwise stop the process computing the value, once that one needs the lock. The
-  other direction is safe while such locks are taken in an order without a cycle.
+  other direction is safe while such locks are taken in an order without a cycle. A store waiting for its own locks
+  inside such a computation (the form answers of phpstan-nette) asks `mayWait()` first, for the same reason.
 - **No fork waits for its parent's lock.** A process forked while a value is computed inherits what is held, so it never
   waits either.
 - **A value not to be shared is waited for once.** A provisional value ([tracing.md](tracing.md#questions-cycles-and-provisional-answers))

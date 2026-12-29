@@ -95,6 +95,25 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 		}
 	}
 
+	public function testTheFilesReadForTheSaltAreReadByNoOtherProcess(): void
+	{
+		$dir = TempDirectory::path('phpstan-config-salt');
+		FileSystem::write($dir . '/src/Plain.php', "<?php\nnamespace App;\nfinal class Plain {}\n");
+
+		try {
+			$first = new TokenFactsStore($dir . '/store');
+			$salt = $this->salt([], [$dir . '/src'], ['excimer_set_timeout'], [], [], $first);
+			self::assertSame(1, $first->tokenisedFiles());
+
+			// The process keeping them still runs.
+			$worker = new TokenFactsStore($dir . '/store');
+			self::assertSame($salt, $this->salt([], [$dir . '/src'], ['excimer_set_timeout'], [], [], $worker));
+			self::assertSame(0, $worker->tokenisedFiles());
+		} finally {
+			FileSystem::delete($dir);
+		}
+	}
+
 	public function testAnExtensionOfEveryKindTheInferenceAsksIsPartOfTheSalt(): void
 	{
 		$base = $this->salt([]);
@@ -147,7 +166,8 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 		array $paths = [],
 		array $runtimeOnlySymbols = [],
 		array $services = [],
-		array $configFiles = []
+		array $configFiles = [],
+		?TokenFactsStore $tokenFacts = null
 	): string
 	{
 		$parameters['parametersNotInvalidatingCache'] = [['parameters', 'custom', 'editor'], ['parameters', 'top']];
@@ -169,7 +189,7 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 			$container,
 			[],
 			[],
-			new TokenFactsStore(),
+			$tokenFacts ?? new TokenFactsStore(),
 			new RuntimeOnlySymbols($runtimeOnlySymbols),
 		))->get();
 	}

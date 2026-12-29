@@ -161,6 +161,8 @@ final class PhpstanConfigSalt
 			}
 		}
 
+		$this->tokenFacts->flush();
+
 		return $mentioned;
 	}
 

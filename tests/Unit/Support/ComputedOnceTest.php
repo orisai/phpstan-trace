@@ -84,6 +84,17 @@ final class ComputedOnceTest extends PHPStanTestCase
 		self::assertSame(0, $once->getWaits());
 	}
 
+	public function testAProcessMayWaitOnlyWhereItComputesNoValue(): void
+	{
+		$once = new ComputedOnce($this->directory . '/locks');
+		$mayWait = static fn (): bool => $once->mayWait();
+
+		self::assertTrue($mayWait());
+		self::assertFalse($once->get('key', static fn (): ?array => null, $mayWait));
+		self::assertFalse($once->withoutWaiting($mayWait));
+		self::assertTrue($mayWait());
+	}
+
 	public function testAFailedComputationFreesTheValue(): void
 	{
 		$once = new ComputedOnce($this->directory . '/locks');

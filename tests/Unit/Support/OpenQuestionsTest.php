@@ -6,7 +6,11 @@ use ArrayObject;
 use OriPhpstan\Trace\Support\OpenQuestions;
 use OriPhpstan\Trace\Support\QuestionConditions;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
+use function array_diff;
 use function array_pop;
+use function array_values;
+use function count;
+use function implode;
 use function sort;
 
 final class OpenQuestionsTest extends BaseTestCase
@@ -134,6 +138,174 @@ final class OpenQuestionsTest extends BaseTestCase
 		};
 		self::assertSame(4, $questions->settling($settled));
 		self::assertCount(4, $computed);
+	}
+
+	/** The pass around a question keeps nothing of its first computation where no other question of its cycle is open. */
+	public function testAQuestionWhoseCycleIsClosedBeneathItIsSettledThere(): void
+	{
+		$questions = new OpenQuestions();
+		$computed = 0;
+		$form = static function () use ($questions, &$computed): array {
+			$computed++;
+			$questions->ask('form');
+			$questions->enter('form');
+			$cut = $questions->ask('handler');
+			if (!$cut) {
+				$questions->enter('handler');
+				$questions->ask('form');
+				$questions->leave();
+			}
+
+			[$settled] = $questions->leave();
+
+			return [$cut, !$settled];
+		};
+
+		$questions->enter('pass', false);
+		$questions->ask('other');
+		$generation = $questions->generation();
+		self::assertTrue($questions->settling($form, 'form'));
+		self::assertSame(2, $computed);
+		self::assertNotSame($generation, $questions->generation());
+		self::assertSame([true, ['other' => false, 'form' => false]], $questions->leave());
+		self::assertSame(['handler'], $questions->lastCut());
+
+		// Beneath another question of the cycle it is cut, so its answer is provisional till that one is settled.
+		$questions->enter('page');
+		$inner = static function () use ($questions, &$computed): array {
+			$computed++;
+			$questions->ask('control');
+			$questions->enter('control');
+			$questions->ask('page');
+			[$settled] = $questions->leave();
+
+			return [null, !$settled];
+		};
+		$questions->settling($inner, 'control');
+		self::assertSame(3, $computed);
+		self::assertFalse($questions->leave()[0]);
+	}
+
+	public function testAQuestionProvisionalForAnOpenGuardIsNotSettledBeneathIt(): void
+	{
+		$questions = new OpenQuestions();
+		$computed = 0;
+		$questions->enterGuard('row');
+		$questions->settling(static function () use ($questions, &$computed): array {
+			$computed++;
+			$questions->enter('pass', false);
+			$questions->guard('row');
+			[$settled] = $questions->leave();
+
+			return [null, !$settled];
+		}, 'form');
+		self::assertSame(1, $computed);
+	}
+
+	/**
+	 * Every graph of three questions, each read beneath a pass: a question settled where it is asked is answered as one
+	 * settled with no question open, with fewer computations.
+	 */
+	public function testAnAnswerIsTheSameWhereverItIsSettled(): void
+	{
+		$computed = [new ArrayObject(), new ArrayObject()];
+		for ($edges = 0; $edges < 512; $edges++) {
+			foreach ([[0, 1, 2], [2, 1, 0], [1, 0, 2]] as $order) {
+				$answers = [];
+				foreach ([false, true] as $where => $inPlace) {
+					$questions = new OpenQuestions();
+					$kept = new ArrayObject();
+					$provisional = new ArrayObject();
+					foreach ($order as $node) {
+						$answers[$where][] = self::settled(
+							$questions,
+							$node,
+							$edges,
+							$inPlace,
+							$kept,
+							$provisional,
+							$computed[$where],
+						);
+					}
+				}
+
+				self::assertSame($answers[0], $answers[1], 'edges ' . $edges . ', order ' . implode($order));
+			}
+		}
+
+		self::assertLessThan(count($computed[0]), count($computed[1]));
+	}
+
+	/**
+	 * @param ArrayObject<int, array{string, list<string>}> $kept
+	 * @param ArrayObject<int, array{int, string, list<string>}> $provisional
+	 * @param ArrayObject<int, int> $computed
+	 */
+	private static function settled(
+		OpenQuestions $questions,
+		int $node,
+		int $edges,
+		bool $inPlace,
+		ArrayObject $kept,
+		ArrayObject $provisional,
+		ArrayObject $computed
+	): string
+	{
+		$question = 'q' . $node;
+		$attempt = static function () use (
+			$questions,
+			$node,
+			$question,
+			$edges,
+			$inPlace,
+			$kept,
+			$provisional,
+			$computed
+		): array {
+			if ($questions->ask($question)) {
+				return ['!' . $node, false];
+			}
+
+			if (isset($kept[$node])) {
+				$questions->reuse($kept[$node][1]);
+
+				return [$kept[$node][0], false];
+			}
+
+			$generation = $questions->generation();
+			if (isset($provisional[$node]) && $provisional[$node][0] === $generation) {
+				$questions->reuse($provisional[$node][2]);
+				$questions->taint();
+
+				return [$provisional[$node][1], false];
+			}
+
+			$computed->append($node);
+			$questions->enter($question);
+			$questions->enter('pass' . $node, false);
+			$value = '';
+			for ($read = 0; $read < 3; $read++) {
+				if (($edges >> $node * 3 + $read & 1) === 1) {
+					$value .= self::settled($questions, $read, $edges, $inPlace, $kept, $provisional, $computed);
+				}
+			}
+
+			$questions->leave();
+			[$settled] = $questions->leave();
+			$value = $node . '(' . $value . ')';
+			$cut = array_values(array_diff($questions->lastCut(), [$question]));
+			if ($settled) {
+				$kept[$node] = [$value, $cut];
+			} else {
+				$provisional[$node] = [$generation, $value, $cut];
+			}
+
+			$questions->reuse($cut);
+
+			return [$value, !$settled];
+		};
+
+		return $questions->settling($attempt, $inPlace ? $question : null);
 	}
 
 	public function testAComputationThatIsNoQuestionIsNeverCutAndRecordsWhatItConsulted(): void

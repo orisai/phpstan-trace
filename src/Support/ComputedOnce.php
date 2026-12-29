@@ -55,7 +55,7 @@ final class ComputedOnce
 		}
 
 		$own = flock($lock, LOCK_EX | LOCK_NB);
-		if (!$own && $this->held === [] && $this->notWaiting === 0) {
+		if (!$own && $this->mayWait()) {
 			$this->waits++;
 			flock($lock, LOCK_EX);
 			fclose($lock);
@@ -98,6 +98,12 @@ final class ComputedOnce
 		} finally {
 			$this->notWaiting--;
 		}
+	}
+
+	/** Whether a process may wait here for a value another one computes, also under a lock of a store's own. */
+	public function mayWait(): bool
+	{
+		return $this->held === [] && $this->notWaiting === 0;
 	}
 
 	/** How many times this process waited for another one. */

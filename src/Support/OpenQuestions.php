@@ -453,21 +453,54 @@ final class OpenQuestions
 	}
 
 	/**
-	 * A value of a frame of the open questions, computed once more where it came out provisional with no question open;
-	 * the second value is the answer whatever it is.
+	 * A value of a frame of the open questions, computed once more where it came out provisional with no question open,
+	 * or for a cycle no question open here is one of; the second value is the answer whatever it is.
 	 *
 	 * @template T
 	 * @param callable(): array{T, bool} $attempt
+	 * @param string|null $question the question the value answers, null for a value answering none
 	 * @return T
 	 */
-	public function settling(callable $attempt)
+	public function settling(callable $attempt, ?string $question = null)
 	{
+		$top = count($this->keys) - 1;
+		$open = $top < 0 ? null : $this->recordsOf($top);
 		[$value, $provisional] = $attempt();
-		if ($provisional && $this->isIdle()) {
+		if (!$provisional) {
+			return $value;
+		}
+
+		if ($open === null) {
+			[$value] = $attempt();
+		} elseif ($question !== null && $this->lastTaint() === [self::CYCLE] && $this->cutAt($question) === null) {
+			// The open frame records only the second computation, and no value of the first is reused in it.
+			[
+				$this->tainted[$top],
+				$this->consulted[$top],
+				$this->cutBeneath[$top],
+				$this->reached[$top],
+				$this->reachedGuards[$top],
+			] = $open;
+			$this->reachedBy = [];
+			$this->generation++;
 			[$value] = $attempt();
 		}
 
 		return $value;
+	}
+
+	/**
+	 * @return array{array<string, true>, array<string, bool>, array<string, true>, array<string, bool>, array<string, true>}
+	 */
+	private function recordsOf(int $frame): array
+	{
+		return [
+			$this->tainted[$frame],
+			$this->consulted[$frame],
+			$this->cutBeneath[$frame],
+			$this->reached[$frame],
+			$this->reachedGuards[$frame],
+		];
 	}
 
 	/**
