@@ -291,8 +291,10 @@ Work in the dependents for which the core's API is ready.
   ([phpstan-2.4.md](phpstan-2.4.md#upstream-requests)).
 - **Reports to file** ([phpstan-2.4.md](phpstan-2.4.md#upstream-requests)): the unbounded recursion of
   `VarTagTypeRuleHelper::isValidSuperType()` on a recursive alias, still on 2.4.1
-  ([draft](upstream-reports/var-tag-type-rule-helper-recursion.md)) and a node after a file's top-level walk
-  ([draft](upstream-reports/file-end-node-request.md), which lets phpstan-spaghetti drop its own end inference).
+  ([draft](upstream-reports/var-tag-type-rule-helper-recursion.md)), a node after a file's top-level walk
+  ([draft](upstream-reports/file-end-node-request.md), which lets phpstan-spaghetti drop its own end inference) and the
+  walk of a body PHPStan is analysing ([draft](upstream-reports/reuse-body-walk-request.md), which would replace the
+  walks of `Facts\NodeScopeWalk` over such a body).
 - **The recursive `while` in the smoke fixture.** What: add the `while` reassigning a
   `__recursive<list<list<__recursion>>>` to `tests/Unit/Facts/Fixtures/ScopeFeed/recursive.php`. Why: it hangs
   PHPStan 2.4.0 under bleeding edge (`OverlappingArrayUnionRule::areToldApart()`), fixed in 2.4.1. Where to start:

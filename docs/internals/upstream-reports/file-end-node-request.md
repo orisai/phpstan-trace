@@ -41,7 +41,6 @@ statements is over:
   `exit`, an always-throwing call) is not distinguished from one that falls through;
 - or append a marker statement of their own to the parsed file (through a custom parser) and wait for its node;
 - or watch `UnreachableStatementNode` to learn that the marker cannot be reached;
-- or walk the file again themselves through the internal `NodeScopeResolver::processFileNodes()` /
-  `processStmtNodes()`, which are not `@api` and cost a second walk.
+- or walk the file again themselves (`NodeScopeResolver::processNodes()`), which costs a second walk.
 
 A node after the top-level walk, like the function-likes have, would replace all of these with one public signal.

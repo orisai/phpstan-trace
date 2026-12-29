@@ -119,6 +119,8 @@ The issue texts, each reproduced on the released 2.4.0 phar in an empty project,
    [file-end-node-request.md](upstream-reports/file-end-node-request.md).
 3. A public write-back fact: which by-reference arguments the walk wrote back, and whether the callee promised it.
    No draft yet.
+4. The scopes and types of a body PHPStan is analysing, for an extension following the same body:
+   [reuse-body-walk-request.md](upstream-reports/reuse-body-walk-request.md).
 
 The unbounded recursion in `OverlappingArrayUnionRule::areToldApart()`
 ([overlapping-array-union-rule-recursion.md](upstream-reports/overlapping-array-union-rule-recursion.md)) is fixed in
