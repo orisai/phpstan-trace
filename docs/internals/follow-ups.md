@@ -143,7 +143,9 @@ orisai/phpstan-spaghetti).
   path ends. Why: it runs there once, as an arm, today; the same deferred arm would run a closure escaping into a
   property or an array element (today it runs nowhere unless the class calls it) and a component factory where the
   component is requested. Where to start: `isImmediatelyInvokedCallable()` and `keptCallables()` already tell the two
-  apart.
+  apart. A build of the deferred arm made three findings right on fixtures (a callback kept by a method, by
+  `register_shutdown_function()` or by an own property later removes a component: "may not exist") and cost about
+  1.3 % of a first run of a large application, in about 900 lines here; it was not kept.
 - **A project-wide call index.** What: the call sites of the whole project. Why: in a `closed` project an uncalled
   public method still runs as a way in (`Lifecycle::external()`), and no body can name its callers. Askers:
   phpstan-nette's attachment rule (a body judged for every caller passing a detached component), its outside adds,
