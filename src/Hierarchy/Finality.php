@@ -3,6 +3,7 @@
 namespace OriPhpstan\Trace\Hierarchy;
 
 use OriPhpstan\Trace\Support\PackageType;
+use OriPhpstan\Trace\Support\SentText;
 use OriPhpstan\Trace\Support\TestCode;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
@@ -70,7 +71,7 @@ final class Finality
 	 */
 	public function aliasDependency(string $class): array
 	{
-		return [ClassHierarchyValueExtension::class, strtolower($class) . self::ALIASES];
+		return [ClassHierarchyValueExtension::class, SentText::encode(strtolower($class) . self::ALIASES)];
 	}
 
 	public function ofClass(ClassReflection $class, ?string $consumerFile = null, ?Scope $scope = null): FinalityAnswer
@@ -167,7 +168,7 @@ final class Finality
 
 		return [
 			ClassHierarchyValueExtension::class,
-			$this->key($asked->getName(), $consumerFile) . ($writes ? self::WRITES : ''),
+			$this->key($asked->getName(), $consumerFile, $writes),
 		];
 	}
 
@@ -389,9 +390,11 @@ final class Finality
 		return $this->countTestDoubles || ($consumerFile !== null && $this->testCode->isTest($consumerFile));
 	}
 
-	private function key(string $class, ?string $consumerFile): string
+	private function key(string $class, ?string $consumerFile, bool $writes = false): string
 	{
-		return strtolower($class) . ($this->withTests($consumerFile) ? self::TESTS : '');
+		return SentText::encode(
+			strtolower($class) . ($this->withTests($consumerFile) ? self::TESTS : '') . ($writes ? self::WRITES : ''),
+		);
 	}
 
 	/**

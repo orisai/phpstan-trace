@@ -279,7 +279,8 @@ every project type.
 
 The answer is a per-class value dependency (`ClassHierarchyValueExtension`, a PHPStan 2.4 `ResultCacheValueExtension`):
 `Finality` calls `$scope->trackValueDependency()` with the key `lowercase class name` (`"\0tests"` appended when the
-answer counts test code). The value is a digest of what the answer reads: the subclasses with their methods, constants and traits,
+answer counts test code), through `Support\SentText`: PHPStan sends the keys from its workers as JSON, which loses the
+bytes that are not valid UTF-8, and the lost key would ask about another class. The value is a digest of what the answer reads: the subclasses with their methods, constants and traits,
 the doubles when counted. A new subclass in a new file moves the digest of its
 parents only; PHPStan re-analyses exactly the files that asked about them. An edit inside a method body moves nothing.
 A dependent's persisted store records the same dependency with `Finality::dependency()`.

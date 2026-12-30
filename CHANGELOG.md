@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (`Hierarchy\Finality`), tracked as per-class value dependencies
 - Support for the dependents' stores: configuration salt and its inputs, recorded dependencies (by what a file
   declares where nothing read a body of it, by its code without its layout where the answer names no line of it), what
-  code names and does not exist (`Support\AbsentSymbols`), file
+  code names and does not exist (`Support\AbsentSymbols`), text sent from PHPStan's workers whole although it is not
+  valid UTF-8 (`Support\SentText`), file
   hashes, token facts, open questions, a forked runner and a spawned one where the process cannot fork, both following
   PHPStan's
   `parallel.maximumNumberOfProcesses`, `parallel.loadLimit` and `parallel.processTimeout`

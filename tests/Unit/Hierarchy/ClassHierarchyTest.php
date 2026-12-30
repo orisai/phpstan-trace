@@ -11,6 +11,7 @@ use OriPhpstan\Trace\Support\FileHashes;
 use OriPhpstan\Trace\Support\FileReplacement;
 use OriPhpstan\Trace\Support\PackageType;
 use OriPhpstan\Trace\Support\ProjectInstalledVersions;
+use OriPhpstan\Trace\Support\SentText;
 use OriPhpstan\Trace\Support\TestCode;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\FileSystem;
@@ -575,6 +576,20 @@ final class ClassHierarchyTest extends BaseTestCase
 			['App\Child'],
 			array_column($this->hierarchy()->answer('App\Base', false)->getWriters('any'), 'name'),
 		);
+	}
+
+	public function testAClassWhoseNameIsNotValidUtf8IsAskedAboutByItsKey(): void
+	{
+		$this->write('src/Mesto.php', "class M\xECsto {} class Msto {}");
+		$key = SentText::encode("app\\m\xECsto");
+		$before = (new ClassHierarchyValueExtension($this->hierarchy()))->getValue($key);
+
+		$this->write('src/Praha.php', "class Praha extends M\xECsto {}");
+		$hierarchy = $this->hierarchy();
+		$after = (new ClassHierarchyValueExtension($hierarchy))->getValue($key);
+
+		self::assertNotSame($before, $after);
+		self::assertSame($hierarchy->answer("App\\M\xECsto", false)->getDigest(), $after);
 	}
 
 	public function testThePropertiesSubclassesAccessMoveOnlyTheWritesDigest(): void

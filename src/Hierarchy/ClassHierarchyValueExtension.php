@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Hierarchy;
 
+use OriPhpstan\Trace\Support\SentText;
 use PHPStan\Analyser\ResultCache\ResultCacheValueExtension;
 use function strlen;
 use function substr;
@@ -23,10 +24,11 @@ final class ClassHierarchyValueExtension implements ResultCacheValueExtension
 	/**
 	 * @param string $key the lowercase class name, Finality::TESTS appended for an answer counting test code, then
 	 *                    Finality::WRITES for one reading the properties the subclasses write; a key ending in
-	 *                    Finality::ALIASES is the resolution of a name
+	 *                    Finality::ALIASES is the resolution of a name; as SentText::encode() gives it
 	 */
 	public function getValue(string $key): string
 	{
+		$key = SentText::decode($key);
 		if (substr($key, -strlen(Finality::ALIASES)) === Finality::ALIASES) {
 			return $this->hierarchy->aliasDigest(substr($key, 0, -strlen(Finality::ALIASES)));
 		}

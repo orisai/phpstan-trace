@@ -11,6 +11,7 @@ use OriPhpstan\Trace\Hierarchy\HierarchyFactsStore;
 use OriPhpstan\Trace\Hierarchy\ScannedFiles;
 use OriPhpstan\Trace\Support\PackageType;
 use OriPhpstan\Trace\Support\ProjectInstalledVersions;
+use OriPhpstan\Trace\Support\SentText;
 use OriPhpstan\Trace\Support\TestCode;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Trace\Toolkit\ScanExcluders;
@@ -29,6 +30,8 @@ use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\RenamedOld;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Sealed;
 use Tests\OriPhpstan\Trace\Unit\Hierarchy\Fixtures\Finality\App\Unimplemented;
 use function array_column;
+use function json_decode;
+use function json_encode;
 use function substr;
 use const PHP_VERSION_ID;
 
@@ -451,6 +454,14 @@ final class FinalityTest extends PHPStanTestCase
 			[ClassHierarchyValueExtension::class, 'tests\oriphpstan\trace\unit\hierarchy\fixtures\finality\app\renamedold' . Finality::ALIASES],
 			$finality->aliasDependency(RenamedOld::class),
 		);
+	}
+
+	public function testTheKeyOfANameThatIsNotValidUtf8ReachesTheMainProcess(): void
+	{
+		$key = $this->finality('closed', true)->aliasDependency("App\\M\xECsto")[1];
+
+		self::assertSame($key, json_decode((string) json_encode($key), true));
+		self::assertSame("app\\m\xECsto" . Finality::ALIASES, SentText::decode($key));
 	}
 
 	public function testTheTipsSayWhatTheyAssume(): void
