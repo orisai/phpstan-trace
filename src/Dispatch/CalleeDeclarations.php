@@ -10,7 +10,9 @@ use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParameterReflection;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\TrinaryLogic;
 use PHPStan\Type\NeverType;
+use PHPStan\Type\TypeUtils;
 use function array_key_exists;
 use function strtolower;
 
@@ -18,6 +20,7 @@ use function strtolower;
  * What traces ask of the declarations of the functions and methods they call, each read once per process.
  *
  * @phpstan-type BoundThis array{array<int, true>, array<string, true>}
+ * @phpstan-type Invoked array{array<int, true>, array<string, true>, int|null}
  *
  * @internal
  */
@@ -34,6 +37,9 @@ final class CalleeDeclarations
 
 	/** @var array<string, BoundThis> */
 	private array $boundThis = [];
+
+	/** @var array<string, Invoked> */
+	private array $invoked = [];
 
 	public function __construct(ReflectionProvider $reflectionProvider)
 	{
@@ -136,6 +142,59 @@ final class CalleeDeclarations
 		}
 
 		return [$positions, $names];
+	}
+
+	/**
+	 * The parameters of a function whose callable PHPStan takes as invoked before the function returns.
+	 *
+	 * @return Invoked by position and by name, with the position of a variadic one
+	 */
+	public function invokedByFunction(FunctionReflection $function): array
+	{
+		return $this->invoked[strtolower($function->getName())]
+			??= self::invoked($function->getVariants()[0]->getParameters(), true);
+	}
+
+	/**
+	 * The parameters of a method whose callable PHPStan takes as invoked before the method returns
+	 * (`@param-immediately-invoked-callable`).
+	 *
+	 * @return Invoked by position and by name, with the position of a variadic one, none for a method the class lacks
+	 */
+	public function invokedByMethod(ClassReflection $class, string $methodName): array
+	{
+		return $this->invoked[$class->getName() . '::' . strtolower($methodName)]
+			??= $class->hasNativeMethod($methodName)
+				? self::invoked($class->getNativeMethod($methodName)->getVariants()[0]->getParameters(), false)
+				: [[], [], null];
+	}
+
+	/**
+	 * @param list<ParameterReflection> $parameters
+	 * @return Invoked
+	 */
+	private static function invoked(array $parameters, bool $byFunction): array
+	{
+		$positions = [];
+		$names = [];
+		$variadic = null;
+		foreach ($parameters as $position => $parameter) {
+			$invoked = $parameter instanceof ExtendedParameterReflection
+				? $parameter->isImmediatelyInvokedCallable()
+				: TrinaryLogic::createMaybe();
+			if (
+				$invoked->no()
+				|| (!$invoked->yes() && (!$byFunction || TypeUtils::findCallableType($parameter->getType()) === null))
+			) {
+				continue;
+			}
+
+			$positions[$position] = true;
+			$names[$parameter->getName()] = true;
+			$variadic = $parameter->isVariadic() ? $position : $variadic;
+		}
+
+		return [$positions, $names, $variadic];
 	}
 
 }

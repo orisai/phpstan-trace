@@ -42,7 +42,9 @@ use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParameterReflection;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\TypeCombinator;
+use function array_filter;
 use function array_key_first;
+use function array_keys;
 use function array_slice;
 use function assert;
 use function count;
@@ -55,6 +57,7 @@ use function sprintf;
 use function strpos;
 use function strtolower;
 use function substr;
+use const ARRAY_FILTER_USE_KEY;
 
 /**
  * Callable values: a closure, a first-class callable or a callable array is created without running anything and runs
@@ -85,6 +88,9 @@ trait CallableComposition
 
 	/** @var array<int, array<string, true>> by body: the variables a closure or an arrow function it creates captures by value */
 	private array $capturedByValue = [];
+
+	/** @var array<string, int> by callable: how many running calls PHPStan takes as invoking it before they return */
+	private array $invoking = [];
 
 	/**
 	 * @param list<Expr> $created
@@ -615,31 +621,100 @@ trait CallableComposition
 	 */
 	private function boundThis(CallLike $call, Frame $frame, PathState $state): array
 	{
-		if ($call instanceof FuncCall) {
-			$function = $this->callees->functionOf($call);
+		[$function, $class, $name] = $this->calleeOf($call, $frame, $state);
+		if ($function !== null) {
+			return $this->callees->boundThisOfFunction($function);
+		}
 
-			return $function === null ? [[], []] : $this->callees->boundThisOfFunction($function);
+		return $class !== null && $name !== null
+			? $this->callees->boundThisOfMethod($class, $name)
+			: [[], []];
+	}
+
+	/**
+	 * Whether PHPStan takes the callable the argument hands as invoked before the call returns.
+	 */
+	private function invokes(CallLike $call, Arg $arg, int $position, Frame $frame, PathState $state): bool
+	{
+		[$function, $class, $name] = $this->calleeOf($call, $frame, $state);
+		if ($function !== null) {
+			[$positions, $names, $variadic] = $this->callees->invokedByFunction($function);
+		} elseif ($class !== null && $name !== null) {
+			[$positions, $names, $variadic] = $this->callees->invokedByMethod($class, $name);
+		} else {
+			return false;
+		}
+
+		return $arg->name === null
+			? isset($positions[$position]) || ($variadic !== null && $position > $variadic)
+			: isset($names[$arg->name->toString()]);
+	}
+
+	/**
+	 * @return array{FunctionReflection|null, ClassReflection|null, string|null} the function called, or the class and the
+	 *     name of the method called, null for what is not known
+	 */
+	private function calleeOf(CallLike $call, Frame $frame, PathState $state): array
+	{
+		if ($call instanceof FuncCall) {
+			return [$this->callees->functionOf($call), null, null];
 		}
 
 		if ($call instanceof New_) {
 			$class = $call->class instanceof Name && $this->reflectionProvider->hasClass($call->class->toString())
 				? $this->reflectionProvider->getClass($call->class->toString())
 				: null;
-			$name = '__construct';
-		} elseif ($call instanceof StaticCall) {
-			$class = $call->class instanceof Name ? $this->namedClass($call->class->toString(), $frame) : null;
-			$name = $call->name instanceof Identifier ? $call->name->toString() : null;
-		} else {
-			assert($call instanceof MethodCall || $call instanceof NullsafeMethodCall);
-			$class = $call->var instanceof Variable && $call->var->name === 'this' && !$frame->isFree()
-				? $frame->getEntryClass()
-				: $this->receiverClass($call->var, $frame, $state);
-			$name = $call->name instanceof Identifier ? $call->name->toString() : null;
+
+			return [null, $class, '__construct'];
 		}
 
-		return $class !== null && $name !== null
-			? $this->callees->boundThisOfMethod($class, $name)
-			: [[], []];
+		if ($call instanceof StaticCall) {
+			return [
+				null,
+				$call->class instanceof Name ? $this->namedClass($call->class->toString(), $frame) : null,
+				$call->name instanceof Identifier ? $call->name->toString() : null,
+			];
+		}
+
+		assert($call instanceof MethodCall || $call instanceof NullsafeMethodCall);
+
+		return [
+			null,
+			$call->var instanceof Variable && $call->var->name === 'this' && !$frame->isFree()
+				? $frame->getEntryClass()
+				: $this->receiverClass($call->var, $frame, $state),
+			$call->name instanceof Identifier ? $call->name->toString() : null,
+		];
+	}
+
+	/** Whether a closure a frame invokes runs where the frame creating it stands. */
+	private function isInvokedInPlace(CallableTarget $target, Frame $calling): bool
+	{
+		$closure = $target->getClosure();
+		$creation = $target->getCreation();
+
+		return $closure !== null && $creation !== null && (
+			isset($this->invoking[ValueId::callable($creation->getFile(), $closure->getStartFilePos())])
+			|| self::runsInPlace($calling, $creation)
+		);
+	}
+
+	/**
+	 * Whether a closure created in a frame runs in place where another frame calls it: the creating frame does, or a
+	 * closure running in place in it.
+	 */
+	private static function runsInPlace(Frame $calling, Frame $creation): bool
+	{
+		while ($calling->activation() !== $creation->activation()) {
+			$outer = $calling->isInPlace() ? $calling->getCreation() : null;
+			if ($outer === null) {
+				return false;
+			}
+
+			$calling = $outer;
+		}
+
+		return true;
 	}
 
 	private function namedClass(string $name, Frame $frame): ?ClassReflection
@@ -1153,6 +1228,8 @@ trait CallableComposition
 	 *
 	 * @param array<Arg> $args
 	 * @param list<PathState> $states
+	 * @param bool $inPlace whether the call it is handed to invokes it before it returns
+	 * @param CallLike|null $handedTo the call it is only handed to
 	 */
 	private function runCallableValue(
 		Expr $callee,
@@ -1162,14 +1239,26 @@ trait CallableComposition
 		string $reason,
 		Frame $frame,
 		array $states,
-		?HandlerArguments $perHandler = null
+		?HandlerArguments $perHandler = null,
+		bool $inPlace = false,
+		?CallLike $handedTo = null
 	): Flow
 	{
 		$out = new Flow();
 		foreach ($states as $state) {
 			[$targets, $exhaustive] = $this->callableTargets($callee, $frame, $state);
 			if ($invoked && $exhaustive && count($targets) === 1) {
-				$out->absorb($this->runTarget($targets[0], $site, $args, $frame, [$state]), self::reasonFor($frame));
+				$out->absorb(
+					$this->runTarget(
+						$targets[0],
+						$site,
+						$args,
+						$frame,
+						[$state],
+						$this->isInvokedInPlace($targets[0], $frame),
+					),
+					self::reasonFor($frame),
+				);
 
 				continue;
 			}
@@ -1179,7 +1268,15 @@ trait CallableComposition
 				$handed = $perHandler !== null && ($site instanceof MethodCall || $site instanceof NullsafeMethodCall)
 					? $perHandler->of($target, $site, $frame) ?? $args
 					: $args;
-				$flow = $this->runTarget($target, $site, $handed, $frame, [$state]);
+				$flow = $this->runTarget(
+					$target,
+					$site,
+					$handed,
+					$frame,
+					[$state],
+					$invoked ? $this->isInvokedInPlace($target, $frame) : $inPlace,
+					$handedTo,
+				);
 				foreach ($flow->buckets() as $bucket) {
 					$joined->addAll(Flow::NEXT, self::runningOn($flow->states($bucket)), $reason);
 				}
@@ -1214,8 +1311,18 @@ trait CallableComposition
 	/**
 	 * @param array<Arg> $args
 	 * @param list<PathState> $states
+	 * @param bool $inPlace whether a closure certainly runs where the frame creating it stands (Frame::isInPlace())
+	 * @param CallLike|null $handedTo the call the callable is only handed to
 	 */
-	private function runTarget(CallableTarget $target, CallLike $site, array $args, Frame $frame, array $states): Flow
+	private function runTarget(
+		CallableTarget $target,
+		CallLike $site,
+		array $args,
+		Frame $frame,
+		array $states,
+		bool $inPlace = false,
+		?CallLike $handedTo = null
+	): Flow
 	{
 		$key = spl_object_id($site) . "\0" . $target->key();
 		foreach ($args as $arg) {
@@ -1231,7 +1338,17 @@ trait CallableComposition
 		if ($closure !== null && $creation !== null) {
 			$call = $this->synthesized[$key] ??= new FuncCall(new Variable("\0callable"), $args, $attributes);
 			$this->iteratedAs($site, $call);
-			$flow = $this->runClosure($closure, $creation, $target->getId(), $call, $frame, $states);
+			$flow = $this->runClosure(
+				$closure,
+				$creation,
+				$target->getId(),
+				$call,
+				$frame,
+				$states,
+				[],
+				$inPlace,
+				$handedTo,
+			);
 		} elseif ($method !== null) {
 			$call = $this->synthesized[$key] ??= new MethodCall(
 				new Variable('this'),
@@ -1332,6 +1449,8 @@ trait CallableComposition
 	 * @param Closure|ArrowFunction $closure
 	 * @param list<PathState> $states
 	 * @param array<string, array<string, true>> $held
+	 * @param bool $inPlace whether it certainly runs where the creating frame stands (Frame::isInPlace())
+	 * @param CallLike|null $handedTo the call it is only handed to
 	 */
 	private function runClosure(
 		$closure,
@@ -1340,7 +1459,9 @@ trait CallableComposition
 		CallLike $call,
 		Frame $frame,
 		array $states,
-		array $held = []
+		array $held = [],
+		bool $inPlace = false,
+		?CallLike $handedTo = null
 	): Flow
 	{
 		$key = 'closure:' . spl_object_id($closure);
@@ -1376,6 +1497,7 @@ trait CallableComposition
 			null,
 			$creation->isForeign(),
 		);
+		$closureFrame = $closureFrame->runFrom($creation, $inPlace, $handedTo);
 		$entering = $this->captured($closure, $id, $closureFrame, $creation, $states, $held);
 
 		if ($this->summaries->of($closure)->jumps() || !$this->withinEntries()) {
@@ -1392,6 +1514,33 @@ trait CallableComposition
 		$out = self::returning($this->leaving($flow, $closureFrame, $frame, $call), self::reasonFor($closureFrame));
 
 		return $this->unbound($out, $call, $closure, $frame);
+	}
+
+	/**
+	 * The closures the call is handed that PHPStan takes as invoked before it returns.
+	 *
+	 * @param list<PathState> $states
+	 * @return list<string>
+	 */
+	private function invokedBy(CallLike $call, Frame $frame, array $states): array
+	{
+		$invoked = [];
+		foreach ($call->isPartialFunctionApplication() ? [] : $call->getArgs() as $position => $arg) {
+			$ids = [];
+			foreach ($states as $state) {
+				$ids += array_filter(
+					Values::of($arg->value, $frame, $state, $this->hooks),
+					static fn (string $id): bool => ValueId::isCallable($id),
+					ARRAY_FILTER_USE_KEY,
+				);
+			}
+
+			if ($ids !== [] && $this->invokes($call, $arg, (int) $position, $frame, $states[0])) {
+				$invoked = [...$invoked, ...array_keys($ids)];
+			}
+		}
+
+		return $invoked;
 	}
 
 	/**
@@ -1429,8 +1578,20 @@ trait CallableComposition
 			}
 
 			if ($callable) {
-				$states = $this->runCallableValue($value, $call, [], false, $reason, $frame, $states)
-					->states(Flow::NEXT);
+				$states = $this->runCallableValue(
+					$value,
+					$call,
+					[],
+					false,
+					$reason,
+					$frame,
+					$states,
+					null,
+					$this->observer !== null
+						&& $states !== []
+						&& $this->invokes($call, $arg, (int) $position, $frame, $states[0]),
+					$call,
+				)->states(Flow::NEXT);
 			}
 		}
 

@@ -353,6 +353,13 @@ A closure handed where its `$this` may be bound to another object — the closur
 `ExtendedParameterReflection::getClosureThisType()`) — does not run as an arm: its `$this` would be the wrong object,
 so what it captured is let out of sight instead (`escaped()`), and the object it is bound to is what the call is handed.
 
+An observer (`PathObserver`) is told where a closure runs: `Frame::getCreation()` is the frame creating it,
+`Frame::getHandedTo()` the call it runs as an arm of, and `Frame::isInPlace()` whether it certainly runs where the
+creating frame stands — called by that frame or by a closure in place in it, or handed to a parameter PHPStan takes as
+immediately invoked (`CalleeDeclarations::invokedByFunction()`, `invokedByMethod()`; a call inside the callee
+included). A handler, a stored or returned closure and a later-invoked parameter are not in place. A first-class
+callable of a value (`$callback(...)`) is that value.
+
 ## Identity
 
 The core follows objects, not expressions (`Values`, `ValueId`). An object is named by an abstract identity, so the

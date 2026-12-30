@@ -599,6 +599,27 @@ final class Composer
 		array $parameters = []
 	): Flow
 	{
+		return $this->closureRun($closure, $lexicalClass, $file, $states, $enclosing, $parameters, false, null);
+	}
+
+	/**
+	 * @param Closure|ArrowFunction $closure
+	 * @param list<PathState> $states
+	 * @param array<int, array<string, true>> $parameters
+	 * @param bool $inPlace whether it certainly runs where the enclosing frame stands (Frame::isInPlace())
+	 * @param CallLike|null $handedTo the call it is only handed to
+	 */
+	private function closureRun(
+		$closure,
+		ClassReflection $lexicalClass,
+		string $file,
+		array $states,
+		?Frame $enclosing,
+		array $parameters,
+		bool $inPlace,
+		?CallLike $handedTo
+	): Flow
+	{
 		$key = 'closure:' . spl_object_id($closure);
 		if (in_array($key, $this->stack, true)) {
 			return Flow::of($states);
@@ -617,6 +638,10 @@ final class Composer
 			$enclosing !== null && $enclosing->isForeign(),
 			$enclosing,
 		);
+		if ($enclosing !== null) {
+			$frame = $frame->runFrom($enclosing, $inPlace, $handedTo);
+		}
+
 		$states = self::entered(
 			$closure->params,
 			$frame->activation(),
@@ -959,8 +984,29 @@ final class Composer
 			}
 		}
 
-		$states = $reached;
+		$invoked = $this->observer === null ? [] : $this->invokedBy($call, $frame, $reached);
+		foreach ($invoked as $id) {
+			$this->invoking[$id] = ($this->invoking[$id] ?? 0) + 1;
+		}
 
+		$flow = $this->called($call, $frame, $reached);
+		foreach ($invoked as $id) {
+			if (--$this->invoking[$id] === 0) {
+				unset($this->invoking[$id]);
+			}
+		}
+
+		return $flow;
+	}
+
+	/**
+	 * What the call does after its arguments, the callables it is handed run as arms.
+	 *
+	 * @param MethodCall|NullsafeMethodCall|StaticCall|FuncCall|New_ $call
+	 * @param list<PathState> $states
+	 */
+	private function called($call, Frame $frame, array $states): Flow
+	{
 		if ($call instanceof FuncCall) {
 			return $this->functionCall($call, $frame, $states);
 		}
@@ -2449,7 +2495,18 @@ final class Composer
 				continue;
 			}
 
-			$flow = $this->invokeClosure($closure, $frame->getLexicalClass(), $frame->getFile(), $states, $frame);
+			$flow = $this->closureRun(
+				$closure,
+				$frame->getLexicalClass(),
+				$frame->getFile(),
+				$states,
+				$frame,
+				[],
+				$this->observer !== null
+					&& $states !== []
+					&& $this->invokes($call, $arg, (int) $position, $frame, $states[0]),
+				$call,
+			);
 			$joined = Flow::of($states);
 			foreach ($flow->buckets() as $bucket) {
 				$joined->addAll(Flow::NEXT, self::runningOn($flow->states($bucket)), $reason);

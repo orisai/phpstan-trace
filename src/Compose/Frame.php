@@ -56,6 +56,12 @@ final class Frame
 
 	private ?string $declarationKey = null;
 
+	private ?self $creation = null;
+
+	private bool $inPlace = false;
+
+	private ?CallLike $handedTo = null;
+
 	/** @var array<string, Expr> */
 	private array $boundLocals = [];
 
@@ -255,6 +261,48 @@ final class Frame
 	public function boundLocal(string $name): ?Expr
 	{
 		return $this->boundLocals[$name] ?? null;
+	}
+
+	/**
+	 * A closure's body as run from the frame creating it.
+	 *
+	 * @param bool $inPlace whether it runs while the statement running it does, not later
+	 * @param CallLike|null $handedTo the call the closure is only handed to, which may run it
+	 */
+	public function runFrom(self $creation, bool $inPlace, ?CallLike $handedTo): self
+	{
+		$frame = clone $this;
+		$frame->creation = $creation;
+		$frame->inPlace = $inPlace;
+		$frame->handedTo = $handedTo;
+
+		return $frame;
+	}
+
+	/**
+	 * @return self|null the frame a closure was created in, null for any other body and a closure the driver runs
+	 */
+	public function getCreation(): ?self
+	{
+		return $this->creation;
+	}
+
+	/**
+	 * Whether a closure's body certainly runs where the frame creating it stands, not later; known only in an observed
+	 * trace (Composer::observe()).
+	 */
+	public function isInPlace(): bool
+	{
+		return $this->inPlace;
+	}
+
+	/**
+	 * @return CallLike|null the call a closure is handed to where the body runs as an arm of it, null for a body run by an
+	 *     invocation
+	 */
+	public function getHandedTo(): ?CallLike
+	{
+		return $this->handedTo;
 	}
 
 	/** The calls entering the body, up to the depth out, each by its start and end (ValueId::allocation()). */

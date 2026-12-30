@@ -149,7 +149,7 @@ final class ObjectIdentityTest extends TestCase
 				'handedToModel' => 'bbbc',
 				'implemented' => 'b',
 				'includeReach' => 'b',
-				'invokeClosure' => 'b',
+				'closureRun' => 'b',
 				'joinedAll' => 'b',
 				'magicAccess' => 'bb',
 				'neverReturns' => 'b',

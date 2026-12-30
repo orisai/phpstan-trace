@@ -73,7 +73,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 	{
 		return [
 			'Compose/CallableComposition.php' => array_fill_keys(
-				['callables', 'createdByCall', 'synthesized', 'assignedOnce', 'storeSites', 'createdBefore', 'capturedByValue'],
+				['callables', 'createdByCall', 'synthesized', 'assignedOnce', 'storeSites', 'createdBefore', 'capturedByValue', 'invoking'],
 				self::PER_TRACE,
 			),
 			'Compose/Composer.php' => array_fill_keys(
@@ -113,7 +113,10 @@ final class AnswerMemoPropertiesTest extends TestCase
 				['events', 'origins', 'ownIds', 'resolutions', 'refusals', 'targetMethods', 'ownTargets', 'entered', 'isTarget', 'dumps'],
 				self::PER_TRACE,
 			),
-			'Dispatch/CalleeDeclarations.php' => array_fill_keys(['functions', 'never', 'boundThis'], self::INPUT_ONLY),
+			'Dispatch/CalleeDeclarations.php' => array_fill_keys(
+				['functions', 'never', 'boundThis', 'invoked'],
+				self::INPUT_ONLY,
+			),
 			'Dispatch/DeclarationMemo.php' => array_fill_keys(['entries', 'listOf'], self::INPUT_ONLY),
 			'Dispatch/DeclaredClasses.php' => array_fill_keys(
 				['readFiles', 'assigned', 'typedFiles'],
