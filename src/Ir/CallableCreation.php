@@ -10,6 +10,7 @@ use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar;
@@ -37,10 +38,20 @@ final class CallableCreation
 		}
 
 		if ($expr instanceof CallLike) {
-			return !$expr instanceof New_ && $expr->isPartialFunctionApplication();
+			return !$expr instanceof New_ && $expr->isPartialFunctionApplication() && self::calledValue($expr) === null;
 		}
 
 		return $expr instanceof Array_ && self::methodArray($expr) !== null;
+	}
+
+	/**
+	 * The value a first-class callable of an expression runs (`$callback(...)`, the callable `$callback` holds).
+	 */
+	public static function calledValue(Expr $expr): ?Expr
+	{
+		return $expr instanceof FuncCall && $expr->name instanceof Expr && $expr->isPartialFunctionApplication()
+			? $expr->name
+			: null;
 	}
 
 	/**

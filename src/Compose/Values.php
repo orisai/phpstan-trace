@@ -150,6 +150,11 @@ final class Values
 			return $clones + $hooks->value($expr, $frame, $state, $assignedTo);
 		}
 
+		$called = CallableCreation::calledValue($expr);
+		if ($called !== null) {
+			return self::of($called, $frame, $state, $hooks, $assignedTo);
+		}
+
 		if (CallableCreation::creates($expr)) {
 			return [ValueId::callable($frame->getFile(), $expr->getStartFilePos()) => true];
 		}
