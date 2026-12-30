@@ -8,6 +8,7 @@ use function is_array;
 use function is_string;
 use function ord;
 use function preg_match;
+use function preg_replace;
 use function preg_replace_callback;
 use function sprintf;
 use function strlen;
@@ -76,6 +77,16 @@ final class SentText
 				static fn (array $byte): string => sprintf('\x%02X', ord($byte[0])),
 				$text,
 			);
+	}
+
+	/**
+	 * The text without the bytes that are not valid UTF-8, as PHPStan prints what a worker reported.
+	 */
+	public static function printable(string $text): string
+	{
+		return preg_match('~~u', $text) === 1
+			? $text
+			: (string) preg_replace('~' . self::VALID . '(*SKIP)(*FAIL)|.~s', '', $text);
 	}
 
 	/**

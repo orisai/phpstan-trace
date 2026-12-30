@@ -86,7 +86,8 @@ Why each is public where it is not obvious; the signatures are the code's, the s
   a doc comment, with the declaration whose docblock it is in, for the rules checking a tag where it is written.
 - `Support\SentText`: what a worker hands the main process through PHPStan (collected data, keys of value dependencies)
   is `encode()`d there and `decode()`d where it is read, as PHPStan's JSON leaves out the bytes that are not valid UTF-8;
-  a message shows such a byte as `\xE8` (`readable()`), the same with any number of processes.
+  a message shows such a byte as `\xE8` (`readable()`), the same with any number of processes, or lacks it as
+  what a worker reports does (`printable()`).
 - `Support\ProcessTimeout`, `Support\WorkerTimedOut`: PHPStan's `parallel.processTimeout` for both runners, autowired
   into a dependent's, and the error of a worker exceeding it
   ([architecture.md](architecture.md#the-parallel-settings-of-phpstan)).

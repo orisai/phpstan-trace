@@ -64,6 +64,14 @@ final class SentTextTest extends BaseTestCase
 	}
 
 	/**
+	 * @dataProvider provideTexts
+	 */
+	public function testAPrintedTextLacksTheBytesPhpstanCannotSend(string $text): void
+	{
+		self::assertSame(self::sent($text), SentText::printable($text));
+	}
+
+	/**
 	 * What the main process gets of the data a worker returns.
 	 *
 	 * @param mixed $data
