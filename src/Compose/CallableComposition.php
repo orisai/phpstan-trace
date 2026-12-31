@@ -1562,40 +1562,55 @@ trait CallableComposition
 				continue;
 			}
 
+			if (!$this->mayBeCallable($value, $frame, $states)) {
+				continue;
+			}
+
 			if ($states !== [] && $this->rebinds($call, $arg, (int) $position, $frame, $states[0])) {
 				$states = $this->rebound($value, $frame, $states);
 
 				continue;
 			}
 
-			$callable = CallableCreation::creates($value);
-			if (!$callable) {
-				foreach ($states as $state) {
-					foreach (Values::of($value, $frame, $state, $this->hooks) as $id => $_) {
-						$callable = $callable || ValueId::isCallable($id);
-					}
-				}
-			}
-
-			if ($callable) {
-				$states = $this->runCallableValue(
-					$value,
-					$call,
-					[],
-					false,
-					$reason,
-					$frame,
-					$states,
-					null,
-					$this->observer !== null
-						&& $states !== []
-						&& $this->invokes($call, $arg, (int) $position, $frame, $states[0]),
-					$call,
-				)->states(Flow::NEXT);
-			}
+			$states = $this->runCallableValue(
+				$value,
+				$call,
+				[],
+				false,
+				$reason,
+				$frame,
+				$states,
+				null,
+				$this->observer !== null
+					&& $states !== []
+					&& $this->invokes($call, $arg, (int) $position, $frame, $states[0]),
+				$call,
+			)->states(Flow::NEXT);
 		}
 
 		return $states;
+	}
+
+	/**
+	 * Whether the value creates a callable, or holds one on any of the paths.
+	 *
+	 * @param list<PathState> $states
+	 */
+	private function mayBeCallable(Expr $value, Frame $frame, array $states): bool
+	{
+		if (CallableCreation::creates($value)) {
+			return true;
+		}
+
+		foreach ($states as $state) {
+			foreach (Values::of($value, $frame, $state, $this->hooks) as $id => $_) {
+				if (ValueId::isCallable($id)) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 }
