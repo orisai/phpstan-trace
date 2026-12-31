@@ -13,6 +13,7 @@ use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\List_;
 use PhpParser\Node\Expr\Match_;
 use PhpParser\Node\Expr\NullsafePropertyFetch;
@@ -150,7 +151,7 @@ final class Values
 			return $clones + $hooks->value($expr, $frame, $state, $assignedTo);
 		}
 
-		$called = CallableCreation::calledValue($expr);
+		$called = $expr instanceof FuncCall ? CallableCreation::calledValue($expr) : null;
 		if ($called !== null) {
 			return self::of($called, $frame, $state, $hooks, $assignedTo);
 		}
