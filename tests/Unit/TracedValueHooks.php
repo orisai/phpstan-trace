@@ -60,6 +60,9 @@ use function substr;
 final class TracedValueHooks implements TraceHooks, TerminatingOperations, ConditionOutcomes
 {
 
+	/** How many times the class of a receiver was asked for. */
+	public int $receiverAsks = 0;
+
 	/** @var array<string, ClassReflection> */
 	private array $receivers;
 
@@ -204,6 +207,7 @@ final class TracedValueHooks implements TraceHooks, TerminatingOperations, Condi
 
 	public function receiverClass(Expr $receiver, Frame $frame): ?ClassReflection
 	{
+		$this->receiverAsks++;
 		$name = $receiver instanceof Variable || $receiver instanceof PropertyFetch ? $receiver->name : null;
 
 		return $name instanceof Identifier || is_string($name) ? $this->receivers[(string) $name] ?? null : null;
