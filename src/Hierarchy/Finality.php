@@ -37,6 +37,9 @@ final class Finality
 
 	private bool $countTestDoubles;
 
+	/** @var array<string, string> */
+	private array $aliasKeys = [];
+
 	public function __construct(
 		PackageType $packageType,
 		ClassHierarchy $hierarchy,
@@ -71,7 +74,10 @@ final class Finality
 	 */
 	public function aliasDependency(string $class): array
 	{
-		return [ClassHierarchyValueExtension::class, SentText::encode(strtolower($class) . self::ALIASES)];
+		return [
+			ClassHierarchyValueExtension::class,
+			$this->aliasKeys[$class] ??= SentText::encode(strtolower($class) . self::ALIASES),
+		];
 	}
 
 	public function ofClass(ClassReflection $class, ?string $consumerFile = null, ?Scope $scope = null): FinalityAnswer

@@ -224,6 +224,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 				['uses', 'classes', 'bodies', 'open', 'aliases', 'doubles', 'unknownDoubles'],
 				'per file: the scanner object lives for the token scan of one file',
 			),
+			'Hierarchy/Finality.php' => ['aliasKeys' => 'a value dependency key per class name, a function of the name alone'],
 			'Hierarchy/HierarchyFactsStore.php' => ['computed' => self::INPUT_ONLY],
 			'Includes/IncludeResolvers.php' => ['answers' => self::INPUT_ONLY],
 			'Parse/LivingTrees.php' => array_fill_keys(['trees', 'owners'], self::INPUT_ONLY),
