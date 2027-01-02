@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - PHPStan's editor mode (`--tmp-file`, `--instead-of`): the temporary copy is read instead of its file, which keeps
   its name, and no kept answer read from it reaches a run without it (`Support\FileReplacement`)
 - Windows: paths with drives and backslashes, in the names of files and packages and in `testPaths` (`Support\FilePaths`)
-- Options under `orisai.trace`: `testPaths`, `traceModelledBodies`, `countTestDoubles`; the project
+- Options under `orisai.trace`: `testPaths`, `additionalTestPaths`, `traceModelledBodies`, `countTestDoubles`; the project
   type is PHPStan's `projectType`
 
 ### Internal

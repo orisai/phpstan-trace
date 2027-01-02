@@ -43,6 +43,7 @@ final class PhpstanConfigSalt
 	private const PATH_SET_PARAMETERS = [
 		['paths'],
 		['orisai', 'trace', 'testPaths'],
+		['orisai', 'trace', 'additionalTestPaths'],
 	];
 
 	private Container $container;

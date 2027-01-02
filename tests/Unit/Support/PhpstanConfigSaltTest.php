@@ -58,6 +58,14 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 		]));
 	}
 
+	public function testAdditionalTestPathsAreASetOfPathsOfTheConfiguration(): void
+	{
+		$salt = fn (array $paths): string => $this->salt(['orisai' => ['trace' => ['additionalTestPaths' => $paths]]]);
+
+		self::assertSame($salt([__DIR__, dirname(__DIR__)]), $salt([dirname(__DIR__), __DIR__ . '/']));
+		self::assertNotSame($salt([]), $salt([__DIR__]));
+	}
+
 	public function testPathsOfTheCommandLineAreTheSameConfigurationAsPathsOfTheConfiguration(): void
 	{
 		$configured = $this->salt(['analysedPaths' => [__DIR__], 'paths' => [__DIR__]]);

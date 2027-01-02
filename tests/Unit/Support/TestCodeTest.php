@@ -33,4 +33,30 @@ final class TestCodeTest extends BaseTestCase
 		}
 	}
 
+	public function testAdditionalPathsAreAddedToTheDetectedAndTheGivenOnes(): void
+	{
+		$root = dirname(__DIR__, 3);
+		$installed = ProjectInstalledVersions::fromRawData(
+			[['root' => ['install_path' => $root], 'versions' => ['app' => []]]],
+			'app',
+		);
+		$paths = static fn (?array $testPaths, array $additional): array => (new TestCode(
+			null,
+			$testPaths,
+			new PackageType('closed'),
+			$installed,
+			$root,
+			null,
+			$additional,
+		))->paths();
+
+		$detected = $paths(null, []);
+		self::assertContains(realpath($root . '/tests'), $detected);
+		self::assertEqualsCanonicalizing([...$detected, realpath($root . '/tools')], $paths(null, ['tools']));
+		self::assertEqualsCanonicalizing(
+			[realpath($root . '/src'), realpath($root . '/tools')],
+			$paths(['src'], ['tools']),
+		);
+	}
+
 }

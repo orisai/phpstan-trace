@@ -26,12 +26,15 @@ final class TraceConfiguration
 
 	private const PATH = ['parameters', 'orisai', 'trace'];
 
-	private const KEYS = ['traceModelledBodies', 'testPaths', 'countTestDoubles'];
+	private const KEYS = ['traceModelledBodies', 'testPaths', 'additionalTestPaths', 'countTestDoubles'];
 
 	private bool $traceModelledBodies;
 
 	/** @var list<string>|null */
 	private ?array $testPaths;
+
+	/** @var list<string> */
+	private array $additionalTestPaths;
 
 	private bool $countTestDoubles;
 
@@ -64,22 +67,6 @@ final class TraceConfiguration
 			throw self::expected('traceModelledBodies', 'bool', $traceModelledBodies);
 		}
 
-		$testPaths = null;
-		if ($config['testPaths'] !== null) {
-			if (!is_array($config['testPaths']) || array_values($config['testPaths']) !== $config['testPaths']) {
-				throw self::expected('testPaths', 'list or null', $config['testPaths']);
-			}
-
-			$testPaths = [];
-			foreach ($config['testPaths'] as $index => $path) {
-				if (!is_string($path)) {
-					throw self::expected("testPaths\u{a0}›\u{a0}" . $index, 'string', $path);
-				}
-
-				$testPaths[] = $path;
-			}
-		}
-
 		$countTestDoubles = $config['countTestDoubles'];
 		if (!is_bool($countTestDoubles)) {
 			throw self::expected('countTestDoubles', 'bool', $countTestDoubles);
@@ -87,7 +74,10 @@ final class TraceConfiguration
 
 		$this->traceModelledBodies = $traceModelledBodies;
 		$this->countTestDoubles = $countTestDoubles;
-		$this->testPaths = $testPaths;
+		$this->testPaths = $config['testPaths'] === null
+			? null
+			: self::paths('testPaths', 'list or null', $config['testPaths']);
+		$this->additionalTestPaths = self::paths('additionalTestPaths', 'list', $config['additionalTestPaths']);
 	}
 
 	public function traceModelledBodies(): bool
@@ -103,10 +93,40 @@ final class TraceConfiguration
 		return $this->testPaths;
 	}
 
+	/**
+	 * @return list<string>
+	 */
+	public function additionalTestPaths(): array
+	{
+		return $this->additionalTestPaths;
+	}
+
 	/** Experimental: whether test doubles count as subclasses of a closed project (Hierarchy\Finality). */
 	public function countTestDoubles(): bool
 	{
 		return $this->countTestDoubles;
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return list<string>
+	 */
+	private static function paths(string $key, string $type, $value): array
+	{
+		if (!is_array($value) || array_values($value) !== $value) {
+			throw self::expected($key, $type, $value);
+		}
+
+		$paths = [];
+		foreach ($value as $index => $path) {
+			if (!is_string($path)) {
+				throw self::expected($key . "\u{a0}›\u{a0}" . $index, 'string', $path);
+			}
+
+			$paths[] = $path;
+		}
+
+		return $paths;
 	}
 
 	private static function path(string $key): string

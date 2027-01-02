@@ -18,6 +18,7 @@ final class ExtensionTest extends PHPStanTestCase
 			[
 				'trace' => [
 					'testPaths' => null,
+					'additionalTestPaths' => [],
 					'traceModelledBodies' => false,
 					'countTestDoubles' => true,
 				],

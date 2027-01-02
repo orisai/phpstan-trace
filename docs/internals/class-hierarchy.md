@@ -137,7 +137,7 @@ Pinned: `DeclarationScannerTest::testCodeThatCannotRunIsNotRead`,
 ## The scanned set (`Hierarchy\ScannedFiles`)
 
 The union of the paths given to PHPStan (`GivenPaths`), `scanFiles`, `scanDirectories` and the test paths of `Support\TestCode`
-(`orisai.trace.testPaths`, or composer's `autoload-dev`), minus what PHPStan does not scan (PHPStan ignores excluded
+(`orisai.trace.testPaths`, or composer's `autoload-dev`, and `additionalTestPaths`), minus what PHPStan does not scan (PHPStan ignores excluded
 paths completely, so the index does too), with these exceptions:
 - never vendor: a directory holding `composer/installed.php` or `composer/installed.json` is skipped with everything
   below it, and a listed file below such a directory is skipped;
