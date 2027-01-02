@@ -124,11 +124,7 @@ final class TestCode
 
 	private function add(string $path, string $base): void
 	{
-		if ($path === '') {
-			$path = '.';
-		}
-
-		$real = realpath($path[0] === '/' ? $path : rtrim($base, '/\\') . '/' . $path);
+		$real = realpath(FilePaths::absolute($base, $path));
 		if ($real !== false) {
 			$this->paths[] = rtrim($real, '/\\');
 		}

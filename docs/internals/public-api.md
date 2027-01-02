@@ -88,6 +88,8 @@ Why each is public where it is not obvious; the signatures are the code's, the s
   is `encode()`d there and `decode()`d where it is read, as PHPStan's JSON leaves out the bytes that are not valid UTF-8;
   a message shows such a byte as `\xE8` (`readable()`), the same with any number of processes, or lacks it as
   what a worker reports does (`printable()`).
+- `Support\FilePaths`: paths compared and named alike on every operating system, over PHPStan's own normalization: the name
+  relative to a directory, which findings and stores hold with slashes, and the absolute one PHPStan analyses a file by.
 - `Support\ProcessTimeout`, `Support\WorkerTimedOut`: PHPStan's `parallel.processTimeout` for both runners, autowired
   into a dependent's, and the error of a worker exceeding it
   ([architecture.md](architecture.md#the-parallel-settings-of-phpstan)).

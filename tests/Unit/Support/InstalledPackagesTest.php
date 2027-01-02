@@ -8,6 +8,9 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use function phpversion;
 
+/**
+ * @group windows
+ */
 final class InstalledPackagesTest extends TestCase
 {
 

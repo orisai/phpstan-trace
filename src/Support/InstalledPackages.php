@@ -6,10 +6,8 @@ use Composer\InstalledVersions;
 use function array_key_exists;
 use function phpversion;
 use function realpath;
-use function strlen;
 use function strpos;
 use function substr;
-use function uksort;
 
 /** The installed packages of every registered Composer install, by name and by the files they hold, never the root package. */
 final class InstalledPackages
@@ -18,8 +16,11 @@ final class InstalledPackages
 	/** @var array<string, string>|null */
 	private ?array $versions = null;
 
-	/** @var array<string, string>|null */
-	private ?array $installPaths = null;
+	/** @var array<string, string> the normalized install paths, each under itself */
+	private array $installPaths = [];
+
+	/** @var array<string, string> by install path */
+	private array $packages = [];
 
 	/** @var array<string, string|null> */
 	private array $ofFile = [];
@@ -49,13 +50,9 @@ final class InstalledPackages
 	private function find(string $file): ?string
 	{
 		$this->load();
-		foreach ($this->installPaths ?? [] as $path => $package) {
-			if (strpos($file, $path . '/') === 0) {
-				return $package;
-			}
-		}
+		$path = FilePaths::innermost($this->installPaths, FilePaths::normalized($file));
 
-		return null;
+		return $path === null ? null : $this->packages[$path];
 	}
 
 	private function load(): void
@@ -65,21 +62,20 @@ final class InstalledPackages
 		}
 
 		$versions = [];
-		$installPaths = [];
 		foreach (InstalledVersions::getAllRawData() as $install) {
 			$root = $install['root']['name'];
 			foreach ($install['versions'] as $name => $version) {
 				$versions[$name] ??= $version['reference'] ?? $version['version'] ?? $version['pretty_version'] ?? '';
 				$path = isset($version['install_path']) ? realpath($version['install_path']) : false;
 				if ($name !== $root && $path !== false) {
-					$installPaths[$path] ??= $name;
+					$path = FilePaths::normalized($path);
+					$this->installPaths[$path] = $path;
+					$this->packages[$path] ??= $name;
 				}
 			}
 		}
 
-		uksort($installPaths, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
 		$this->versions = $versions;
-		$this->installPaths = $installPaths;
 	}
 
 }

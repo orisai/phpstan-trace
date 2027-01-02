@@ -34,6 +34,9 @@ use function scandir;
 use function stream_get_contents;
 use const PHP_BINARY;
 
+/**
+ * @group windows
+ */
 final class SpawnedRunnerTest extends PHPStanTestCase
 {
 

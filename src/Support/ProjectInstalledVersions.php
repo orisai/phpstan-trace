@@ -6,8 +6,6 @@ use Composer\InstalledVersions;
 use function array_keys;
 use function is_string;
 use function realpath;
-use function strlen;
-use function strncmp;
 
 /**
  * The installed versions of the Composer install that lists the package, not of the first registered install knowing
@@ -116,21 +114,11 @@ final class ProjectInstalledVersions
 			return null;
 		}
 
-		$found = null;
-		$foundLength = 0;
-		foreach ($this->packageRoots() as $package => $root) {
-			$length = strlen($root);
-			if ($length > $foundLength && ($real === $root || strncmp($real, $root . '/', $length + 1) === 0)) {
-				$found = $package;
-				$foundLength = $length;
-			}
-		}
-
-		return $found;
+		return FilePaths::innermost($this->packageRoots(), FilePaths::normalized($real));
 	}
 
 	/**
-	 * @return array<string, string>
+	 * @return array<string, string> normalized paths
 	 */
 	private function packageRoots(): array
 	{
@@ -147,7 +135,7 @@ final class ProjectInstalledVersions
 
 			$real = realpath($path);
 			if ($real !== false) {
-				$roots[$package] = $real;
+				$roots[$package] = FilePaths::normalized($real);
 			}
 		}
 

@@ -262,7 +262,10 @@ final class AnswerMemoPropertiesTest extends TestCase
 				'rounds' => 'the forked rounds of one build, a debug count',
 			],
 			'Support/DeclarationReads.php' => ['ofFile' => self::INPUT_ONLY],
-			'Support/InstalledPackages.php' => ['ofFile' => self::INPUT_ONLY],
+			'Support/InstalledPackages.php' => array_fill_keys(
+				['installPaths', 'packages', 'ofFile'],
+				self::INPUT_ONLY,
+			),
 			'Support/NamedSymbols.php' => array_fill_keys(['uses', 'symbols', 'ofBodies'], self::PER_BODY),
 			'Support/OpenQuestions.php' => array_fill_keys(
 				[

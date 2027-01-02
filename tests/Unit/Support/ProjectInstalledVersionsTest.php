@@ -7,6 +7,9 @@ use OriPhpstan\Trace\Support\ProjectInstalledVersions;
 use Tests\OriPhpstan\Trace\Toolkit\BaseTestCase;
 use function strncmp;
 
+/**
+ * @group windows
+ */
 final class ProjectInstalledVersionsTest extends BaseTestCase
 {
 

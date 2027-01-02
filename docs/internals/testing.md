@@ -24,6 +24,12 @@ Maintainer documentation; the user-facing guide is ../../README.md.
   turbo extension and `phpstan.restarted=1`, so a spawned PHPStan does not restart.
 - `make coverage` runs through the same script and adds its own ini ([coverage-gaps.md](coverage-gaps.md)).
 
+## Windows
+
+CI runs the tests of the group `windows` on Windows. A test belongs there when what it covers depends on the operating
+system: paths read from the file system, processes, locks. Path handling itself is tested with the paths of both systems
+as data (`FilePathsTest`), on every system.
+
 ## The test domain
 
 `tests/Unit/TracedValueHooks.php` is the domain the composer and soundness fixtures are written in:

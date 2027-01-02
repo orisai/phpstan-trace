@@ -16,6 +16,9 @@ use Tests\OriPhpstan\Trace\Toolkit\TempDirectory;
 use function array_keys;
 use function dirname;
 
+/**
+ * @group windows
+ */
 final class AbsentSymbolsTest extends PHPStanTestCase
 {
 
