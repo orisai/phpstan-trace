@@ -307,6 +307,7 @@ final class AnswerMemoPropertiesTest extends TestCase
 			'Support/RecordedDependencies.php' => ['analysedFiles' => self::INPUT_ONLY],
 			'Support/SpawnedRunner.php' => ['workerFailures' => 'the failures of the spawned workers of one build'],
 			'Support/SymbolLookups.php' => ['declared' => self::INPUT_ONLY, 'present' => self::INPUT_ONLY],
+			'Support/TagRegistry.php' => ['tags' => 'the definitions it is made of'],
 			'Support/TestCode.php' => array_fill_keys(['paths', 'tests'], self::INPUT_ONLY),
 			'Support/TokenFactsStore.php' => array_fill_keys(['computed', 'memo'], self::INPUT_ONLY),
 			'VendorBoundary.php' => array_fill_keys(['firstParty', 'readable'], self::INPUT_ONLY),

@@ -3,8 +3,8 @@
 namespace OriPhpstan\Trace\Model;
 
 use OriPhpstan\Trace\Support\FileReplacement;
+use OriPhpstan\Trace\Support\TagViolation;
 use OriPhpstan\Trace\Support\WrittenTag;
-use OriPhpstan\Trace\Support\WrittenTags;
 use PhpParser\Node;
 use PhpParser\Node\Stmt\ClassMethod;
 use PHPStan\Analyser\Scope;
@@ -14,7 +14,7 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
-use function sprintf;
+use function assert;
 
 /**
  * Reports a tag of this package that it does not know, and `@orisai-trace-model-overrides` where no body model reads it.
@@ -52,35 +52,31 @@ final class ModelTagRule implements Rule
 	public function processNode(Node $node, Scope $scope): array
 	{
 		$errors = [];
-		foreach (WrittenTags::ofFile($scope->getFile(), $node->getNodes(), ModelTag::Prefix) as $tag) {
-			if ($tag->getName() !== ModelTag::Overrides) {
-				$errors[] = RuleErrorBuilder::message(sprintf('Unknown PHPDoc tag %s.', $tag->getName()))
-					->identifier('orisai.trace.unknownTag')
-					->tip('The tag of this package is ' . ModelTag::Overrides . '.')
-					->line($tag->getLine())
-					->build();
-
+		$tags = ModelTag::registry();
+		foreach ($tags->writtenIn($scope->getFile(), $node->getNodes()) as $tag) {
+			$violation = $tags->check($tag)
+				?? $this->misplacement($tag, $this->replacement->toProject($scope->getFile()));
+			if ($violation === null) {
 				continue;
 			}
 
-			$reason = $this->misplacement($tag, $this->replacement->toProject($scope->getFile()));
-			if ($reason !== null) {
-				$errors[] = RuleErrorBuilder::message(sprintf('%s has no effect: %s.', ModelTag::Overrides, $reason))
-					->identifier('orisai.trace.misplacedTag')
-					->line($tag->getLine())
-					->build();
-			}
+			$error = RuleErrorBuilder::message($violation->getMessage())
+				->identifier($violation->getIdentifier())
+				->line($tag->getLine());
+			$tip = $violation->getTip();
+			$errors[] = ($tip === null ? $error : $error->tip($tip))->build();
 		}
 
 		return $errors;
 	}
 
-	private function misplacement(WrittenTag $tag, string $file): ?string
+	private function misplacement(WrittenTag $tag, string $file): ?TagViolation
 	{
 		$classes = $this->models->describedIn($file);
 		$method = $tag->getDeclaration();
-		if ($classes === [] || !$method instanceof ClassMethod) {
-			return 'it is read on a method of a body model';
+		assert($method instanceof ClassMethod);
+		if ($classes === []) {
+			return ModelTag::definition()->misplaced(null);
 		}
 
 		foreach ($classes as $class) {
@@ -94,7 +90,9 @@ final class ModelTagRule implements Rule
 			}
 		}
 
-		return 'nothing overrides ' . $classes[0] . '::' . $method->name->toString() . '()';
+		return ModelTag::definition()->misplaced(
+			'nothing overrides ' . $classes[0] . '::' . $method->name->toString() . '()',
+		);
 	}
 
 	private static function isClosed(ClassReflection $class, string $method): bool

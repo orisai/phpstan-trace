@@ -36,3 +36,22 @@ PHPStan exposes no list: the names stand in the loops of `PHPStan\PhpDoc\PhpDocN
 2. Add it to `PhpDocTagsTest::provideTags()`, which compares the names with PHPStan's source and the order with what
    PHPStan resolves. A PHPStan release reading another tag fails there.
 3. Add its name to the pattern of `PhpDocTagReadsTest` in each package.
+
+## The package's own tags
+
+Every package has one prefix (`@orisai-trace-`, `@orisai-nette-`, `@orisai-spaghetti-`) and one spelling per tag, so
+nothing decides between two. It says of each tag, in a `Support\PackageTag` (`TagDefinition` is the usual one):
+
+| | |
+|---|---|
+| name | with its `@` |
+| targets | a class, a method, the doc comment describing the file |
+| inheritance | inherited and replaced, added up, or none: a subclass, an override or another file repeats it |
+| enabled | a known tag the configuration does not read is not judged |
+| `misplaced()`, `repeated()` | the findings, with the package's identifiers |
+
+`Support\TagRegistry` holds the tags of a package and checks each written one (`Support\WrittenTags`): an unknown name,
+with the tags that exist or the nearest one, and a declaration that is none of its targets. Why a tag is not read on
+this class or method, what its operands mean and whether it is used is the package's own check, as it needs its types.
+
+A new tag is a definition in its package's registry; nothing else makes it known.
