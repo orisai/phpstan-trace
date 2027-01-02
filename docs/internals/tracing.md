@@ -176,7 +176,7 @@ trees cost little. The summaries keep every file they read until they are releas
 process — a worker, the coordinator — has its own service; nothing is shared across processes or runs.
 
 The coordinator releases them when the pre-analysis discovery build is over (`PreAnalysisIndexBuilder::build()`): the
-build walked every class of the configured paths, its facts are in the Latte analysis cache, and the workers walk on
+build walked every class of the project's paths, its facts are in the Latte analysis cache, and the workers walk on
 their own, so keeping its parses and summaries would only raise the coordinator's peak for the rest of the run. A release
 forgets every node, summary and collected value at once, with the memos keyed by node identity outside the summaries
 (`AssignedValueTyper`'s locals and declarations, `SmartObjectEvents`' handlers): a freed node's identity can be taken by
@@ -606,7 +606,7 @@ local after an ordinary call. Only a callee known to take the argument by refere
 
 ## Vendor bodies
 
-`VendorBoundary` knows the first-party paths (the configured `paths`); nothing in a
+`VendorBoundary` knows the first-party paths (those given to PHPStan); nothing in a
 body outside them is ever reported, and a context observed there is labelled with the vendor method. A vendor body is
 followed when the traced object runs it (a call on `$this`, `self`, `static`, `parent`, a lifecycle method the vendor
 base class declares) or a traced value is handed to it, unless a tested model answers for it:
@@ -1188,7 +1188,7 @@ load below 0.4), the whole analysis 10.1–10.6 / 7.6–7.7 s of CPU.
 `Component\Tracing\Events\CrossClassEventHandlers` is the second `NetteTracing\EventHandlerSource` beside the DI
 bridge: a handler first-party code of any class appends to an event of an object other than `$this` runs where a traced
 class fires the event, at every fire, as an arm the event may skip, a method no path calls included (an
-over-approximation: without a project-wide call index nothing tells which appending methods run). `EventAppendIndex` keeps, per project file (`%paths%`), plain facts
+over-approximation: without a project-wide call index nothing tells which appending methods run). `EventAppendIndex` keeps, per project file, plain facts
 of every `$x->on<Event>[] = <callable>`, `$x->on<Event> = [<callable>, …]` and `array_push($x->on<Event>, …)` in a
 method body (not in a closure of it): the class, the method and its line, the event, the handler's position, the
 variable holding `$x`, and where `$x` may come from — a `new`, a child of `$this` (`$this['grid']`,

@@ -58,7 +58,19 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 		]));
 	}
 
-	public function testASymbolMissingFromTheStubsCountsOnlyWhereTheConfiguredPathsMentionIt(): void
+	public function testPathsOfTheCommandLineAreTheSameConfigurationAsPathsOfTheConfiguration(): void
+	{
+		$configured = $this->salt(['analysedPaths' => [__DIR__], 'paths' => [__DIR__]]);
+
+		self::assertSame($configured, $this->salt(['analysedPaths' => [__DIR__], 'paths' => []]));
+		self::assertSame($configured, $this->salt(['analysedPaths' => [__FILE__], 'paths' => [__DIR__]]));
+		self::assertNotSame(
+			$configured,
+			$this->salt(['analysedPaths' => [dirname(__DIR__)], 'paths' => [__DIR__]]),
+		);
+	}
+
+	public function testASymbolMissingFromTheStubsCountsOnlyWhereThePathsOfTheProjectMentionIt(): void
 	{
 		$dir = TempDirectory::path('phpstan-config-salt');
 		FileSystem::write(
@@ -174,7 +186,8 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 		$container = $this->createStub(Container::class);
 		$container->method('getParameters')->willReturn($parameters);
 		$container->method('getParameter')->willReturnCallback(
-			static fn (string $name): array => ['paths' => $paths, 'allConfigFiles' => $configFiles][$name] ?? [],
+			static fn (string $name) => $parameters[$name]
+				?? ['paths' => $paths, 'allConfigFiles' => $configFiles][$name] ?? [],
 		);
 		$container->method('getServicesByTag')->willReturnCallback(
 			static fn (string $tag): array => $services[$tag] ?? [],

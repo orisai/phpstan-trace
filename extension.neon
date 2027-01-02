@@ -28,11 +28,19 @@ services:
 			copy: %singleReflectionFile%
 		autowired: false
 
+	# The paths of the project, for every index over its files (GivenPaths).
+	orisai.trace.givenPaths:
+		class: OriPhpstan\Trace\GivenPaths
+		arguments:
+			analysed: %analysedPaths%
+			configured: %paths%
+		autowired: false
+
 	# The first-party code of every domain (ProjectPaths).
 	orisai.trace.projectPaths:
 		class: OriPhpstan\Trace\ProjectPaths
 		arguments:
-			paths: %paths%
+			paths: @orisai.trace.givenPaths::get()
 			replacement: @orisai.trace.fileReplacement
 		autowired: false
 
@@ -312,7 +320,7 @@ services:
 	orisai.trace.scannedFiles:
 		factory: OriPhpstan\Trace\Hierarchy\ScannedFiles::create
 		arguments:
-			paths: %paths%
+			paths: @orisai.trace.givenPaths::get()
 			scanFiles: %scanFiles%
 			scanDirectories: %scanDirectories%
 			testPaths: @orisai.trace.testCode::paths()

@@ -44,13 +44,17 @@ service is named, so an analysis including the file twice (each dependent includ
 of registering a service twice. An extension contributes through tags: `orisai.trace.bodyModels`,
 `orisai.trace.includeResolver`, `orisai.trace.traceLabeller`, `orisai.trace.traceDomain`. The names and their rules: [public-api.md](public-api.md#names-and-options).
 
-### The first-party code is the configured `paths`
+### The first-party code is the paths given to PHPStan
 
-One core service, `orisai.trace.projectPaths` (`ProjectPaths`, `%paths%`), gives every domain its first-party code;
-there is no option for it, and a test overrides the service's argument. It is not PHPStan's analysed set:
+One core service, `orisai.trace.projectPaths` (`ProjectPaths`), gives every domain its first-party code;
+there is no option for it, and a test overrides the service's argument. Its paths, and those of every index over the
+project's files, are `orisai.trace.givenPaths` (`GivenPaths`):
 
-- paths given on the command line do not narrow it: a run over a few files must draw the line where a whole-project
-  run does, and the stores key on it;
+- the configured `paths` and the paths of the command line (`%analysedPaths%`, which PHPStan hands to its workers too)
+  count the same, as where PHPStan looks a symbol up;
+- a run over a part of the configured paths does not narrow them: it must draw the line where a whole-project run does,
+  and the stores key on them;
+- editor mode is no special case: `--tmp-file` and `--instead-of` are added to the usual command, paths included;
 - `excludePaths` stay inside it: a vendored library excluded from the analysis is first-party code all the same, and
   subtracting it would change answers.
 
@@ -100,7 +104,7 @@ default the root package's `autoload-dev` paths.
   of a type extension's service). It leaves out
   what names one run (the analysed paths, the environment, the output level) and the meta extensions, the core's own
   pre-analysis build among them. Of the loaded PHP extensions it takes only what changes a reflection: the extension
-  versions selecting PHPStan's stubs, and the symbols missing from the stubs that the configured paths mention
+  versions selecting PHPStan's stubs, and the symbols missing from the stubs that the project's paths mention
   (`Support\RuntimeOnlySymbols`, such as `spx_profiler_stop()`, unknown without the spx extension), so a profiler loaded
   for one run keeps the stores. The symbols are lowercased because a mention matches case-insensitively; where PHPStan's
   stubs map cannot be found, every internal symbol counts.

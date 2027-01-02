@@ -136,7 +136,7 @@ Pinned: `DeclarationScannerTest::testCodeThatCannotRunIsNotRead`,
 
 ## The scanned set (`Hierarchy\ScannedFiles`)
 
-The union of PHPStan's `paths`, `scanFiles`, `scanDirectories` and the test paths of `Support\TestCode`
+The union of the paths given to PHPStan (`GivenPaths`), `scanFiles`, `scanDirectories` and the test paths of `Support\TestCode`
 (`orisai.trace.testPaths`, or composer's `autoload-dev`), minus what PHPStan does not scan (PHPStan ignores excluded
 paths completely, so the index does too), with these exceptions:
 - never vendor: a directory holding `composer/installed.php` or `composer/installed.json` is skipped with everything
@@ -202,7 +202,7 @@ are not counted.").
 certain finding must be provable under stated assumptions, and test code is code that runs.
 
 - The analysis of test code always counts the doubles (the consumer file is test code): a test sees its own doubles.
-- Tests outside the scanned set (outside `paths`, the scan paths and the test paths, or excluded from scanning) are not
+- Tests outside the scanned set (outside the project's paths, the scan paths and the test paths, or excluded from scanning) are not
   seen. Their doubles do not count in either setting; a project that keeps its tests elsewhere must name them in
   `orisai.trace.testPaths`.
 - An unknown double, counted, opens every class (`UNKNOWN_DOUBLES`): its class cannot be told.

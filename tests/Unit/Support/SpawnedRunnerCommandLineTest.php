@@ -37,6 +37,7 @@ use const PHP_BINARY;
  *     spawned: bool,
  *     workers: int,
  *     parameters: array<string, mixed>,
+ *     firstParty: list<string>,
  *     hierarchy: array{files: int, snapshot: bool},
  *     memoryLimit: string,
  *     autoloaded: bool,
@@ -150,6 +151,7 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 			self::assertNotSame($run['pid'], $result['pid'], $dump);
 			self::assertSame(1, $result['workers'], 'a subprocess spawns none');
 			self::assertSame($run['main']['parameters'], $result['parameters'], $dump);
+			self::assertSame($run['main']['firstParty'], $result['firstParty'], $dump);
 			self::assertSame($run['main']['memoryLimit'], $result['memoryLimit'], $dump);
 			self::assertSame($run['main']['autoloaded'], $result['autoloaded'], $dump);
 			self::assertSame(
@@ -165,6 +167,31 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 		self::assertSame(self::answers($alone), self::answers($run));
 		self::assertSame($alone['main']['parameters'], $run['main']['parameters']);
 		self::assertCount($containers, $run['containers'], 'no subprocess compiles a container of its own');
+	}
+
+	/**
+	 * @param list<string> $editorMode
+	 *
+	 * @dataProvider provideModes
+	 */
+	public function testTheProjectIsTheSameWhicheverWayItsPathsAreGiven(array $editorMode): void
+	{
+		$arguments = ['-c', 'phpstan.neon', ...$editorMode];
+		$configured = $this->analyse($arguments, '', true, null)['main'];
+		$given = $this->analyse([...$arguments, 'src'], '', false, null)['main'];
+
+		self::assertSame($this->directory . '/src', $configured['firstParty'][0]);
+		self::assertSame($configured['firstParty'], $given['firstParty']);
+		self::assertSame($configured['hierarchy'], $given['hierarchy']);
+	}
+
+	/**
+	 * @return iterable<string, array{list<string>}>
+	 */
+	public static function provideModes(): iterable
+	{
+		yield 'analysis' => [[]];
+		yield 'editor mode' => [['--tmp-file', 'editor/A.php', '--instead-of', 'src/A.php']];
 	}
 
 	public function testTheJobsOfASubprocessWhoseContainerDiffersRunInTheMainProcess(): void
@@ -331,6 +358,7 @@ final class SpawnedRunnerCommandLineTest extends TestCase
 		$lines[] = "\t\tclass: " . ContainerJob::class;
 		$lines[] = "\t\targuments:";
 		$lines[] = "\t\t\thierarchy: @orisai.trace.classHierarchy";
+		$lines[] = "\t\t\tprojectPaths: @orisai.trace.projectPaths";
 		$lines[] = "\t\t\trunner: @orisai.trace.spawnedRunner";
 		$lines[] = "\t\tautowired: false";
 		$lines[] = "\ttestSpawningMeta:";

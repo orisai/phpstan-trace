@@ -4,6 +4,7 @@ namespace OriPhpstan\Trace\Support;
 
 use Composer\InstalledVersions;
 use FilesystemIterator;
+use OriPhpstan\Trace\GivenPaths;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\BetterReflection\SourceStubber\ExtensionVersionProvider;
@@ -92,6 +93,7 @@ final class PhpstanConfigSalt
 	private function components(): array
 	{
 		$parameters = $this->inputs->parameters();
+		$parameters['paths'] = $this->paths();
 		foreach (self::PATH_SET_PARAMETERS as $path) {
 			self::normalisePaths($parameters, $path);
 		}
@@ -115,6 +117,23 @@ final class PhpstanConfigSalt
 	/**
 	 * @return list<string>
 	 */
+	private function paths(): array
+	{
+		$given = [];
+		foreach (['analysedPaths', 'paths'] as $parameter) {
+			$given[$parameter] = [];
+			foreach ($this->container->getParameter($parameter) as $path) {
+				assert(is_string($path));
+				$given[$parameter][] = $path;
+			}
+		}
+
+		return (new GivenPaths($given['analysedPaths'], $given['paths']))->get();
+	}
+
+	/**
+	 * @return list<string>
+	 */
 	private function mentionedRuntimeOnlySymbols(): array
 	{
 		$symbols = $this->runtimeOnlySymbols->names();
@@ -123,9 +142,7 @@ final class PhpstanConfigSalt
 		}
 
 		$files = [];
-		foreach ($this->container->getParameter('paths') as $path) {
-			assert(is_string($path));
-
+		foreach ($this->paths() as $path) {
 			if (is_file($path)) {
 				$files[] = $path;
 			} elseif (is_dir($path)) {

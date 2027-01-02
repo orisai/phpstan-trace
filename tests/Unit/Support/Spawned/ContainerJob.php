@@ -3,6 +3,7 @@
 namespace Tests\OriPhpstan\Trace\Unit\Support\Spawned;
 
 use OriPhpstan\Trace\Hierarchy\ClassHierarchy;
+use OriPhpstan\Trace\ProjectPaths;
 use OriPhpstan\Trace\Support\SpawnedJob;
 use OriPhpstan\Trace\Support\SpawnedRunner;
 use PHPStan\DependencyInjection\Container;
@@ -35,8 +36,16 @@ final class ContainerJob implements SpawnedJob
 
 	private SpawnedRunner $runner;
 
-	public function __construct(Container $container, ClassHierarchy $hierarchy, SpawnedRunner $runner)
+	private ProjectPaths $projectPaths;
+
+	public function __construct(
+		Container $container,
+		ClassHierarchy $hierarchy,
+		SpawnedRunner $runner,
+		ProjectPaths $projectPaths
+	)
 	{
+		$this->projectPaths = $projectPaths;
 		$this->container = $container;
 		$this->hierarchy = $hierarchy;
 		$this->runner = $runner;
@@ -60,6 +69,7 @@ final class ContainerJob implements SpawnedJob
 			'spawned' => SpawnedRunner::share() !== null,
 			'workers' => $this->runner->getWorkers(),
 			'parameters' => $seen,
+			'firstParty' => $this->projectPaths->firstParty(),
 			'hierarchy' => ['files' => $stats['files'], 'snapshot' => $stats['snapshot']],
 			'memoryLimit' => ini_get('memory_limit'),
 			'autoloaded' => defined('ORISAI_TRACE_SPAWNED_AUTOLOAD_FILE'),

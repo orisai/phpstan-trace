@@ -62,7 +62,8 @@ parameters:
 A process that exceeds `processTimeout` ends the run with an error. When the system kills a process, usually for lack of
 memory, the build computes its part again and prints a note: lower `maximumNumberOfProcesses`.
 
-Your code (first-party, traced) is the `paths` of your configuration.
+Your code (first-party, traced) is the paths given to PHPStan, in the configuration or on the command line alike. Where
+you also run PHPStan over a part of the project, declare all its `paths` in the configuration.
 
 Set PHPStan's `projectType` once, for PHPStan and every extension built on the core: `open` (PHPStan's default) for a
 library, whose tests exercise its API and count as its usage, `closed` for an application, whose tests do not count:

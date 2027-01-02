@@ -38,7 +38,7 @@ or a behaviour is removed or renamed outright, without an alias or a deprecated 
   name, its place and its operands.
 - **The model words and `dumpTrace()`** live in `OriPhpstan\Trace\Model` and `OriPhpstan\Trace\Testing`.
 - **The core validates its own options** (`TraceConfiguration`), never through a dependent's configuration class.
-- **The first-party code and the project type** are no options of the core: the configured `paths` and PHPStan's
+- **The first-party code and the project type** are no options of the core: the paths given to PHPStan and PHPStan's
   `projectType` ([architecture.md](architecture.md#configuration)).
 
 ## `PathState`'s ids

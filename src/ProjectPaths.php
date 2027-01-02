@@ -5,8 +5,8 @@ namespace OriPhpstan\Trace;
 use OriPhpstan\Trace\Support\FileReplacement;
 
 /**
- * The first-party code of every domain: the paths of the configuration, excludePaths inside them, never the paths one
- * run names on the command line.
+ * The first-party code of every domain: the paths of the configuration and of the command line, excludePaths inside
+ * them.
  *
  * @internal
  */
