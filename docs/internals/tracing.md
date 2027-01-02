@@ -64,7 +64,7 @@ ordered program of `Ir` nodes, built from the syntax alone — no `Scope`, no as
 | Node | From |
 | --- | --- |
 | `Leaf` | a statement a domain may read an effect off (an expression, `return`, `echo`, `unset`, `static`), and a condition or loop header (`if`, `elseif`, `switch`, `while`, `do`, `for`, `foreach`) as an expression statement after its calls |
-| `CallSite` | a method, static or named function call, in evaluation order: receiver and arguments first, so `$this->c($this->b())` is `b` then `c`, and every call of a statement precedes its `Leaf`; a pipe (`$value \|> $callable`, PHP 8.5) is the call of its callable with the value (`SummaryBuilder::piped()`: a first-class callable as the call it names, anything else as an invocation), whose result is the pipe's value |
+| `CallSite` | a method, static or named function call, in evaluation order: receiver and arguments first, so `$this->c($this->b())` is `b` then `c`, and every call of a statement precedes its `Leaf`; a pipe (`$value \|> $callable`, PHP 8.5) is the call of its callable with the value (`SummaryBuilder::piped()`: a first-class callable or a partial application as the call it names, anything else as an invocation), whose result is the pipe's value |
 | `Branch` | `if`/`elseif`/`else` (each arm with its condition, a missing `else` an empty arm), `switch` (each case an arm with the condition `subject == case`, falling through until a `break`, `continue`, `return`, `throw` or `exit` ends it, a missing `default` an empty arm), `match` (an arm per condition with `subject === condition`, a missing `default` an arm throwing), and in expressions a `?:`, `??`, `??=`, `&&`, `\|\|`, `and`, `or` operand that may not run, a nullsafe call (its arm with the condition `receiver !== null`, its arguments' calls inside) and a call a nullsafe operator in its chain may cut short (`$a?->b->c()`); the condition of an `elseif`, a later `case` or `match` arm is the arm's test, which runs only on the paths no earlier arm took |
 | `Loop` | `for`, `foreach`, `while` (zero or more runs), `do` (at least one) |
 | `TryNode` | `try` with its `catch` blocks and `finally` |
@@ -128,7 +128,7 @@ assigned once (`CallableComposition`), the one declaring assignment of a local (
 unrolling's writes (`Composer`), each with the answer its consumer needs, so they disagree with each other
 ([semantics.md](semantics.md#variable-effects)). A call's position is its node's (`ControlFlow::before()`/`after()`);
 `VariableEffects::calls()` lists the call sites in the order the calls run, after their receivers and arguments, and a
-first-class callable (`f(...)`) creates a closure and calls nothing.
+first-class callable (`f(...)`) or a partial application (`f(1, ?)`) creates a closure and calls nothing.
 
 ## Parses
 
@@ -359,6 +359,14 @@ creating frame stands — called by that frame or by a closure in place in it, o
 immediately invoked (`CalleeDeclarations::invokedByFunction()`, `invokedByMethod()`; a call inside the callee
 included). A handler, a stored or returned closure and a later-invoked parameter are not in place. A first-class
 callable of a value (`$callback(...)`) is that value.
+
+PHP-Parser gives `f(...)` and the partial application of PHP 8.6 (`f(1, ?)`, `f(?, ...)`, `f(b: ?, a: 1)`) the node of a
+call. `CallLike::isPartialFunctionApplication()` is true for both, `isFirstClassCallable()` for `f(...)` alone: the first
+is what tells a call from a creation, asked before any argument is read (`ArgumentReadsTest`). `new` and `?->` create no
+callable (a compile error). A partial application evaluates the arguments it fixes where it is created and holds their
+values; called, it runs the function with them and the arguments given, a placeholder filled in its order
+(`PartialApplication::arguments()`). What the trace does not match to a parameter — unpacked, given by name, left over
+beside a named one — is handed to the hooks as unbound, and a placeholder nothing known fills holds an unknown object.
 
 ## Identity
 

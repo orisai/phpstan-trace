@@ -89,6 +89,7 @@ final class SelectionTest extends TestCase
 		self::assertTrue(self::writes('include "x.php";'), 'an include may rewrite any local');
 		self::assertTrue(self::writes('eval("");'));
 		self::assertTrue(self::writes('extract($a);'));
+		self::assertFalse(self::writes('extract(?); parse_str($s, ?);'), 'a partial application runs nothing');
 		self::assertFalse(self::writes('extract(...); compact("v"); get_defined_vars();'), 'no scope write');
 		self::assertTrue(self::writes('$g = function () use (&$v) { $v = 1; };'), 'a closure holding a reference');
 		self::assertTrue(self::writes('$g();', '$g = function () use (&$v) { $v = 1; };'), 'a reference bound before');

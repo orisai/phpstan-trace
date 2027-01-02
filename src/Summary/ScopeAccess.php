@@ -57,7 +57,7 @@ final class ScopeAccess
 				$access |= self::LOCALS;
 				if (
 					in_array(strtolower($node->name->toString()), self::WRITING_FUNCTIONS, true)
-					&& !$node->isFirstClassCallable()
+					&& !$node->isPartialFunctionApplication()
 				) {
 					$access |= self::WRITES;
 				}

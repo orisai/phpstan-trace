@@ -338,7 +338,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			!$node instanceof FuncCall
 			|| $node->getStartFilePos() !== $this->dumpPosition
 			|| $frame->getFile() !== $this->dumpFile
-			|| $node->isFirstClassCallable()
+			|| $node->isPartialFunctionApplication()
 		) {
 			return;
 		}
@@ -956,7 +956,7 @@ final class TraceRecording implements TraceHooks, BudgetListener, TraceRecorder,
 			$ids += Values::thisOf($frame, $state);
 		}
 
-		if ($call->isFirstClassCallable() || self::isDebugFunction($call)) {
+		if ($call->isPartialFunctionApplication() || self::isDebugFunction($call)) {
 			return $ids; // @codeCoverageIgnore the composer asks no hook of a first-class callable or an analysis-only call
 		}
 

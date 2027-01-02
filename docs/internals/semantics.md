@@ -234,7 +234,7 @@ syntax tier. With nothing fed it answers as the syntax tier. `ScopeFacts::effect
 | a write through a place (`f($a['k'])`) or a store | write through / store POSSIBLE | as the write above |
 | a call that never returns (an explicit `never`) | the path goes on | [exits or throws any class](#a-call-that-never-returns-exits-or-throws-any-class) |
 | a condition always true or false | — | the edges of the impossible outcome removed |
-| an unresolved callee, an unpacked argument, a first-class callable | — | unchanged |
+| an unresolved callee, an unpacked argument, a first-class callable, a partial application | — | unchanged |
 
 - **Monotone and order-independent.** Feeding refines only what the syntax tier left POSSIBLE; a CERTAIN or NEVER
   syntax effect is never changed. Two answers for one call join (`CallScope::join()`, commutative and associative): a

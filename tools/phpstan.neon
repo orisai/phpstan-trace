@@ -28,10 +28,12 @@ parameters:
 		-
 			message: '#internal (class|interface|trait|method|static method) OriPhpstan\\Trace\\#'
 			path: ../tests/*
-		# The PHP 8.5 fixtures do not parse as the PHP the analysis is fixed to; their test parses them as PHP 8.5.
+		# The PHP 8.5 and 8.6 fixtures do not parse as the PHP the analysis is fixed to; their tests parse them as theirs.
 		-
 			identifier: class.notFound
-			path: ../tests/Unit/SoundnessPhp85Test.php
+			paths:
+				- ../tests/Unit/SoundnessPhp85Test.php
+				- ../tests/Unit/SoundnessPhp86Test.php
 		# The shared rich parse asks PHPStan's path routing which files it analyses, and its test builds that routing and
 		# PHPStan's AST cache.
 		-

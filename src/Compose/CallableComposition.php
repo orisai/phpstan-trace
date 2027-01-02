@@ -9,6 +9,7 @@ use OriPhpstan\Trace\Ir\CallableCreation;
 use OriPhpstan\Trace\Ir\CallSite;
 use OriPhpstan\Trace\Ir\Leaf;
 use OriPhpstan\Trace\Ir\Node as IrNode;
+use OriPhpstan\Trace\Ir\PartialApplication;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
@@ -45,7 +46,10 @@ use PHPStan\Type\TypeCombinator;
 use function array_filter;
 use function array_key_first;
 use function array_keys;
+use function array_reverse;
+use function array_search;
 use function array_slice;
+use function array_values;
 use function assert;
 use function count;
 use function in_array;
@@ -76,6 +80,9 @@ trait CallableComposition
 
 	/** @var array<string, CallLike> */
 	private array $synthesized = [];
+
+	/** @var array<string, array{list<Arg>, array<Arg>}> by call of a partial application: what the function is run with and given */
+	private array $appliedArguments = [];
 
 	/** @var array<string, array{ClassMethod|Function_|Closure|ArrowFunction, bool}> */
 	private array $assignedOnce = [];
@@ -144,6 +151,12 @@ trait CallableComposition
 			return !$expr->static && $frame->isForeign()
 				? $state->withField($id, self::BOUND, $state->local($activation, ValueId::THIS))
 				: $state;
+		}
+
+		if ($expr instanceof CallLike && PartialApplication::applies($expr)) {
+			foreach ($this->appliedHeld($expr, $frame, $state) as $name => $held) {
+				$state = $state->withField($id, Values::HELD . $name, $held);
+			}
 		}
 
 		$receiver = $expr instanceof MethodCall
@@ -1084,12 +1097,59 @@ trait CallableComposition
 	}
 
 	/**
+	 * What the arguments a partial application fixes hold, and the value it applies, by the local standing for it.
+	 *
+	 * @return array<string, array<string, true>>
+	 */
+	private function appliedHeld(CallLike $partial, Frame $frame, PathState $state): array
+	{
+		$held = [];
+		foreach ($partial->getRawArgs() as $position => $arg) {
+			if ($arg instanceof Arg) {
+				$held[self::APPLIED . $position] = Values::of($arg->value, $frame, $state, $this->hooks);
+			}
+		}
+
+		if ($partial instanceof FuncCall && $partial->name instanceof Expr) {
+			$held[self::APPLIED . 'callee'] = Values::of($partial->name, $frame, $state, $this->hooks);
+		}
+
+		return $held;
+	}
+
+	/** What a created callable runs, through the partial applications of it. */
+	private function creationTarget(Expr $created, Frame $creation, PathState $state, ?string $id): ?CallableTarget
+	{
+		if (!$created instanceof CallLike || !PartialApplication::applies($created)) {
+			return $this->createdTarget($created, $creation, $state, $id);
+		}
+
+		$held = [];
+		foreach ($this->appliedHeld($created, $creation, $state) as $name => $ids) {
+			$held[$name] = $id === null ? $ids : $state->field($id, Values::HELD . $name);
+		}
+
+		$applied = $held[self::APPLIED . 'callee'] ?? null;
+		if ($applied === null) {
+			$target = $this->createdTarget($created, $creation, $state, $id);
+		} else {
+			$callable = count($applied) === 1 ? array_key_first($applied) : null;
+			$known = $callable === null ? null : ($this->callables[$callable] ?? null);
+			$target = $known === null ? null : $this->creationTarget($known[0], $known[1], $state, $callable);
+		}
+
+		return $target === null
+			? null
+			: $target->appliedBy($created, ValueId::callable($creation->getFile(), $created->getStartFilePos()), $held);
+	}
+
+	/**
 	 * What a created callable runs: a closure, a method of the traced object (`own`), a method of another object, a
 	 * static method, or a function.
 	 *
 	 * @return CallableTarget|null null when it names nothing the trace can resolve
 	 */
-	private function creationTarget(Expr $created, Frame $creation, PathState $state, ?string $id): ?CallableTarget
+	private function createdTarget(Expr $created, Frame $creation, PathState $state, ?string $id): ?CallableTarget
 	{
 		if ($created instanceof Closure || $created instanceof ArrowFunction) {
 			return CallableTarget::closure($created, $creation, $id);
@@ -1329,6 +1389,21 @@ trait CallableComposition
 			$key .= "\0" . spl_object_id($arg);
 		}
 
+		foreach ($target->getApplied() as [, $id, $held]) {
+			foreach ($states as $index => $state) {
+				foreach ($held + [self::APPLIED . '?' => [ValueId::UNKNOWN => true]] as $name => $ids) {
+					$state = $state->withLocal($frame->activation(), $name . $id, $ids);
+				}
+
+				$states[$index] = $state;
+			}
+		}
+
+		if ($target->getApplied() !== []) {
+			$this->appliedArguments[$key] ??= [self::appliedArguments($target, $args), $args];
+			$args = $this->appliedArguments[$key][0];
+		}
+
 		$attributes = $site->getAttributes();
 		$kind = $target->getKind();
 		$closure = $target->getClosure();
@@ -1391,7 +1466,52 @@ trait CallableComposition
 			$flow = $this->callSite(new CallSite($call, isset($this->iterated[spl_object_id($site)])), $frame, $states);
 		}
 
-		return $this->resultOf($flow, $call, $site, $frame);
+		$result = $this->resultOf($flow, $call, $site, $frame);
+
+		return $target->getApplied() === [] ? $result : self::withoutApplied($result, $target, $frame);
+	}
+
+	/**
+	 * @param array<Arg> $args the arguments the callable value is called with
+	 * @return list<Arg> the arguments the function is called with through the partial applications of it
+	 */
+	private static function appliedArguments(CallableTarget $target, array $args): array
+	{
+		foreach (array_reverse($target->getApplied()) as [$partial, $id]) {
+			$args = PartialApplication::arguments($partial, $args, new Variable(self::APPLIED . '?' . $id));
+			foreach ($partial->getRawArgs() as $position => $raw) {
+				$index = $raw instanceof Arg ? array_search($raw, $args, true) : false;
+				if ($raw instanceof Arg && $index !== false) {
+					$args[$index] = new Arg(
+						new Variable(self::APPLIED . $position . $id, $raw->value->getAttributes()),
+						false,
+						false,
+						$raw->getAttributes(),
+						$raw->name,
+					);
+				}
+			}
+		}
+
+		return array_values($args);
+	}
+
+	private static function withoutApplied(Flow $flow, CallableTarget $target, Frame $frame): Flow
+	{
+		$out = new Flow();
+		foreach ($flow->buckets() as $bucket) {
+			foreach ($flow->states($bucket) as $state) {
+				foreach ($target->getApplied() as [, $id, $held]) {
+					foreach ($held + [self::APPLIED . '?' => []] as $name => $_) {
+						$state = $state->withLocal($frame->activation(), $name . $id, []);
+					}
+				}
+
+				$out->add($bucket, $state, '');
+			}
+		}
+
+		return $out;
 	}
 
 	private function iteratedAs(CallLike $site, CallLike $call): void

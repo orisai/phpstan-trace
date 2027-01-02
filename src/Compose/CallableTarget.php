@@ -3,6 +3,7 @@
 namespace OriPhpstan\Trace\Compose;
 
 use PhpParser\Node\Expr\ArrowFunction;
+use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Closure;
 use PHPStan\Reflection\ClassReflection;
 use ReflectionMethod;
@@ -44,6 +45,9 @@ final class CallableTarget
 	private string $name;
 
 	private string $className;
+
+	/** @var list<array{CallLike, string, array<string, array<string, true>>}> */
+	private array $applied = [];
 
 	/**
 	 * @param self::* $kind
@@ -168,11 +172,40 @@ final class CallableTarget
 		return $this->className;
 	}
 
+	/**
+	 * The target run through a partial application of it.
+	 *
+	 * @param string $id of the callable value the application creates
+	 * @param array<string, array<string, true>> $held by local: what the arguments it fixes hold
+	 */
+	public function appliedBy(CallLike $partial, string $id, array $held): self
+	{
+		$target = clone $this;
+		$target->applied[] = [$partial, $id, $held];
+
+		return $target;
+	}
+
+	/**
+	 * The partial applications it is run through, the innermost first.
+	 *
+	 * @return list<array{CallLike, string, array<string, array<string, true>>}>
+	 */
+	public function getApplied(): array
+	{
+		return $this->applied;
+	}
+
 	/** Tells the targets of one site apart. */
 	public function key(): string
 	{
+		$applied = '';
+		foreach ($this->applied as [, $id]) {
+			$applied .= "\0" . $id;
+		}
+
 		return $this->kind . "\0" . $this->className . "\0" . $this->name . "\0"
-			. ($this->closure === null ? '' : (string) $this->closure->getStartFilePos());
+			. ($this->closure === null ? '' : (string) $this->closure->getStartFilePos()) . $applied;
 	}
 
 }

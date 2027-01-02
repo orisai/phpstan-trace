@@ -1288,7 +1288,7 @@ final class VariableEffectsBuilder
 			&& $expr->name instanceof Name
 			&& $expr->name->getLast() !== ''
 			&& strtolower($expr->name->getLast()) === 'assert'
-			&& !$expr->isFirstClassCallable()
+			&& !$expr->isPartialFunctionApplication()
 		) {
 			// Assertions compiled out (zend.assertions -1) evaluate nothing.
 			$skipped = $this->current;
@@ -1378,7 +1378,7 @@ final class VariableEffectsBuilder
 				$this->chainVar = true;
 				$this->walk($call->name);
 			} else {
-				$cloneWith = $call->name->toLowerString() === 'clone' && !$call->isFirstClassCallable();
+				$cloneWith = $call->name->toLowerString() === 'clone' && !$call->isPartialFunctionApplication();
 			}
 		} elseif ($call instanceof MethodCall || $call instanceof NullsafeMethodCall) {
 			$kind = $call instanceof MethodCall ? 'method' : 'nullsafeMethod';
@@ -1513,7 +1513,7 @@ final class VariableEffectsBuilder
 			}
 		}
 
-		if (!$call instanceof FuncCall || !$call->name instanceof Name || $call->isFirstClassCallable()) {
+		if (!$call instanceof FuncCall || !$call->name instanceof Name || $call->isPartialFunctionApplication()) {
 			if ($call instanceof FuncCall && $call->name instanceof Name) {
 				$function = strtolower($call->name->toString());
 				if (isset(self::SCOPE_FUNCTIONS[$function])) {

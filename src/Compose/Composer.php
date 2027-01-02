@@ -143,6 +143,9 @@ final class Composer
 	/** The hidden local saying a closure was created before its statement or call completes. */
 	private const CREATED = "\0created:";
 
+	/** The hidden locals the arguments a partial application fixes are handed through. */
+	private const APPLIED = "\0applied:";
+
 	private const BY_REFERENCE = "\0byReference";
 
 	/** The class a path leaving by a throw throws, when it is known (ThrownClass::key()). */

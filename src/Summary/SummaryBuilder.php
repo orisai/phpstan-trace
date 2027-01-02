@@ -12,6 +12,7 @@ use OriPhpstan\Trace\Ir\Loop;
 use OriPhpstan\Trace\Ir\MagicCall;
 use OriPhpstan\Trace\Ir\Node;
 use OriPhpstan\Trace\Ir\Operation;
+use OriPhpstan\Trace\Ir\PartialApplication;
 use OriPhpstan\Trace\Ir\PropertyAccess;
 use OriPhpstan\Trace\Ir\TryNode;
 use OriPhpstan\Trace\Ir\Unrolling;
@@ -871,16 +872,17 @@ final class SummaryBuilder
 
 		if (
 			(
-				($expr instanceof MethodCall || $expr instanceof StaticCall || $expr instanceof FuncCall)
-				&& !$expr->isPartialFunctionApplication()
+				$expr instanceof MethodCall
+				|| $expr instanceof StaticCall
+				|| $expr instanceof FuncCall
+				|| $expr instanceof New_
 			)
-			|| $expr instanceof New_
+			&& !$expr->isPartialFunctionApplication()
 		) {
 			if (
 				$expr instanceof FuncCall
 				&& $expr->name instanceof Name
 				&& $expr->name->toLowerString() === 'clone'
-				&& !$expr->isFirstClassCallable()
 			) {
 				$program[] = new Operation($expr);
 			}
@@ -1175,6 +1177,15 @@ final class SummaryBuilder
 		$args = [new Arg($pipe->left, false, false, $pipe->left->getAttributes())];
 		$right = $pipe->right;
 		$attributes = $pipe->getAttributes();
+		if (
+			($right instanceof MethodCall || $right instanceof StaticCall || $right instanceof FuncCall)
+			&& $right->isPartialFunctionApplication()
+		) {
+			$args = PartialApplication::applies($right)
+				? PartialApplication::arguments($right, $args, new ConstFetch(new Name('null')))
+				: $args;
+		}
+
 		if ($right instanceof MethodCall && $right->isPartialFunctionApplication()) {
 			$piped = new MethodCall($right->var, $right->name, $args, $attributes);
 		} elseif ($right instanceof StaticCall && $right->isPartialFunctionApplication()) {

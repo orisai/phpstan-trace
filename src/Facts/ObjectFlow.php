@@ -951,8 +951,8 @@ final class ObjectFlow
 		}
 
 		$id = spl_object_id($node);
-		if ($node->isFirstClassCallable()) {
-			$state['c'][$id] = [$this->fresh($state, LocalObject::CLOSURE, $node) => true];
+		if ($node->isPartialFunctionApplication()) {
+			$state['c'][$id] = [$this->callable($state, $node, $call) => true];
 
 			return true;
 		}
@@ -1634,6 +1634,36 @@ final class ObjectFlow
 			}
 		}
 
+		$state['f'][$closure] = $fields;
+
+		return $closure;
+	}
+
+	/**
+	 * The closure a first-class callable or a partial application creates, holding its receiver and the arguments given.
+	 *
+	 * @param State $state
+	 */
+	private function callable(array &$state, CallLike $node, Call $call): string
+	{
+		$fields = [];
+		if ($node instanceof MethodCall || $node instanceof NullsafeMethodCall) {
+			$fields['this'] = $this->flatten($state, $this->evaluate($node->var, $state));
+		} elseif ($node instanceof FuncCall && $node->name instanceof Expr) {
+			$fields['callee'] = $this->flatten($state, $this->evaluate($node->name, $state));
+		} elseif (
+			$node instanceof StaticCall
+			&& $node->class instanceof Name
+			&& in_array($node->class->toLowerString(), ['self', 'static', 'parent'], true)
+		) {
+			$fields['this'] = [LocalObject::THIS => true];
+		}
+
+		foreach ($call->getArguments() as $position => $arg) {
+			$fields['argument:' . $position] = $this->flatten($state, $this->evaluate($arg->value, $state));
+		}
+
+		$closure = $this->fresh($state, LocalObject::CLOSURE, $node);
 		$state['f'][$closure] = $fields;
 
 		return $closure;

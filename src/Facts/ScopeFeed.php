@@ -200,7 +200,12 @@ final class ScopeFeed
 		}
 
 		$cloned = $node instanceof Clone_ ? $node->expr : null;
-		if ($node instanceof FuncCall && $node->name instanceof Name && $node->name->toLowerString() === 'clone') {
+		if (
+			$node instanceof FuncCall
+			&& $node->name instanceof Name
+			&& $node->name->toLowerString() === 'clone'
+			&& !$node->isPartialFunctionApplication()
+		) {
 			$cloned = $node->getArgs()[0]->value ?? null;
 		}
 
@@ -343,7 +348,7 @@ final class ScopeFeed
 	{
 		$node = $call->getNode();
 		[$callee, $variants, $namedVariants] = $this->callee($node, $scope);
-		if ($node->isFirstClassCallable()) {
+		if ($node->isPartialFunctionApplication()) {
 			return new CallScope($variants !== [], Tier::CERTAIN, []);
 		}
 

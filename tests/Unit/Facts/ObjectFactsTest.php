@@ -312,6 +312,56 @@ final class ObjectFactsTest extends TestCase
 		);
 	}
 
+	public function testACreatedCallableHoldsItsReceiverAndTheArgumentsItFixes(): void
+	{
+		[$body, $objects] = self::objects('<?php function f($p) {
+			$o = new A();
+			$q = new B(); at0();
+			$c = $o->add($q, ?);
+			$d = $o->run(...);
+			at1();
+			$c(1);
+			at2();
+			$d();
+			at3();
+			$e = clone(?);
+			$g = $c(...);
+			$s = self::make($q, ?);
+			at4();
+			$p->handlers[] = $s;
+			at5();
+			$p->fire();
+			at6();
+		}');
+		$at = static fn (string $marker): Node => self::marker($body, $marker);
+		$o = $objects->identitiesAt('o', $at('at0'))->single();
+		$q = $objects->identitiesAt('q', $at('at0'))->single();
+		self::assertNotNull($o);
+		self::assertNotNull($q);
+
+		self::assertSame('', self::events($objects->modificationsOf($o, $body, $at('at1'))), 'creating calls nothing');
+		self::assertSame('', self::events($objects->modificationsOf($q, $body, $at('at1'))));
+		self::assertSame(
+			'run new@2@7 possible',
+			self::events($objects->modificationsOf($o, $at('at1'), $at('at2'))),
+		);
+		self::assertSame(
+			'run new@3@7 possible',
+			self::events($objects->modificationsOf($q, $at('at1'), $at('at2'))),
+		);
+		self::assertSame(
+			'run new@2@9 possible',
+			self::events($objects->modificationsOf($o, $at('at2'), $at('at3'))),
+		);
+		self::assertSame('', self::events($objects->modificationsOf($q, $at('at2'), $at('at3'))));
+		self::assertSame('', self::events($objects->modificationsOf($q, $at('at3'), $at('at4'))));
+		self::assertSame(
+			'unknownCode new@3@17 possible',
+			self::events($objects->modificationsOf($q, $at('at5'), $at('at6'))),
+			'the callable kept elsewhere may run',
+		);
+	}
+
 	public function testArraysShareTheirObjects(): void
 	{
 		[$body, $objects] = self::objects('<?php function f($q, $xs) {

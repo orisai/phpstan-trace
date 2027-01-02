@@ -134,9 +134,9 @@ final class Call
 		return $this->arguments;
 	}
 
-	public function isFirstClassCallable(): bool
+	public function isPartialFunctionApplication(): bool
 	{
-		return $this->node->isFirstClassCallable();
+		return $this->node->isPartialFunctionApplication();
 	}
 
 }

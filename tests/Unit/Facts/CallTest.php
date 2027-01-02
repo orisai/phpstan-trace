@@ -40,6 +40,7 @@ final class CallTest extends TestCase
 				'function strlen() [strlen] ()',
 				'method m() on Variable ()',
 				'method first() on MethodCall (callable)',
+				'function f() [N\\f, f] (callable)',
 			],
 			self::calls('<?php namespace N;
 				f(g(), &$b, ...$c, named: $d);
@@ -53,6 +54,7 @@ final class CallTest extends TestCase
 				Foo\extract();
 				\strlen();
 				$o->m()->first(...);
+				f($d, ?);
 			', true),
 		);
 	}
@@ -139,7 +141,7 @@ final class CallTest extends TestCase
 				: ($call->getKind() === Call::STATIC || $call->getKind() === Call::NEW
 					? ($call->getKind() === Call::NEW ? ' ' : ' class ') . ($call->getClassName() ?? '-')
 					: ($callee instanceof Name ? '' : ' on ' . substr($class, (int) strrpos($class, '\\') + 1))),
-			$call->isFirstClassCallable()
+			$call->isPartialFunctionApplication()
 				? 'callable'
 				: implode(', ', array_map(static fn (Arg $arg): string => self::argument($arg), $call->getArguments())),
 		);

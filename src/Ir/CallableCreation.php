@@ -49,7 +49,7 @@ final class CallableCreation
 	 */
 	public static function calledValue(Expr $expr): ?Expr
 	{
-		return $expr instanceof FuncCall && $expr->name instanceof Expr && $expr->isPartialFunctionApplication()
+		return $expr instanceof FuncCall && $expr->name instanceof Expr && $expr->isFirstClassCallable()
 			? $expr->name
 			: null;
 	}
