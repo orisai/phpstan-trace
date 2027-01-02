@@ -649,12 +649,12 @@ the facts and a warm run over unchanged files re-reads nothing; declarations a t
 return type) are not in the read set. Vendor files are parsed and summarised by the same `MethodSummaries` as first-party
 ones. A followed vendor file is an input of the facts but never a class a generated template references: the
 template's discovery references name first-party read-set files only (a vendor update re-analyses everything anyway),
-so nothing about vendor is reported and no vendor class is loaded at runtime. Where the analysis does load a class at
-runtime on purpose — a `{templateType}` class, a template factory's class — it goes through `Support\RuntimeClasses`,
-which answers a class whose file fails to load (a parent another version of a package provides) as one that does not
-exist instead of aborting, and drops what PHP warns of meanwhile (`VendorFollowingWarmRunTest` runs a consumer-like
-project cold and warm). A fatal error of a declaration (an incompatible method, a method declared twice) still ends the
-process.
+so nothing about vendor is reported.
+
+No class of the analysed project or of its vendor is loaded: PHP would run its file, and one PHP cannot compile (an
+incompatible method, a method declared twice) ends the process with every other finding. Ask PHPStan's reflection.
+`ClassLoadingRule` reports in the static analysis of the library what may load a class; each exception is listed with its
+reason in `tools/phpstan.neon`.
 
 The template class is read off the same bodies: a `createTemplate()` a class inherits from outside the first-party
 paths and the Nette model does not claim runs as the class's own and is read for the class it creates
