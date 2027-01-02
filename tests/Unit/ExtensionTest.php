@@ -17,7 +17,6 @@ final class ExtensionTest extends PHPStanTestCase
 		self::assertSame(
 			[
 				'trace' => [
-					'testPaths' => null,
 					'additionalTestPaths' => [],
 					'traceModelledBodies' => false,
 					'countTestDoubles' => true,

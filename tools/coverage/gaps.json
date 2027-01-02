@@ -3609,25 +3609,9 @@
 			"at": "src/Support/SpawnedRunner.php:356-356"
 		},
 		{
-			"key": "OriPhpstan\\Trace\\Support\\TestCode::__construct#849c05afdb",
-			"class": "missing-test",
-			"reason": "testPaths null with ProjectInstalledVersions lacking a root install path: no test paths",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Support/TestCode.php:54-54"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\Support\\TestCode::__construct#c0e72cb34c",
-			"class": "missing-test",
-			"reason": "COMPOSER env naming a file that does not exist: falls back to composer.json",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Support/TestCode.php:60-60"
-		},
-		{
 			"key": "OriPhpstan\\Trace\\Support\\TestCode::add#22095709c8",
 			"class": "missing-test",
-			"reason": "An empty test path (testPaths [''] or autoload-dev psr-4 \"\": \"\") meaning the base directory",
+			"reason": "An empty test path (additionalTestPaths [''] or autoload-dev psr-4 \"\": \"\") meaning the base directory",
 			"effort": "S",
 			"priority": 2,
 			"at": "src/Support/TestCode.php:123-123"
@@ -3647,14 +3631,6 @@
 			"effort": "S",
 			"priority": 3,
 			"at": "src/Testing/dumpTrace.php:11-11"
-		},
-		{
-			"key": "OriPhpstan\\Trace\\TraceConfiguration::__construct#7498ee7740",
-			"class": "missing-test",
-			"reason": "TraceConfigurationTest case with testPaths a string or a map (`['a' => 'tests']`); the schema arrayOf(array(), string()) lets it through",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/TraceConfiguration.php:77-77"
 		}
 	]
 }

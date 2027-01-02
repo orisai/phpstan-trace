@@ -16,8 +16,8 @@ use function strncmp;
 use const DIRECTORY_SEPARATOR;
 
 /**
- * Whether code in test files (testPaths, by default the root package's autoload-dev paths, and additionalTestPaths)
- * counts as evidence for an area: by default not in a project, whose tests are probes, and in a library, unless the area's option says.
+ * Whether code in test files (the root package's autoload-dev paths and additionalTestPaths) counts as evidence for an
+ * area: by default not in a project, whose tests are probes, and in a library, unless the area's option says.
  */
 final class TestCode
 {
@@ -33,28 +33,24 @@ final class TestCode
 	private FileReplacement $replacement;
 
 	/**
-	 * @param list<string>|null $testPaths
 	 * @param list<string> $additionalTestPaths
 	 */
 	public function __construct(
 		?bool $counted,
-		?array $testPaths,
+		array $additionalTestPaths,
 		PackageType $packageType,
 		ProjectInstalledVersions $installed,
 		string $currentWorkingDirectory,
-		?FileReplacement $replacement = null,
-		array $additionalTestPaths = []
+		?FileReplacement $replacement = null
 	)
 	{
 		$this->replacement = $replacement ?? new FileReplacement();
 		$this->excluded = !($counted ?? $packageType->get() !== PackageType::PROJECT);
-		foreach ([...($testPaths ?? []), ...$additionalTestPaths] as $path) {
+		foreach ($additionalTestPaths as $path) {
 			$this->add($path, $currentWorkingDirectory);
 		}
 
-		if ($testPaths === null) {
-			$this->addAutoloadDev($installed);
-		}
+		$this->addAutoloadDev($installed);
 	}
 
 	public function isExcluded(string $file): bool

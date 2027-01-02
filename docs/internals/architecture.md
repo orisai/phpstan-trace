@@ -39,7 +39,7 @@ run), so the core's contracts do not assume one domain per walk:
 ## Configuration
 
 `extension.neon` defines every service under `orisai.trace.*` and the options under `parameters.orisai.trace`
-(`testPaths`, `additionalTestPaths`, `traceModelledBodies`, `countTestDoubles`), validated by `TraceConfiguration`. Every
+(`additionalTestPaths`, `traceModelledBodies`, `countTestDoubles`), validated by `TraceConfiguration`. Every
 service is named, so an analysis including the file twice (each dependent includes it) merges the definitions instead
 of registering a service twice. An extension contributes through tags: `orisai.trace.bodyModels`,
 `orisai.trace.includeResolver`, `orisai.trace.traceLabeller`, `orisai.trace.traceDomain`. The names and their rules: [public-api.md](public-api.md#names-and-options).
@@ -76,9 +76,10 @@ An application keeping the default `open` is read as a library, so its tests cou
 ### Test code as evidence
 
 `Support\TestCode` tells whether code in test files counts as evidence for an area: by default not in a project, whose
-tests are probes, and counted in a library, unless the area's own option says otherwise. Test code is `testPaths`, by
-default the root package's `autoload-dev` paths, and `additionalTestPaths`, for test code Composer does not load: it adds to
-either, where `testPaths` replaces the detected paths. A dependent's `TestCode` gets both.
+tests are probes, and counted in a library, unless the area's own option says otherwise. Test code is
+the root package's `autoload-dev` paths, which no option takes away, and `additionalTestPaths`, for test code Composer
+does not load. A dependent's `TestCode` gets them too. A test that needs a container without detected paths gives the
+service a `ProjectInstalledVersions` without a root package.
 
 ## Loading and salting
 

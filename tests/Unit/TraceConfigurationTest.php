@@ -10,7 +10,6 @@ final class TraceConfigurationTest extends BaseTestCase
 {
 
 	private const DEFAULTS = [
-		'testPaths' => null,
 		'additionalTestPaths' => [],
 		'countTestDoubles' => true,
 		'traceModelledBodies' => false,
@@ -19,18 +18,15 @@ final class TraceConfigurationTest extends BaseTestCase
 	public function testTheDefaultsAndValuesAreRead(): void
 	{
 		$defaults = new TraceConfiguration(self::DEFAULTS);
-		self::assertNull($defaults->testPaths());
 		self::assertSame([], $defaults->additionalTestPaths());
 		self::assertFalse($defaults->traceModelledBodies());
 		self::assertTrue($defaults->countTestDoubles());
 
 		$set = new TraceConfiguration([
-			'testPaths' => ['tests'],
 			'additionalTestPaths' => ['benchmarks'],
 			'traceModelledBodies' => true,
 			'countTestDoubles' => false,
 		]);
-		self::assertSame(['tests'], $set->testPaths());
 		self::assertSame(['benchmarks'], $set->additionalTestPaths());
 		self::assertTrue($set->traceModelledBodies());
 		self::assertFalse($set->countTestDoubles());
@@ -48,7 +44,7 @@ final class TraceConfigurationTest extends BaseTestCase
 
 		yield 'a missing key' => [
 			['traceModelledBodies' => false],
-			"The mandatory item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}testPaths' is missing.",
+			"The mandatory item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}additionalTestPaths' is missing.",
 		];
 
 		yield 'the removed package type' => [
@@ -58,13 +54,18 @@ final class TraceConfigurationTest extends BaseTestCase
 		];
 
 		yield 'a test path of a wrong type' => [
-			['testPaths' => ['tests', 1]] + self::DEFAULTS,
-			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}testPaths\u{a0}›\u{a0}1' expects to be string, 1 given.",
+			['additionalTestPaths' => ['tests', 1]] + self::DEFAULTS,
+			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}additionalTestPaths\u{a0}›\u{a0}1' expects to be string, 1 given.",
 		];
 
-		yield 'additional test paths of a wrong type' => [
+		yield 'test paths of a wrong type' => [
 			['additionalTestPaths' => null] + self::DEFAULTS,
 			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}additionalTestPaths' expects to be list, NULL given.",
+		];
+
+		yield 'test paths by name' => [
+			['additionalTestPaths' => ['unit' => 'tests']] + self::DEFAULTS,
+			"The item 'parameters\u{a0}›\u{a0}orisai\u{a0}›\u{a0}trace\u{a0}›\u{a0}additionalTestPaths' expects to be list, array given.",
 		];
 
 		yield 'a flag of a wrong type' => [

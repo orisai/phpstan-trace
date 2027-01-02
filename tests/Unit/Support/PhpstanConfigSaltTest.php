@@ -41,29 +41,21 @@ final class PhpstanConfigSaltTest extends PHPStanTestCase
 	{
 		$base = $this->salt([
 			'paths' => [__DIR__, dirname(__DIR__)],
-			'orisai' => ['trace' => ['testPaths' => [__DIR__]]],
+			'orisai' => ['trace' => ['additionalTestPaths' => [__DIR__]]],
 		]);
 
 		self::assertSame($base, $this->salt([
 			'paths' => [__DIR__ . '/..', __DIR__, __DIR__],
-			'orisai' => ['trace' => ['testPaths' => [__DIR__, __DIR__ . '/']]],
+			'orisai' => ['trace' => ['additionalTestPaths' => [__DIR__, __DIR__ . '/']]],
 		]));
 		self::assertNotSame($base, $this->salt([
 			'paths' => [__DIR__],
-			'orisai' => ['trace' => ['testPaths' => [__DIR__]]],
+			'orisai' => ['trace' => ['additionalTestPaths' => [__DIR__]]],
 		]));
 		self::assertNotSame($base, $this->salt([
 			'paths' => [__DIR__, dirname(__DIR__)],
-			'orisai' => ['trace' => ['testPaths' => [dirname(__DIR__)]]],
+			'orisai' => ['trace' => ['additionalTestPaths' => [dirname(__DIR__)]]],
 		]));
-	}
-
-	public function testAdditionalTestPathsAreASetOfPathsOfTheConfiguration(): void
-	{
-		$salt = fn (array $paths): string => $this->salt(['orisai' => ['trace' => ['additionalTestPaths' => $paths]]]);
-
-		self::assertSame($salt([__DIR__, dirname(__DIR__)]), $salt([dirname(__DIR__), __DIR__ . '/']));
-		self::assertNotSame($salt([]), $salt([__DIR__]));
 	}
 
 	public function testPathsOfTheCommandLineAreTheSameConfigurationAsPathsOfTheConfiguration(): void

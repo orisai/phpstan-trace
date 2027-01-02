@@ -42,7 +42,6 @@ final class PhpstanConfigSalt
 	/** Sets of paths: a respelling of the same set (order, duplicates, a symlink) is the same configuration. */
 	private const PATH_SET_PARAMETERS = [
 		['paths'],
-		['orisai', 'trace', 'testPaths'],
 		['orisai', 'trace', 'additionalTestPaths'],
 	];
 

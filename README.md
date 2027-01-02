@@ -44,8 +44,7 @@ The extensions built on the core include its `extension.neon`. Its options, with
 parameters:
 	orisai:
 		trace:
-			testPaths: null # your test code; null reads the root composer.json's autoload-dev paths
-			additionalTestPaths: [] # test code beside those, which Composer does not autoload
+			additionalTestPaths: [] # test code beside the autoload-dev paths of the root composer.json
 			traceModelledBodies: false # trace the bodies a model replaces instead of running the models
 			countTestDoubles: true # in a closed project, test doubles keep the classes they extend open
 ```

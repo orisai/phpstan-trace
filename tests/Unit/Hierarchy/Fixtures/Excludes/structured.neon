@@ -9,6 +9,8 @@ parameters:
 		analyseAndScan:
 			- src/Scanless
 			- */lib/Scanless/*
-	orisai:
-		trace:
-			testPaths: []
+services:
+	# The tests of the library are not the ones of this project.
+	orisai.trace.testCode:
+		arguments:
+			installed: OriPhpstan\Trace\Support\ProjectInstalledVersions::fromRawData([], none)

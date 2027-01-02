@@ -26,12 +26,9 @@ final class TraceConfiguration
 
 	private const PATH = ['parameters', 'orisai', 'trace'];
 
-	private const KEYS = ['traceModelledBodies', 'testPaths', 'additionalTestPaths', 'countTestDoubles'];
+	private const KEYS = ['traceModelledBodies', 'additionalTestPaths', 'countTestDoubles'];
 
 	private bool $traceModelledBodies;
-
-	/** @var list<string>|null */
-	private ?array $testPaths;
 
 	/** @var list<string> */
 	private array $additionalTestPaths;
@@ -74,23 +71,12 @@ final class TraceConfiguration
 
 		$this->traceModelledBodies = $traceModelledBodies;
 		$this->countTestDoubles = $countTestDoubles;
-		$this->testPaths = $config['testPaths'] === null
-			? null
-			: self::paths('testPaths', 'list or null', $config['testPaths']);
-		$this->additionalTestPaths = self::paths('additionalTestPaths', 'list', $config['additionalTestPaths']);
+		$this->additionalTestPaths = self::paths('additionalTestPaths', $config['additionalTestPaths']);
 	}
 
 	public function traceModelledBodies(): bool
 	{
 		return $this->traceModelledBodies;
-	}
-
-	/**
-	 * @return list<string>|null
-	 */
-	public function testPaths(): ?array
-	{
-		return $this->testPaths;
 	}
 
 	/**
@@ -111,10 +97,10 @@ final class TraceConfiguration
 	 * @param mixed $value
 	 * @return list<string>
 	 */
-	private static function paths(string $key, string $type, $value): array
+	private static function paths(string $key, $value): array
 	{
 		if (!is_array($value) || array_values($value) !== $value) {
-			throw self::expected($key, $type, $value);
+			throw self::expected($key, 'list', $value);
 		}
 
 		$paths = [];

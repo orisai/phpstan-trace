@@ -36,10 +36,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   also when the declaration was resolved before the analysis
 - PHPStan's editor mode (`--tmp-file`, `--instead-of`): the temporary copy is read instead of its file, which keeps
   its name, and no kept answer read from it reaches a run without it (`Support\FileReplacement`)
-- Windows: paths with drives and backslashes, in the names of files and packages and in `testPaths` (`Support\FilePaths`)
+- Windows: paths with drives and backslashes, in the names of files and packages and in `additionalTestPaths` (`Support\FilePaths`)
 - The order in which PHPStan prefers prefixed PHPDoc tags, for code reading a tag from the text (`Support\PhpDocTags`)
 - One definition of each PHPDoc tag of a package, checked for its name and its place (`Support\TagRegistry`)
-- Options under `orisai.trace`: `testPaths`, `additionalTestPaths`, `traceModelledBodies`, `countTestDoubles`; the project
+- Options under `orisai.trace`: `additionalTestPaths`, `traceModelledBodies`, `countTestDoubles`; the project
   type is PHPStan's `projectType`
 
 ### Internal
