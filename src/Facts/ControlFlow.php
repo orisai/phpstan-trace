@@ -541,12 +541,16 @@ final class ControlFlow
 	 * Whether $to runs after $from has run: on every path from $from that ends the body normally or by return, throw
 	 * or exit (CERTAIN), on some (POSSIBLE) or on none (NEVER).
 	 *
-	 * @param Node|Point $from
+	 * @param Node|Point $from after a return, throw or exit runs only a finally block or a catch it leads to
 	 * @param Node|Point $to
 	 */
 	public function reaches($from, $to): int
 	{
-		$after = $this->afters($from);
+		$after = $this->stopsAt($from instanceof Point ? $from->getNode() : $from);
+		if ($after === []) {
+			$after = $this->afters($from);
+		}
+
 		$before = $this->befores($to);
 		if (!$this->reachAny($after, $before)) {
 			return Tier::NEVER;
@@ -557,6 +561,21 @@ final class ControlFlow
 		}
 
 		return $this->reachAny($after, [self::EXIT * self::BLOCK], $before) ? Tier::POSSIBLE : Tier::CERTAIN;
+	}
+
+	/**
+	 * @return list<int> where the node itself stops the body
+	 */
+	private function stopsAt(Node $node): array
+	{
+		$positions = [];
+		foreach ($this->stops as [, $stopping, , $position]) {
+			if ($stopping === $node) {
+				$positions = [...$positions, ...$this->positionsOf($position)];
+			}
+		}
+
+		return $positions;
 	}
 
 	/**

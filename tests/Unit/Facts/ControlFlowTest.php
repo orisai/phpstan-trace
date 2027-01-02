@@ -346,6 +346,31 @@ final class ControlFlowTest extends TestCase
 		$flow->reachingWritesAtStop(new StoppingPoint(StoppingPoint::END, $body, 0, 0), 'x');
 	}
 
+	/**
+	 * @dataProvider provideWhatRunsAfterAStop
+	 */
+	public function testAfterAStopRunsOnlyWhatItLeadsTo(string $code, string $expected): void
+	{
+		$body = self::bodyOf('<?php function f($c) { ' . $code . ' }');
+		$flow = VariableEffects::of($body)->flow();
+		$echo = (new NodeFinder())->findFirstInstanceOf($body->stmts ?? [], Echo_::class);
+		self::assertNotNull($echo);
+		self::assertSame($expected, self::tierName($flow->reaches($flow->stoppingPoints()[0]->getNode(), $echo)));
+	}
+
+	/**
+	 * @return iterable<string, array{string, string}>
+	 */
+	public static function provideWhatRunsAfterAStop(): iterable
+	{
+		yield 'return' => ['if ($c) { return; } echo 1;', 'never'];
+		yield 'exit' => ['if ($c) { exit; } echo 1;', 'never'];
+		yield 'throw' => ['if ($c) { throw new E(); } echo 1;', 'never'];
+		yield 'caught' => ['try { throw new E(); } catch (E $e) { echo 1; }', 'certain'];
+		yield 'finally after a return' => ['try { return; } finally { echo 1; }', 'certain'];
+		yield 'finally after an exit' => ['try { exit; } finally { echo 1; }', 'never'];
+	}
+
 	public function testTheStructureIsBuiltOnceAndQueriesWalkNoSyntax(): void
 	{
 		$code = '<?php function f($a) { $x = 0; foreach ($a as $v) { if ($v) { $x = $v; } echo $x; } echo $x; }';
