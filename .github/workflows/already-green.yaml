@@ -21,7 +21,7 @@ jobs:
 
     if: |
       github.event_name == 'push'
-      && github.ref_name == github.event.repository.default_branch
+      && github.ref_name == 'wip/ci-speed-main'
       && github.run_attempt == 1
 
     outputs:
