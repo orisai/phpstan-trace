@@ -6,11 +6,13 @@ use Throwable;
 use function class_exists;
 use function interface_exists;
 use function is_a;
+use function restore_error_handler;
+use function set_error_handler;
 use function trait_exists;
 
 /**
- * The runtime answer for a class an analysed template or a configured service names, where the analysis loads it: a
- * class whose loading throws (a missing parent, interface or trait) answers as one that does not exist.
+ * The runtime answer for a class the analysis loads because a template or a configured service names it: a class whose
+ * loading throws does not exist, and what PHP warns of meanwhile is dropped: only the loading process would report it.
  */
 final class RuntimeClasses
 {
@@ -20,11 +22,7 @@ final class RuntimeClasses
 	 */
 	public static function isClass(string $name): bool
 	{
-		try {
-			return class_exists($name);
-		} catch (Throwable $e) {
-			return false;
-		}
+		return self::load(static fn (): bool => class_exists($name));
 	}
 
 	/**
@@ -32,11 +30,7 @@ final class RuntimeClasses
 	 */
 	public static function isClassOrInterface(string $name): bool
 	{
-		try {
-			return class_exists($name) || interface_exists($name);
-		} catch (Throwable $e) {
-			return false;
-		}
+		return self::load(static fn (): bool => class_exists($name) || interface_exists($name));
 	}
 
 	/**
@@ -44,11 +38,7 @@ final class RuntimeClasses
 	 */
 	public static function isClassLike(string $name): bool
 	{
-		try {
-			return class_exists($name) || interface_exists($name) || trait_exists($name);
-		} catch (Throwable $e) {
-			return false;
-		}
+		return self::load(static fn (): bool => class_exists($name) || interface_exists($name) || trait_exists($name));
 	}
 
 	/**
@@ -56,10 +46,22 @@ final class RuntimeClasses
 	 */
 	public static function isA(string $class, string $parent): bool
 	{
+		return self::load(static fn (): bool => is_a($class, $parent, true));
+	}
+
+	/**
+	 * @param callable(): bool $ask
+	 */
+	private static function load(callable $ask): bool
+	{
+		set_error_handler(static fn (): bool => true);
+
 		try {
-			return is_a($class, $parent, true);
+			return $ask();
 		} catch (Throwable $e) {
 			return false;
+		} finally {
+			restore_error_handler();
 		}
 	}
 

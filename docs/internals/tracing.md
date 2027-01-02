@@ -652,7 +652,9 @@ template's discovery references name first-party read-set files only (a vendor u
 so nothing about vendor is reported and no vendor class is loaded at runtime. Where the analysis does load a class at
 runtime on purpose — a `{templateType}` class, a template factory's class — it goes through `Support\RuntimeClasses`,
 which answers a class whose file fails to load (a parent another version of a package provides) as one that does not
-exist instead of aborting (`VendorFollowingWarmRunTest` runs a consumer-like project cold and warm).
+exist instead of aborting, and drops what PHP warns of meanwhile (`VendorFollowingWarmRunTest` runs a consumer-like
+project cold and warm). A fatal error of a declaration (an incompatible method, a method declared twice) still ends the
+process.
 
 The template class is read off the same bodies: a `createTemplate()` a class inherits from outside the first-party
 paths and the Nette model does not claim runs as the class's own and is read for the class it creates
