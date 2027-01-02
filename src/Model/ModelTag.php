@@ -25,12 +25,15 @@ final class ModelTag
 			PackageTag::NotInherited,
 			'it is read on a method of a body model',
 			'orisai.trace',
+			false,
+			true,
+			false,
 		);
 	}
 
 	public static function registry(): TagRegistry
 	{
-		return new TagRegistry(self::Prefix, 'orisai.trace.unknownTag', [self::definition()]);
+		return new TagRegistry(self::Prefix, 'orisai.trace', [self::definition()]);
 	}
 
 	public static function isWrittenIn(?string $docComment): bool

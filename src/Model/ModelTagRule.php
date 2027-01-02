@@ -51,15 +51,22 @@ final class ModelTagRule implements Rule
 	 */
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$errors = [];
+		$violations = [];
+		$valid = [];
 		$tags = ModelTag::registry();
 		foreach ($tags->writtenIn($scope->getFile(), $node->getNodes()) as $tag) {
 			$violation = $tags->check($tag)
-				?? $this->misplacement($tag, $this->replacement->toProject($scope->getFile()));
+				?? $this->misplacement($tag, $this->replacement->toProject($scope->getFile()))
+				?? $tags->checkOperands($tag->getName(), $tag->getOperands());
 			if ($violation === null) {
-				continue;
+				$valid[] = $tag;
+			} else {
+				$violations[] = [$tag, $violation];
 			}
+		}
 
+		$errors = [];
+		foreach ([...$violations, ...$tags->repeated($valid)] as [$tag, $violation]) {
 			$error = RuleErrorBuilder::message($violation->getMessage())
 				->identifier($violation->getIdentifier())
 				->line($tag->getLine());

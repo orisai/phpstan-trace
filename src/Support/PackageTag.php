@@ -50,9 +50,14 @@ interface PackageTag
 	public function misplaced(?string $reason): TagViolation;
 
 	/**
-	 * @param int $count how many times one doc comment has the tag
-	 * @return TagViolation|null null where each occurrence counts
+	 * Whether something follows the tag; of one that takes nothing an operand is invalid.
 	 */
-	public function repeated(int $count): ?TagViolation;
+	public function takesOperands(): bool;
+
+	/**
+	 * @param list<string> $operands what follows each occurrence of the tag in one doc comment
+	 * @return array<int, TagViolation> by the index of the occurrence that repeats another one
+	 */
+	public function repeated(array $operands): array;
 
 }

@@ -2,9 +2,10 @@
 
 namespace OriPhpstan\Trace\Support;
 
+use function count;
 use function sprintf;
 
-final class TagDefinition implements PackageTag
+final class TagDefinition implements UsableTag
 {
 
 	private string $name;
@@ -22,6 +23,8 @@ final class TagDefinition implements PackageTag
 
 	private bool $enabled;
 
+	private bool $takesOperands;
+
 	/**
 	 * @param self::Inherited|self::AddsUp|self::NotInherited $inheritance
 	 * @param string $readOn why it has no effect anywhere else, e.g. `it is read on a method`
@@ -35,7 +38,8 @@ final class TagDefinition implements PackageTag
 		string $readOn,
 		string $identifierPrefix,
 		bool $repeatable = false,
-		bool $enabled = true
+		bool $enabled = true,
+		bool $takesOperands = true
 	)
 	{
 		$this->name = $name;
@@ -45,6 +49,7 @@ final class TagDefinition implements PackageTag
 		$this->identifierPrefix = $identifierPrefix;
 		$this->repeatable = $repeatable;
 		$this->enabled = $enabled;
+		$this->takesOperands = $takesOperands;
 	}
 
 	public function getName(): string
@@ -67,6 +72,11 @@ final class TagDefinition implements PackageTag
 		return $this->enabled;
 	}
 
+	public function takesOperands(): bool
+	{
+		return $this->takesOperands;
+	}
+
 	public function misplaced(?string $reason): TagViolation
 	{
 		return new TagViolation(
@@ -75,14 +85,31 @@ final class TagDefinition implements PackageTag
 		);
 	}
 
-	public function repeated(int $count): ?TagViolation
+	public function repeated(array $operands): array
 	{
+		$count = count($operands);
+
 		return $count < 2 || $this->repeatable
-			? null
-			: new TagViolation(
-				$this->identifierPrefix . '.duplicateTag',
-				sprintf('%s is written %d times in one docblock; only the first is in effect.', $this->name, $count),
-			);
+			? []
+			: [
+				1 => new TagViolation(
+					$this->identifierPrefix . '.duplicateTag',
+					sprintf(
+						'%s is written %d times in one docblock; only the first is in effect.',
+						$this->name,
+						$count,
+					),
+				),
+			];
+	}
+
+	public function unused(string $operands, string $reason): TagViolation
+	{
+		return new TagViolation(
+			$this->identifierPrefix . '.unusedTag',
+			sprintf('%s is unused, %s.', $operands === '' ? $this->name : $this->name . ' ' . $operands, $reason),
+			'Remove the tag.',
+		);
 	}
 
 }

@@ -138,16 +138,97 @@ final class TagRegistryTest extends TestCase
 			true,
 		);
 
-		self::assertNull($tag->repeated(1));
+		self::assertSame([], $tag->repeated(['a']));
 		self::assertEquals(
-			new TagViolation(
-				'orisai.x.area.duplicateTag',
-				'@orisai-x-tag is written 3 times in one docblock; only the first is in effect.',
-			),
-			$tag->repeated(3),
+			[
+				1 => new TagViolation(
+					'orisai.x.area.duplicateTag',
+					'@orisai-x-tag is written 3 times in one docblock; only the first is in effect.',
+				),
+			],
+			$tag->repeated(['a', 'a', 'b']),
 		);
-		self::assertNull($repeatable->repeated(3));
+		self::assertSame([], $repeatable->repeated(['a', 'a', 'b']));
 		self::assertSame(PackageTag::AddsUp, $repeatable->getInheritance());
+	}
+
+	public function testATagIsRepeatedWithinOneDocCommentOnly(): void
+	{
+		$off = new TagDefinition(
+			'@orisai-x-off',
+			PackageTag::OnClass,
+			PackageTag::Inherited,
+			'',
+			'orisai.x',
+			false,
+			false,
+		);
+		$registry = self::registry(
+			[self::tag('tag', PackageTag::OnClass), self::tag('other', PackageTag::OnClass), $off],
+		);
+		$second = new WrittenTag('@orisai-x-tag', 'b', 3, null, 10);
+
+		self::assertEquals(
+			[
+				[
+					$second,
+					new TagViolation(
+						'orisai.x.area.duplicateTag',
+						'@orisai-x-tag is written 2 times in one docblock; only the first is in effect.',
+					),
+				],
+			],
+			$registry->repeated([
+				new WrittenTag('@orisai-x-tag', 'a', 1, null, 10),
+				new WrittenTag('@orisai-x-other', '', 2, null, 10),
+				$second,
+				new WrittenTag('@orisai-x-tag', '', 20, null, 90),
+				new WrittenTag('@orisai-x-off', '', 21, null, 90),
+				new WrittenTag('@orisai-x-off', '', 22, null, 90),
+				new WrittenTag('@orisai-x-unknown', '', 23, null, 90),
+				new WrittenTag('@orisai-x-unknown', '', 24, null, 90),
+			]),
+		);
+	}
+
+	public function testATagTakingNoOperandsIsInvalidWithOne(): void
+	{
+		$registry = self::registry([
+			new TagDefinition(
+				'@orisai-x-tag',
+				PackageTag::OnClass,
+				PackageTag::NotInherited,
+				'it is read on its targets',
+				'orisai.x.area',
+				false,
+				true,
+				false,
+			),
+		]);
+
+		self::assertNull($registry->checkOperands('@orisai-x-tag', ''));
+		self::assertEquals(
+			new TagViolation('orisai.x.invalidTag', "@orisai-x-tag takes no operands, 'a b' is written."),
+			$registry->checkOperands('@orisai-x-tag', 'a b'),
+		);
+		self::assertNull($registry->checkOperands('@orisai-x-unknown', 'a b'));
+		self::assertNull(
+			self::registry([self::tag('tag', PackageTag::OnClass)])->checkOperands('@orisai-x-tag', 'a b'),
+		);
+	}
+
+	public function testAnUnusedTagIsNamedWithItsOperands(): void
+	{
+		$tag = self::tag('tag', PackageTag::OnClass);
+
+		self::assertEquals(
+			new TagViolation('orisai.x.area.unusedTag', '@orisai-x-tag is unused, no code asks.', 'Remove the tag.'),
+			$tag->unused('', 'no code asks'),
+		);
+		self::assertSame(
+			'@orisai-x-tag a b is unused, no code asks.',
+			$tag->unused('a b', 'no code asks')->getMessage(),
+		);
 	}
 
 	private static function tag(string $name, int $targets): TagDefinition
@@ -166,7 +247,7 @@ final class TagRegistryTest extends TestCase
 	 */
 	private static function registry(array $tags): TagRegistry
 	{
-		return new TagRegistry('@orisai-x-', 'orisai.x.unknownTag', $tags);
+		return new TagRegistry('@orisai-x-', 'orisai.x', $tags);
 	}
 
 }

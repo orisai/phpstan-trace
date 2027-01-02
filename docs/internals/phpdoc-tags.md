@@ -48,10 +48,22 @@ nothing decides between two. It says of each tag, in a `Support\PackageTag` (`Ta
 | targets | a class, a method, the doc comment describing the file |
 | inheritance | inherited and replaced, added up, or none: a subclass, an override or another file repeats it |
 | enabled | a known tag the configuration does not read is not judged |
-| `misplaced()`, `repeated()` | the findings, with the package's identifiers |
+| operands | whether anything may follow it |
+| `misplaced()`, `repeated()` | the findings, with the package's identifiers; `repeated()` has none for a tag each occurrence of which counts |
 
-`Support\TagRegistry` holds the tags of a package and checks each written one (`Support\WrittenTags`): an unknown name,
-with the tags that exist or the nearest one, and a declaration that is none of its targets. Why a tag is not read on
-this class or method, what its operands mean and whether it is used is the package's own check, as it needs its types.
+`Support\TagRegistry` holds the tags of a package and checks each written one (`Support\WrittenTags`):
+
+| What is wrong | Identifier | Said by |
+|---|---|---|
+| an unknown name, with the tags that exist or the nearest one | `orisai.<package>.unknownTag` | the registry |
+| a declaration that is none of its targets | of the tag | the registry |
+| a tag repeating another one of its doc comment | of the tag | the registry, `repeated()` |
+| operands that do not parse, whatever the tag | `orisai.<package>.invalidTag` | the registry, `checkOperands()`, for a tag taking none, otherwise the package with `invalid()` |
+| operands that parse and name what does not exist or does not fit | one of its own for each | the package |
+| a tag nothing uses | of the tag | the package, `Support\UsableTag` |
+
+As in PHPStan, where every tag that does not parse is `phpDoc.parseError` and each wrong name has an identifier of its
+own. Why a tag is not read on this class or method, what its operands mean and whether it is used is the package's own
+check, as it needs its types. A tag is unused only where the whole project is known: a closed project, analysed whole.
 
 A new tag is a definition in its package's registry; nothing else makes it known.

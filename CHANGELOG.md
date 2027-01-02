@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `Compose\ConditionOutcomes`, `Compose\PositionEffects`)
 - Method summaries (`Summary\MethodSummaries`), one shared rich parse per file (`Parse\SharedRichParser`), body models
   (`Model\BodyModels`; `@orisai-trace-model-overrides` makes a model run for an overriding method too, reported where no model reads it or
-  nothing overrides the method, as is an unknown `@orisai-trace-*` tag: `orisai.trace.misplacedTag`,
-  `orisai.trace.unknownTag`), include
+  nothing overrides the method, twice on one method or with an operand, as is an unknown `@orisai-trace-*` tag:
+  `orisai.trace.misplacedTag`, `orisai.trace.duplicateTag`, `orisai.trace.invalidTag`, `orisai.trace.unknownTag`), include
   resolvers (`Includes\IncludeResolver`) and the debugging function `OriPhpstan\Trace\Testing\dumpTrace()`, which
   reads a domain's own trace where the domain runs one for it (`Debug\TraceDomain`, tag `orisai.trace.traceDomain`)
 - Facts of a body: variable effects (`Facts\VariableEffects`), control flow (`Facts\ControlFlow`), statement structure
@@ -38,7 +38,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   its name, and no kept answer read from it reaches a run without it (`Support\FileReplacement`)
 - Windows: paths with drives and backslashes, in the names of files and packages and in `additionalTestPaths` (`Support\FilePaths`)
 - The order in which PHPStan prefers prefixed PHPDoc tags, for code reading a tag from the text (`Support\PhpDocTags`)
-- One definition of each PHPDoc tag of a package, checked for its name and its place (`Support\TagRegistry`)
+- One definition of each PHPDoc tag of a package, checked for its name, its place and its repetition
+  (`Support\TagRegistry`), with the finding on one that nothing uses (`Support\UsableTag`)
 - Options under `orisai.trace`: `additionalTestPaths`, `traceModelledBodies`, `countTestDoubles`; the project
   type is PHPStan's `projectType`
 

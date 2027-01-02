@@ -18,12 +18,15 @@ final class WrittenTag
 
 	private ?Stmt $declaration;
 
-	public function __construct(string $name, string $operands, int $line, ?Stmt $declaration)
+	private int $docPosition;
+
+	public function __construct(string $name, string $operands, int $line, ?Stmt $declaration, int $docPosition = 0)
 	{
 		$this->name = $name;
 		$this->operands = $operands;
 		$this->line = $line;
 		$this->declaration = $declaration;
+		$this->docPosition = $docPosition;
 	}
 
 	/**
@@ -53,6 +56,14 @@ final class WrittenTag
 	public function getDeclaration(): ?Stmt
 	{
 		return $this->declaration;
+	}
+
+	/**
+	 * @return int where the doc comment it is in starts in the file
+	 */
+	public function getDocPosition(): int
+	{
+		return $this->docPosition;
 	}
 
 }

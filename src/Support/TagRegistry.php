@@ -7,6 +7,7 @@ use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Trait_;
 use function array_keys;
+use function array_map;
 use function array_pop;
 use function count;
 use function implode;
@@ -15,8 +16,8 @@ use function sprintf;
 use function strlen;
 
 /**
- * The PHPDoc tags of a package, all under one prefix, and what is checked of every one of them: its name and where it
- * stands.
+ * The PHPDoc tags of a package, all under one prefix, and what is checked of every one of them: its name, where it
+ * stands and whether it repeats another one.
  */
 final class TagRegistry
 {
@@ -26,19 +27,20 @@ final class TagRegistry
 
 	private string $prefix;
 
-	private string $unknownIdentifier;
+	private string $identifierPrefix;
 
 	/** @var array<string, PackageTag> */
 	private array $tags = [];
 
 	/**
 	 * @param string $prefix e.g. `@orisai-trace-`
+	 * @param string $identifierPrefix of the findings common to all the tags, e.g. `orisai.trace`
 	 * @param list<PackageTag> $tags
 	 */
-	public function __construct(string $prefix, string $unknownIdentifier, array $tags)
+	public function __construct(string $prefix, string $identifierPrefix, array $tags)
 	{
 		$this->prefix = $prefix;
-		$this->unknownIdentifier = $unknownIdentifier;
+		$this->identifierPrefix = $identifierPrefix;
 		foreach ($tags as $tag) {
 			$this->tags[$tag->getName()] = $tag;
 		}
@@ -70,7 +72,7 @@ final class TagRegistry
 		$tag = $this->tags[$written->getName()] ?? null;
 		if ($tag === null) {
 			return new TagViolation(
-				$this->unknownIdentifier,
+				$this->identifierPrefix . '.unknownTag',
 				sprintf('Unknown PHPDoc tag %s.', $written->getName()),
 				$this->tip($written->getName()),
 			);
@@ -87,6 +89,55 @@ final class TagRegistry
 				? 'a class does not inherit it from the trait ' . $declaration->name
 				: null,
 		);
+	}
+
+	/**
+	 * What is wrong with the operands of a tag that is right where it stands and takes none.
+	 */
+	public function checkOperands(string $name, string $operands): ?TagViolation
+	{
+		$tag = $this->tags[$name] ?? null;
+
+		return $tag === null || !$tag->isEnabled() || $tag->takesOperands() || $operands === ''
+			? null
+			: $this->invalid(sprintf("%s takes no operands, '%s' is written.", $name, $operands));
+	}
+
+	/**
+	 * The tags that repeat another one of their doc comment.
+	 *
+	 * @param list<WrittenTag> $written the tags of a file that are right where they stand
+	 * @return list<array{WrittenTag, TagViolation}>
+	 */
+	public function repeated(array $written): array
+	{
+		$groups = [];
+		foreach ($written as $tag) {
+			$groups[$tag->getDocPosition() . ' ' . $tag->getName()][] = $tag;
+		}
+
+		$violations = [];
+		foreach ($groups as $group) {
+			$tag = $this->tags[$group[0]->getName()] ?? null;
+			if ($tag === null || !$tag->isEnabled()) {
+				continue;
+			}
+
+			$operands = array_map(static fn (WrittenTag $occurrence): string => $occurrence->getOperands(), $group);
+			foreach ($tag->repeated($operands) as $index => $violation) {
+				$violations[] = [$group[$index], $violation];
+			}
+		}
+
+		return $violations;
+	}
+
+	/**
+	 * The one finding of a package on a tag of its own whose operands do not parse.
+	 */
+	public function invalid(string $message, ?string $tip = null): TagViolation
+	{
+		return new TagViolation($this->identifierPrefix . '.invalidTag', $message, $tip);
 	}
 
 	/**

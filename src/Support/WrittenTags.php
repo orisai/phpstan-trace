@@ -54,7 +54,13 @@ final class WrittenTags
 				$seen[$comment->getStartFilePos()] = true;
 				$declaration = $node instanceof Stmt && $comment === $docblock ? $node : null;
 				foreach (self::ofText($comment->getText(), $prefix) as [$name, $operands, $line]) {
-					$tags[] = new WrittenTag($name, $operands, $comment->getStartLine() + $line, $declaration);
+					$tags[] = new WrittenTag(
+						$name,
+						$operands,
+						$comment->getStartLine() + $line,
+						$declaration,
+						$comment->getStartFilePos(),
+					);
 				}
 			}
 		}

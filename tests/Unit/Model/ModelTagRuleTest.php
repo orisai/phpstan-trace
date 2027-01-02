@@ -53,6 +53,8 @@ final class ModelTagRuleTest extends RuleTestCase
 				26,
 				'The tag of this package is @orisai-trace-model-overrides.',
 			],
+			['@orisai-trace-model-overrides is written 2 times in one docblock; only the first is in effect.', 38],
+			["@orisai-trace-model-overrides takes no operands, 'run' is written.", 44],
 		]);
 	}
 

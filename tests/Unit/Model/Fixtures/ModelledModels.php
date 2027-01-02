@@ -33,4 +33,17 @@ final class ModelledModels
 	{
 	}
 
+	/**
+	 * @orisai-trace-model-overrides
+	 * @orisai-trace-model-overrides
+	 */
+	public function twice(): void
+	{
+	}
+
+	/** @orisai-trace-model-overrides run */
+	public function withAnOperand(): void
+	{
+	}
+
 }
