@@ -6,6 +6,7 @@ use OriPhpstan\Trace\Facts\Assumptions;
 use OriPhpstan\Trace\Facts\CallEffect;
 use OriPhpstan\Trace\Facts\HeldObjects;
 use OriPhpstan\Trace\Facts\LocalObject;
+use OriPhpstan\Trace\Facts\ObjectChange;
 use OriPhpstan\Trace\Facts\ObjectFacts;
 use OriPhpstan\Trace\Facts\Place;
 use OriPhpstan\Trace\Facts\Tier;
@@ -46,6 +47,9 @@ final class ObjectDifferentialTest extends TestCase
 	private int $site = 0;
 
 	private int $marker = 0;
+
+	/** @var array<string, ObjectChange> what changed between two markers, by variable and markers, asked once for all runs */
+	private array $changes = [];
 
 	public function testTheIdentityFactsHoldOnEveryRun(): void
 	{
@@ -119,6 +123,7 @@ final class ObjectDifferentialTest extends TestCase
 			}
 
 			foreach ([$facts->objects($assumptions), $facts->objects($byValue)] as $tier => $objects) {
+				$this->changes = [];
 				for ($input = 0; $input < 2 ** self::INPUT_BITS; $input++) {
 					$in = [];
 					for ($bit = 0; $bit < self::INPUT_BITS; $bit++) {
@@ -198,7 +203,8 @@ final class ObjectDifferentialTest extends TestCase
 					continue;
 				}
 
-				$change = $objects->modifiedBetween($x, $markers[$previous['marker']], $marker);
+				$change = $this->changes[$x . ' ' . $previous['marker'] . ' ' . $observation['marker']]
+					??= $objects->modifiedBetween($x, $markers[$previous['marker']], $marker);
 				$before = $previous['objects'][$x]['id'];
 				$result['checks'] += 2;
 				if ($change->getSame() === Tier::CERTAIN && $before !== $observation['objects'][$x]['id']) {
