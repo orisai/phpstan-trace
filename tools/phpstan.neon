@@ -3,6 +3,15 @@ includes:
 	- ../extension.neon
 	- phpstan.baseline.neon
 
+services:
+	# A class of the analysed project is asked of PHPStan's reflection; what loads one on purpose is listed in ignoreErrors
+	# under orisai.classLoading.
+	-
+		class: Tests\OriPhpstan\Trace\Toolkit\ClassLoading\ClassLoadingRule
+		arguments:
+			directory: %currentWorkingDirectory%/src/
+		tags: [phpstan.rules.rule]
+
 parameters:
 	phpVersion: 80400
 	level: max
@@ -24,6 +33,15 @@ parameters:
 			tooWideThrowType: true
 
 	ignoreErrors:
+		# What may load a class (ClassLoadingRule), each on purpose: PHPStan's own classes and the services of its
+		# container, never a name from the analysed code.
+		-
+			identifier: orisai.classLoading
+			paths:
+				- ../src/Support/BuildProcesses.php
+				- ../src/Support/InferenceInputs.php
+				- ../src/Support/ProcessTimeout.php
+				- ../src/Support/RuntimeOnlySymbols.php
 		# The core's own tests read its @internal classes, which the extensions built on it must not.
 		-
 			message: '#internal (class|interface|trait|method|static method) OriPhpstan\\Trace\\#'
