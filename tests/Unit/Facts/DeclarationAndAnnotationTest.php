@@ -55,6 +55,36 @@ final class DeclarationAndAnnotationTest extends TestCase
 		);
 	}
 
+	public function testOfSeveralTagsOfAVariableTheOnePhpstanTakesAnnotatesIt(): void
+	{
+		$effects = VariableEffects::of(self::mainOf('<?php
+			/**
+			 * @phpstan-var list<int> $a
+			 * @psalm-var list<string> $a
+			 * @phan-var Foo $b
+			 * @var array $a
+			 * @var Bar $b
+			 * @var int $c
+			 * @var string $c
+			 */
+			echo $a;
+			/** @var Baz $a */
+			echo $a;
+		'));
+		self::assertSame(
+			['$a phpstan-var list<int>', '$b phan-var Foo', '$c var string', '$a var Baz'],
+			array_map(
+				static fn (VariableEffect $effect): string => sprintf(
+					'$%s %s %s',
+					$effect->getName(),
+					$effect->getReason()->getDetail(),
+					$effect->getAnnotatedType(),
+				),
+				$effects->annotations(),
+			),
+		);
+	}
+
 	public function testDeclarationsAreListedWithoutComputingTheirBodies(): void
 	{
 		$count = 40;

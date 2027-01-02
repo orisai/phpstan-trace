@@ -91,6 +91,7 @@ use PhpParser\Node\Stmt\Unset_;
 use PhpParser\Node\Stmt\While_;
 use function array_map;
 use function array_pop;
+use function array_search;
 use function array_slice;
 use function array_splice;
 use function assert;
@@ -114,6 +115,9 @@ use const PREG_SET_ORDER;
  */
 final class VariableEffectsBuilder
 {
+
+	/** In the order PHPStan reads them, a later one overrides an earlier (`PhpDocNodeResolver::resolveVarTags()`). */
+	private const VAR_TAGS = ['var', 'phan-var', 'psalm-var', 'phpstan-var'];
 
 	private const SCOPE_FUNCTIONS = [
 		'extract' => VariableEffect::MAY_WRITE,
@@ -2645,7 +2649,7 @@ final class VariableEffectsBuilder
 			$this->docs[$id] = true;
 			if (
 				preg_match_all(
-					'~@((?:phpstan-|psalm-)?var)\s([^\n]*?)\$(\w+)(?=([^\n]*))~',
+					'~@((?:phan-|psalm-|phpstan-)?var)\s([^\n]*?)\$(\w+)(?=([^\n]*))~',
 					$comment->getText(),
 					$matches,
 					PREG_SET_ORDER,
@@ -2654,7 +2658,17 @@ final class VariableEffectsBuilder
 				continue;
 			}
 
-			foreach ($matches as [, $tag, $before, $name, $after]) {
+			$taken = [];
+			foreach ($matches as $match) {
+				[, $tag, , $name] = $match;
+				$rank = (int) array_search($tag, self::VAR_TAGS, true);
+				if (!isset($taken[$name]) || $rank >= $taken[$name][0]) {
+					unset($taken[$name]);
+					$taken[$name] = [$rank, $match];
+				}
+			}
+
+			foreach ($taken as [, [, $tag, $before, $name, $after]]) {
 				$type = trim($before);
 				if ($type === '') {
 					$type = trim((string) preg_replace('~\s.*|\*/.*~', '', ltrim($after)));

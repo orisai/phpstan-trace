@@ -767,8 +767,8 @@ final class VariableEffects
 	}
 
 	/**
-	 * The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`, `@psalm-var`) on any node the body evaluates, in
-	 * evaluation order, at the point of the node carrying the comment: neither a read nor a write.
+	 * The PHPDoc tags naming a variable (`@var T $x`, `@phpstan-var`) on any node the body evaluates, in evaluation order,
+	 * at the point of the node carrying the comment, of several in one comment the one PHPStan takes: no read or write.
 	 *
 	 * @return list<VariableEffect>
 	 */

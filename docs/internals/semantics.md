@@ -89,9 +89,10 @@ A direct variable argument is a possible read at the syntax tier because a by-re
   local shapes key on the same `Place`.
 - **Globals.** `globals()`: effects on variables of the global scope (`$GLOBALS['x']`, `$GLOBALS[$k]`, `$GLOBALS` as a
   whole, `global $x`); the local effects on `$GLOBALS` are separate.
-- **Annotations.** `annotations()`: a `@var`/`@phpstan-var`/`@psalm-var` tag on any node the body evaluates, kind
+- **Annotations.** `annotations()`: a `@var`/`@phan-var`/`@psalm-var`/`@phpstan-var` tag on any node the body evaluates, kind
   `annotated`, the type as written, at the one node PHP-Parser hands the comment to. A list of its own, not a read,
-  because selections choose by kind and a new read would change them silently. What it means (types the write after
+  because selections choose by kind and a new read would change them silently. Of several tags of a variable in one
+  comment it is the one PHPStan takes. What it means (types the write after
   it, the variable before it) is the consumer's. `AnnotationCoverageTest` checks every tag of the corpus is listed once.
 - **Declarations.** `declarations()`: named functions, methods of declared classes (anonymous ones included),
   closures, arrow functions and property hooks, in walk order, without the bodies nested in them; `Declaration::effects()`
