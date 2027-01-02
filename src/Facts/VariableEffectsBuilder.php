@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Trace\Facts;
 
+use OriPhpstan\Trace\Support\PhpDocTags;
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
@@ -91,7 +92,6 @@ use PhpParser\Node\Stmt\Unset_;
 use PhpParser\Node\Stmt\While_;
 use function array_map;
 use function array_pop;
-use function array_search;
 use function array_slice;
 use function array_splice;
 use function assert;
@@ -115,9 +115,6 @@ use const PREG_SET_ORDER;
  */
 final class VariableEffectsBuilder
 {
-
-	/** In the order PHPStan reads them, a later one overrides an earlier (`PhpDocNodeResolver::resolveVarTags()`). */
-	private const VAR_TAGS = ['var', 'phan-var', 'psalm-var', 'phpstan-var'];
 
 	private const SCOPE_FUNCTIONS = [
 		'extract' => VariableEffect::MAY_WRITE,
@@ -2649,7 +2646,7 @@ final class VariableEffectsBuilder
 			$this->docs[$id] = true;
 			if (
 				preg_match_all(
-					'~@((?:phan-|psalm-|phpstan-)?var)\s([^\n]*?)\$(\w+)(?=([^\n]*))~',
+					'~(' . PhpDocTags::pattern(PhpDocTags::Var) . ')\s([^\n]*?)\$(\w+)(?=([^\n]*))~',
 					$comment->getText(),
 					$matches,
 					PREG_SET_ORDER,
@@ -2661,7 +2658,7 @@ final class VariableEffectsBuilder
 			$taken = [];
 			foreach ($matches as $match) {
 				[, $tag, , $name] = $match;
-				$rank = (int) array_search($tag, self::VAR_TAGS, true);
+				$rank = PhpDocTags::rank($tag, PhpDocTags::Var);
 				if (!isset($taken[$name]) || $rank >= $taken[$name][0]) {
 					unset($taken[$name]);
 					$taken[$name] = [$rank, $match];
@@ -2680,7 +2677,7 @@ final class VariableEffectsBuilder
 					null,
 					$this->point($node),
 					Tier::CERTAIN,
-					new Reason(Reason::VAR_TAG, $tag),
+					new Reason(Reason::VAR_TAG, substr($tag, 1)),
 					null,
 					false,
 					null,

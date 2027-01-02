@@ -1,0 +1,38 @@
+Maintainer documentation; the user-facing guide is ../../README.md.
+
+# Reading a PHPDoc tag
+
+PHPStan reads the same thing from several tags: `@phpstan-var` counts over `@psalm-var`, that over `@phan-var`, that over
+`@var`, whatever their order in the comment. Code reading a tag PHPStan reads too has to take the same one, or a finding
+contradicts PHPStan's own type.
+
+1. **Take PHPStan's resolved PHPDoc where there is one**: `FileTypeMapper::getResolvedPhpDoc()` or the PHPDoc of a
+   reflection. It has the order, the names resolved and the templates.
+2. **Where the text is read**, without types, for the line of a tag or from native reflection, take the tags from
+   `Support\PhpDocTags` only: a list of names per tag, the one that counts last.
+   - `matches()` and `grouped()` give what follows the tags, the strongest last: the last match for the same variable is
+     the one PHPStan takes;
+   - `pattern()` is the part of a regular expression for a pattern of one's own, `rank()` then compares two tags;
+   - `templates()` gives the template tags, which differ: the first tag of the strongest prefix counts, the variance being
+     no part of the strength.
+3. **A tag only a framework or a package reads at run time has no prefixed form there**: match it plainly.
+
+`Unit\Architecture\PhpDocTagReadsTest` of each package fails on a standard tag matched by hand in `src/`; it lists the
+places that may, each with its reason.
+
+## What the text cannot tell
+
+PHPStan skips a `@psalm-` tag whose type it cannot resolve and takes the next weaker one. Of a nameless and a named
+`@var` in one comment it takes the nameless one.
+
+## Adding a tag
+
+PHPStan exposes no list: the names stand in the loops of `PHPStan\PhpDoc\PhpDocNodeResolver`, one method per tag
+(`resolveVarTags()`, `resolveParamTags()`, …), and the priority of templates in
+`FileTypeMapper::chooseTemplateTagValueNodesByPriority()`. To add one:
+
+1. Copy the names of its method into a constant of `PhpDocTags`, the one that counts last. Most loops overwrite, so their
+   order is the constant's; one that returns at the first tag found (`resolveThrowsTags()`) is the reverse.
+2. Add it to `PhpDocTagsTest::provideTags()`, which compares the names with PHPStan's source and the order with what
+   PHPStan resolves. A PHPStan release reading another tag fails there.
+3. Add its name to the pattern of `PhpDocTagReadsTest` in each package.

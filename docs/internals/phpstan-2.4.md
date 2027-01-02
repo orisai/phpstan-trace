@@ -46,6 +46,8 @@ These are not `@api`; on a new PHPStan version check each still exists with the 
   `maximumNumberOfProcesses: auto` (20 in 2.4.0, 28 from 2.4.1), read by `Support\BuildProcesses`;
 - the private constant `DEFAULT_TIMEOUT` of `Parallel\ParallelAnalyser`, the least `parallel.processTimeout` (600
   seconds), read by `Support\ProcessTimeout`;
+- the tag names in the loops of `PhpDocNodeResolver` and the priority of templates in `FileTypeMapper`
+  (`Support\PhpDocTags`, [phpdoc-tags.md](phpdoc-tags.md));
 - `ExtensionVersionProvider`;
 - `ParserErrorsException`;
 - `CouldNotReadFileException`;

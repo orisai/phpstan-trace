@@ -84,6 +84,8 @@ Why each is public where it is not obvious; the signatures are the code's, the s
   `WorkerWatch`, how both wait for their workers, are internal.
 - `Support\WrittenTags`, `Support\WrittenTag`: the PHPDoc tags of a package's prefix as written, each opening a line of
   a doc comment, with the declaration whose docblock it is in, for the rules checking a tag where it is written.
+- `Support\PhpDocTags`: the names of the standard PHPDoc tags, prefixed ones included, in the order PHPStan prefers them
+  ([phpdoc-tags.md](phpdoc-tags.md)).
 - `Support\SentText`: what a worker hands the main process through PHPStan (collected data, keys of value dependencies)
   is `encode()`d there and `decode()`d where it is read, as PHPStan's JSON leaves out the bytes that are not valid UTF-8;
   a message shows such a byte as `\xE8` (`readable()`), the same with any number of processes, or lacks it as
