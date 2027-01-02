@@ -30,6 +30,27 @@ CI runs the tests of the group `windows` on Windows. A test belongs there when w
 system: paths read from the file system, processes, locks. Path handling itself is tested with the paths of both systems
 as data (`FilePathsTest`), on every system.
 
+## Already green files
+
+A push to `v1.x` runs a workflow in full unless the same workflow already succeeded on the same files; then its jobs are
+skipped and its status check is green. `.github/workflows/already-green.yaml`, called by the job `already` of each
+workflow, decides:
+
+- It compares the Git tree, not the commit, with the last 100 successful push runs of the workflow, so a fast-forward
+  and a rebase merge of a branch that was green and up to date are both skipped.
+- A branch which was behind `v1.x`, or was rebased without a CI round, has files `v1.x` does not: the run is full.
+- On any doubt the run is full: a run still in progress, failed or cancelled, an error of the API. It never waits.
+- Only the first attempt of a push asks. A scheduled run, a manual one and a run started again are full.
+- Same files are not same dependencies: no lock file is committed, so a release published between the two runs is not
+  tested by the skipped one. The scheduled runs test it.
+- `Coverage backlog` and `Text` run always: they compare with the previous commit of `v1.x`, on a branch with the merge
+  base.
+- A run that tests less than the whole suite must not succeed under the name of the workflow: it would count as green.
+- A workflow calls it with a job `already` (`uses`, `permissions: actions: read`); its jobs take `needs: "already"` and
+  an `if` of `!cancelled() && needs.already.outputs.green != 'true'`, as a job needing a skipped one is skipped without
+  `!cancelled()`. The file names nothing of the repository and is the same in orisai/phpstan-trace,
+  orisai/phpstan-nette and orisai/phpstan-spaghetti.
+
 ## The test domain
 
 `tests/Unit/TracedValueHooks.php` is the domain the composer and soundness fixtures are written in:

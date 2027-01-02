@@ -1,0 +1,49 @@
+name: "Already green"
+
+# Whether the calling workflow already succeeded on the files of this commit, asked on the default branch only: the merge
+# of a branch that was green and up to date repeats its run. The output "green" is "true" then; on any doubt, an error of
+# the API included, it is empty and the caller runs everything. Running the whole workflow again asks nothing.
+on:
+  workflow_call:
+    outputs:
+      green:
+        description: "\"true\" when the calling workflow already succeeded on the same files"
+        value: "${{ jobs.look.outputs.green }}"
+
+permissions:
+  actions: "read"
+
+jobs:
+  look:
+    name: "Look for a run"
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 5
+
+    if: |
+      github.event_name == 'push'
+      && github.ref_name == github.event.repository.default_branch
+      && github.run_attempt == 1
+
+    outputs:
+      green: "${{ steps.look.outputs.green }}"
+
+    steps:
+      # The tree, not the commit: a rebase merge writes new commits of the same files. Pushes only: the files a pull
+      # request's run tests are those of its merge, not of the commit the run names.
+      - name: "Look for a successful run of the same files"
+        id: "look"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          TREE: "${{ github.event.head_commit.tree_id }}"
+        run: |
+          workflow="${GITHUB_WORKFLOW_REF%%@*}"
+          run="$(
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/${workflow##*/}/runs?event=push&status=success&per_page=100" \
+              --jq '[.workflow_runs[] | select(.head_commit.tree_id == env.TREE and env.TREE != "") | .html_url][0] // empty'
+          )" || run=""
+          if [[ "$run" == https://* ]]; then
+            echo "green=true" >> "$GITHUB_OUTPUT"
+            echo "The same files succeeded in $run" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No successful run of the same files among the last 100."
+          fi
